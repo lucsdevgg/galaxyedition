@@ -1,0 +1,693 @@
+/**
+ * GalaxyCut AI — Tools & Skills Registry (46 Official MCP Tools with General Subagents & System Execution)
+ */
+
+export interface ToolDefinition {
+  name: string;
+  category: string;
+  description: string;
+  parameters: {
+    type: 'object';
+    properties: Record<string, any>;
+    required?: string[];
+  };
+}
+
+export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
+  // -------------------------------------------------------------
+  // 1. DECUPAGEM & RITMO (6 TOOLS)
+  // -------------------------------------------------------------
+  {
+    name: 'timeline_split_clip',
+    category: 'Decupagem & Ritmo',
+    description: 'Divide um clipe de vídeo/áudio no timestamp informado',
+    parameters: {
+      type: 'object',
+      properties: {
+        clip_id: { type: 'string', description: 'ID do clipe alvo' },
+        timestamp: { type: 'number', description: 'Segundo na timeline para corte' },
+        reason: { type: 'string', description: 'Motivo editorial do corte' },
+      },
+      required: ['clip_id', 'timestamp'],
+    },
+  },
+  {
+    name: 'timeline_remove_silences',
+    category: 'Decupagem & Ritmo',
+    description: 'Detecta e corta automaticamente silêncios e pausas mortas na trilha de voz',
+    parameters: {
+      type: 'object',
+      properties: {
+        threshold_db: { type: 'number', default: -32, description: 'Limite de silêncio em dB' },
+        min_silence_duration: { type: 'number', default: 0.35, description: 'Duração mínima da pausa em segundos' },
+        padding_ms: { type: 'number', default: 80, description: 'Margem de fala para evitar cortes bruscos' },
+      },
+    },
+  },
+  {
+    name: 'timeline_remove_fillers',
+    category: 'Decupagem & Ritmo',
+    description: 'Remove vícios de linguagem e hesitações (ééé, tipo, ahn, humm)',
+    parameters: {
+      type: 'object',
+      properties: {
+        filler_words: { type: 'array', items: { type: 'string' }, default: ['ééé', 'tipo', 'ahn', 'humm'] },
+      },
+    },
+  },
+  {
+    name: 'timeline_reorder_clips',
+    category: 'Decupagem & Ritmo',
+    description: 'Reorganiza a sequência dos clipes na timeline para melhorar a narrativa',
+    parameters: {
+      type: 'object',
+      properties: {
+        ordered_clip_ids: { type: 'array', items: { type: 'string' }, description: 'Lista ordenada de IDs dos clipes' },
+        reason: { type: 'string', description: 'Justificativa da reordenação' },
+      },
+      required: ['ordered_clip_ids'],
+    },
+  },
+  {
+    name: 'timeline_apply_pacing_curve',
+    category: 'Decupagem & Ritmo',
+    description: 'Ajusta a cadência média de cortes para atingir o ritmo alvo (ex: 2.1s por corte)',
+    parameters: {
+      type: 'object',
+      properties: {
+        target_avg_shot_duration_sec: { type: 'number', default: 2.2 },
+        style_preset: { type: 'string', enum: ['mrbeast_fast', 'educational_balanced', 'cinematic_calm', 'custom'], default: 'mrbeast_fast' },
+      },
+      required: ['target_avg_shot_duration_sec'],
+    },
+  },
+  {
+    name: 'timeline_apply_speed_ramping',
+    category: 'Decupagem & Ritmo',
+    description: 'Aplica curva de velocidade cinematográfica (speed ramp) mantendo o tom da voz',
+    parameters: {
+      type: 'object',
+      properties: {
+        clip_id: { type: 'string' },
+        start_timestamp: { type: 'number' },
+        duration: { type: 'number' },
+        speed_multiplier: { type: 'number', description: 'Multiplicador de velocidade (ex: 0.5 para câmera lenta, 2.0 para acelerado)' },
+        preserve_pitch: { type: 'boolean', default: true },
+      },
+      required: ['clip_id', 'speed_multiplier'],
+    },
+  },
+
+  // -------------------------------------------------------------
+  // 2. SUB-AGENTES & SISTEMA EXTERNO (2 TOOLS NOVAS)
+  // -------------------------------------------------------------
+  {
+    name: 'subagent_delegate_task',
+    category: 'Sub-Agentes & Delegação',
+    description: 'Delega uma tarefa especializada (Pesquisa de Roteiro, Código Motion Graphics, Sound Design ou Revisão de Visão) para um Sub-Agente específico',
+    parameters: {
+      type: 'object',
+      properties: {
+        role: {
+          type: 'string',
+          enum: ['research_script', 'motion_graphics_coder', 'sound_designer', 'vision_reviewer', 'audio_transcriber', 'general_assistant'],
+          description: 'Função especializada do sub-agente',
+        },
+        task_instruction: { type: 'string', description: 'Instrução clara e detalhada para o sub-agente' },
+        context_payload: { type: 'object', description: 'Dados contextuais relevantes (trechos da timeline, transcrição, etc)' },
+      },
+      required: ['role', 'task_instruction'],
+    },
+  },
+  {
+    name: 'system_run_command',
+    category: 'Sub-Agentes & Delegação',
+    description: 'Executa comandos locais ou scripts de checagem de ambiente/FFmpeg no computador do usuário',
+    parameters: {
+      type: 'object',
+      properties: {
+        command: { type: 'string', description: 'Comando shell/terminal a ser executado' },
+        reason: { type: 'string', description: 'Por que o comando é necessário para a edição' },
+      },
+      required: ['command'],
+    },
+  },
+
+  // -------------------------------------------------------------
+  // 3. ANIMAÇÕES EM CÓDIGO / VIDEO-AS-CODE (6 TOOLS)
+  // -------------------------------------------------------------
+  {
+    name: 'code_generate_motion_graphic',
+    category: 'Animação em Código',
+    description: 'Escreve e compila componente React/Canvas animado frame a frame',
+    parameters: {
+      type: 'object',
+      properties: {
+        type: { type: 'string', enum: ['lower_third', 'counter_badge', 'notification_popup', 'particle_burst', 'custom_tsx'] },
+        title: { type: 'string' },
+        subtitle: { type: 'string' },
+        target_timestamp: { type: 'number' },
+        duration_sec: { type: 'number', default: 4.0 },
+        theme_colors: { type: 'object', properties: { primary: { type: 'string' }, secondary: { type: 'string' } } },
+      },
+      required: ['type', 'title', 'target_timestamp'],
+    },
+  },
+  {
+    name: 'code_generate_animated_chart',
+    category: 'Animação em Código',
+    description: 'Gera gráfico animado em código (barras, linhas, crypto/trading) com aceleração física',
+    parameters: {
+      type: 'object',
+      properties: {
+        chart_type: { type: 'string', enum: ['bar_chart', 'line_growth', 'pie_donut', 'crypto_candlestick'] },
+        data_labels: { type: 'array', items: { type: 'string' } },
+        data_values: { type: 'array', items: { type: 'number' } },
+        target_timestamp: { type: 'number' },
+        duration_sec: { type: 'number', default: 5.0 },
+      },
+      required: ['chart_type', 'data_labels', 'data_values', 'target_timestamp'],
+    },
+  },
+  {
+    name: 'code_generate_map_route',
+    category: 'Animação em Código',
+    description: 'Cria animação de mapa vetorial com traçado de rota dinâmica e ícone de veículo',
+    parameters: {
+      type: 'object',
+      properties: {
+        from_location: { type: 'string' },
+        to_location: { type: 'string' },
+        vehicle_icon: { type: 'string', enum: ['plane', 'car', 'pin'], default: 'plane' },
+        target_timestamp: { type: 'number' },
+        duration_sec: { type: 'number', default: 4.5 },
+      },
+      required: ['from_location', 'to_location', 'target_timestamp'],
+    },
+  },
+  {
+    name: 'code_generate_kinetic_typography',
+    category: 'Animação em Código',
+    description: 'Cria título cinético com animação de impacto, brilho neon ou efeito máquina de escrever',
+    parameters: {
+      type: 'object',
+      properties: {
+        headline: { type: 'string' },
+        animation_style: { type: 'string', enum: ['neon_pulse', 'typewriter', 'glitch_pop', 'spring_scale'] },
+        target_timestamp: { type: 'number' },
+        duration_sec: { type: 'number', default: 3.5 },
+      },
+      required: ['headline', 'animation_style', 'target_timestamp'],
+    },
+  },
+  {
+    name: 'code_inspect_animation_frame',
+    category: 'Animação em Código',
+    description: 'Inspeciona visualmente um frame específico da animação gerada para validação de layout',
+    parameters: {
+      type: 'object',
+      properties: {
+        animation_id: { type: 'string' },
+        frame_number: { type: 'number' },
+      },
+      required: ['animation_id', 'frame_number'],
+    },
+  },
+  {
+    name: 'code_inject_to_timeline_track',
+    category: 'Animação em Código',
+    description: 'Insere o elemento de código compilado diretamente na trilha de overlays da timeline',
+    parameters: {
+      type: 'object',
+      properties: {
+        element_id: { type: 'string' },
+        start_sec: { type: 'number' },
+        duration_sec: { type: 'number' },
+        track_index: { type: 'number', default: 2 },
+      },
+      required: ['element_id', 'start_sec', 'duration_sec'],
+    },
+  },
+
+  // -------------------------------------------------------------
+  // 4. VISÃO, ENQUADRAMENTO & B-ROLL (7 TOOLS)
+  // -------------------------------------------------------------
+  {
+    name: 'visual_insert_broll',
+    category: 'Visão & B-Roll',
+    description: 'Busca e insere vídeo ilustrativo (B-roll) na trilha secundária baseado no assunto da fala',
+    parameters: {
+      type: 'object',
+      properties: {
+        search_query: { type: 'string', description: 'Tema visual para buscar na biblioteca de stock' },
+        start_timestamp: { type: 'number' },
+        duration: { type: 'number', default: 3.0 },
+        track_index: { type: 'number', default: 1 },
+      },
+      required: ['search_query', 'start_timestamp'],
+    },
+  },
+  {
+    name: 'visual_apply_punch_in',
+    category: 'Visão & B-Roll',
+    description: 'Aplica zoom de impacto (punch-in) para quebrar monotonia ou enfatizar momentos chave',
+    parameters: {
+      type: 'object',
+      properties: {
+        clip_id: { type: 'string' },
+        start_timestamp: { type: 'number' },
+        duration: { type: 'number', default: 2.5 },
+        zoom_scale: { type: 'number', default: 1.25 },
+        anchor: { type: 'string', enum: ['center', 'top', 'face_track'], default: 'face_track' },
+      },
+      required: ['clip_id', 'start_timestamp'],
+    },
+  },
+  {
+    name: 'visual_add_overlay_sticker',
+    category: 'Visão & B-Roll',
+    description: 'Insere imagem, sticker ou meme transparente sobre o vídeo com som sincronizado',
+    parameters: {
+      type: 'object',
+      properties: {
+        sticker_name: { type: 'string' },
+        start_timestamp: { type: 'number' },
+        duration: { type: 'number', default: 2.0 },
+        position: { type: 'string', enum: ['center', 'bottom_right', 'top_left', 'free'] },
+      },
+      required: ['sticker_name', 'start_timestamp'],
+    },
+  },
+  {
+    name: 'visual_auto_reframe_vertical',
+    category: 'Visão & B-Roll',
+    description: 'Reenquadra vídeo para qualquer formato (9:16, 1:1, 4:5, 21:9, personalizado) rastreando o ponto de interesse',
+    parameters: {
+      type: 'object',
+      properties: {
+        target_aspect_ratio: { type: 'string', enum: ['9:16', '16:9', '1:1', '4:5', '21:9', '9:18', 'custom'], default: '9:16' },
+        custom_width: { type: 'number' },
+        custom_height: { type: 'number' },
+        fill_mode: { type: 'string', enum: ['face_track_crop', 'blurred_background_pad', 'fit_letterbox'], default: 'face_track_crop' },
+      },
+    },
+  },
+  {
+    name: 'visual_apply_color_grading',
+    category: 'Visão & B-Roll',
+    description: 'Aplica predefinições de cor cinematográfica ou arquivos de LUT (.cube)',
+    parameters: {
+      type: 'object',
+      properties: {
+        preset: { type: 'string', enum: ['teal_orange', 'cyberpunk', 'warm_cinema', 'clean_punch', 'black_white_high_contrast'] },
+        lut_path: { type: 'string', description: 'Caminho opcional para arquivo .cube' },
+        intensity: { type: 'number', default: 0.8 },
+      },
+      required: ['preset'],
+    },
+  },
+  {
+    name: 'visual_apply_smart_blur',
+    category: 'Visão & B-Roll',
+    description: 'Aplica desfoque em áreas confidenciais (senhas em tela, placas ou rostos)',
+    parameters: {
+      type: 'object',
+      properties: {
+        region_type: { type: 'string', enum: ['credentials_screen', 'face', 'license_plate', 'custom_box'] },
+        start_timestamp: { type: 'number' },
+        duration: { type: 'number' },
+        box_coords: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, w: { type: 'number' }, h: { type: 'number' } } },
+      },
+      required: ['region_type', 'start_timestamp', 'duration'],
+    },
+  },
+  {
+    name: 'visual_inspect_frame',
+    category: 'Visão & B-Roll',
+    description: 'Captura um snapshot do player e avalia enquadramento, contraste e leitura visual',
+    parameters: {
+      type: 'object',
+      properties: {
+        timestamp: { type: 'number' },
+      },
+      required: ['timestamp'],
+    },
+  },
+
+  // -------------------------------------------------------------
+  // 5. SOUND DESIGN & ÁUDIO (6 TOOLS)
+  // -------------------------------------------------------------
+  {
+    name: 'audio_insert_sfx',
+    category: 'Sound Design & Áudio',
+    description: 'Insere efeito sonoro (Whoosh, Pop, Boom, Coin, Glitch, Ding) no segundo exato',
+    parameters: {
+      type: 'object',
+      properties: {
+        sfx_type: { type: 'string', enum: ['whoosh_fast', 'whoosh_deep', 'pop_bubble', 'boom_impact', 'ding_bell', 'record_scratch', 'mouse_click', 'glitch_digital'] },
+        timestamp: { type: 'number' },
+        volume_db: { type: 'number', default: -6 },
+      },
+      required: ['sfx_type', 'timestamp'],
+    },
+  },
+  {
+    name: 'audio_add_background_music',
+    category: 'Sound Design & Áudio',
+    description: 'Adiciona trilha sonora instrumental combinando com o clima emocional do vídeo',
+    parameters: {
+      type: 'object',
+      properties: {
+        genre_or_mood: { type: 'string', enum: ['lofi_chill', 'cinematic_epic', 'electronic_hype', 'acoustic_happy', 'suspense_dark'] },
+        volume_lufs: { type: 'number', default: -24 },
+        loop_to_fit: { type: 'boolean', default: true },
+      },
+      required: ['genre_or_mood'],
+    },
+  },
+  {
+    name: 'audio_apply_auto_ducking',
+    category: 'Sound Design & Áudio',
+    description: 'Abaixa automaticamente o volume da música de fundo durante os trechos de fala',
+    parameters: {
+      type: 'object',
+      properties: {
+        ducking_gain_db: { type: 'number', default: -14, description: 'Redução do volume em dB' },
+        attack_ms: { type: 'number', default: 120 },
+        release_ms: { type: 'number', default: 350 },
+      },
+    },
+  },
+  {
+    name: 'audio_separate_stems',
+    category: 'Sound Design & Áudio',
+    description: 'Isola a voz limpa do orador ou remove trilhas de áudio sobrepostas e ruídos',
+    parameters: {
+      type: 'object',
+      properties: {
+        target_track: { type: 'number', default: 0 },
+        mode: { type: 'string', enum: ['isolate_voice', 'remove_background_noise', 'extract_instrumental'], default: 'isolate_voice' },
+      },
+    },
+  },
+  {
+    name: 'audio_normalize_loudness',
+    category: 'Sound Design & Áudio',
+    description: 'Normaliza o volume da voz para o padrão de transmissão de plataformas (-14 LUFS)',
+    parameters: {
+      type: 'object',
+      properties: {
+        target_lufs: { type: 'number', default: -14 },
+      },
+    },
+  },
+  {
+    name: 'audio_match_beat_to_cuts',
+    category: 'Sound Design & Áudio',
+    description: 'Mapeia as batidas (beats) da música e alinha os cortes visuais aos picos de ritmo',
+    parameters: {
+      type: 'object',
+      properties: {
+        music_track_index: { type: 'number', default: 1 },
+      },
+    },
+  },
+
+  // -------------------------------------------------------------
+  // 6. LEGENDAS & RETENÇÃO (4 TOOLS)
+  // -------------------------------------------------------------
+  {
+    name: 'subtitle_generate_word_sync',
+    category: 'Legendas & Retenção',
+    description: 'Gera transcrição alinhada palavra por palavra com marcação de tempo milissegundo',
+    parameters: {
+      type: 'object',
+      properties: {
+        language: { type: 'string', default: 'pt' },
+        words_per_batch: { type: 'number', default: 2 },
+      },
+    },
+  },
+  {
+    name: 'subtitle_apply_preset',
+    category: 'Legendas & Retenção',
+    description: 'Aplica modelo visual de legenda ou desativa legendas se solicitado pelo usuário',
+    parameters: {
+      type: 'object',
+      properties: {
+        preset_id: { type: 'string', enum: ['none', 'amarelao', 'mrbeast', 'hormozi', 'neon_glow', 'cyberpunk', 'clean_box', 'minimal_white', 'custom'] },
+        custom_style_rules: { type: 'object' },
+      },
+      required: ['preset_id'],
+    },
+  },
+  {
+    name: 'subtitle_highlight_keywords',
+    category: 'Legendas & Retenção',
+    description: 'Destaca termos chave (dinheiro, números, emoções) com cores contrastantes e pop visual',
+    parameters: {
+      type: 'object',
+      properties: {
+        highlight_color: { type: 'string', default: '#FFE600' },
+        animation: { type: 'string', enum: ['scale_bounce', 'box_fill', 'glow'], default: 'scale_bounce' },
+      },
+    },
+  },
+  {
+    name: 'subtitle_insert_retention_emojis',
+    category: 'Legendas & Retenção',
+    description: 'Insere emojis flutuantes sincronizados com palavras de forte impacto',
+    parameters: {
+      type: 'object',
+      properties: {
+        density: { type: 'string', enum: ['light', 'medium', 'heavy'], default: 'medium' },
+      },
+    },
+  },
+
+  // -------------------------------------------------------------
+  // 7. REVERSÃO DE ESTILO / STYLE DNA (3 TOOLS)
+  // -------------------------------------------------------------
+  {
+    name: 'style_extract_from_finished_video',
+    category: 'Engenharia Reversa (Style DNA)',
+    description: 'Analisa vídeo finalizado de um canal (MP4 ou YouTube) e extrai o perfil style_dna.json',
+    parameters: {
+      type: 'object',
+      properties: {
+        video_path_or_url: { type: 'string' },
+        style_name: { type: 'string' },
+      },
+      required: ['video_path_or_url', 'style_name'],
+    },
+  },
+  {
+    name: 'style_export_user_project_dna',
+    category: 'Engenharia Reversa (Style DNA)',
+    description: 'Exporta o DNA das edições manuais feitas pelo usuário com notas de intenção',
+    parameters: {
+      type: 'object',
+      properties: {
+        style_name: { type: 'string' },
+        creator_notes: { type: 'array', items: { type: 'string' } },
+      },
+      required: ['style_name'],
+    },
+  },
+  {
+    name: 'style_apply_dna_to_timeline',
+    category: 'Engenharia Reversa (Style DNA)',
+    description: 'Aplica as regras de ritmo, SFX, zooms e legendas de um Style DNA salvo no projeto atual',
+    parameters: {
+      type: 'object',
+      properties: {
+        style_dna_id: { type: 'string' },
+      },
+      required: ['style_dna_id'],
+    },
+  },
+
+  // -------------------------------------------------------------
+  // 8. MÍDIA & DOWNLOADER YTPGRAP (3 TOOLS)
+  // -------------------------------------------------------------
+  {
+    name: 'media_download_from_url',
+    category: 'Mídia & Downloader (ytgrap)',
+    description: 'Baixa mídias da web (YouTube, TikTok, Reels, Drive) para a pasta do projeto',
+    parameters: {
+      type: 'object',
+      properties: {
+        url: { type: 'string' },
+        destination_folder: { type: 'string', enum: ['raw_media', 'reference_videos', 'soundtracks', 'sfx'], default: 'reference_videos' },
+        audio_only: { type: 'boolean', default: false },
+      },
+      required: ['url'],
+    },
+  },
+  {
+    name: 'media_search_stock_assets',
+    category: 'Mídia & Downloader (ytgrap)',
+    description: 'Pesquisa mídias gratuitas de alta qualidade (vídeos, fotos, músicas e efeitos)',
+    parameters: {
+      type: 'object',
+      properties: {
+        query: { type: 'string' },
+        category: { type: 'string', enum: ['videos', 'photos', 'musics', 'sfx'] },
+      },
+      required: ['query', 'category'],
+    },
+  },
+  {
+    name: 'media_import_local_folder',
+    category: 'Mídia & Downloader (ytgrap)',
+    description: 'Importa arquivos e pastas locais para a biblioteca de edição',
+    parameters: {
+      type: 'object',
+      properties: {
+        folder_path: { type: 'string' },
+      },
+      required: ['folder_path'],
+    },
+  },
+
+  // -------------------------------------------------------------
+  // 9. MEMÓRIA & WORKLOGS EM SUBPASTAS (4 TOOLS)
+  // -------------------------------------------------------------
+  {
+    name: 'memory_write_worklog',
+    category: 'Memória & Worklogs',
+    description: 'Grava objetivos, decisões criativas ou lista de tarefas na pasta da sessão (.galaxycut_agent/)',
+    parameters: {
+      type: 'object',
+      properties: {
+        section: { type: 'string', enum: ['01_goal', '02_rough_plan', '04_decisions', '05_pending_tasks'] },
+        content: { type: 'string' },
+      },
+      required: ['section', 'content'],
+    },
+  },
+  {
+    name: 'memory_read_worklog',
+    category: 'Memória & Worklogs',
+    description: 'Lê o estado atual do worklog para retomar tarefas pendentes sem perder o contexto',
+    parameters: {
+      type: 'object',
+      properties: {
+        section: { type: 'string', enum: ['01_goal', '02_rough_plan', '04_decisions', '05_pending_tasks'] },
+      },
+      required: ['section'],
+    },
+  },
+  {
+    name: 'memory_save_timeline_snapshot',
+    category: 'Memória & Worklogs',
+    description: 'Salva snapshot do estado completo da timeline para permitir desfazer com segurança',
+    parameters: {
+      type: 'object',
+      properties: {
+        step_name: { type: 'string', description: 'Nome do estágio (ex: pos_corte_silencio, pos_legendas)' },
+      },
+      required: ['step_name'],
+    },
+  },
+  {
+    name: 'memory_rollback_to_snapshot',
+    category: 'Memória & Worklogs',
+    description: 'Restaura a timeline para um snapshot salvo anteriormente',
+    parameters: {
+      type: 'object',
+      properties: {
+        snapshot_id: { type: 'string' },
+      },
+      required: ['snapshot_id'],
+    },
+  },
+
+  // -------------------------------------------------------------
+  // 10. SESSÃO, THUMBNAIL & MARKETING (5 TOOLS)
+  // -------------------------------------------------------------
+  {
+    name: 'marketing_generate_thumbnail_package',
+    category: 'Sessão & Marketing',
+    description: 'Gera capa de alto CTR com recorte do orador, texto chamativo e elementos de contraste',
+    parameters: {
+      type: 'object',
+      properties: {
+        timestamp_for_frame: { type: 'number' },
+        headline_text: { type: 'string' },
+        accent_color: { type: 'string', default: '#FFE600' },
+      },
+      required: ['timestamp_for_frame', 'headline_text'],
+    },
+  },
+  {
+    name: 'marketing_generate_youtube_metadata',
+    category: 'Sessão & Marketing',
+    description: 'Gera título de alta conversão, descrição formatada, capítulos por tempo e tags',
+    parameters: {
+      type: 'object',
+      properties: {
+        target_audience: { type: 'string' },
+      },
+    },
+  },
+  {
+    name: 'session_ask_clarification',
+    category: 'Sessão & Marketing',
+    description: 'Apresenta pergunta interativa com botões de múltipla escolha e campo para texto personalizado no chat',
+    parameters: {
+      type: 'object',
+      properties: {
+        question: { type: 'string' },
+        allow_custom_text: { type: 'boolean', default: true },
+        options: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string' },
+              label: { type: 'string' },
+              description: { type: 'string' },
+              icon: { type: 'string' },
+            },
+            required: ['id', 'label'],
+          },
+        },
+      },
+      required: ['question', 'options'],
+    },
+  },
+  {
+    name: 'session_request_human_review',
+    category: 'Sessão & Marketing',
+    description: 'Pausa a execução e pede a revisão do usuário antes de prosseguir',
+    parameters: {
+      type: 'object',
+      properties: {
+        message: { type: 'string' },
+      },
+      required: ['message'],
+    },
+  },
+  {
+    name: 'session_finish_and_render',
+    category: 'Sessão & Marketing',
+    description: 'Dispara a renderização e exportação final do vídeo (de 8K a 480p, FPS e Codec escolhidos)',
+    parameters: {
+      type: 'object',
+      properties: {
+        resolution: { type: 'string', enum: ['8k', '4k', '2k', '1080p', '720p', '480p', 'custom'], default: '1080p' },
+        aspect_ratio: { type: 'string', enum: ['16:9', '9:16', '1:1', '4:5', '21:9', 'custom'], default: '16:9' },
+        custom_width: { type: 'number' },
+        custom_height: { type: 'number' },
+        fps: { type: 'number', enum: [24, 30, 60, 120], default: 60 },
+        codec: { type: 'string', enum: ['h264', 'h265', 'prores', 'webm', 'mkv', 'audio_only'], default: 'h264' },
+        bitrate_mbps: { type: 'number', default: 25 },
+        output_folder: { type: 'string' },
+        filename: { type: 'string' },
+        generate_thumbnail: { type: 'boolean', default: true },
+      },
+      required: ['output_folder', 'filename'],
+    },
+  },
+];
