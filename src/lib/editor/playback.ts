@@ -83,45 +83,29 @@ class PlaybackEngine {
       this.last = now;
       const pb = usePlayback.getState();
       if (pb.playing) {
-        // Encontra o elemento de mídia líder (ativo no playhead atual) para travar o relógio no hardware de áudio
+        // Encontra o elemento de áudio líder ativo para travar o relógio no hardware de som
         let leaderTime: number | null = null;
-        let isBuffering = false;
         const active = this.activeClips(pb.playhead);
         for (const clip of active) {
           if (clip.kind !== "video" && clip.kind !== "audio") continue;
           const key = this.bindings.get(clip.id);
           const el = key ? this.elements.get(key) : undefined;
-          if (el instanceof HTMLMediaElement) {
-            if (el.seeking || (el.readyState < 2 && el.networkState === HTMLMediaElement.NETWORK_LOADING)) {
-              isBuffering = true;
-            }
-            if (!el.paused && !el.seeking) {
-              const t = clip.start + (el.currentTime - clip.inPoint) / (clip.speed || 1);
-              if (isFinite(t) && Math.abs(t - pb.playhead) < 0.8) {
-                leaderTime = t;
-                break;
-              }
+          if (el instanceof HTMLMediaElement && !el.paused && !el.seeking) {
+            const elT = clip.start + (el.currentTime - clip.inPoint) / (clip.speed || 1);
+            if (isFinite(elT) && Math.abs(elT - pb.playhead) < 0.5) {
+              leaderTime = elT;
+              break;
             }
           }
         }
 
-        let t = pb.playhead;
-        if (isBuffering && leaderTime === null) {
-          // O elemento de mídia ainda está carregando/seeking: NÃO avança o relógio pra não passar direto da fala!
-          t = pb.playhead;
-        } else if (leaderTime !== null) {
-          t = leaderTime;
-        } else {
-          t = pb.playhead + dt;
-        }
-
+        const nextT = leaderTime !== null ? leaderTime : pb.playhead + dt;
         const dur = pb.duration;
-        if (t >= dur && dur > 0) {
-          // acabou o conteúdo visível/audível → a seta PARA aqui
+        if (nextT >= dur && dur > 0) {
           usePlayback.getState().setPlayhead(dur);
           this.pause();
         } else {
-          usePlayback.getState().setPlayhead(t);
+          usePlayback.getState().setPlayhead(nextT);
         }
       }
       const cur = usePlayback.getState();
@@ -464,10 +448,10 @@ class PlaybackEngine {
       }
       const clip = clips.find((c) => c.id === ownerId);
       if (!clip) continue;
-      const expected = clip.inPoint + (t - clip.start) * clip.speed;
+      const expected = clip.inPoint + (t - clip.start) * (clip.speed || 1);
       if (playing) {
         if (el.paused) {
-          if (Math.abs(el.currentTime - expected) > 0.03) {
+          if (Math.abs(el.currentTime - expected) > 0.02) {
             try {
               el.currentTime = expected;
             } catch {
@@ -478,20 +462,21 @@ class PlaybackEngine {
           void el.play().catch(() => undefined);
         } else {
           // Elemento já está tocando:
-          // Se o drift for pequeno (0.035s a 0.5s), faz micro-ajuste de tempo dinâmico suave (5%),
-          // mantendo sincronismo atômico sem limpar o buffer de áudio (sem áudio picotado ou cortes).
-          // Se o drift for grande (> 0.5s), sincroniza o currentTime diretamente.
+          // NUNCA fazer seek agressivo durante playback normal!
+          // Se o elemento estiver ligeiramente desfasado em relação ao tempo esperado (por exemplo trilha secundária):
           const drift = el.currentTime - expected;
-          if (Math.abs(drift) > 0.5 && !el.seeking) {
+          if (Math.abs(drift) > 1.2 && !el.seeking) {
+            // Apenas se o drift for gravíssimo (> 1.2s), faz seek de emergência
             try {
               el.currentTime = expected;
             } catch {
               /* noop */
             }
             el.playbackRate = Math.max(0.0625, Math.min(16, clip.speed || 1));
-          } else if (Math.abs(drift) > 0.035) {
-            const adj = drift > 0 ? 0.95 : 1.05;
-            el.playbackRate = Math.max(0.0625, Math.min(16, (clip.speed || 1) * adj));
+          } else if (Math.abs(drift) > 0.06) {
+            // Micro-ajuste suave (+-1.5%) sem travamento e sem ruído de pitch
+            const rateAdjust = drift > 0 ? 0.985 : 1.015;
+            el.playbackRate = Math.max(0.0625, Math.min(16, (clip.speed || 1) * rateAdjust));
           } else {
             el.playbackRate = Math.max(0.0625, Math.min(16, clip.speed || 1));
           }

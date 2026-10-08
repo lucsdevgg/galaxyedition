@@ -1,33 +1,45 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "entries": [
+    {
+      "version": "1.1.0",
+      "date": "2026-10-08",
+      "items": [
+        "ANTI-VIBE CRAFTSMANSHIP: Bespoke tactile engineering UI with 4-surface tokens and real project lifecycles",
+        "SETUP & MODEL PROVISIONING WIZARD: Full API key management, connection testing, and local WASM offline acceleration",
+        "PROJECT LAUNCHER HUB: Create clean new editing sessions with custom aspect ratios, FPS, and real media pool import",
+        "REMOTION REACT MOTION STUDIO: Live code-to-video editing with spring physics and kinetic typography",
+        "DURABLE WORKLOGS & ROLLBACK: Transactional timeline snapshots with 1-click deterministic restore",
+        "ROBUST AUTO-UPDATER: Packaged app-update.yml with graceful offline fallbacks and IPC telemetry"
+      ],
+      "items_pt": [
+        "CRAFTSMANSHIP ANTI-VIBE CODING: Interface tátil e precisa de engenharia com 4 níveis de superfícies e ciclo de vida real",
+        "ASSISTENTE DE SETUP & PROVISIONAMENTO: Gerenciamento completo de chaves de API, teste de conexão e aceleradores WASM locais",
+        "PAINEL DE PROJETOS E INÍCIO: Criação de novas edições limpas com proporções livres, FPS e importação real de mídias",
+        "REMOTION REACT MOTION STUDIO: Estúdio de animação em código React com física de molas e tipografia cinética",
+        "WORKLOGS DURÁVEIS & ROLLBACK: Snapshots transacionais com restauração determinística em 1 clique",
+        "AUTO-UPDATER ROBUSTO: Manifesto app-update.yml embutido no AppImage com verificação silenciosa e resiliente"
+      ],
+      "items_es": [
+        "DISEÑO ANTI-VIBE: Interfaz de ingeniería táctil con tokens de 4 superficies y ciclo de vida de proyectos real",
+        "ASISTENTE DE CONFIGURACIÓN: Gestión de claves API, pruebas de conexión y aceleración WASM local",
+        "PANEL DE INICIO DE PROYECTOS: Creación de ediciones limpias con formatos libres e importación real de medios",
+        "AUTO-UPDATER ROBUSTO: Manifiesto app-update.yml empaquetado con verificación resiliente"
+      ]
+    },
     {
       "version": "1.0.0",
       "date": "2026-10-08",
       "items": [
         "GALAXYCOPILOT LEAD AI DIRECTOR: Autonomous post-production director operating the non-linear timeline deterministically with 46 official MCP tools",
-        "GENERAL SUB-AGENT DELEGATION: Offload bounded tasks to specialized sub-agents (Script Research, Motion Graphics TSX Coder, Sound Designer, Vision Reviewer, Audio Transcriber)",
-        "VIDEO-AS-CODE & REMOTION ANIMATIONS: Programmatic React/TSX and Canvas frame-accurate animations (data charts, map routes, lower thirds, kinetic titles) with 0ms pre-render preview",
-        "STYLE DNA ENGINE: Reverse-engineer finished YouTube videos (Pacing, SBD cuts, SFX triggers, Subtitle presets) and export creator style DNA",
-        "DURABLE WORKLOGS IN SUBFOLDERS: Hierarchical persistent sessions (.galaxycut_agent/) with goals, rough plans, decision logs, and transactional snapshots for rollback",
-        "INTERACTIVE BRIEFING & CUSTOM RESOLUTIONS: Flexible onboarding supporting 16:9, 9:16, 1:1, 4:5, 21:9 Ultrawide, custom dimensions, and optional 'No Subtitles' mode",
-        "TOTAL EXPORT HUB: 8K Ultra HD to 480p SD, 24 to 120 FPS, H.264, H.265 HEVC, ProRes, WebM, and MKV"
+        "GENERAL SUB-AGENT DELEGATION: Offload bounded tasks to specialized sub-agents (Script Research, Motion Graphics TSX Coder, Sound Designer, Vision Reviewer, Audio Transcriber)"
       ],
       "items_pt": [
         "DIRETOR CHEFE GALAXYCOPILOT: Agente autônomo de pós-produção que opera a timeline determinística via 46 ferramentas formais MCP",
-        "DELEGAÇÃO DE SUB-AGENTES: Repasse de tarefas para sub-agentes especializados (Roteiro, Coder de Animação TSX, Sound Design, Visão e Transcrição)",
-        "ANIMAÇÕES EM CÓDIGO (VIDEO-AS-CODE): Geração de gráficos, rotas de mapa e lower-thirds animados frame a frame em React/Canvas com prévia instantânea de 0ms",
-        "STYLE DNA & ENGENHARIA REVERSA: Análise de vídeos finalizados do YouTube para extração de ritmo de corte, SFX e estilos para replicação",
-        "WORKLOGS EM SUBPASTAS: Memória durável (.galaxycut_agent/) com metas, planos, logs de decisão e snapshots para rollback sem perdas",
-        "BRIEFING INTERATIVO & FORMATOS PERSONALIZADOS: Suporte nativo a 16:9, 9:16, 1:1, 4:5, 21:9 Ultrawide, dimensões livres e modo opcional 'Sem Legendas'",
-        "CENTRAL TOTAL DE EXPORTAÇÃO: 8K Ultra HD a 480p SD, 24 a 120 FPS, H.264, H.265 HEVC, ProRes, WebM e MKV"
+        "DELEGAÇÃO DE SUB-AGENTES: Repasse de tarefas para sub-agentes especializados (Roteiro, Coder de Animação TSX, Sound Design, Visão e Transcrição)"
       ],
       "items_es": [
-        "DIRECTOR PRINCIPAL GALAXYCOPILOT: Agente autónomo de postproducción que opera la línea de tiempo mediante 46 herramientas MCP",
-        "DELEGACIÓN DE SUBAGENTES: Tareas especializadas para subagentes dedicados (Guión, Animación en código TSX, Diseño de sonido y Visión)",
-        "ANIMACIONES EN CÓDIGO: Gráficos y tercios inferiores generados cuadro por cuadro en React/Canvas con vista previa en 0ms",
-        "STYLE DNA: Ingeniería inversa de videos de YouTube para replicación de ritmo y diseño de sonido",
-        "CENTRAL TOTAL DE EXPORTACIÓN: 8K a 480p, 24 a 120 FPS, H.264, H.265 HEVC, ProRes y WebM"
+        "DIRECTOR PRINCIPAL GALAXYCOPILOT: Agente autónomo de postproducción que opera la línea de tiempo mediante 46 herramientas MCP"
       ]
     }
   ]
