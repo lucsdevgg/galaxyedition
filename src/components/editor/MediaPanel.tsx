@@ -92,7 +92,6 @@ export function MediaPanel() {
   const pasteMedia = useProject((s) => s.pasteMedia);
   const clearMediaClipboard = useProject((s) => s.clearMediaClipboard);
 
-  const playhead = usePlayback((s) => s.playhead);
   const openLibPlayer = useLibPlayer((s) => s.open);
   const [importing, setImporting] = useState(0);
   const [confirmRemove, setConfirmRemove] = useState<MediaMeta | null>(null);

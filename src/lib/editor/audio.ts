@@ -12,6 +12,9 @@ interface Chain {
   limiter: DynamicsCompressorNode;
   makeup: GainNode;
   gain: GainNode;
+  lastGain?: number;
+  lastEnhance?: boolean;
+  lastFiltersSig?: string;
 }
 
 export class AudioEngine {
@@ -66,7 +69,7 @@ export class AudioEngine {
       const gain = ctx.createGain();
       gain.gain.value = 1;
       source.connect(hp).connect(comp).connect(limiter).connect(makeup).connect(gain).connect(this.master!);
-      const chain: Chain = { source, hp, comp, limiter, makeup, gain };
+      const chain: Chain = { source, hp, comp, limiter, makeup, gain, lastGain: 1, lastEnhance: false };
       this.linked.set(el, chain);
       this.chains.set(key, chain);
       return chain;
@@ -85,7 +88,7 @@ export class AudioEngine {
     this.chains.delete(key);
   }
 
-  /** Atualiza ganho/filtros estilo OBS por frame sem ruído de clique. */
+  /** Atualiza ganho/filtros estilo OBS por frame sem sobrecarregar a fila DSP do WebAudio */
   update(key: string, opts: { gain: number; enhance: boolean; filters?: AudioFilterConfig }) {
     const c = this.chains.get(key);
     if (!c || !this.ctx) return;
@@ -96,57 +99,97 @@ export class AudioEngine {
     if (opts.filters?.gainDb) {
       effGain *= Math.pow(10, opts.filters.gainDb / 20);
     }
-    c.gain.gain.setTargetAtTime(effGain, t, 0.015);
+    
+    if (c.lastGain === undefined || Math.abs(c.lastGain - effGain) > 0.0005) {
+      c.lastGain = effGain;
+      try {
+        c.gain.gain.cancelScheduledValues(t);
+        c.gain.gain.setValueAtTime(effGain, t);
+      } catch {
+        c.gain.gain.value = effGain;
+      }
+    }
+
+    const filtersSig = JSON.stringify(opts.filters ?? null) + ":" + opts.enhance;
+    if (c.lastFiltersSig === filtersSig) return;
+    c.lastFiltersSig = filtersSig;
 
     const f = opts.filters;
-    if (f && f.enabled) {
-      // 1. Passa-Alta (High-Pass / Corte de Ruído Grave)
-      if (f.highpassEnabled) {
-        c.hp.frequency.setTargetAtTime(Math.max(20, Math.min(1000, f.highpassFrequency || 85)), t, 0.05);
-      } else {
-        c.hp.frequency.setTargetAtTime(20, t, 0.05);
-      }
+    try {
+      if (f && f.enabled) {
+        // 1. Passa-Alta (High-Pass / Corte de Ruído Grave)
+        c.hp.frequency.cancelScheduledValues(t);
+        if (f.highpassEnabled) {
+          c.hp.frequency.setValueAtTime(Math.max(20, Math.min(1000, f.highpassFrequency || 85)), t);
+        } else {
+          c.hp.frequency.setValueAtTime(20, t);
+        }
 
-      // 2. Compressor de Dinâmica (Estilo OBS Studio)
-      if (f.compressorEnabled) {
-        c.comp.threshold.setTargetAtTime(f.compressorThreshold ?? -24, t, 0.05);
-        c.comp.ratio.setTargetAtTime(f.compressorRatio ?? 3.5, t, 0.05);
-        c.comp.attack.setTargetAtTime(Math.max(0.001, (f.compressorAttack ?? 6) / 1000), t, 0.05);
-        c.comp.release.setTargetAtTime(Math.max(0.01, (f.compressorRelease ?? 250) / 1000), t, 0.05);
-        const makeup = Math.pow(10, (f.compressorMakeupGain ?? 2) / 20);
-        c.makeup.gain.setTargetAtTime(makeup, t, 0.05);
-      } else {
-        c.comp.threshold.setTargetAtTime(0, t, 0.05);
-        c.comp.ratio.setTargetAtTime(1, t, 0.05);
-        c.makeup.gain.setTargetAtTime(1, t, 0.05);
-      }
+        // 2. Compressor de Dinâmica (Estilo OBS Studio)
+        c.comp.threshold.cancelScheduledValues(t);
+        c.comp.ratio.cancelScheduledValues(t);
+        c.comp.attack.cancelScheduledValues(t);
+        c.comp.release.cancelScheduledValues(t);
+        c.makeup.gain.cancelScheduledValues(t);
+        if (f.compressorEnabled) {
+          c.comp.threshold.setValueAtTime(f.compressorThreshold ?? -24, t);
+          c.comp.ratio.setValueAtTime(f.compressorRatio ?? 3.5, t);
+          c.comp.attack.setValueAtTime(Math.max(0.001, (f.compressorAttack ?? 6) / 1000), t);
+          c.comp.release.setValueAtTime(Math.max(0.01, (f.compressorRelease ?? 250) / 1000), t);
+          const makeup = Math.pow(10, (f.compressorMakeupGain ?? 2) / 20);
+          c.makeup.gain.setValueAtTime(makeup, t);
+        } else {
+          c.comp.threshold.setValueAtTime(0, t);
+          c.comp.ratio.setValueAtTime(1, t);
+          c.makeup.gain.setValueAtTime(1, t);
+        }
 
-      // 3. Limitador de Picos (Evita Distorção / Limiter)
-      if (f.limiterEnabled) {
-        c.limiter.threshold.setTargetAtTime(f.limiterThreshold ?? -1.5, t, 0.05);
-        c.limiter.release.setTargetAtTime(Math.max(0.01, (f.limiterRelease ?? 100) / 1000), t, 0.05);
+        // 3. Limitador de Picos (Evita Distorção / Limiter)
+        c.limiter.threshold.cancelScheduledValues(t);
+        c.limiter.release.cancelScheduledValues(t);
+        if (f.limiterEnabled) {
+          c.limiter.threshold.setValueAtTime(f.limiterThreshold ?? -1.5, t);
+          c.limiter.release.setValueAtTime(Math.max(0.01, (f.limiterRelease ?? 100) / 1000), t);
+        } else {
+          c.limiter.threshold.setValueAtTime(0, t);
+        }
+      } else if (opts.enhance) {
+        // Padrão OBS Voz Clara
+        c.hp.frequency.cancelScheduledValues(t);
+        c.hp.frequency.setValueAtTime(85, t);
+        c.comp.threshold.cancelScheduledValues(t);
+        c.comp.threshold.setValueAtTime(-24, t);
+        c.comp.knee.cancelScheduledValues(t);
+        c.comp.knee.setValueAtTime(14, t);
+        c.comp.ratio.cancelScheduledValues(t);
+        c.comp.ratio.setValueAtTime(3.5, t);
+        c.comp.attack.cancelScheduledValues(t);
+        c.comp.attack.setValueAtTime(0.006, t);
+        c.comp.release.cancelScheduledValues(t);
+        c.comp.release.setValueAtTime(0.25, t);
+        c.makeup.gain.cancelScheduledValues(t);
+        c.makeup.gain.setValueAtTime(1.2, t);
+        c.limiter.threshold.cancelScheduledValues(t);
+        c.limiter.threshold.setValueAtTime(-1.5, t);
+        c.limiter.release.cancelScheduledValues(t);
+        c.limiter.release.setValueAtTime(0.1, t);
       } else {
-        c.limiter.threshold.setTargetAtTime(0, t, 0.05);
+        // Bypass neutro
+        c.hp.frequency.cancelScheduledValues(t);
+        c.hp.frequency.setValueAtTime(20, t);
+        c.comp.threshold.cancelScheduledValues(t);
+        c.comp.threshold.setValueAtTime(0, t);
+        c.comp.knee.cancelScheduledValues(t);
+        c.comp.knee.setValueAtTime(0, t);
+        c.comp.ratio.cancelScheduledValues(t);
+        c.comp.ratio.setValueAtTime(1, t);
+        c.makeup.gain.cancelScheduledValues(t);
+        c.makeup.gain.setValueAtTime(1, t);
+        c.limiter.threshold.cancelScheduledValues(t);
+        c.limiter.threshold.setValueAtTime(0, t);
       }
-    } else if (opts.enhance) {
-      // Padrão OBS Voz Clara
-      c.hp.frequency.setTargetAtTime(85, t, 0.05); // corta ruído grave
-      c.comp.threshold.setTargetAtTime(-24, t, 0.05);
-      c.comp.knee.setTargetAtTime(14, t, 0.05);
-      c.comp.ratio.setTargetAtTime(3.5, t, 0.05);
-      c.comp.attack.setTargetAtTime(0.006, t, 0.05);
-      c.comp.release.setTargetAtTime(0.25, t, 0.05);
-      c.makeup.gain.setTargetAtTime(1.2, t, 0.05);
-      c.limiter.threshold.setTargetAtTime(-1.5, t, 0.05);
-      c.limiter.release.setTargetAtTime(0.1, t, 0.05);
-    } else {
-      // Bypass neutro
-      c.hp.frequency.setTargetAtTime(20, t, 0.05);
-      c.comp.threshold.setTargetAtTime(0, t, 0.05);
-      c.comp.knee.setTargetAtTime(0, t, 0.05);
-      c.comp.ratio.setTargetAtTime(1, t, 0.05);
-      c.makeup.gain.setTargetAtTime(1, t, 0.05);
-      c.limiter.threshold.setTargetAtTime(0, t, 0.05);
+    } catch {
+      /* noop */
     }
   }
 
