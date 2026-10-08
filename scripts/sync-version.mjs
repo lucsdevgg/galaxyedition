@@ -10,7 +10,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const data = JSON.parse(await readFile(join(root, "src/lib/editor/changelog.json"), "utf8"));
 
 const out = {
-  name: "GalaxyCut",
+  name: "GalaxyCut AI",
   version: data.version,
   changelog: data.entries,
   date: new Date().toISOString(),

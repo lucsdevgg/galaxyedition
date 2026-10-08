@@ -1,11 +1,13 @@
 {
-  "name": "galaxycut-ai-desktop",
-  "version": "8.2.0",
+  "name": "galaxycut-ai",
+  "version": "1.0.0",
   "description": "GalaxyCut AI — Autonomous Agentic Video Editor",
+  "author": "Lucas Gabriel <lucasgabrieldevgg@users.noreply.github.com>",
+  "homepage": "https://github.com/lucasgabrieldevgg/galaxycut-ai",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "dist:linux": "electron-builder --linux AppImage",
+    "dist:linux": "electron-builder --linux",
     "dist:win": "electron-builder --win nsis",
     "dist:mac": "electron-builder --mac dmg",
     "dist:all": "electron-builder -mwl"
@@ -13,9 +15,16 @@
   "build": {
     "appId": "app.galaxycut.ai",
     "productName": "GalaxyCut AI",
+    "executableName": "galaxycut-ai",
     "copyright": "Copyright © 2026 Lucas Gabriel Dev",
     "directories": {
       "output": "release"
+    },
+    "artifactName": "GalaxyCut-AI-${version}.${ext}",
+    "publish": {
+      "provider": "github",
+      "owner": "lucasgabrieldevgg",
+      "repo": "galaxycut-ai"
     },
     "files": [
       "main.js",
@@ -25,8 +34,10 @@
     ],
     "linux": {
       "target": [
-        "AppImage"
+        "AppImage",
+        "tar.gz"
       ],
+      "maintainer": "Lucas Gabriel <lucasgabrieldevgg@users.noreply.github.com>",
       "category": "AudioVideo",
       "icon": "icons/icon.png"
     },
@@ -47,5 +58,8 @@
   "devDependencies": {
     "electron": "^34.0.0",
     "electron-builder": "^25.1.8"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.9"
   }
 }

@@ -106,22 +106,28 @@ export class StyleDnaEngine {
   private readonly storageKey = 'galaxycut_saved_styles';
 
   public getAllStyles(): StyleDnaMetrics[] {
-    const raw = localStorage.getItem(this.storageKey);
+    if (typeof window === 'undefined' || typeof localStorage === 'undefined') return DEFAULT_STYLE_PRESETS;
     let custom: StyleDnaMetrics[] = [];
-    if (raw) {
-      try {
+    try {
+      const raw = localStorage.getItem(this.storageKey);
+      if (raw) {
         custom = JSON.parse(raw);
-      } catch {
-        custom = [];
       }
+    } catch {
+      custom = [];
     }
     return [...DEFAULT_STYLE_PRESETS, ...custom];
   }
 
   public saveStyle(style: StyleDnaMetrics): void {
-    const all = this.getAllStyles().filter((s) => s.id !== style.id && s.sourceType !== 'custom_preset');
-    all.push(style);
-    localStorage.setItem(this.storageKey, JSON.stringify(all));
+    if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
+    try {
+      const all = this.getAllStyles().filter((s) => s.id !== style.id && s.sourceType !== 'custom_preset');
+      all.push(style);
+      localStorage.setItem(this.storageKey, JSON.stringify(all));
+    } catch {
+      /* noop */
+    }
   }
 
   public extractDnaFromProject(

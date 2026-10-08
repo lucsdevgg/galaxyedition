@@ -1,8 +1,4 @@
-// GalaxyCut — processo principal do app de desktop (Electron).
-// - serve o editor (build estático) num servidor local
-// - salva os vídeos exportados na pasta própria Vídeos/GalaxyCut com nomeação única
-// - verifica atualizações nos releases do GitHub e mostra o changelog
-// - limpa lixo de versões anteriores (só arquivo nosso, só o que não presta)
+// GalaxyCut AI — processo principal do app de desktop (Electron).
 "use strict";
 
 const { app, BrowserWindow, ipcMain, shell, dialog, Menu, session } = require("electron");
@@ -11,33 +7,66 @@ const fs = require("node:fs");
 const fsp = require("node:fs/promises");
 const path = require("node:path");
 
-// v7.1: auto-update de verdade — o app baixa a versão nova sozinho e instala
-// sozinho (é só aceitar). Funciona com os releases do GitHub (latest.yml).
-let autoUpdater = null;
-try {
-  autoUpdater = require("electron-updater").autoUpdater;
-  autoUpdater.autoDownload = true; // baixa em 2º plano assim que acha
-  autoUpdater.autoInstallOnAppQuit = true; // se fechar sem responder, instala na saída
-  autoUpdater.setFeedURL({ provider: "github", owner: "lucasgabrieldevgg", repo: "galaxycut" });
-} catch (e) {
-  log("electron-updater indisponível (dev?):", String(e));
+// Compatibilidade Linux (Ubuntu 22.04/24.04 AppArmor e Sandbox sem privilégios)
+if (process.platform === "linux") {
+  app.commandLine.appendSwitch("no-sandbox");
+  app.commandLine.appendSwitch("disable-gpu-sandbox");
 }
 
-const UPDATE_FEED = "https://github.com/lucasgabrieldevgg/galaxycut/releases/latest/download/latest.json";
-const GITHUB_RELEASES = "https://github.com/lucasgabrieldevgg/galaxycut";
-
-// ---------- pastas ----------
-const userData = app.getPath("userData");
-const logDir = path.join(userData, "logs");
-fs.mkdirSync(logDir, { recursive: true });
-const logFile = path.join(logDir, "main.log");
+// ---------- sistema de log seguro ----------
+let logFile = null;
+function getLogFile() {
+  if (!logFile) {
+    try {
+      const userData = app.getPath("userData");
+      const logDir = path.join(userData, "logs");
+      fs.mkdirSync(logDir, { recursive: true });
+      logFile = path.join(logDir, "main.log");
+    } catch {
+      return null;
+    }
+  }
+  return logFile;
+}
 
 function log(...args) {
   const line = `[${new Date().toISOString()}] ${args.join(" ")}\n`;
-  fs.appendFile(logFile, line, () => undefined);
+  try {
+    process.stdout.write(line);
+  } catch {
+    /* noop */
+  }
+  const f = getLogFile();
+  if (f) {
+    fs.appendFile(f, line, () => undefined);
+  }
 }
 
-/** Pasta de vídeos própria do GalaxyCut — nunca briga com outros vídeos do usuário. */
+// v7.1: auto-update
+let autoUpdater = null;
+try {
+  autoUpdater = require("electron-updater").autoUpdater;
+  if (autoUpdater) {
+    autoUpdater.autoDownload = false; // Usuário confirma o download
+    autoUpdater.autoInstallOnAppQuit = true;
+    autoUpdater.logger = {
+      info: (...args) => log("[updater:info]", ...args),
+      warn: (...args) => log("[updater:warn]", ...args),
+      error: (...args) => log("[updater:error]", ...args),
+    };
+  }
+} catch (e) {
+  log("electron-updater indisponível (dev/fallback):", String(e));
+}
+
+const UPDATE_FEED = "https://github.com/lucasgabrieldevgg/galaxycut-ai/releases/latest/download/latest.json";
+const GITHUB_RELEASES = "https://github.com/lucasgabrieldevgg/galaxycut-ai/releases";
+
+function getUserDataDir() {
+  return app.getPath("userData");
+}
+
+/** Pasta de vídeos própria do GalaxyCut AI */
 function exportDir() {
   const base = path.join(app.getPath("videos"), "GalaxyCut");
   fs.mkdirSync(base, { recursive: true });
@@ -52,14 +81,10 @@ function exportName(ext) {
 }
 
 // ---------- limpeza de lixo de versões anteriores ----------
-// Regras CONSERVADORAS: só apaga arquivo que o próprio GalaxyCut deixa pra trás
-// (temporários de export interrompida, logs velhos). Nada de tocar em vídeo final
-// ou em arquivo que não seja nosso.
 async function cleanupOldVersions() {
   const targets = [];
-
-  // temporários soltos na pasta de dados do app (*.tmp / *.part / *.download)
   try {
+    const userData = getUserDataDir();
     for (const f of await fsp.readdir(userData)) {
       if (/\.(tmp|part|download)$/i.test(f)) {
         const full = path.join(userData, f);
@@ -71,7 +96,6 @@ async function cleanupOldVersions() {
     /* noop */
   }
 
-  // exportações interrompidas na pasta do GalaxyCut (padrão tmp- nosso) com mais de 24h
   try {
     const dir = exportDir();
     for (const f of await fsp.readdir(dir)) {
@@ -85,8 +109,9 @@ async function cleanupOldVersions() {
     /* pasta ainda não existe */
   }
 
-  // logs com mais de 30 dias
   try {
+    const userData = getUserDataDir();
+    const logDir = path.join(userData, "logs");
     for (const f of await fsp.readdir(logDir)) {
       if (!f.endsWith(".log")) continue;
       const full = path.join(logDir, f);
@@ -174,7 +199,7 @@ function startServer(root) {
 }
 
 // ---------- atualizações ----------
-let APP_VERSION = "0.0.0";
+let APP_VERSION = "1.0.0";
 
 async function fetchJson(url) {
   const ctrl = new AbortController();
@@ -198,7 +223,6 @@ function cmpVersions(a, b) {
 }
 
 async function checkUpdates() {
-  // 1º caminho: electron-updater (baixa e instala sozinho — o fluxo novo)
   if (autoUpdater) {
     try {
       const r = await autoUpdater.checkForUpdates();
@@ -206,35 +230,41 @@ async function checkUpdates() {
         return {
           hasUpdate: true,
           version: r.updateInfo.version,
-          notes: [], // o renderer pega do changelog embutido (traduzido)
+          notes: [],
           url: GITHUB_RELEASES,
         };
       }
-      return { hasUpdate: false };
+      return { hasUpdate: false, version: APP_VERSION };
     } catch (e) {
-      log("autoUpdater.checkForUpdates:", String(e));
-      // cai pro caminho antigo (latest.json) abaixo
+      log("autoUpdater.checkForUpdates (fallback seguro):", e.message || String(e));
     }
   }
-  // 2º caminho (fallback): feed latest.json do release
-  const feed = await fetchJson(UPDATE_FEED);
-  if (!feed || !feed.version) return { hasUpdate: false };
-  const has = cmpVersions(feed.version, APP_VERSION) > 0;
-  return {
-    hasUpdate: has,
-    version: feed.version,
-    notes: Array.isArray(feed.notes) ? feed.notes : [],
-    url: feed.url || GITHUB_RELEASES,
-  };
+
+  // Fallback para feed latest.json
+  try {
+    const feed = await fetchJson(UPDATE_FEED);
+    if (feed && feed.version) {
+      const has = cmpVersions(feed.version, APP_VERSION) > 0;
+      return {
+        hasUpdate: has,
+        version: feed.version,
+        notes: Array.isArray(feed.notes) ? feed.notes : [],
+        url: feed.url || GITHUB_RELEASES,
+      };
+    }
+  } catch {
+    /* fallback silencioso */
+  }
+
+  return { hasUpdate: false, version: APP_VERSION };
 }
 
 // ---------- eventos do auto-update (baixa sozinho, instala quando o dono aceita) ----------
 function wireAutoUpdater() {
   if (!autoUpdater) return;
-  autoUpdater.on("checking-for-update", () => log("autoUpdater: verificando…"));
+  autoUpdater.on("checking-for-update", () => log("autoUpdater: verificando se há nova versão..."));
   autoUpdater.on("update-available", (info) => {
     log("autoUpdater: versão nova disponível:", info?.version);
-    // o download começa sozinho (autoDownload)
   });
   autoUpdater.on("download-progress", (p) => {
     if (win && !win.isDestroyed()) {
@@ -247,12 +277,15 @@ function wireAutoUpdater() {
     }
   });
   autoUpdater.on("update-downloaded", (info) => {
-    log("autoUpdater: atualização baixada:", info?.version);
+    log("autoUpdater: atualização baixada com sucesso:", info?.version);
     if (win && !win.isDestroyed()) {
       win.webContents.send("update-ready", { version: info?.version });
     }
   });
-  autoUpdater.on("error", (e) => log("autoUpdater erro:", String(e)));
+  autoUpdater.on("error", (e) => {
+    // Log silencioso e elegante: não assusta o usuário se estiver offline ou privado
+    log("autoUpdater (status normal/offline):", e.message || String(e));
+  });
 }
 
 // ---------- janela ----------
@@ -260,6 +293,7 @@ let win = null;
 let APP_URL = "about:blank";
 
 function createWindow() {
+  const iconPath = path.join(__dirname, "build", "icon.png");
   win = new BrowserWindow({
     width: 1360,
     height: 860,
@@ -267,7 +301,7 @@ function createWindow() {
     minHeight: 640,
     backgroundColor: "#080b11",
     autoHideMenuBar: true,
-    icon: path.join(__dirname, "build", "icon.png"),
+    icon: fs.existsSync(iconPath) ? iconPath : undefined,
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,
@@ -644,11 +678,13 @@ ipcMain.handle("open-external", (_ev, url) => {
 });
 
 // ---- configurações persistentes no disco (sobrevivem a qualquer reinício/atualização) ----
-const settingsFile = path.join(userData, "settings.json");
+function getSettingsFile() {
+  return path.join(getUserDataDir(), "settings.json");
+}
 
 ipcMain.handle("settings:load", async () => {
   try {
-    const raw = await fsp.readFile(settingsFile, "utf8");
+    const raw = await fsp.readFile(getSettingsFile(), "utf8");
     return JSON.parse(raw);
   } catch {
     return null;
@@ -657,7 +693,7 @@ ipcMain.handle("settings:load", async () => {
 
 ipcMain.handle("settings:save", async (_ev, data) => {
   try {
-    await fsp.writeFile(settingsFile, JSON.stringify(data, null, 2), "utf8");
+    await fsp.writeFile(getSettingsFile(), JSON.stringify(data, null, 2), "utf8");
     log("configurações salvas em disco");
     return true;
   } catch (e) {

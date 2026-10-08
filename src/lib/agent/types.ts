@@ -49,9 +49,21 @@ export interface AgentChatMessage {
   clarification?: AgentClarificationQuestion;
 }
 
+export type AIProvider = 'anthropic' | 'openai' | 'gemini' | 'groq' | 'deepseek' | 'mistral' | 'openrouter' | 'ollama_local';
+
+export interface ProviderModelCatalogItem {
+  id: string;
+  name: string;
+  provider: AIProvider;
+  contextWindow: string;
+  category: 'flagship' | 'fast' | 'reasoning' | 'vision' | 'audio' | 'coding';
+  badge: string;
+  description: string;
+}
+
 export interface SubAgentAPIConfig {
   role: SubAgentRole;
-  provider: 'anthropic' | 'openai' | 'gemini' | 'groq' | 'deepseek' | 'ollama_local';
+  provider: AIProvider;
   apiKey?: string;
   modelName: string;
   endpointUrl?: string;

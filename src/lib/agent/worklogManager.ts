@@ -24,17 +24,18 @@ export class WorklogManager {
   }
 
   public getCurrentSession(): AgentWorklogSession | null {
+    if (typeof window === 'undefined' || typeof localStorage === 'undefined') return this.currentSession;
     if (!this.currentSession) {
-      const lastSessionId = localStorage.getItem('galaxycut_agent_active_session');
-      if (lastSessionId) {
-        const raw = localStorage.getItem(`${this.storagePrefix}${lastSessionId}`);
-        if (raw) {
-          try {
+      try {
+        const lastSessionId = localStorage.getItem('galaxycut_agent_active_session');
+        if (lastSessionId) {
+          const raw = localStorage.getItem(`${this.storagePrefix}${lastSessionId}`);
+          if (raw) {
             this.currentSession = JSON.parse(raw);
-          } catch {
-            this.currentSession = null;
           }
         }
+      } catch {
+        this.currentSession = null;
       }
     }
     return this.currentSession;
@@ -79,8 +80,13 @@ export class WorklogManager {
     const snapshotId = `snap_${Date.now()}`;
     const serialized = JSON.stringify(timelineData);
     
-    // Save snapshot content in storage
-    localStorage.setItem(`galaxycut_snapshot_${snapshotId}`, serialized);
+    if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem(`galaxycut_snapshot_${snapshotId}`, serialized);
+      } catch {
+        /* noop */
+      }
+    }
     
     if (this.currentSession) {
       this.currentSession.snapshots.push({
@@ -95,9 +101,10 @@ export class WorklogManager {
   }
 
   public getSnapshotData(snapshotId: string): any | null {
-    const raw = localStorage.getItem(`galaxycut_snapshot_${snapshotId}`);
-    if (!raw) return null;
+    if (typeof window === 'undefined' || typeof localStorage === 'undefined') return null;
     try {
+      const raw = localStorage.getItem(`galaxycut_snapshot_${snapshotId}`);
+      if (!raw) return null;
       return JSON.parse(raw);
     } catch {
       return null;
@@ -130,12 +137,17 @@ export class WorklogManager {
   }
 
   private persist(): void {
-    if (this.currentSession) {
-      localStorage.setItem('galaxycut_agent_active_session', this.currentSession.sessionId);
-      localStorage.setItem(
-        `${this.storagePrefix}${this.currentSession.sessionId}`,
-        JSON.stringify(this.currentSession)
-      );
+    if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
+    try {
+      if (this.currentSession) {
+        localStorage.setItem('galaxycut_agent_active_session', this.currentSession.sessionId);
+        localStorage.setItem(
+          `${this.storagePrefix}${this.currentSession.sessionId}`,
+          JSON.stringify(this.currentSession)
+        );
+      }
+    } catch {
+      /* noop */
     }
   }
 }
