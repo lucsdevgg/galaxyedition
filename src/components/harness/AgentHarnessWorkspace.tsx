@@ -7,6 +7,7 @@ import { TimelineCodeView, TimelineClipItem } from './TimelineCodeView';
 import { SessionWorklogViewer } from './SessionWorklogViewer';
 import { TerminalConsole } from './TerminalConsole';
 import { RemotionCodeStudio } from '@/components/agent/RemotionCodeStudio';
+import { StyleDnaPanel } from './StyleDnaPanel';
 import { StyleDnaStudioModal } from '@/components/agent/StyleDnaStudioModal';
 import { ModelHubModal } from '@/components/agent/ModelHubModal';
 import { ExportHubModal } from '@/components/agent/ExportHubModal';
@@ -79,7 +80,8 @@ export function AgentHarnessWorkspace({
         activeView={activeView}
         onSelectView={(v) => {
           if (v === 'style_dna') {
-            setIsStyleDnaOpen(true);
+            setRightInspectorTab('style_dna');
+            setActiveView('harness');
           } else {
             setActiveView(v);
           }
@@ -193,6 +195,7 @@ export function AgentHarnessWorkspace({
                   {[
                     { id: 'timeline' as const, label: 'Timeline as Code', icon: Layers },
                     { id: 'remotion' as const, label: 'Remotion Studio', icon: Code2 },
+                    { id: 'style_dna' as const, label: 'Style DNA', icon: Dna },
                     { id: 'worklogs' as const, label: 'Session Memory', icon: FileText },
                     { id: 'terminal' as const, label: 'CLI Console', icon: Terminal },
                   ].map((tab) => {
@@ -222,6 +225,7 @@ export function AgentHarnessWorkspace({
                     <TimelineCodeView initialClips={timelineClips} aspectRatio={aspectRatio} />
                   )}
                   {rightInspectorTab === 'remotion' && <RemotionCodeStudio />}
+                  {rightInspectorTab === 'style_dna' && <StyleDnaPanel />}
                   {rightInspectorTab === 'worklogs' && <SessionWorklogViewer />}
                   {rightInspectorTab === 'terminal' && <TerminalConsole />}
                 </div>

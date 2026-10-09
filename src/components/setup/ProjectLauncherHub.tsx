@@ -50,7 +50,7 @@ export function ProjectLauncherHub({
 
   // Real projects list from storage
   const [recentProjects, setRecentProjects] = useState<{ id: string; name: string; date: string; clipsCount: number }[]>([]);
-  const [configuredPrimaryModel, setConfiguredPrimaryModel] = useState<string>('DeepSeek-V3 / Claude 3.7');
+  const [configuredPrimaryModel, setConfiguredPrimaryModel] = useState<string>('Nenhum modelo configurado');
   const [updateStatus, setUpdateStatus] = useState<string | null>(null);
 
   useEffect(() => {
@@ -58,7 +58,7 @@ export function ProjectLauncherHub({
       const savedConfig = localStorage.getItem('galaxycut_agent_master_config');
       if (savedConfig) {
         const parsed = JSON.parse(savedConfig);
-        if (parsed.mainDirector?.modelName) {
+        if (parsed.mainDirector?.modelName && (parsed.mainDirector?.apiKey || parsed.mainDirector?.provider === 'ollama_local')) {
           setConfiguredPrimaryModel(`${parsed.mainDirector.modelName} (${parsed.mainDirector.provider})`);
         }
       }

@@ -372,39 +372,12 @@ export function getModelsForProvider(provider: AIProvider, searchQuery: string =
 export const DEFAULT_AGENT_CONFIG: AIAgentMasterConfig = {
   mainDirector: {
     role: 'director',
-    provider: 'anthropic',
-    modelName: 'claude-3-5-sonnet-20241022',
+    provider: 'deepseek',
+    modelName: '',
   },
-  delegatedSubAgents: [
-    {
-      role: 'research_script',
-      provider: 'openai',
-      modelName: 'gpt-4o',
-    },
-    {
-      role: 'motion_graphics_coder',
-      provider: 'anthropic',
-      modelName: 'claude-3-5-sonnet-20241022',
-    },
-    {
-      role: 'sound_designer',
-      provider: 'gemini',
-      modelName: 'gemini-2.0-flash',
-    },
-    {
-      role: 'vision_reviewer',
-      provider: 'gemini',
-      modelName: 'gemini-2.0-flash',
-    },
-    {
-      role: 'audio_transcriber',
-      provider: 'groq',
-      modelName: 'whisper-large-v3',
-    },
-  ],
-  primaryLocalModelId: 'whisper_tiny_offline',
+  delegatedSubAgents: [],
   thinkingLevel: 'balanced_director',
-  autoExportOnFinish: true,
+  autoExportOnFinish: false,
   exportSettings: {
     resolution: '1080p',
     aspectRatio: '16:9',
@@ -412,7 +385,7 @@ export const DEFAULT_AGENT_CONFIG: AIAgentMasterConfig = {
     codec: 'h264',
     bitrateMbps: 25,
     outputDirectory: '/home/user/Videos/GalaxyCut_Exports',
-    filename: 'meu_video_editado.mp4',
+    filename: 'video_editado.mp4',
     generateThumbnail: true,
   },
   autoUpdateEnabled: true,

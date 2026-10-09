@@ -18,6 +18,8 @@ import {
 interface ModelHubModalProps {
   isOpen: boolean;
   onClose: () => void;
+  currentConfig?: AIAgentMasterConfig;
+  onSaveConfig?: (config: AIAgentMasterConfig) => void;
 }
 
 interface ModelSearchPickerProps {
@@ -180,8 +182,8 @@ function ModelSearchPicker({
   );
 }
 
-export function ModelHubModal({ isOpen, onClose }: ModelHubModalProps) {
-  const [config, setConfig] = useState<AIAgentMasterConfig>(subAgentRouter.getConfig());
+export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig }: ModelHubModalProps) {
+  const [config, setConfig] = useState<AIAgentMasterConfig>(currentConfig || subAgentRouter.getConfig());
   const [localModels, setLocalModels] = useState(LOCAL_MODELS_CATALOG);
   const [activeTab, setActiveTab] = useState<'apis' | 'subagents' | 'local_models' | 'thinking'>('apis');
   const [savedSuccess, setSavedSuccess] = useState(false);
@@ -190,6 +192,9 @@ export function ModelHubModal({ isOpen, onClose }: ModelHubModalProps) {
 
   const handleSave = () => {
     subAgentRouter.updateConfig(config);
+    if (onSaveConfig) {
+      onSaveConfig(config);
+    }
     setSavedSuccess(true);
     setTimeout(() => {
       setSavedSuccess(false);

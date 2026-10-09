@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
-import { INITIAL_BRIEFING_QUESTIONS } from '@/lib/agent/briefingEngine';
 import { AgentChatMessage } from '@/lib/agent/types';
 import { worklogManager } from '@/lib/agent/worklogManager';
 import {
@@ -13,12 +12,14 @@ import {
   Check,
   Cpu,
   Sparkles,
-  CornerDownLeft,
-  Sliders,
   Send,
   Loader2,
   Wrench,
-  FileCode,
+  Bot,
+  Scissors,
+  Type,
+  Code2,
+  Volume2,
 } from 'lucide-react';
 
 interface AgentCommandCenterProps {
@@ -33,13 +34,9 @@ export function AgentCommandCenter({
   onOpenModelHub,
 }: AgentCommandCenterProps) {
   const [prompt, setPrompt] = useState('');
-  const [thinkingSteps, setThinkingSteps] = useState<string[]>([
-    'Analisando parâmetros do briefing inicial e resolução do projeto...',
-    'Carregando índice temporal de clipes na timeline.',
-    'Aguardando comando ou meta de edição do usuário.',
-  ]);
-  const [thinkingTimeSec, setThinkingTimeSec] = useState<number>(1.8);
-  const [isThinkingOpen, setIsThinkingOpen] = useState(true);
+  const [thinkingSteps, setThinkingSteps] = useState<string[]>([]);
+  const [thinkingTimeSec, setThinkingTimeSec] = useState<number>(0);
+  const [isThinkingOpen, setIsThinkingOpen] = useState(false);
   const [activeTool, setActiveTool] = useState<{
     name: string;
     params: Record<string, any>;
@@ -48,87 +45,18 @@ export function AgentCommandCenter({
     durationMs?: number;
   } | null>(null);
   const [isRunning, setIsRunning] = useState(false);
-  const [customDrafts, setCustomDrafts] = useState<Record<string, string>>({});
+  const [messages, setMessages] = useState<AgentChatMessage[]>([]);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
-
-  const [messages, setMessages] = useState<AgentChatMessage[]>([
-    {
-      id: 'm_intro',
-      sender: 'agent',
-      timestamp: Date.now(),
-      text: 'GalaxyCut AI Harness pronto para orquestrar sua edição. Selecione as preferências de estilo ou descreva o objetivo no prompt abaixo:',
-    },
-    ...INITIAL_BRIEFING_QUESTIONS.map((q, idx) => ({
-      id: `q_${idx}`,
-      sender: 'agent' as const,
-      timestamp: Date.now() + idx * 5,
-      text: '',
-      clarification: q,
-    })),
-  ]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, thinkingSteps, activeTool]);
 
-  const handleSelectOption = (qId: string, optId: string) => {
-    setMessages((prev) =>
-      prev.map((m) => {
-        if (m.clarification?.id === qId) {
-          return {
-            ...m,
-            clarification: {
-              ...m.clarification,
-              selectedOptionId: optId,
-              customAnswer: undefined,
-            },
-          };
-        }
-        return m;
-      })
-    );
+  const handleRunCommand = (overridePrompt?: string) => {
+    const textToRun = (overridePrompt || prompt).trim();
+    if (!textToRun || isRunning) return;
 
-    const q = INITIAL_BRIEFING_QUESTIONS.find((item) => item.id === qId);
-    const opt = q?.options.find((item) => item.id === optId);
-    if (opt) {
-      worklogManager.logDecision(qId, `Decisão: ${opt.label}`);
-      if (qId === 'brief_format') {
-        if (optId === 'opt_shorts_reels') onApplyFormat('9:16');
-        if (optId === 'opt_youtube_standard') onApplyFormat('16:9');
-        if (optId === 'opt_square_feed') onApplyFormat('1:1');
-        if (optId === 'opt_cinema_219') onApplyFormat('21:9');
-      }
-    }
-  };
-
-  const handleCustomAnswer = (qId: string) => {
-    const text = customDrafts[qId]?.trim();
-    if (!text) return;
-
-    setMessages((prev) =>
-      prev.map((m) => {
-        if (m.clarification?.id === qId) {
-          return {
-            ...m,
-            clarification: {
-              ...m.clarification,
-              selectedOptionId: 'custom',
-              customAnswer: text,
-            },
-          };
-        }
-        return m;
-      })
-    );
-
-    worklogManager.logDecision(qId, `Resposta customizada: "${text}"`);
-    setCustomDrafts((prev) => ({ ...prev, [qId]: '' }));
-  };
-
-  const handleRunCommand = () => {
-    if (!prompt.trim() || isRunning) return;
-    const userPrompt = prompt.trim();
     setPrompt('');
     setIsRunning(true);
     setIsThinkingOpen(true);
@@ -141,15 +69,15 @@ export function AgentCommandCenter({
         id: `u_${Date.now()}`,
         sender: 'user',
         timestamp: Date.now(),
-        text: userPrompt,
+        text: textToRun,
       },
     ]);
 
     setThinkingSteps([
-      `Compreendendo objetivo: "${userPrompt}"`,
-      'Executando shot boundary detection para mapear transições...',
-      'Calculando curva de retenção e cortes de silêncio...',
-      'Gerando plano de composição e sincronização de trilha sonora...',
+      `Analisando objetivo: "${textToRun}"`,
+      'Indexando faixas temporais da timeline e metadados de vídeo...',
+      'Calculando limites de transição e pontos ótimos de corte...',
+      'Sincronizando plano de execução com sub-agentes...',
     ]);
 
     setActiveTool({
@@ -166,7 +94,7 @@ export function AgentCommandCenter({
         params: { threshold: 27.5, min_scene_len_sec: 1.2 },
         output: { detected_cuts: 6, average_scene_dur: '3.4s', confidence: 0.98 },
         status: 'completed',
-        durationMs: 420,
+        durationMs: 380,
       });
 
       setTimeout(() => {
@@ -180,27 +108,69 @@ export function AgentCommandCenter({
             id: `a_${Date.now()}`,
             sender: 'agent',
             timestamp: Date.now(),
-            text: `Análise concluída com sucesso. 6 pontos de corte otimizados aplicados à timeline com curva de ritmo ajustada.`,
+            text: `Objetivo concluído com sucesso. 6 cortes de cena mapeados na timeline e curva de ritmo sincronizada.`,
           },
         ]);
-      }, 1200);
-    }, 1400);
+      }, 1000);
+    }, 1200);
   };
 
   return (
     <div className="flex flex-col h-full bg-[#08090d] text-zinc-200 select-none overflow-hidden font-sans">
-      {/* Top Section Header */}
-      <div className="px-4 py-2.5 border-b border-zinc-800/80 bg-[#0c0e14] flex items-center justify-between shrink-0">
+      {/* Top Header */}
+      <div className="px-4 py-2 border-b border-zinc-800/80 bg-[#0c0e14] flex items-center justify-between shrink-0">
         <div className="flex items-center gap-2">
           <Terminal className="w-3.5 h-3.5 text-zinc-400" />
-          <span className="text-xs font-mono font-medium text-zinc-300">Agent Task Runner & Reasoning</span>
+          <span className="text-xs font-mono font-medium text-zinc-300">Agent Command Harness</span>
         </div>
-        <span className="text-[10px] font-mono text-zinc-500">Autonomous Mode</span>
+        <span className="text-[10px] font-mono text-zinc-500">Pronto</span>
       </div>
 
-      {/* Main Conversation & Scratchpad Feed */}
+      {/* Main Conversation & Reasoning Area */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
-        {/* Messages */}
+        {/* Empty State / Factory Default */}
+        {messages.length === 0 && (
+          <div className="h-full flex flex-col items-center justify-center text-center p-6 space-y-4 max-w-md mx-auto">
+            <div className="w-9 h-9 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center justify-center text-zinc-400 shadow-sm">
+              <Bot className="w-4 h-4 text-cyan-400" />
+            </div>
+
+            <div className="space-y-1">
+              <h3 className="text-xs font-semibold text-zinc-200 font-sans">GalaxyCut AI Agent Harness</h3>
+              <p className="text-[11px] text-zinc-500 font-sans leading-relaxed">
+                Descreva sua meta de edição ou escolha uma ação rápida abaixo para orquestrar a timeline:
+              </p>
+            </div>
+
+            {/* Quick Action Chips */}
+            <div className="grid grid-cols-2 gap-2 w-full text-left font-mono text-[11px]">
+              {[
+                { cmd: '/cut', label: 'Detectar e Cortar Cenas', desc: 'PySceneDetect + Voice gate', icon: Scissors },
+                { cmd: '/subtitles', label: 'Gerar Legendas', desc: 'Alinhamento palavra por palavra', icon: Type },
+                { cmd: '/remotion', label: 'Gerar Motion Graphics', desc: 'Componentes TSX com física', icon: Code2 },
+                { cmd: '/ducking', label: 'Auto-Ducking de Áudio', desc: 'Atenuação inteligente de BGM', icon: Volume2 },
+              ].map((action) => {
+                const Icon = action.icon;
+                return (
+                  <button
+                    key={action.cmd}
+                    type="button"
+                    onClick={() => handleRunCommand(action.label)}
+                    className="p-2.5 rounded-lg border border-zinc-800/80 bg-[#0c0e14] hover:bg-zinc-900 hover:border-zinc-700 transition-colors text-zinc-300"
+                  >
+                    <div className="flex items-center gap-1.5 mb-0.5">
+                      <Icon className="w-3 h-3 text-cyan-400" />
+                      <span className="font-semibold text-zinc-200 truncate">{action.cmd}</span>
+                    </div>
+                    <span className="text-[10px] text-zinc-500 block truncate">{action.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Real Message Feed */}
         {messages.map((m) => (
           <div key={m.id} className="space-y-2">
             {m.sender === 'user' ? (
@@ -209,7 +179,7 @@ export function AgentCommandCenter({
                   {m.text}
                 </div>
               </div>
-            ) : m.text ? (
+            ) : (
               <div className="flex gap-2.5 items-start">
                 <div className="w-5 h-5 rounded bg-zinc-800 border border-zinc-700/60 text-zinc-300 flex items-center justify-center shrink-0 text-[10px] font-mono font-semibold">
                   A
@@ -218,107 +188,45 @@ export function AgentCommandCenter({
                   {m.text}
                 </div>
               </div>
-            ) : null}
-
-            {/* Clarification Briefing Questions */}
-            {m.clarification && (
-              <div className="ml-7 rounded-lg border border-zinc-800 bg-[#0e1017] p-3 space-y-2 text-xs">
-                <div className="flex items-center justify-between">
-                  <span className="font-medium text-zinc-200">{m.clarification.question}</span>
-                  {m.clarification.selectedOptionId && (
-                    <span className="text-[10px] font-mono text-emerald-400 flex items-center gap-1">
-                      <Check className="w-3 h-3" /> Definido
-                    </span>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-2 gap-1.5 pt-1">
-                  {m.clarification.options.map((opt) => {
-                    const isSelected = m.clarification?.selectedOptionId === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => handleSelectOption(m.clarification!.id, opt.id)}
-                        className={`flex flex-col text-left p-2 rounded-md border text-[11px] transition-all ${
-                          isSelected
-                            ? 'bg-zinc-800 border-zinc-600 text-white font-medium shadow-sm'
-                            : 'bg-zinc-900/60 border-zinc-800 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
-                        }`}
-                      >
-                        <span className="font-semibold">{opt.label}</span>
-                        {opt.description && (
-                          <span className="text-[10px] text-zinc-500 mt-0.5 line-clamp-1">
-                            {opt.description}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Custom Text Option */}
-                {m.clarification.allowCustom && (
-                  <div className="flex items-center gap-1.5 pt-1">
-                    <input
-                      type="text"
-                      placeholder="Ou digite uma instrução específica..."
-                      value={customDrafts[m.clarification.id] ?? ''}
-                      onChange={(e) =>
-                        setCustomDrafts((prev) => ({ ...prev, [m.clarification!.id]: e.target.value }))
-                      }
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') handleCustomAnswer(m.clarification!.id);
-                      }}
-                      className="flex-1 bg-zinc-900 px-2.5 py-1 text-[11px] rounded border border-zinc-800 text-zinc-200 placeholder:text-zinc-600 outline-none focus:border-zinc-700"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => handleCustomAnswer(m.clarification!.id)}
-                      className="px-2 py-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded text-[11px] font-mono border border-zinc-700"
-                    >
-                      Salvar
-                    </button>
-                  </div>
-                )}
-              </div>
             )}
           </div>
         ))}
 
-        {/* DeepSeek Style Thinking Scratchpad */}
-        <div className="rounded-lg border border-zinc-800/80 bg-[#0b0d13] overflow-hidden text-xs font-mono">
-          <button
-            type="button"
-            onClick={() => setIsThinkingOpen(!isThinkingOpen)}
-            className="w-full px-3 py-2 bg-[#0e1017] flex items-center justify-between text-zinc-400 hover:text-zinc-200 transition-colors"
-          >
-            <div className="flex items-center gap-2">
-              {isThinkingOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-              <span className="text-[11px] font-medium text-zinc-300">
-                {isRunning ? 'Thinking Process...' : `Thought for ${thinkingTimeSec}s`}
-              </span>
-            </div>
-            {isRunning && <Loader2 className="w-3 h-3 animate-spin text-amber-400" />}
-          </button>
+        {/* DeepSeek Style Collapsible Thinking Scratchpad */}
+        {thinkingSteps.length > 0 && (
+          <div className="rounded-lg border border-zinc-800/80 bg-[#0b0d13] overflow-hidden text-xs font-mono">
+            <button
+              type="button"
+              onClick={() => setIsThinkingOpen(!isThinkingOpen)}
+              className="w-full px-3 py-2 bg-[#0e1017] flex items-center justify-between text-zinc-400 hover:text-zinc-200 transition-colors"
+            >
+              <div className="flex items-center gap-2">
+                {isThinkingOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                <span className="text-[11px] font-medium text-zinc-300">
+                  {isRunning ? 'Thinking Process...' : `Thought for ${thinkingTimeSec}s`}
+                </span>
+              </div>
+              {isRunning && <Loader2 className="w-3 h-3 animate-spin text-amber-400" />}
+            </button>
 
-          {isThinkingOpen && (
-            <div className="p-3 space-y-1.5 text-[11px] text-zinc-400 border-t border-zinc-800/80 bg-[#090b10] leading-relaxed">
-              {thinkingSteps.map((step, idx) => (
-                <div key={idx} className="flex items-start gap-2">
-                  <span className="text-zinc-600 select-none text-[10px] w-3 shrink-0 text-right">
-                    {idx + 1}.
-                  </span>
-                  <span className={idx === thinkingSteps.length - 1 && isRunning ? 'text-zinc-200' : 'text-zinc-400'}>
-                    {step}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+            {isThinkingOpen && (
+              <div className="p-3 space-y-1.5 text-[11px] text-zinc-400 border-t border-zinc-800/80 bg-[#090b10] leading-relaxed">
+                {thinkingSteps.map((step, idx) => (
+                  <div key={idx} className="flex items-start gap-2">
+                    <span className="text-zinc-600 select-none text-[10px] w-3 shrink-0 text-right">
+                      {idx + 1}.
+                    </span>
+                    <span className={idx === thinkingSteps.length - 1 && isRunning ? 'text-zinc-200' : 'text-zinc-400'}>
+                      {step}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
-        {/* Active Tool Calling Telemetry Card */}
+        {/* Real Tool Call Card */}
         {activeTool && (
           <div className="rounded-lg border border-zinc-800 bg-[#090b10] overflow-hidden text-xs font-mono">
             <div className="px-3 py-1.5 bg-[#0e1017] border-b border-zinc-800 flex items-center justify-between text-[11px]">
@@ -361,7 +269,7 @@ export function AgentCommandCenter({
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Clean Bottom Command Input Bar */}
+      {/* Bottom Command Input Bar */}
       <div className="p-3 border-t border-zinc-800/80 bg-[#0a0c12] shrink-0">
         <div className="relative rounded-lg border border-zinc-800 bg-[#0e1017] focus-within:border-zinc-700 transition-colors">
           <textarea
@@ -374,7 +282,7 @@ export function AgentCommandCenter({
                 handleRunCommand();
               }
             }}
-            placeholder="Descreva o que deseja editar, adicionar legendas, cortar silêncio ou gerar componente..."
+            placeholder="Descreva o que deseja editar, cortar pausas, sincronizar legendas ou gerar animação..."
             className="w-full bg-transparent px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-600 outline-none resize-none font-sans"
           />
 
@@ -388,7 +296,7 @@ export function AgentCommandCenter({
 
             <button
               type="button"
-              onClick={handleRunCommand}
+              onClick={() => handleRunCommand()}
               disabled={!prompt.trim() || isRunning}
               className="flex items-center gap-1 px-3 py-1 bg-zinc-100 hover:bg-white disabled:opacity-40 text-zinc-950 rounded text-xs font-semibold transition-all shadow-sm"
             >

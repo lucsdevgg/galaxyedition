@@ -114,12 +114,22 @@ export function HarnessTopNav({
         {/* Model Trigger */}
         <button
           onClick={onOpenModelHub}
-          className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-800 hover:border-zinc-700 text-[11px] font-mono text-zinc-300 transition-colors"
+          className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-mono transition-colors ${
+            currentModel
+              ? 'bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 hover:border-zinc-700 text-zinc-300'
+              : 'bg-amber-950/40 hover:bg-amber-900/50 border border-amber-800/60 text-amber-300 font-semibold'
+          }`}
           title="Configurações de Modelos e Provedores"
         >
-          <Cpu className="w-3 h-3 text-cyan-400" />
-          <span className="font-semibold text-zinc-200 truncate max-w-[130px]">{currentModel}</span>
-          <span className="text-[9px] text-zinc-500 uppercase">{provider.replace('_', ' ')}</span>
+          <Cpu className={`w-3 h-3 ${currentModel ? 'text-cyan-400' : 'text-amber-400'}`} />
+          {currentModel ? (
+            <>
+              <span className="font-semibold text-zinc-200 truncate max-w-[130px]">{currentModel}</span>
+              <span className="text-[9px] text-zinc-500 uppercase">{provider?.replace('_', ' ')}</span>
+            </>
+          ) : (
+            <span>Configurar Modelo</span>
+          )}
         </button>
 
         {/* Agent Status Indicator */}
