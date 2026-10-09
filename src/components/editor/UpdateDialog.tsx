@@ -45,6 +45,10 @@ export function UpdateDialog() {
     const offR = desktop.onUpdateReady?.(() => {
       setDlState("ready");
       setPct(1);
+      toast.success("Atualização baixada com sucesso! Reiniciando o app...");
+      setTimeout(() => {
+        void desktop.installUpdate();
+      }, 1500);
     });
     return () => {
       offP?.();
