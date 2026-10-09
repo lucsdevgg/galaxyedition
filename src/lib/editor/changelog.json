@@ -1,6 +1,27 @@
 {
-  "version": "1.1.0",
+  "version": "1.2.0",
   "entries": [
+    {
+      "version": "1.2.0",
+      "date": "2026-10-09",
+      "items": [
+        "MINIMALIST DEEPSEEK HARNESS DESIGN: Clean obsidian architecture with zero emoji clutter, hairline 1px borders, and high-focus layout",
+        "DEEPSEEK-STYLE REASONING SCRATCHPAD: Collapsible step-by-step thinking drawer with token timing and live tool telemetry diffs",
+        "STREAMLINED WORKSTATION WORKFLOW: Integrated dual-pane layout uniting Agent Command Center with Dual Preview Stage & Tabbed Studio",
+        "CLEAN PROJECT LAUNCHER & MODEL PROVISIONER: Minimalist project creation and multi-provider switcher for DeepSeek, Anthropic, OpenAI, and Gemini"
+      ],
+      "items_pt": [
+        "DESIGN MINIMALISTA DEEPSEEK HARNESS: Arquitetura obsidian limpa sem poluição de emojis, bordas refinadas de 1px e foco absoluto",
+        "SCRATCHPAD DE RACIOCÍNIO ESTILO DEEPSEEK: Gaveta colapsável de pensamento passo a passo com telemetria JSON-RPC em tempo real",
+        "FLUXO DE TRABALHO UNIFICADO: Layout de 2 painéis integrando o Centro de Comando do Agente com o Preview Dual e Inspetor em Abas",
+        "LAUNCHER E CONFIGURADOR DE MODELOS LIMPOS: Criação ágil de projetos e alternador de provedores para DeepSeek, Anthropic, OpenAI e Gemini"
+      ],
+      "items_es": [
+        "DISEÑO MINIMALISTA DEEPSEEK HARNESS: Arquitectura limpia sin saturación de emojis y bordes de alta precisión",
+        "PANEL DE RAZONAMIENTO ESTILO DEEPSEEK: Historial de pensamiento colapsable con telemetría en tiempo real",
+        "ESTACIÓN DE TRABAJO UNIFICADA: Vista dual integrando el Runner del Agente con la Vista Previa y el Inspector"
+      ]
+    },
     {
       "version": "1.1.0",
       "date": "2026-10-08",
