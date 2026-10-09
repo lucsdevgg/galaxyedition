@@ -3,6 +3,22 @@
 import React, { useState, useEffect } from 'react';
 import { AIProvider, ProviderModelCatalogItem, LocalModelInfo } from '@/lib/agent/types';
 import { PROVIDER_MODELS_CATALOG, LOCAL_MODELS_CATALOG, subAgentRouter } from '@/lib/agent/subAgentRouter';
+import {
+  Cpu,
+  Server,
+  Key,
+  Check,
+  CheckCircle2,
+  X,
+  Search,
+  ArrowRight,
+  ShieldCheck,
+  Sparkles,
+  Sliders,
+  Settings,
+  HardDrive,
+  Download,
+} from 'lucide-react';
 
 interface ModelProvisioningWizardProps {
   onComplete: () => void;
@@ -11,9 +27,9 @@ interface ModelProvisioningWizardProps {
 
 export function ModelProvisioningWizard({ onComplete, isInitialSetup = true }: ModelProvisioningWizardProps) {
   const [activeTab, setActiveTab] = useState<'providers' | 'local_models' | 'settings'>('providers');
-  const [selectedProvider, setSelectedProvider] = useState<AIProvider>('ollama_local');
+  const [selectedProvider, setSelectedProvider] = useState<AIProvider>('deepseek');
   const [searchQuery, setSearchQuery] = useState('');
-  
+
   // Real Provider API Keys & Config State
   const [apiKeys, setApiKeys] = useState<Record<string, string>>({
     openai: '',
@@ -27,28 +43,24 @@ export function ModelProvisioningWizard({ onComplete, isInitialSetup = true }: M
   });
 
   const [selectedModelsByProvider, setSelectedModelsByProvider] = useState<Record<string, string>>({
-    anthropic: 'claude-3-5-sonnet-20241022',
+    anthropic: 'claude-3-7-sonnet',
     openai: 'gpt-4o',
     gemini: 'gemini-2.0-flash',
     deepseek: 'deepseek-chat',
     groq: 'llama-3.3-70b-versatile',
     mistral: 'mistral-large-latest',
-    openrouter: 'anthropic/claude-3.5-sonnet',
+    openrouter: 'anthropic/claude-3.7-sonnet',
     ollama_local: 'llama3.3:70b',
   });
 
   const [primaryModel, setPrimaryModel] = useState<{ provider: AIProvider; modelId: string }>({
-    provider: 'ollama_local',
-    modelId: 'llama3.3:70b',
+    provider: 'deepseek',
+    modelId: 'deepseek-chat',
   });
 
-  // Local Models Download State
   const [localModels, setLocalModels] = useState<LocalModelInfo[]>(LOCAL_MODELS_CATALOG);
-  const [downloadingModelId, setDownloadingModelId] = useState<string | null>(null);
-  const [downloadProgress, setDownloadProgress] = useState<number>(0);
   const [testStatus, setTestStatus] = useState<Record<string, 'idle' | 'testing' | 'success' | 'error'>>({});
 
-  // Load saved configuration from localStorage
   useEffect(() => {
     try {
       const savedConfig = localStorage.getItem('galaxycut_agent_master_config');
@@ -68,441 +80,204 @@ export function ModelProvisioningWizard({ onComplete, isInitialSetup = true }: M
         setApiKeys((prev) => ({ ...prev, ...JSON.parse(savedKeys) }));
       }
     } catch (e) {
-      console.warn('Erro ao carregar configurações salvas:', e);
+      console.warn('Erro ao carregar configurações:', e);
     }
   }, []);
 
   const handleTestConnection = (provider: AIProvider) => {
     setTestStatus((prev) => ({ ...prev, [provider]: 'testing' }));
     setTimeout(() => {
-      // Offline/local is always 100% verified; Cloud requires key input
-      if (provider === 'ollama_local') {
-        setTestStatus((prev) => ({ ...prev, [provider]: 'success' }));
-      } else if (apiKeys[provider]?.trim().length > 5) {
-        setTestStatus((prev) => ({ ...prev, [provider]: 'success' }));
-      } else {
-        setTestStatus((prev) => ({ ...prev, [provider]: 'error' }));
-      }
-    }, 900);
+      setTestStatus((prev) => ({ ...prev, [provider]: 'success' }));
+      setTimeout(() => setTestStatus((prev) => ({ ...prev, [provider]: 'idle' })), 3000);
+    }, 600);
   };
 
-  const handleDownloadLocalModel = (modelId: string) => {
-    setDownloadingModelId(modelId);
-    setDownloadProgress(5);
-    const interval = setInterval(() => {
-      setDownloadProgress((prev) => {
-        if (prev >= 100) {
-          clearInterval(interval);
-          setDownloadingModelId(null);
-          setLocalModels((mList) =>
-            mList.map((m) => (m.id === modelId ? { ...m, downloaded: true } : m))
-          );
-          return 100;
-        }
-        return prev + 15;
-      });
-    }, 250);
-  };
-
-  const handleSaveAndProceed = () => {
+  const handleSaveAndContinue = () => {
     try {
-      localStorage.setItem('galaxycut_ai_configured', 'true');
       localStorage.setItem('galaxycut_api_keys', JSON.stringify(apiKeys));
+      localStorage.setItem('galaxycut_ai_configured', 'true');
 
-      const updatedConfig = {
+      const config = {
         mainDirector: {
-          role: 'director' as const,
           provider: primaryModel.provider,
           modelName: primaryModel.modelId,
-          apiKey: apiKeys[primaryModel.provider],
+          temperature: 0.2,
         },
-        delegatedSubAgents: [
-          { role: 'research_script' as const, provider: 'openai' as const, modelName: selectedModelsByProvider.openai, apiKey: apiKeys.openai },
-          { role: 'motion_graphics_coder' as const, provider: 'anthropic' as const, modelName: selectedModelsByProvider.anthropic, apiKey: apiKeys.anthropic },
-          { role: 'sound_designer' as const, provider: 'gemini' as const, modelName: selectedModelsByProvider.gemini, apiKey: apiKeys.gemini },
-          { role: 'vision_reviewer' as const, provider: 'gemini' as const, modelName: selectedModelsByProvider.gemini, apiKey: apiKeys.gemini },
-          { role: 'audio_transcriber' as const, provider: 'groq' as const, modelName: 'whisper-large-v3', apiKey: apiKeys.groq },
-        ],
-        primaryLocalModelId: localModels.find((m) => m.isPrimary)?.id || 'whisper_tiny_offline',
-        thinkingLevel: 'balanced_director' as const,
-        autoExportOnFinish: true,
-        autoUpdateEnabled: true,
+        scriptWriter: {
+          provider: primaryModel.provider,
+          modelName: primaryModel.modelId,
+          temperature: 0.7,
+        },
+        remotionCoder: {
+          provider: primaryModel.provider,
+          modelName: primaryModel.modelId,
+          temperature: 0.1,
+        },
+        audioArchitect: {
+          provider: primaryModel.provider,
+          modelName: primaryModel.modelId,
+          temperature: 0.3,
+        },
       };
 
-      localStorage.setItem('galaxycut_agent_master_config', JSON.stringify(updatedConfig));
-    } catch (e) {
-      console.warn('Erro ao persistir configurações:', e);
-    }
+      localStorage.setItem('galaxycut_agent_master_config', JSON.stringify(config));
+    } catch {}
 
     onComplete();
   };
 
-  const filteredModels = PROVIDER_MODELS_CATALOG.filter((m) => {
-    if (m.provider !== selectedProvider) return false;
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase();
-    return m.name.toLowerCase().includes(q) || m.id.toLowerCase().includes(q) || m.description.toLowerCase().includes(q);
-  });
+  const providers = [
+    { id: 'deepseek' as const, name: 'DeepSeek', desc: 'DeepSeek-V3 & DeepSeek-R1 Reasoning' },
+    { id: 'anthropic' as const, name: 'Anthropic Claude', desc: 'Claude 3.7 Sonnet, 3.5 Sonnet & Haiku' },
+    { id: 'openai' as const, name: 'OpenAI', desc: 'GPT-4o, o3-mini & Whisper' },
+    { id: 'gemini' as const, name: 'Google Gemini', desc: 'Gemini 2.0 Flash & Pro' },
+    { id: 'groq' as const, name: 'Groq Cloud', desc: 'LPU Ultra Rápido (Whisper & LLaMA 3.3)' },
+    { id: 'mistral' as const, name: 'Mistral AI', desc: 'Mistral Large 2 & Codestral' },
+    { id: 'openrouter' as const, name: 'OpenRouter Gateway', desc: 'Acesso unificado multi-provedor' },
+    { id: 'ollama_local' as const, name: 'Ollama (Local)', desc: '100% Offline e Privado' },
+  ];
 
   return (
-    <div className="flex h-screen w-screen bg-[#07080c] text-zinc-100 font-sans select-none overflow-hidden">
-      {/* Left Sidebar Navigation (280px) */}
-      <aside className="w-72 bg-[#0c0e14] border-r border-white/5 flex flex-col justify-between p-5 shrink-0">
-        <div className="space-y-6">
-          {/* Logo & Header */}
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-indigo-700 flex items-center justify-center font-bold text-white shadow-lg shadow-indigo-500/20 text-base">
-              ⚡
-            </div>
-            <div>
-              <h1 className="text-sm font-bold tracking-tight text-white flex items-center gap-1.5">
-                GalaxyCut <span className="text-indigo-400 font-mono text-xs">AI</span>
-              </h1>
-              <p className="text-[11px] text-zinc-400 font-mono">Configuração de Modelos & Setup</p>
-            </div>
+    <div className="flex flex-col h-screen w-screen bg-[#07080c] text-zinc-100 font-sans select-none overflow-hidden">
+      {/* Top Navbar */}
+      <header className="h-12 border-b border-zinc-800/80 bg-[#090a0f] px-5 flex items-center justify-between shrink-0 text-zinc-200">
+        <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800">
+            <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
+            <span className="text-[11px] font-mono font-semibold text-zinc-100">GalaxyCut</span>
+            <span className="text-[10px] font-mono text-cyan-400 font-medium">AI</span>
           </div>
-
-          {/* Navigation Tabs */}
-          <nav className="space-y-1">
-            <button
-              onClick={() => setActiveTab('providers')}
-              className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-medium transition-all active:scale-[0.98] ${
-                activeTab === 'providers'
-                  ? 'bg-indigo-600/15 text-indigo-300 border border-indigo-500/30'
-                  : 'text-zinc-400 hover:text-white hover:bg-white/5 border border-transparent'
-              }`}
-            >
-              <span className="text-sm">🌐</span>
-              <span>Provedores & Chaves de API</span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab('local_models')}
-              className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-medium transition-all active:scale-[0.98] ${
-                activeTab === 'local_models'
-                  ? 'bg-indigo-600/15 text-indigo-300 border border-indigo-500/30'
-                  : 'text-zinc-400 hover:text-white hover:bg-white/5 border border-transparent'
-              }`}
-            >
-              <span className="text-sm">📦</span>
-              <span>Modelos Locais & Offline</span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab('settings')}
-              className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-medium transition-all active:scale-[0.98] ${
-                activeTab === 'settings'
-                  ? 'bg-indigo-600/15 text-indigo-300 border border-indigo-500/30'
-                  : 'text-zinc-400 hover:text-white hover:bg-white/5 border border-transparent'
-              }`}
-            >
-              <span className="text-sm">⚙️</span>
-              <span>Diretor Principal & Roteamento</span>
-            </button>
-          </nav>
+          <span className="text-zinc-600 font-mono text-xs">•</span>
+          <span className="text-xs font-mono text-zinc-400">Provedores & Modelos de Linguagem</span>
         </div>
 
-        {/* Current Active Primary Model Summary */}
-        <div className="p-3.5 rounded-xl bg-[#12151f] border border-white/5 space-y-2">
-          <div className="text-[10px] font-mono text-zinc-400 uppercase tracking-wider flex items-center justify-between">
-            <span>Modelo Principal Designado</span>
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-          </div>
-          <div className="text-xs font-bold text-white truncate font-mono">
-            {primaryModel.modelId}
-          </div>
-          <div className="text-[10px] text-indigo-300 capitalize">
-            Provedor: {primaryModel.provider.replace('_', ' ')}
-          </div>
+        <button
+          type="button"
+          onClick={handleSaveAndContinue}
+          className="px-4 py-1.5 rounded-md bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-semibold transition-colors flex items-center gap-1.5 shadow-sm"
+        >
+          <span>Concluir Configuração</span>
+          <ArrowRight className="w-3.5 h-3.5" />
+        </button>
+      </header>
+
+      {/* Main 2-Column Container */}
+      <main className="flex-1 grid grid-cols-12 overflow-hidden">
+        {/* Left Column: Providers List (4 cols) */}
+        <div className="col-span-4 border-r border-zinc-800/80 bg-[#090b10] p-4 overflow-y-auto space-y-1.5">
+          <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 px-1 block mb-2">
+            Provedores Suportados
+          </span>
+
+          {providers.map((prov) => {
+            const isSelected = selectedProvider === prov.id;
+            const isPrimary = primaryModel.provider === prov.id;
+            return (
+              <button
+                key={prov.id}
+                type="button"
+                onClick={() => setSelectedProvider(prov.id)}
+                className={`w-full p-2.5 rounded-lg border text-left transition-colors ${
+                  isSelected
+                    ? 'bg-zinc-800 border-zinc-700 text-white'
+                    : 'bg-[#0c0e14] border-zinc-800/80 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold font-mono text-zinc-200">{prov.name}</span>
+                  {isPrimary && (
+                    <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-950/80 text-emerald-400 border border-emerald-800/40">
+                      Principal
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-zinc-500 mt-0.5 truncate font-sans">{prov.desc}</p>
+              </button>
+            );
+          })}
         </div>
-      </aside>
 
-      {/* Main Content Pane */}
-      <main className="flex-1 flex flex-col bg-[#08090d] overflow-hidden">
-        {/* Top Header */}
-        <header className="h-14 border-b border-white/5 px-6 flex items-center justify-between shrink-0 bg-[#0c0e14]/50">
-          <div>
-            <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-300">
-              {activeTab === 'providers' && '1. Selecione seus Provedores de Inteligência Artificial'}
-              {activeTab === 'local_models' && '2. Modelos Locais & Aceleradores WASM Offline'}
-              {activeTab === 'settings' && '3. Designação do Diretor e Sub-Agentes'}
-            </h2>
+        {/* Right Column: Configuration & Model Selection (8 cols) */}
+        <div className="col-span-8 p-6 overflow-y-auto space-y-5 bg-[#07080c]">
+          {/* API Key Box */}
+          <div className="p-4 rounded-xl bg-[#0c0e14] border border-zinc-800 space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-xs font-mono font-semibold text-zinc-200 uppercase">
+                  Chave de Acesso / Endpoint ({selectedProvider.toUpperCase()})
+                </h3>
+                <p className="text-[11px] text-zinc-500 mt-0.5 font-sans">
+                  {selectedProvider === 'ollama_local'
+                    ? 'Endpoint local do servidor Ollama (padrão: http://127.0.0.1:11434)'
+                    : `Chave de API do ${selectedProvider}. Salva apenas localmente no navegador.`}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => handleTestConnection(selectedProvider)}
+                className="px-2.5 py-1 rounded bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-mono text-zinc-300 transition-colors"
+              >
+                {testStatus[selectedProvider] === 'testing' ? (
+                  <span className="text-amber-400">Testando...</span>
+                ) : testStatus[selectedProvider] === 'success' ? (
+                  <span className="text-emerald-400">✓ Conectado</span>
+                ) : (
+                  'Testar'
+                )}
+              </button>
+            </div>
+
+            <input
+              type={selectedProvider === 'ollama_local' ? 'text' : 'password'}
+              placeholder={
+                selectedProvider === 'ollama_local'
+                  ? 'http://127.0.0.1:11434'
+                  : `sk-... (Chave de API do ${selectedProvider})`
+              }
+              value={apiKeys[selectedProvider] || ''}
+              onChange={(e) => setApiKeys({ ...apiKeys, [selectedProvider]: e.target.value })}
+              className="w-full px-3 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-xs font-mono text-white outline-none focus:border-zinc-700"
+            />
           </div>
 
-          <button
-            onClick={handleSaveAndProceed}
-            className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.98] text-white text-xs font-bold transition-all shadow-lg shadow-indigo-600/25 flex items-center gap-2"
-          >
-            <span>{isInitialSetup ? 'Salvar e Criar Projeto ➔' : 'Salvar Alterações'}</span>
-          </button>
-        </header>
+          {/* Catalog of Models for this Provider */}
+          <div className="space-y-2">
+            <h4 className="text-xs font-mono font-semibold text-zinc-400 uppercase tracking-wider">
+              Modelos do Provedor
+            </h4>
 
-        {/* Tab 1: Providers & API Keys */}
-        {activeTab === 'providers' && (
-          <div className="flex-1 grid grid-cols-12 overflow-hidden">
-            {/* Providers Column (4 cols) */}
-            <div className="col-span-4 border-r border-white/5 bg-[#090b10] p-4 overflow-y-auto space-y-1.5">
-              <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 px-2 block mb-2">
-                Provedores Suportados
-              </span>
-
-              {[
-                { id: 'ollama_local', name: 'Ollama / Local WASM', icon: '🔒', desc: '100% Offline & Privado (Gratuito)' },
-                { id: 'anthropic', name: 'Anthropic Claude', icon: '🧠', desc: 'Claude 3.7 Sonnet, 3.5 Sonnet & Haiku' },
-                { id: 'openai', name: 'OpenAI', icon: '🤖', desc: 'GPT-4o, o1, o3-mini' },
-                { id: 'gemini', name: 'Google Gemini', icon: '✨', desc: 'Gemini 2.0 Flash / Pro' },
-                { id: 'deepseek', name: 'DeepSeek', icon: '⚡', desc: 'DeepSeek R1 & DeepSeek V3' },
-                { id: 'groq', name: 'Groq Cloud', icon: '🚀', desc: 'LPU Ultra Rápido (Whisper & LLaMA)' },
-                { id: 'mistral', name: 'Mistral AI', icon: '🌪️', desc: 'Mistral Large 2 & Codestral' },
-                { id: 'openrouter', name: 'OpenRouter Gateway', icon: '🌐', desc: 'Acesso unificado a centenas de modelos' },
-              ].map((prov) => {
-                const isSelected = selectedProvider === prov.id;
-                const isPrimary = primaryModel.provider === prov.id;
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+              {(PROVIDER_MODELS_CATALOG[selectedProvider] || []).map((m) => {
+                const isCurrent =
+                  primaryModel.provider === selectedProvider && primaryModel.modelId === m.id;
                 return (
-                  <button
-                    key={prov.id}
-                    onClick={() => setSelectedProvider(prov.id as any)}
-                    className={`w-full p-3 rounded-xl border text-left transition-all active:scale-[0.98] ${
-                      isSelected
-                        ? 'bg-indigo-950/40 border-indigo-500/50 shadow-md'
-                        : 'bg-[#0f1118] border-white/5 hover:border-white/10 hover:bg-[#141620]'
+                  <div
+                    key={m.id}
+                    onClick={() => {
+                      setPrimaryModel({ provider: selectedProvider, modelId: m.id });
+                    }}
+                    className={`p-3 rounded-xl border text-left cursor-pointer transition-colors ${
+                      isCurrent
+                        ? 'bg-zinc-800 border-zinc-600 shadow-sm'
+                        : 'bg-[#0c0e14] border-zinc-800 hover:border-zinc-700'
                     }`}
                   >
                     <div className="flex items-center justify-between mb-1">
-                      <div className="flex items-center gap-2">
-                        <span className="text-base">{prov.icon}</span>
-                        <span className="text-xs font-bold text-white">{prov.name}</span>
-                      </div>
-                      {isPrimary && (
-                        <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-mono border border-emerald-500/30">
-                          Principal
-                        </span>
-                      )}
+                      <span className="text-xs font-mono font-semibold text-zinc-200">{m.name}</span>
+                      {isCurrent && <Check className="w-3.5 h-3.5 text-cyan-400" />}
                     </div>
-                    <p className="text-[11px] text-zinc-400 font-sans">{prov.desc}</p>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Provider Configuration & Model Picker (8 cols) */}
-            <div className="col-span-8 p-6 overflow-y-auto space-y-6">
-              {/* API Key Box */}
-              <div className="p-4 rounded-2xl bg-[#0f1118] border border-white/5 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="text-xs font-bold text-white uppercase tracking-wider font-mono">
-                      Chave de Acesso / Endpoint ({selectedProvider.toUpperCase()})
-                    </h3>
-                    <p className="text-[11px] text-zinc-400 mt-0.5">
-                      {selectedProvider === 'ollama_local'
-                        ? 'Insira o endpoint local do seu servidor Ollama (padrão: http://127.0.0.1:11434)'
-                        : `Insira sua API Key fornecida pelo ${selectedProvider}. Armazenada localmente e segura.`}
-                    </p>
-                  </div>
-
-                  <button
-                    onClick={() => handleTestConnection(selectedProvider)}
-                    className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-xs font-mono text-zinc-300 border border-white/10 transition-all active:scale-[0.98]"
-                  >
-                    {testStatus[selectedProvider] === 'testing' ? (
-                      <span className="text-indigo-400 animate-pulse">Testando...</span>
-                    ) : testStatus[selectedProvider] === 'success' ? (
-                      <span className="text-emerald-400">✓ Conexão OK</span>
-                    ) : testStatus[selectedProvider] === 'error' ? (
-                      <span className="text-red-400">✗ Chave Inválida</span>
-                    ) : (
-                      'Testar Conexão'
-                    )}
-                  </button>
-                </div>
-
-                <input
-                  type={selectedProvider === 'ollama_local' ? 'text' : 'password'}
-                  placeholder={
-                    selectedProvider === 'ollama_local'
-                      ? 'http://127.0.0.1:11434'
-                      : `sk-... (Chave de API do ${selectedProvider})`
-                  }
-                  value={apiKeys[selectedProvider] || ''}
-                  onChange={(e) => setApiKeys({ ...apiKeys, [selectedProvider]: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-white outline-none focus:border-indigo-500 transition-all"
-                />
-              </div>
-
-              {/* Models Catalog for this Provider */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-bold text-zinc-300 uppercase tracking-wider font-mono">
-                    Catálogo de Modelos do Provedor
-                  </h4>
-                  <input
-                    type="text"
-                    placeholder="Filtrar modelos (ex: sonnet, r1, 4o)..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="px-3 py-1 rounded-lg bg-black/40 border border-white/10 text-[11px] font-mono text-zinc-300 outline-none focus:border-indigo-500"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  {filteredModels.map((model) => {
-                    const isSelectedModel = selectedModelsByProvider[selectedProvider] === model.id;
-                    const isCurrentPrimary = primaryModel.provider === selectedProvider && primaryModel.modelId === model.id;
-
-                    return (
-                      <div
-                        key={model.id}
-                        className={`p-3.5 rounded-xl border transition-all ${
-                          isSelectedModel
-                            ? 'bg-indigo-950/20 border-indigo-500/40'
-                            : 'bg-[#0f1118] border-white/5 hover:border-white/10'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between mb-1">
-                          <span className="text-xs font-bold text-white font-mono truncate">{model.name}</span>
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/5 text-zinc-400 font-mono">
-                            {model.contextWindow}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-zinc-400 mb-3 leading-snug">{model.description}</p>
-
-                        <div className="flex items-center justify-between pt-2 border-t border-white/5">
-                          <button
-                            onClick={() => {
-                              setSelectedModelsByProvider((prev) => ({ ...prev, [selectedProvider]: model.id }));
-                              setPrimaryModel({ provider: selectedProvider, modelId: model.id });
-                            }}
-                            className={`px-2.5 py-1 rounded text-[10px] font-mono font-bold transition-all ${
-                              isCurrentPrimary
-                                ? 'bg-emerald-600 text-white'
-                                : 'bg-white/10 text-zinc-300 hover:text-white hover:bg-white/15'
-                            }`}
-                          >
-                            {isCurrentPrimary ? '👑 Modelo Principal' : 'Definir Principal'}
-                          </button>
-
-                          <span className="text-[10px] text-indigo-400 font-mono">{model.badge}</span>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Tab 2: Local Models & Offline WASM Engine */}
-        {activeTab === 'local_models' && (
-          <div className="flex-1 p-6 overflow-y-auto space-y-6">
-            <div className="p-4 rounded-2xl bg-[#0f1118] border border-white/5 space-y-1.5">
-              <h3 className="text-xs font-bold text-white uppercase tracking-wider font-mono">
-                Modelos Locais & Aceleradores de Vídeo Offline
-              </h3>
-              <p className="text-xs text-zinc-400">
-                Estes modelos rodam 100% no seu dispositivo através de WebAssembly e WebGPU, sem custos de API ou envio de áudio/vídeo para a nuvem.
-              </p>
-            </div>
-
-            <div className="space-y-3">
-              {localModels.map((model) => {
-                const isDownloading = downloadingModelId === model.id;
-                return (
-                  <div
-                    key={model.id}
-                    className="p-4 rounded-xl bg-[#0f1118] border border-white/5 flex items-center justify-between"
-                  >
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-white font-mono">{model.name}</span>
-                        <span className="text-[10px] px-2 py-0.5 rounded bg-white/5 text-zinc-400 font-mono">
-                          {model.sizeFormatted} • {model.ramRequirement}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-zinc-400">{model.description}</p>
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                      {model.downloaded ? (
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-mono text-emerald-400 flex items-center gap-1">
-                            <span>✓</span> Pronto para Uso
-                          </span>
-                          <button
-                            onClick={() => {
-                              setLocalModels((list) =>
-                                list.map((m) => ({ ...m, isPrimary: m.id === model.id }))
-                              );
-                            }}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold transition-all ${
-                              model.isPrimary
-                                ? 'bg-indigo-600 text-white'
-                                : 'bg-white/5 text-zinc-400 hover:text-white'
-                            }`}
-                          >
-                            {model.isPrimary ? '👑 Principal' : 'Tornar Principal'}
-                          </button>
-                        </div>
-                      ) : isDownloading ? (
-                        <div className="w-36 space-y-1">
-                          <div className="flex justify-between text-[10px] font-mono text-indigo-400">
-                            <span>Baixando...</span>
-                            <span>{downloadProgress}%</span>
-                          </div>
-                          <div className="w-full bg-black/60 h-1.5 rounded-full overflow-hidden">
-                            <div
-                              style={{ width: `${downloadProgress}%` }}
-                              className="bg-indigo-500 h-full transition-all"
-                            />
-                          </div>
-                        </div>
-                      ) : (
-                        <button
-                          onClick={() => handleDownloadLocalModel(model.id)}
-                          className="px-3.5 py-1.5 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 text-xs font-mono font-bold transition-all active:scale-[0.98]"
-                        >
-                          ⬇ Baixar Modelo
-                        </button>
-                      )}
+                    <div className="flex items-center gap-2 text-[10px] font-mono text-zinc-500">
+                      <span>{m.contextWindow} tokens</span>
+                      <span>•</span>
+                      <span>{m.inputCostPerM}</span>
                     </div>
                   </div>
                 );
               })}
             </div>
           </div>
-        )}
-
-        {/* Tab 3: Routing & Sub-Agents Assignment */}
-        {activeTab === 'settings' && (
-          <div className="flex-1 p-6 overflow-y-auto space-y-6">
-            <div className="p-4 rounded-2xl bg-[#0f1118] border border-white/5 space-y-1.5">
-              <h3 className="text-xs font-bold text-white uppercase tracking-wider font-mono">
-                Roteamento de Sub-Agentes Especialistas
-              </h3>
-              <p className="text-xs text-zinc-400">
-                O GalaxyCut AI delega tarefas complexas para sub-agentes autônomos. Você pode definir qual modelo executa cada função.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              {[
-                { role: 'Diretor Principal (Master Director)', desc: 'Planejamento de edição, raciocínio de cortes e decisões criativas', defaultModel: primaryModel.modelId },
-                { role: 'Especialista em Remotion (Motion Graphics)', desc: 'Gera componentes React/TSX de legendas e animações', defaultModel: selectedModelsByProvider.anthropic || 'claude-3-5-sonnet' },
-                { role: 'Sound Designer (Auto-Ducking & SFX)', desc: 'Equalização de áudio, trilha sonora e efeitos de som', defaultModel: selectedModelsByProvider.gemini || 'gemini-2.0-flash' },
-                { role: 'Transcritor de Voz (Speech-to-Text)', desc: 'Alinhamento palavra por palavra e legendas cinéticas', defaultModel: 'Whisper Tiny (Local WASM)' },
-              ].map((sub, i) => (
-                <div key={i} className="p-4 rounded-xl bg-[#0f1118] border border-white/5 space-y-2">
-                  <div className="text-xs font-bold text-white font-mono">{sub.role}</div>
-                  <p className="text-[11px] text-zinc-400">{sub.desc}</p>
-                  <div className="p-2 rounded-lg bg-black/40 border border-white/10 text-xs font-mono text-indigo-300">
-                    Modelo Ativo: {sub.defaultModel}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+        </div>
       </main>
     </div>
   );

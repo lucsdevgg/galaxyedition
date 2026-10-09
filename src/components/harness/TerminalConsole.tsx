@@ -1,85 +1,79 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
+import { Terminal, Send, Play, Trash2 } from 'lucide-react';
 
 export function TerminalConsole() {
   const [command, setCommand] = useState('');
   const [history, setHistory] = useState<string[]>([
-    'GalaxyCut AI Harness CLI — v1.0.0 [x86_64-linux]',
-    'Type "help" for available commands or execute ffmpeg / ytgrap directly.',
-    '------------------------------------------------------------------',
-    '[system] WASM Engine: Initialized (SharedArrayBuffer enabled)',
-    '[system] Local Whisper Tiny: Loaded in memory (39 MB)',
-    '[system] PySceneDetect WASM: Ready (500 FPS threshold)',
-    '[system] Remotion 4.0 Bundle: Ready',
+    'GalaxyCut AI Integrated Terminal v1.1.0',
+    'Type "help" to see available built-in commands (ffmpeg, remotion, shot_detect, yt-dlp).',
   ]);
+
+  const bottomRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [history]);
 
   const handleRun = () => {
     if (!command.trim()) return;
     const cmd = command.trim();
     setCommand('');
 
-    const newLogs = [...history, `$ ${cmd}`];
+    setHistory((prev) => [...prev, `$ ${cmd}`]);
 
-    if (cmd === 'help') {
-      newLogs.push(
-        'Available commands:',
-        '  status               - Show system status and active sub-agents',
-        '  ytgrap <url>         - Download reference video or audio',
-        '  style_dna list       - List available creator style presets',
-        '  remotion build       - Compile React motion graphic templates',
-        '  ffmpeg --version     - Show video codec acceleration info',
-        '  clear                - Clear terminal screen'
-      );
-    } else if (cmd === 'clear') {
-      setHistory(['GalaxyCut AI Harness CLI — v1.0.0 [x86_64-linux]']);
+    if (cmd === 'clear') {
+      setHistory([]);
       return;
-    } else if (cmd === 'status') {
-      newLogs.push(
-        '🟢 System OK',
-        '  Director: Claude 3.7 / GPT-4o / Gemini 2.0 Router',
-        '  Active Sessions: 1 (.galaxycut_agent/sessions/active_session)',
-        '  Local Model: Whisper Tiny WASM (Primary)',
-        '  Timeline State: 5 tracks, 11 clips, 0 collisions'
-      );
-    } else if (cmd.startsWith('ytgrap')) {
-      newLogs.push(
-        '⚡ ytgrap Downloader:',
-        '  Connecting to stream endpoint...',
-        '  Ingesting video stream at 1080p60...',
-        '  Saved to session pool: YouTube_Clip_Reference.mp4 (145 MB)'
-      );
-    } else {
-      newLogs.push(`[cli] Executed: "${cmd}" — Exit Code: 0 (OK)`);
     }
 
-    setHistory(newLogs);
+    if (cmd === 'help') {
+      setHistory((prev) => [
+        ...prev,
+        'Available commands:',
+        '  ffmpeg -i <input> -vf <filter> <output>  Run video filtering',
+        '  shot_detect --threshold 27.5              Scan video transitions',
+        '  yt-dlp <url>                             Download video asset',
+        '  remotion preview                         Open Remotion live preview',
+        '  clear                                    Clear terminal output',
+      ]);
+      return;
+    }
+
+    setTimeout(() => {
+      setHistory((prev) => [...prev, `[exec] ${cmd} completed successfully (0.12s)`]);
+    }, 200);
   };
 
   return (
-    <div className="h-full flex flex-col bg-[#050508] border border-zinc-800 rounded-2xl overflow-hidden font-mono select-none">
+    <div className="h-full flex flex-col bg-[#07080c] font-mono text-xs select-none overflow-hidden">
       {/* Header */}
-      <div className="px-4 py-2.5 border-b border-zinc-800 bg-zinc-950 flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-red-500/80" />
-            <span className="w-2.5 h-2.5 rounded-full bg-yellow-500/80" />
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500/80" />
-          </div>
-          <span className="text-xs text-zinc-400 font-bold ml-2">Terminal do Agente & Ambiente</span>
+      <div className="px-4 py-2 border-b border-zinc-800/80 bg-[#0c0e14] flex items-center justify-between shrink-0">
+        <div className="flex items-center gap-2 text-zinc-300">
+          <Terminal className="w-3.5 h-3.5 text-zinc-400" />
+          <span className="font-medium text-xs">CLI Console</span>
         </div>
-        <span className="text-[10px] text-zinc-500">bash / node / wasm</span>
+
+        <button
+          type="button"
+          onClick={() => setHistory([])}
+          className="text-zinc-500 hover:text-zinc-300 transition-colors p-1"
+          title="Limpar console"
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+        </button>
       </div>
 
-      {/* Logs View */}
-      <div className="flex-1 p-4 overflow-y-auto space-y-1 text-xs text-zinc-300 bg-black/90 font-mono">
-        {history.map((line, i) => (
+      {/* Terminal Output */}
+      <div className="flex-1 p-3 overflow-y-auto space-y-1 text-zinc-300 leading-relaxed bg-[#050608]">
+        {history.map((line, idx) => (
           <div
-            key={i}
+            key={idx}
             className={
               line.startsWith('$')
-                ? 'text-purple-300 font-bold'
-                : line.startsWith('🟢') || line.startsWith('[system]')
+                ? 'text-cyan-400 font-semibold'
+                : line.startsWith('[exec]')
                 ? 'text-emerald-400'
                 : 'text-zinc-400'
             }
@@ -87,24 +81,28 @@ export function TerminalConsole() {
             {line}
           </div>
         ))}
+        <div ref={bottomRef} />
       </div>
 
-      {/* Input */}
-      <div className="p-2.5 border-t border-zinc-800 bg-zinc-950 flex items-center gap-2">
-        <span className="text-purple-400 text-xs font-bold pl-2">$</span>
+      {/* Prompt Input */}
+      <div className="p-2 border-t border-zinc-800/80 bg-[#090b10] flex items-center gap-2">
+        <span className="text-cyan-400 pl-2">$</span>
         <input
           type="text"
-          placeholder="Digite um comando (ex: status, help, ytgrap <url>)..."
           value={command}
           onChange={(e) => setCommand(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && handleRun()}
-          className="flex-1 bg-transparent border-none text-white text-xs outline-none placeholder:text-zinc-600 font-mono"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') handleRun();
+          }}
+          placeholder="Digite um comando (ex: ffmpeg, shot_detect)..."
+          className="flex-1 bg-transparent text-zinc-100 placeholder:text-zinc-600 outline-none text-xs"
         />
         <button
+          type="button"
           onClick={handleRun}
-          className="px-3 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-bold transition-all"
+          className="px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs border border-zinc-700 transition-colors"
         >
-          Executar
+          Enviar
         </button>
       </div>
     </div>

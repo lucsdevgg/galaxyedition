@@ -12,6 +12,21 @@ import { ModelHubModal } from '@/components/agent/ModelHubModal';
 import { ExportHubModal } from '@/components/agent/ExportHubModal';
 import { subAgentRouter } from '@/lib/agent/subAgentRouter';
 import { NewProjectFormData } from '@/components/setup/ProjectLauncherHub';
+import {
+  Play,
+  Pause,
+  RotateCcw,
+  Volume2,
+  VolumeX,
+  Maximize2,
+  Film,
+  Layers,
+  Code2,
+  FileText,
+  Terminal,
+  Dna,
+  Sliders,
+} from 'lucide-react';
 
 interface AgentHarnessWorkspaceProps {
   projectData: NewProjectFormData;
@@ -25,8 +40,10 @@ export function AgentHarnessWorkspace({
   onOpenModelSettings,
 }: AgentHarnessWorkspaceProps) {
   const [activeView, setActiveView] = useState<'harness' | 'timeline' | 'remotion' | 'style_dna' | 'terminal' | 'worklogs'>('harness');
+  const [rightInspectorTab, setRightInspectorTab] = useState<'timeline' | 'remotion' | 'style_dna' | 'worklogs' | 'terminal'>('timeline');
   const [agentStatus, setAgentStatus] = useState<'idle' | 'thinking' | 'executing' | 'paused'>('idle');
   const [agentConfig, setAgentConfig] = useState(subAgentRouter.getConfig());
+  const [projectName, setProjectName] = useState(projectData.projectName || 'Edição Sem Título');
 
   // Modals
   const [isModelHubOpen, setIsModelHubOpen] = useState(false);
@@ -39,51 +56,19 @@ export function AgentHarnessWorkspace({
   );
   const [currentTime, setCurrentTime] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [muted, setMuted] = useState(false);
 
-  // Real Project Media & Timeline Clips State (starts clean based on initial media)
-  const [importedMedia, setImportedMedia] = useState<{ name: string; size: number; type: string }[]>(
-    projectData.mediaFiles || []
-  );
+  // Real Project Media & Timeline Clips State
   const [timelineClips, setTimelineClips] = useState<TimelineClipItem[]>(() => {
-    // If user provided media files in project creation, map them to initial video track
     return (projectData.mediaFiles || []).map((file, idx) => ({
       id: `clip_${idx + 1}`,
       name: file.name,
       trackIndex: 0,
       startSec: idx * 10,
       durationSec: 10,
-      color: 'bg-indigo-600',
+      color: 'bg-blue-600',
     }));
   });
-
-  const handleMediaDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      const newItems: { name: string; size: number; type: string }[] = [];
-      const newClips: TimelineClipItem[] = [];
-
-      for (let i = 0; i < e.dataTransfer.files.length; i++) {
-        const file = e.dataTransfer.files[i];
-        newItems.push({
-          name: file.name,
-          size: file.size,
-          type: file.type || file.name.split('.').pop() || 'media',
-        });
-
-        newClips.push({
-          id: `clip_${Date.now()}_${i}`,
-          name: file.name,
-          trackIndex: 0,
-          startSec: (timelineClips.length + i) * 10,
-          durationSec: 10,
-          color: 'bg-indigo-600',
-        });
-      }
-
-      setImportedMedia((prev) => [...prev, ...newItems]);
-      setTimelineClips((prev) => [...prev, ...newClips]);
-    }
-  };
 
   return (
     <div className="flex flex-col h-screen w-screen bg-[#07080c] text-zinc-100 font-sans select-none overflow-hidden">
@@ -103,15 +88,16 @@ export function AgentHarnessWorkspace({
         onOpenExport={() => setIsExportOpen(true)}
         onReturnToLauncher={onReturnToLauncher}
         agentStatus={agentStatus}
-        projectName={projectData.projectName}
+        projectName={projectName}
+        onUpdateProjectName={setProjectName}
       />
 
       {/* Main Workspace Body */}
       <main className="flex-1 overflow-hidden relative">
         {activeView === 'harness' && (
           <div className="h-full grid grid-cols-12 overflow-hidden">
-            {/* Left 6 cols: Agent Task Runner Command Center */}
-            <div className="col-span-6 border-r border-white/5 bg-[#090b10] overflow-hidden flex flex-col">
+            {/* Left 6 cols: Agent Task Runner Command Center & Reasoning Scratchpad */}
+            <div className="col-span-6 border-r border-zinc-800/80 bg-[#08090d] overflow-hidden flex flex-col">
               <AgentCommandCenter
                 onExecuteTool={(tool, params) => {
                   setAgentStatus('executing');
@@ -122,181 +108,157 @@ export function AgentHarnessWorkspace({
               />
             </div>
 
-            {/* Right 6 cols: Live Viewport, Timeline Strip & Media Bin */}
-            <div className="col-span-6 bg-[#07080c] flex flex-col overflow-hidden">
-              {/* Top Viewport Frame */}
-              <div className="flex-1 p-4 flex flex-col items-center justify-center relative border-b border-white/5">
-                <div className="w-full flex items-center justify-between mb-2 text-xs font-mono">
+            {/* Right 6 cols: Minimalist Dual-Pane Workstation (Preview Player + Studio Inspector) */}
+            <div className="col-span-6 flex flex-col h-full bg-[#07080c] overflow-hidden">
+              {/* Top Half: Video Preview Canvas */}
+              <div className="h-[46%] border-b border-zinc-800/80 bg-[#090b10] flex flex-col overflow-hidden relative">
+                {/* Preview Stage Header */}
+                <div className="px-3 py-1.5 border-b border-zinc-800/60 bg-[#0c0e14] flex items-center justify-between text-xs font-mono shrink-0">
                   <div className="flex items-center gap-1.5">
-                    <span className="text-zinc-500">Proporção:</span>
-                    {(['16:9', '9:16', '1:1', '4:5', '21:9'] as const).map((r) => (
+                    <Film className="w-3.5 h-3.5 text-zinc-400" />
+                    <span className="text-[11px] font-medium text-zinc-300">Dual Preview Stage</span>
+                  </div>
+
+                  {/* Aspect Ratio Selector */}
+                  <div className="flex items-center gap-1 text-[10px]">
+                    {(['16:9', '9:16', '1:1', '21:9'] as const).map((ratio) => (
                       <button
-                        key={r}
-                        onClick={() => setAspectRatio(r)}
-                        className={`px-2 py-0.5 rounded text-[10px] transition-all active:scale-[0.98] ${
-                          aspectRatio === r
-                            ? 'bg-indigo-600 text-white font-bold'
-                            : 'bg-black/40 text-zinc-400 hover:text-white'
+                        key={ratio}
+                        type="button"
+                        onClick={() => setAspectRatio(ratio)}
+                        className={`px-1.5 py-0.5 rounded transition-colors ${
+                          aspectRatio === ratio
+                            ? 'bg-zinc-800 text-white font-semibold'
+                            : 'text-zinc-500 hover:text-zinc-300'
                         }`}
                       >
-                        {r}
+                        {ratio}
                       </button>
                     ))}
                   </div>
-
-                  <span className="text-indigo-300 font-bold font-mono">
-                    {projectData.fps} FPS • Canvas WebGL
-                  </span>
                 </div>
 
-                {/* Video Preview Canvas */}
-                <div
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={handleMediaDrop}
-                  className={`rounded-2xl border border-white/10 bg-black flex items-center justify-center relative shadow-2xl overflow-hidden ${
-                    aspectRatio === '9:16'
-                      ? 'h-[75%] aspect-[9/16]'
-                      : aspectRatio === '1:1'
-                      ? 'h-[75%] aspect-square'
-                      : aspectRatio === '4:5'
-                      ? 'h-[75%] aspect-[4/5]'
-                      : aspectRatio === '21:9'
-                      ? 'w-[95%] aspect-[21/9]'
-                      : 'w-[95%] aspect-video'
-                  }`}
-                >
-                  <div className="absolute inset-0 bg-gradient-to-tr from-indigo-950/20 via-black to-slate-950/20 flex flex-col items-center justify-center p-6 text-center">
-                    <div className="w-12 h-12 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-xl text-indigo-400 mb-2">
-                      🎬
+                {/* Canvas Box */}
+                <div className="flex-1 flex items-center justify-center p-3 overflow-hidden bg-black/40">
+                  <div
+                    style={{
+                      aspectRatio:
+                        aspectRatio === '16:9'
+                          ? '16 / 9'
+                          : aspectRatio === '9:16'
+                          ? '9 / 16'
+                          : aspectRatio === '1:1'
+                          ? '1 / 1'
+                          : '21 / 9',
+                    }}
+                    className="max-h-full max-w-full rounded-md border border-zinc-800 bg-[#0b0d13] flex flex-col items-center justify-center relative overflow-hidden shadow-2xl"
+                  >
+                    <div className="text-center p-4 space-y-1">
+                      <span className="text-[11px] font-mono font-medium text-zinc-400 block">
+                        Preview Canvas [{aspectRatio}]
+                      </span>
+                      <p className="text-[10px] text-zinc-600 font-mono">
+                        {timelineClips.length > 0 ? `${timelineClips.length} clipes mapeados` : 'Aguardando render do agente'}
+                      </p>
                     </div>
-                    <div className="text-white font-black text-xs tracking-wider uppercase font-mono">
-                      {projectData.projectName}
+
+                    {/* Simple Bottom Player Bar */}
+                    <div className="absolute bottom-0 inset-x-0 p-2 bg-gradient-to-t from-black/90 to-transparent flex items-center justify-between text-xs font-mono">
+                      <button
+                        type="button"
+                        onClick={() => setIsPlaying(!isPlaying)}
+                        className="w-6 h-6 rounded bg-zinc-800 hover:bg-zinc-700 text-white flex items-center justify-center transition-colors"
+                      >
+                        {isPlaying ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+                      </button>
+
+                      <span className="text-[10px] text-zinc-400">00:00:00 / 00:01:00</span>
+
+                      <button
+                        type="button"
+                        onClick={() => setMuted(!muted)}
+                        className="text-zinc-400 hover:text-white transition-colors"
+                      >
+                        {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+                      </button>
                     </div>
-                    <p className="text-[11px] text-zinc-500 font-sans mt-1 max-w-xs">
-                      {importedMedia.length > 0
-                        ? `${importedMedia.length} mídias carregadas no pool`
-                        : 'Arraste vídeos ou pastas para este quadro'}
-                    </p>
                   </div>
-                </div>
-
-                {/* Player Transport Bar */}
-                <div className="w-[95%] mt-3 flex items-center justify-between px-4 py-2 rounded-xl bg-[#0f1118] border border-white/5">
-                  <div className="flex items-center gap-3">
-                    <button
-                      onClick={() => setIsPlaying(!isPlaying)}
-                      className="w-7 h-7 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white flex items-center justify-center text-xs font-bold shadow-md shadow-indigo-600/30 active:scale-[0.98]"
-                    >
-                      {isPlaying ? '⏸' : '▶'}
-                    </button>
-                    <span className="font-mono text-xs text-zinc-300">
-                      {new Date(currentTime * 1000).toISOString().substr(14, 5)} / 01:00
-                    </span>
-                  </div>
-
-                  <div className="flex-1 mx-4">
-                    <input
-                      type="range"
-                      min={0}
-                      max={60}
-                      step={0.1}
-                      value={currentTime}
-                      onChange={(e) => setCurrentTime(parseFloat(e.target.value))}
-                      className="w-full accent-indigo-500 cursor-pointer h-1.5 bg-black/60 rounded-lg"
-                    />
-                  </div>
-
-                  <span className="text-[10px] font-mono text-emerald-400">● 60 FPS</span>
                 </div>
               </div>
 
-              {/* Bottom Quick Timeline Strip */}
-              <div className="h-44 bg-[#090b10] p-3 overflow-hidden flex flex-col border-t border-white/5">
-                <div className="flex items-center justify-between text-xs font-mono text-zinc-400 mb-2">
-                  <span className="font-bold text-white flex items-center gap-1.5">
-                    <span>⏱️</span>
-                    <span>Timeline Multi-Faixas ({timelineClips.length} clipes)</span>
-                  </span>
-                  <button
-                    onClick={() => setActiveView('timeline')}
-                    className="text-[10px] text-indigo-300 hover:text-indigo-200 underline"
-                  >
-                    Abrir no Editor de Timeline ↗
-                  </button>
-                </div>
-
-                <div className="flex-1 space-y-1 overflow-y-auto">
+              {/* Bottom Half: Tabbed Studio Inspector */}
+              <div className="flex-1 flex flex-col overflow-hidden bg-[#07080c]">
+                {/* Inspector Tabs */}
+                <div className="px-3 py-1 border-b border-zinc-800/80 bg-[#0c0e14] flex items-center gap-1 shrink-0 text-xs font-mono">
                   {[
-                    { label: '📹 VÍDEO', color: 'bg-indigo-600' },
-                    { label: '🎨 MOTION', color: 'bg-cyan-500' },
-                    { label: '💬 LEGENDAS', color: 'bg-amber-500' },
-                    { label: '🎧 BGM', color: 'bg-emerald-600' },
-                    { label: '🔊 SFX', color: 'bg-pink-500' },
-                  ].map((track, trackIdx) => {
-                    const trkClips = timelineClips.filter((c) => c.trackIndex === trackIdx);
+                    { id: 'timeline' as const, label: 'Timeline as Code', icon: Layers },
+                    { id: 'remotion' as const, label: 'Remotion Studio', icon: Code2 },
+                    { id: 'worklogs' as const, label: 'Session Memory', icon: FileText },
+                    { id: 'terminal' as const, label: 'CLI Console', icon: Terminal },
+                  ].map((tab) => {
+                    const isActive = rightInspectorTab === tab.id;
+                    const Icon = tab.icon;
                     return (
-                      <div key={track.label} className="flex items-center h-5 gap-2 font-mono text-[9px]">
-                        <span className="w-20 text-zinc-500 truncate">{track.label}</span>
-                        <div className="flex-1 h-full bg-black/40 rounded border border-white/5 relative overflow-hidden flex items-center px-1">
-                          {trkClips.map((c) => (
-                            <div
-                              key={c.id}
-                              style={{ width: `${Math.min(c.durationSec * 2, 80)}%` }}
-                              className={`h-3 rounded ${c.color} opacity-80 mr-1 truncate px-1 text-[8px] text-white`}
-                            >
-                              {c.name}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setRightInspectorTab(tab.id)}
+                        className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px] transition-colors ${
+                          isActive
+                            ? 'bg-zinc-800 text-white font-medium border border-zinc-700/60'
+                            : 'text-zinc-500 hover:text-zinc-300'
+                        }`}
+                      >
+                        <Icon className="w-3 h-3" />
+                        <span>{tab.label}</span>
+                      </button>
                     );
                   })}
+                </div>
+
+                {/* Tab Content */}
+                <div className="flex-1 overflow-hidden">
+                  {rightInspectorTab === 'timeline' && (
+                    <TimelineCodeView initialClips={timelineClips} aspectRatio={aspectRatio} />
+                  )}
+                  {rightInspectorTab === 'remotion' && <RemotionCodeStudio />}
+                  {rightInspectorTab === 'worklogs' && <SessionWorklogViewer />}
+                  {rightInspectorTab === 'terminal' && <TerminalConsole />}
                 </div>
               </div>
             </div>
           </div>
         )}
 
+        {/* Full View Modes */}
         {activeView === 'timeline' && (
-          <TimelineCodeView
-            initialClips={timelineClips}
-            aspectRatio={aspectRatio}
-            fps={projectData.fps}
-            onClipsChange={(c) => setTimelineClips(c)}
-          />
+          <TimelineCodeView initialClips={timelineClips} aspectRatio={aspectRatio} />
         )}
-
-        {activeView === 'remotion' && (
-          <RemotionCodeStudio
-            onInsertToTimeline={(compName, dur) => {
-              const newClip: TimelineClipItem = {
-                id: `remotion_${Date.now()}`,
-                name: compName,
-                trackIndex: 1,
-                startSec: 0,
-                durationSec: dur,
-                color: 'bg-cyan-500',
-              };
-              setTimelineClips((prev) => [...prev, newClip]);
-              alert(`Componente Remotion "${compName}" (${dur}s) inserido na faixa de Motion Graphics!`);
-            }}
-          />
-        )}
-
+        {activeView === 'remotion' && <RemotionCodeStudio />}
         {activeView === 'worklogs' && <SessionWorklogViewer />}
-
         {activeView === 'terminal' && <TerminalConsole />}
       </main>
 
-      {/* Global Modals */}
-      <ModelHubModal isOpen={isModelHubOpen} onClose={() => setIsModelHubOpen(false)} />
-      <ExportHubModal isOpen={isExportOpen} onClose={() => setIsExportOpen(false)} />
+      {/* Clean Modals */}
+      <ModelHubModal
+        isOpen={isModelHubOpen}
+        onClose={() => setIsModelHubOpen(false)}
+        currentConfig={agentConfig}
+        onSaveConfig={(cfg) => setAgentConfig(cfg)}
+      />
+
+      <ExportHubModal
+        isOpen={isExportOpen}
+        onClose={() => setIsExportOpen(false)}
+        aspectRatio={aspectRatio}
+        durationSec={60}
+      />
+
       <StyleDnaStudioModal
         isOpen={isStyleDnaOpen}
         onClose={() => setIsStyleDnaOpen(false)}
-        onApplyStyleToTimeline={(s) => {
-          setAgentStatus('thinking');
-          setTimeout(() => setAgentStatus('idle'), 1500);
+        onApplyPreset={(preset) => {
+          setIsStyleDnaOpen(false);
         }}
       />
     </div>

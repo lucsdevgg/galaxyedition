@@ -2,6 +2,21 @@
 
 import React from 'react';
 import { AIProvider } from '@/lib/agent/types';
+import {
+  Bot,
+  Play,
+  Pause,
+  Download,
+  Settings,
+  ArrowLeft,
+  Cpu,
+  Layers,
+  Code2,
+  FileText,
+  Terminal,
+  Sparkles,
+  Dna,
+} from 'lucide-react';
 
 interface HarnessTopNavProps {
   currentModel: string;
@@ -14,6 +29,7 @@ interface HarnessTopNavProps {
   agentStatus: 'idle' | 'thinking' | 'executing' | 'paused';
   onPauseResume?: () => void;
   projectName?: string;
+  onUpdateProjectName?: (name: string) => void;
 }
 
 export function HarnessTopNav({
@@ -26,93 +42,113 @@ export function HarnessTopNav({
   onReturnToLauncher,
   agentStatus,
   onPauseResume,
-  projectName = 'Nova Edição',
+  projectName = 'Edição Sem Título',
+  onUpdateProjectName,
 }: HarnessTopNavProps) {
+  const views = [
+    { id: 'harness' as const, label: 'Agent Runner', icon: Bot },
+    { id: 'timeline' as const, label: 'Timeline as Code', icon: Layers },
+    { id: 'remotion' as const, label: 'Remotion Studio', icon: Code2 },
+    { id: 'style_dna' as const, label: 'Style DNA', icon: Dna },
+    { id: 'worklogs' as const, label: 'Session Memory', icon: FileText },
+    { id: 'terminal' as const, label: 'Terminal', icon: Terminal },
+  ];
+
   return (
-    <header className="h-14 border-b border-white/5 bg-[#0c0e14] px-5 flex items-center justify-between shrink-0 select-none">
-      {/* Brand & Project Name */}
-      <div className="flex items-center gap-3">
+    <header className="h-12 border-b border-zinc-800/80 bg-[#090a0f] px-4 flex items-center justify-between shrink-0 select-none text-zinc-200">
+      {/* Brand & Project Identity */}
+      <div className="flex items-center gap-3 min-w-0">
         {onReturnToLauncher && (
           <button
             onClick={onReturnToLauncher}
-            className="w-8 h-8 rounded-xl bg-white/5 hover:bg-white/10 text-zinc-400 hover:text-white flex items-center justify-center text-xs font-mono transition-all active:scale-[0.98] border border-white/5"
-            title="Voltar ao Painel de Projetos"
+            className="w-7 h-7 rounded-md bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 flex items-center justify-center transition-colors border border-zinc-800 text-xs"
+            title="Voltar ao início"
           >
-            ←
+            <ArrowLeft className="w-3.5 h-3.5" />
           </button>
         )}
 
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-500 to-indigo-700 flex items-center justify-center font-bold text-white shadow-md text-xs font-mono">
-            ⚡
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-1.5 px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800">
+            <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
+            <span className="text-[11px] font-mono font-semibold tracking-tight text-zinc-100">GalaxyCut</span>
+            <span className="text-[10px] font-mono text-cyan-400 font-medium">AI</span>
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-bold text-white tracking-tight">GalaxyCut AI</span>
-              <span className="text-zinc-500 text-xs font-mono">•</span>
-              <span className="text-xs text-indigo-300 font-mono font-medium truncate max-w-[140px]">
-                {projectName}
-              </span>
-            </div>
-            <p className="text-[10px] text-zinc-500 font-mono">Autonomous Video Workstation</p>
-          </div>
+
+          <span className="text-zinc-700 text-xs">/</span>
+
+          <input
+            type="text"
+            value={projectName}
+            onChange={(e) => onUpdateProjectName?.(e.target.value)}
+            className="bg-transparent hover:bg-zinc-900/60 focus:bg-zinc-900 px-1.5 py-0.5 rounded text-xs text-zinc-200 focus:text-white border border-transparent focus:border-zinc-700 outline-none font-mono truncate max-w-[180px] transition-all"
+            title="Clique para renomear"
+          />
         </div>
       </div>
 
-      {/* Navigation View Switcher (Anti-vibe crisp tabs) */}
-      <nav className="flex items-center bg-[#07080c] p-1 rounded-xl border border-white/5 gap-1">
-        {[
-          { id: 'harness', label: '⚡ Agent Runner', icon: '⚡' },
-          { id: 'timeline', label: '⏱️ Timeline as Code', icon: '⏱️' },
-          { id: 'remotion', label: '💻 Remotion Studio', icon: '💻' },
-          { id: 'style_dna', label: '🧬 Style DNA', icon: '🧬' },
-          { id: 'worklogs', label: '📋 Session Memory', icon: '📋' },
-          { id: 'terminal', label: '🖥️ CLI Console', icon: '🖥️' },
-        ].map((tab) => {
+      {/* Navigation View Switcher (DeepSeek / Linear minimalist tabs) */}
+      <nav className="flex items-center bg-[#0d0f17] p-0.5 rounded-lg border border-zinc-800/80 gap-0.5">
+        {views.map((tab) => {
           const isActive = activeView === tab.id;
+          const Icon = tab.icon;
           return (
             <button
               key={tab.id}
-              onClick={() => onSelectView(tab.id as any)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-mono font-medium transition-all active:scale-[0.98] ${
+              onClick={() => onSelectView(tab.id)}
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium transition-all ${
                 isActive
-                  ? 'bg-indigo-600 text-white font-bold shadow-sm'
-                  : 'text-zinc-400 hover:text-white hover:bg-white/5'
+                  ? 'bg-zinc-800 text-zinc-100 shadow-sm border border-zinc-700/60'
+                  : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900/50'
               }`}
             >
-              {tab.label}
+              <Icon className="w-3.5 h-3.5 opacity-80" />
+              <span>{tab.label}</span>
             </button>
           );
         })}
       </nav>
 
-      {/* Right Controls: Model Pill & Export */}
-      <div className="flex items-center gap-2.5">
+      {/* Right Controls: Model Pill, Status & Export */}
+      <div className="flex items-center gap-2">
         {/* Model Trigger */}
         <button
           onClick={onOpenModelHub}
-          className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#12151f] hover:bg-[#181c2b] border border-white/5 hover:border-indigo-500/30 text-xs font-mono text-zinc-300 transition-all active:scale-[0.98]"
+          className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-800 hover:border-zinc-700 text-[11px] font-mono text-zinc-300 transition-colors"
+          title="Configurações de Modelos e Provedores"
         >
-          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-          <span className="text-white font-bold truncate max-w-[130px]">{currentModel}</span>
-          <span className="text-[9px] text-zinc-500 uppercase">({provider.replace('_', ' ')})</span>
+          <Cpu className="w-3 h-3 text-cyan-400" />
+          <span className="font-semibold text-zinc-200 truncate max-w-[130px]">{currentModel}</span>
+          <span className="text-[9px] text-zinc-500 uppercase">{provider.replace('_', ' ')}</span>
         </button>
 
         {/* Agent Status Indicator */}
-        <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-black/40 border border-white/5 text-[11px] font-mono">
-          <span className="text-zinc-500">Status:</span>
-          {agentStatus === 'idle' && <span className="text-zinc-400">Pronto</span>}
-          {agentStatus === 'thinking' && <span className="text-indigo-400 animate-pulse">Pensando...</span>}
-          {agentStatus === 'executing' && <span className="text-emerald-400 animate-pulse">Executando</span>}
-          {agentStatus === 'paused' && <span className="text-amber-400">Pausado</span>}
+        <div className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-zinc-950 border border-zinc-800/80 text-[11px] font-mono">
+          <span
+            className={`w-1.5 h-1.5 rounded-full ${
+              agentStatus === 'idle'
+                ? 'bg-zinc-500'
+                : agentStatus === 'thinking'
+                ? 'bg-amber-400 animate-pulse'
+                : agentStatus === 'executing'
+                ? 'bg-emerald-400 animate-pulse'
+                : 'bg-red-400'
+            }`}
+          />
+          <span className="text-zinc-400 text-[10px]">
+            {agentStatus === 'idle' && 'Pronto'}
+            {agentStatus === 'thinking' && 'Pensando'}
+            {agentStatus === 'executing' && 'Executando'}
+            {agentStatus === 'paused' && 'Pausado'}
+          </span>
         </div>
 
         {/* Export Button */}
         <button
           onClick={onOpenExport}
-          className="px-4 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.98] text-white text-xs font-bold font-mono transition-all shadow-md shadow-indigo-600/20 flex items-center gap-1.5"
+          className="flex items-center gap-1.5 px-3 py-1 rounded-md bg-zinc-100 hover:bg-white text-zinc-950 text-[11px] font-semibold transition-colors shadow-sm"
         >
-          <span>🚀</span>
+          <Download className="w-3.5 h-3.5" />
           <span>Exportar</span>
         </button>
       </div>
