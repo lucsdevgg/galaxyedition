@@ -37,7 +37,7 @@ export function ProjectLauncherHub({
   onStartNewProject,
   onOpenRecentProject,
   onOpenModelSettings,
-  appVersion = '1.1.0',
+  appVersion = '1.2.0',
   onCheckUpdates,
 }: ProjectLauncherHubProps) {
   const [isCreatingModalOpen, setIsCreatingModalOpen] = useState(false);

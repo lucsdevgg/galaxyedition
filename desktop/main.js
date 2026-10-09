@@ -230,17 +230,37 @@ async function checkUpdates() {
         return {
           hasUpdate: true,
           version: r.updateInfo.version,
-          notes: [],
+          notes: Array.isArray(r.updateInfo.releaseNotes) ? r.updateInfo.releaseNotes.map(n => typeof n === 'string' ? n : n.note || '') : [],
           url: GITHUB_RELEASES,
         };
       }
-      return { hasUpdate: false, version: APP_VERSION };
+      if (r?.updateInfo?.version) {
+        return { hasUpdate: false, version: APP_VERSION };
+      }
     } catch (e) {
       log("autoUpdater.checkForUpdates (fallback seguro):", e.message || String(e));
     }
   }
 
-  // Fallback para feed latest.json
+  // Fallback 1: GitHub API latest release
+  try {
+    const ghRelease = await fetchJson("https://api.github.com/repos/lucasgabrieldevgg/galaxycut-ai/releases/latest");
+    if (ghRelease && ghRelease.tag_name) {
+      const v = ghRelease.tag_name.replace(/^v/, '');
+      if (cmpVersions(v, APP_VERSION) > 0) {
+        return {
+          hasUpdate: true,
+          version: v,
+          notes: ghRelease.body ? ghRelease.body.split('\n').filter(Boolean) : [],
+          url: ghRelease.html_url || GITHUB_RELEASES,
+        };
+      }
+    }
+  } catch {
+    /* fallback silencioso */
+  }
+
+  // Fallback 2: feed latest.json
   try {
     const feed = await fetchJson(UPDATE_FEED);
     if (feed && feed.version) {

@@ -11,6 +11,7 @@ import { StyleDnaPanel } from './StyleDnaPanel';
 import { StyleDnaStudioModal } from '@/components/agent/StyleDnaStudioModal';
 import { ModelHubModal } from '@/components/agent/ModelHubModal';
 import { ExportHubModal } from '@/components/agent/ExportHubModal';
+import { UpdateDialog } from '@/components/editor/UpdateDialog';
 import { subAgentRouter } from '@/lib/agent/subAgentRouter';
 import { NewProjectFormData } from '@/components/setup/ProjectLauncherHub';
 import {
@@ -27,6 +28,9 @@ import {
   Terminal,
   Dna,
   Sliders,
+  Columns,
+  Maximize,
+  Sparkles,
 } from 'lucide-react';
 
 interface AgentHarnessWorkspaceProps {
@@ -55,7 +59,7 @@ export function AgentHarnessWorkspace({
   const [aspectRatio, setAspectRatio] = useState<'16:9' | '9:16' | '1:1' | '4:5' | '21:9'>(
     (projectData.aspectRatio === 'custom' ? '16:9' : projectData.aspectRatio) as any
   );
-  const [currentTime, setCurrentTime] = useState(0);
+  const [currentTimeSec, setCurrentTimeSec] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
 
@@ -65,15 +69,24 @@ export function AgentHarnessWorkspace({
       id: `clip_${idx + 1}`,
       name: file.name,
       trackIndex: 0,
-      startSec: idx * 10,
-      durationSec: 10,
-      color: 'bg-blue-600',
+      startSec: idx * 8,
+      durationSec: 8,
+      color: idx % 2 === 0 ? 'bg-cyan-700' : 'bg-indigo-700',
     }));
   });
 
+  const totalDurationSec = timelineClips.reduce((acc, c) => Math.max(acc, c.startSec + c.durationSec), 30);
+
+  const formatTimecode = (sec: number) => {
+    const m = Math.floor(sec / 60);
+    const s = Math.floor(sec % 60);
+    const f = Math.floor((sec % 1) * 30);
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}:${String(f).padStart(2, '0')}`;
+  };
+
   return (
-    <div className="flex flex-col h-screen w-screen bg-[#07080c] text-zinc-100 font-sans select-none overflow-hidden">
-      {/* Top Navigation */}
+    <div className="flex flex-col h-screen w-screen bg-[#07080b] text-zinc-100 font-sans select-none overflow-hidden">
+      {/* Top Navigation Bar with HUD & Updater status */}
       <HarnessTopNav
         currentModel={agentConfig.mainDirector.modelName}
         provider={agentConfig.mainDirector.provider}
@@ -98,8 +111,8 @@ export function AgentHarnessWorkspace({
       <main className="flex-1 overflow-hidden relative">
         {activeView === 'harness' && (
           <div className="h-full grid grid-cols-12 overflow-hidden">
-            {/* Left 6 cols: Agent Task Runner Command Center & Reasoning Scratchpad */}
-            <div className="col-span-6 border-r border-zinc-800/80 bg-[#08090d] overflow-hidden flex flex-col">
+            {/* Left Column: Autonomous Agent Task Runner (6 cols) */}
+            <div className="col-span-6 border-r border-hairline bg-[#08090d] overflow-hidden flex flex-col">
               <AgentCommandCenter
                 onExecuteTool={(tool, params) => {
                   setAgentStatus('executing');
@@ -110,27 +123,27 @@ export function AgentHarnessWorkspace({
               />
             </div>
 
-            {/* Right 6 cols: Minimalist Dual-Pane Workstation (Preview Player + Studio Inspector) */}
-            <div className="col-span-6 flex flex-col h-full bg-[#07080c] overflow-hidden">
-              {/* Top Half: Video Preview Canvas */}
-              <div className="h-[46%] border-b border-zinc-800/80 bg-[#090b10] flex flex-col overflow-hidden relative">
-                {/* Preview Stage Header */}
-                <div className="px-3 py-1.5 border-b border-zinc-800/60 bg-[#0c0e14] flex items-center justify-between text-xs font-mono shrink-0">
-                  <div className="flex items-center gap-1.5">
-                    <Film className="w-3.5 h-3.5 text-zinc-400" />
-                    <span className="text-[11px] font-medium text-zinc-300">Dual Preview Stage</span>
+            {/* Right Column: Dual Workstation Stage (6 cols) */}
+            <div className="col-span-6 flex flex-col h-full bg-[#07080b] overflow-hidden">
+              {/* Top Half: Real Video Preview Stage & Timecode */}
+              <div className="h-[46%] border-b border-hairline bg-[#090b10] flex flex-col overflow-hidden relative">
+                {/* Stage Header */}
+                <div className="px-3.5 py-1.5 border-b border-hairline bg-[#0c0e14] flex items-center justify-between text-xs font-mono shrink-0">
+                  <div className="flex items-center gap-2">
+                    <Film className="w-3.5 h-3.5 text-cyan-400" />
+                    <span className="text-[11px] font-semibold text-zinc-200">Dual Preview Stage</span>
                   </div>
 
-                  {/* Aspect Ratio Selector */}
-                  <div className="flex items-center gap-1 text-[10px]">
-                    {(['16:9', '9:16', '1:1', '21:9'] as const).map((ratio) => (
+                  {/* Aspect Ratio Selector Pills */}
+                  <div className="flex items-center bg-[#07080b] p-0.5 rounded border border-hairline gap-0.5">
+                    {(['16:9', '9:16', '1:1', '4:5', '21:9'] as const).map((ratio) => (
                       <button
                         key={ratio}
                         type="button"
                         onClick={() => setAspectRatio(ratio)}
-                        className={`px-1.5 py-0.5 rounded transition-colors ${
+                        className={`px-2 py-0.5 rounded text-[10px] font-mono transition-all btn-tactile ${
                           aspectRatio === ratio
-                            ? 'bg-zinc-800 text-white font-semibold'
+                            ? 'bg-[#1a1e2b] text-white font-semibold shadow-sm border border-zinc-700/60'
                             : 'text-zinc-500 hover:text-zinc-300'
                         }`}
                       >
@@ -140,8 +153,8 @@ export function AgentHarnessWorkspace({
                   </div>
                 </div>
 
-                {/* Canvas Box */}
-                <div className="flex-1 flex items-center justify-center p-3 overflow-hidden bg-black/40">
+                {/* Preview Viewport Canvas Box */}
+                <div className="flex-1 flex items-center justify-center p-3 overflow-hidden bg-black/60 relative">
                   <div
                     style={{
                       aspectRatio:
@@ -151,50 +164,61 @@ export function AgentHarnessWorkspace({
                           ? '9 / 16'
                           : aspectRatio === '1:1'
                           ? '1 / 1'
+                          : aspectRatio === '4:5'
+                          ? '4 / 5'
                           : '21 / 9',
                     }}
-                    className="max-h-full max-w-full rounded-md border border-zinc-800 bg-[#0b0d13] flex flex-col items-center justify-center relative overflow-hidden shadow-2xl"
+                    className="max-h-full max-w-full rounded border border-hairline bg-[#0a0c12] flex flex-col items-center justify-center relative overflow-hidden shadow-2xl"
                   >
-                    <div className="text-center p-4 space-y-1">
-                      <span className="text-[11px] font-mono font-medium text-zinc-400 block">
-                        Preview Canvas [{aspectRatio}]
+                    <div className="text-center p-4 space-y-1 select-none">
+                      <span className="text-[11px] font-mono font-semibold text-zinc-300 block">
+                        Composição Principal [{aspectRatio}]
                       </span>
-                      <p className="text-[10px] text-zinc-600 font-mono">
-                        {timelineClips.length > 0 ? `${timelineClips.length} clipes mapeados` : 'Aguardando render do agente'}
+                      <p className="text-[10px] text-zinc-500 font-mono">
+                        {timelineClips.length > 0
+                          ? `${timelineClips.length} faixas e clipes mapeados`
+                          : 'Aguardando render da IA ou mídia importada'}
                       </p>
                     </div>
 
-                    {/* Simple Bottom Player Bar */}
-                    <div className="absolute bottom-0 inset-x-0 p-2 bg-gradient-to-t from-black/90 to-transparent flex items-center justify-between text-xs font-mono">
-                      <button
-                        type="button"
-                        onClick={() => setIsPlaying(!isPlaying)}
-                        className="w-6 h-6 rounded bg-zinc-800 hover:bg-zinc-700 text-white flex items-center justify-center transition-colors"
-                      >
-                        {isPlaying ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
-                      </button>
+                    {/* Integrated Mini Control HUD */}
+                    <div className="absolute bottom-0 inset-x-0 p-2.5 bg-gradient-to-t from-black/95 via-black/80 to-transparent flex items-center justify-between text-xs font-mono">
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setIsPlaying(!isPlaying)}
+                          className="w-6 h-6 rounded bg-[#181c28] hover:bg-[#232838] text-white flex items-center justify-center transition-colors border border-hairline btn-tactile"
+                          title="Reproduzir / Pausar (Barra de Espaço)"
+                        >
+                          {isPlaying ? <Pause className="w-3 h-3 text-cyan-400" /> : <Play className="w-3 h-3" />}
+                        </button>
+                        <span className="text-[11px] font-mono font-medium text-zinc-200">
+                          {formatTimecode(currentTimeSec)} / {formatTimecode(totalDurationSec)}
+                        </span>
+                      </div>
 
-                      <span className="text-[10px] text-zinc-400">00:00:00 / 00:01:00</span>
-
-                      <button
-                        type="button"
-                        onClick={() => setMuted(!muted)}
-                        className="text-zinc-400 hover:text-white transition-colors"
-                      >
-                        {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setMuted(!muted)}
+                          className="text-zinc-400 hover:text-white transition-colors"
+                          title="Alternar Mudo"
+                        >
+                          {muted ? <VolumeX className="w-3.5 h-3.5 text-rose-400" /> : <Volume2 className="w-3.5 h-3.5" />}
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>
               </div>
 
-              {/* Bottom Half: Tabbed Studio Inspector */}
+              {/* Bottom Half: Tabbed Studio Workstation Inspector */}
               <div className="flex-1 flex flex-col overflow-hidden bg-[#07080c]">
-                {/* Inspector Tabs */}
-                <div className="px-3 py-1 border-b border-zinc-800/80 bg-[#0c0e14] flex items-center gap-1 shrink-0 text-xs font-mono">
+                {/* Inspector Tabs Switcher */}
+                <div className="px-3.5 py-1 border-b border-hairline bg-[#0c0e14] flex items-center gap-1 shrink-0 text-xs font-mono">
                   {[
                     { id: 'timeline' as const, label: 'Timeline as Code', icon: Layers },
-                    { id: 'remotion' as const, label: 'Remotion Studio', icon: Code2 },
+                    { id: 'remotion' as const, label: 'Remotion TSX', icon: Code2 },
                     { id: 'style_dna' as const, label: 'Style DNA', icon: Dna },
                     { id: 'worklogs' as const, label: 'Session Memory', icon: FileText },
                     { id: 'terminal' as const, label: 'CLI Console', icon: Terminal },
@@ -206,27 +230,75 @@ export function AgentHarnessWorkspace({
                         key={tab.id}
                         type="button"
                         onClick={() => setRightInspectorTab(tab.id)}
-                        className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px] transition-colors ${
+                        className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px] transition-all btn-tactile ${
                           isActive
-                            ? 'bg-zinc-800 text-white font-medium border border-zinc-700/60'
-                            : 'text-zinc-500 hover:text-zinc-300'
+                            ? 'bg-[#1a1e2b] text-white font-medium border border-zinc-700/60 shadow-inner'
+                            : 'text-zinc-400 hover:text-zinc-200 hover:bg-[#12151e]'
                         }`}
                       >
-                        <Icon className="w-3 h-3" />
+                        <Icon className="w-3 h-3 text-cyan-400" />
                         <span>{tab.label}</span>
                       </button>
                     );
                   })}
                 </div>
 
-                {/* Tab Content */}
+                {/* Tab Content Display */}
                 <div className="flex-1 overflow-hidden">
                   {rightInspectorTab === 'timeline' && (
-                    <TimelineCodeView initialClips={timelineClips} aspectRatio={aspectRatio} />
+                    <TimelineCodeView
+                      clips={timelineClips}
+                      currentTime={currentTimeSec}
+                      onSeek={setCurrentTimeSec}
+                      onUpdateClip={(updated) => {
+                        setTimelineClips((prev) =>
+                          prev.map((c) => (c.id === updated.id ? updated : c))
+                        );
+                      }}
+                      onAddClip={(newClip) => {
+                        setTimelineClips((prev) => [...prev, newClip]);
+                      }}
+                    />
                   )}
-                  {rightInspectorTab === 'remotion' && <RemotionCodeStudio />}
-                  {rightInspectorTab === 'style_dna' && <StyleDnaPanel />}
+
+                  {rightInspectorTab === 'remotion' && (
+                    <RemotionCodeStudio
+                      defaultCode={`import { AbsoluteFill, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+
+export const KineticTitle: React.FC = () => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+
+  const scale = spring({
+    frame,
+    fps,
+    config: { damping: 12, mass: 0.6, stiffness: 120 },
+  });
+
+  return (
+    <AbsoluteFill className="bg-[#07080b] flex items-center justify-center">
+      <h1
+        style={{ transform: \`scale(\${scale})\` }}
+        className="text-5xl font-mono font-bold text-white tracking-tight"
+      >
+        GALAXYCUT AI
+      </h1>
+    </AbsoluteFill>
+  );
+};`}
+                    />
+                  )}
+
+                  {rightInspectorTab === 'style_dna' && (
+                    <StyleDnaPanel
+                      onApplyStyle={(style) => {
+                        console.log('Applied Style DNA:', style);
+                      }}
+                    />
+                  )}
+
                   {rightInspectorTab === 'worklogs' && <SessionWorklogViewer />}
+
                   {rightInspectorTab === 'terminal' && <TerminalConsole />}
                 </div>
               </div>
@@ -234,37 +306,65 @@ export function AgentHarnessWorkspace({
           </div>
         )}
 
-        {/* Full View Modes */}
+        {/* Dedicated Full Views */}
         {activeView === 'timeline' && (
-          <TimelineCodeView initialClips={timelineClips} aspectRatio={aspectRatio} />
+          <div className="h-full bg-[#08090d]">
+            <TimelineCodeView
+              clips={timelineClips}
+              currentTime={currentTimeSec}
+              onSeek={setCurrentTimeSec}
+              onUpdateClip={(updated) => {
+                setTimelineClips((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+              }}
+              onAddClip={(newClip) => setTimelineClips((prev) => [...prev, newClip])}
+            />
+          </div>
         )}
-        {activeView === 'remotion' && <RemotionCodeStudio />}
-        {activeView === 'worklogs' && <SessionWorklogViewer />}
-        {activeView === 'terminal' && <TerminalConsole />}
+
+        {activeView === 'remotion' && (
+          <div className="h-full bg-[#08090d]">
+            <RemotionCodeStudio />
+          </div>
+        )}
+
+        {activeView === 'worklogs' && (
+          <div className="h-full bg-[#08090d]">
+            <SessionWorklogViewer />
+          </div>
+        )}
+
+        {activeView === 'terminal' && (
+          <div className="h-full bg-[#08090d]">
+            <TerminalConsole />
+          </div>
+        )}
       </main>
 
-      {/* Clean Modals */}
+      {/* Global Modals & Dialogs */}
       <ModelHubModal
         isOpen={isModelHubOpen}
-        onClose={() => setIsModelHubOpen(false)}
-        currentConfig={agentConfig}
-        onSaveConfig={(cfg) => setAgentConfig(cfg)}
+        onClose={() => {
+          setIsModelHubOpen(false);
+          setAgentConfig(subAgentRouter.getConfig());
+        }}
       />
 
       <ExportHubModal
         isOpen={isExportOpen}
         onClose={() => setIsExportOpen(false)}
-        aspectRatio={aspectRatio}
-        durationSec={60}
+        timelineDurationSec={totalDurationSec}
       />
 
       <StyleDnaStudioModal
         isOpen={isStyleDnaOpen}
         onClose={() => setIsStyleDnaOpen(false)}
-        onApplyPreset={(preset) => {
+        onApplyStyleToTimeline={(style) => {
+          console.log('Applied Style DNA:', style);
           setIsStyleDnaOpen(false);
         }}
       />
+
+      <UpdateDialog />
     </div>
   );
 }
