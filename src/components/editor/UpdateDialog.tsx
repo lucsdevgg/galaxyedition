@@ -38,16 +38,17 @@ export function UpdateDialog() {
   // o main avisa o progresso do download e quando tá pronto
   useEffect(() => {
     if (!desktop || !info) return;
-    const offP = desktop.onUpdateProgress?.((p) => {
+    const bridge = desktop;
+    const offP = bridge.onUpdateProgress?.((p) => {
       setDlState("downloading");
       setPct(p.pct);
     });
-    const offR = desktop.onUpdateReady?.(() => {
+    const offR = bridge.onUpdateReady?.(() => {
       setDlState("ready");
       setPct(1);
       toast.success("Atualização baixada com sucesso! Reiniciando o app...");
       setTimeout(() => {
-        void desktop.installUpdate();
+        void bridge.installUpdate();
       }, 1500);
     });
     return () => {
@@ -87,19 +88,19 @@ export function UpdateDialog() {
 
   return (
     <Dialog open onOpenChange={(v) => !v && clear()}>
-      <DialogContent className="max-w-md border-[#e4e8ef] bg-white text-[#333333]">
+      <DialogContent className="max-w-md border-[var(--b1)] bg-[var(--s0)] text-[var(--t1)]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Rocket className="h-4 w-4 text-[#4d6bfe]" /> {t("upd.available", { v: info.version })}
           </DialogTitle>
-          <DialogDescription className="text-[#8a8f99]">
+          <DialogDescription className="text-[var(--t2)]">
             {t("upd.current", { v: APP_VERSION })}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="max-h-[46vh] space-y-1.5 overflow-y-auto rounded-lg border border-[#e4e8ef] bg-[#f7f8fa] p-3 timeline-scroll">
+        <div className="max-h-[46vh] space-y-1.5 overflow-y-auto rounded-lg border border-[var(--b1)] bg-[var(--s2)] p-3 timeline-scroll">
           {(info.notes || []).map((n, i) => (
-            <p key={i} className="flex items-start gap-2 text-[13px] leading-relaxed text-[#333333]">
+            <p key={i} className="flex items-start gap-2 text-[13px] leading-relaxed text-[var(--t1)]">
               <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#4d6bfe]" />
               {n}
             </p>
@@ -108,28 +109,28 @@ export function UpdateDialog() {
 
         {/* download da atualização em andamento (app) */}
         {desktop && dlState === "downloading" && (
-          <div className="space-y-2 rounded-lg border border-[#c7d6fe] bg-[#eff6ff] p-3">
+          <div className="space-y-2 rounded-lg border border-[var(--acc-border)] bg-[var(--acc-soft)] p-3">
             <div className="flex items-center justify-between text-xs">
-              <span className="flex items-center gap-1.5 text-[#333333]">
+              <span className="flex items-center gap-1.5 text-[var(--t1)]">
                 <Loader2 className="h-3.5 w-3.5 animate-spin text-[#4d6bfe]" /> {t("upd.downloading")}
               </span>
-              <span className="font-mono text-[#1d2f9e]">{Math.round(pct * 100)}%</span>
+              <span className="font-mono text-[var(--acc-text)]">{Math.round(pct * 100)}%</span>
             </div>
             <Progress value={pct * 100} className="h-1.5 bg-[#dbe7fe]" />
           </div>
         )}
         {desktop && dlState === "ready" && (
-          <p className="flex items-center gap-2 rounded-lg border border-[#a7f3d0] bg-[#ecfdf5] p-2.5 text-xs text-[#065f46]">
+          <p className="flex items-center gap-2 rounded-lg border border-[var(--ok-border)] bg-[var(--ok-soft)] p-2.5 text-xs text-[var(--ok-text)]">
             <Check className="h-4 w-4 shrink-0" /> {t("upd.downloaded")}
           </p>
         )}
 
         {/* Dica de atualização sem desinstalar + comando de terminal */}
-        <div className="rounded-lg border border-[#e4e8ef] bg-[#f9fbff] p-3 space-y-1.5 text-xs">
-          <p className="text-[#8a8f99] leading-relaxed">
+        <div className="rounded-lg border border-[var(--b1)] bg-[var(--s1)] p-3 space-y-1.5 text-xs">
+          <p className="text-[var(--t2)] leading-relaxed">
             <strong>Atualização sem desinstalar:</strong> seus projetos e configurações salvos continuam intactos.
           </p>
-          <div className="flex items-center justify-between gap-2 rounded border border-[#e4e8ef] bg-white px-2 py-1 font-mono text-[10px] text-[#333333]">
+          <div className="flex items-center justify-between gap-2 rounded border border-[var(--b1)] bg-[var(--s0)] px-2 py-1 font-mono text-[10px] text-[var(--t1)]">
             <span className="truncate">wget -qO- https://raw.githubusercontent.com/lucasgabrieldevgg/galaxycut/main/scripts/update.sh | bash</span>
             <button
               type="button"
@@ -148,7 +149,7 @@ export function UpdateDialog() {
           <Button
             variant="ghost"
             size="sm"
-            className="gap-1.5 text-[#8a8f99] hover:text-[#333333]"
+            className="gap-1.5 text-[var(--t2)] hover:text-[var(--t1)]"
             onClick={() => {
               skipVersion(info.version);
               clear();
@@ -156,13 +157,13 @@ export function UpdateDialog() {
           >
             <SkipForward className="h-3.5 w-3.5" /> {t("upd.skip")}
           </Button>
-          <Button variant="outline" size="sm" className="gap-1.5 border-[#e4e8ef] bg-transparent text-[#333333] hover:bg-[#f2f4f7]" onClick={clear}>
+          <Button variant="outline" size="sm" className="gap-1.5 border-[var(--b1)] bg-transparent text-[var(--t1)] hover:bg-[var(--s2)]" onClick={clear}>
             <Clock className="h-3.5 w-3.5" /> {t("upd.later")}
           </Button>
           <Button
             onClick={() => (desktop ? void install() : applyWeb())}
             disabled={desktop && dlState === "downloading"}
-            className="gap-1.5 bg-[#4d6bfe] font-medium text-white hover:bg-[#3a56e8]"
+            className="gap-1.5 bg-[#4d6bfe] font-medium text-white hover:bg-[var(--gc-blue-hover)]"
           >
             {desktop ? (
               dlState === "downloading" ? (

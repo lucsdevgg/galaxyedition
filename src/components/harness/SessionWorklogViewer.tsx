@@ -35,31 +35,31 @@ export function SessionWorklogViewer({ onRollback }: SessionWorklogViewerProps) 
   const snapshots = session?.snapshots || [];
 
   return (
-    <div className="h-full flex flex-col bg-white overflow-hidden select-none font-sans text-[#333333]">
+    <div className="h-full flex flex-col bg-[var(--s0)] overflow-hidden select-none font-sans text-[var(--t1)]">
       {/* Header */}
-      <div className="px-4 py-2 border-b border-[#e4e8ef] bg-white flex items-center justify-between shrink-0">
+      <div className="px-4 py-2 border-b border-[var(--b1)] bg-[var(--s0)] flex items-center justify-between shrink-0">
         <div className="flex items-center gap-2">
-          <FileText className="w-3.5 h-3.5 text-[#8a8f99]" />
-          <span className="text-[13px] font-medium text-[#333333]">Memória da Sessão</span>
-          <span className="text-xs text-[#8a8f99] font-mono truncate">.galaxycut_agent/sessions/{sessionId}/</span>
+          <FileText className="w-3.5 h-3.5 text-[var(--t2)]" />
+          <span className="text-[13px] font-medium text-[var(--t1)]">Memória da Sessão</span>
+          <span className="text-xs text-[var(--t2)] font-mono truncate">.galaxycut_agent/sessions/{sessionId}/</span>
         </div>
       </div>
 
       {/* Main 2-Pane Container */}
       <div className="flex-1 grid grid-cols-12 overflow-hidden">
         {/* Left Tree Explorer (4 cols) */}
-        <div className="col-span-4 border-r border-[#e8ebf3] bg-[#f9fbff] p-3.5 space-y-3 overflow-y-auto timeline-scroll">
+        <div className="col-span-4 border-r border-[var(--b1)] bg-[var(--s1)] p-3.5 space-y-3 overflow-y-auto timeline-scroll">
           {/* Goal Summary */}
-          <div className="p-3 rounded-xl bg-white border border-[#e4e8ef] space-y-1.5">
-            <span className="text-xs text-[#8a8f99] font-mono">
+          <div className="p-3 rounded-xl bg-[var(--s0)] border border-[var(--b1)] space-y-1.5">
+            <span className="text-xs text-[var(--t2)] font-mono">
               goal.md
             </span>
-            <p className="text-sm text-[#333333] leading-relaxed">{goal}</p>
+            <p className="text-sm text-[var(--t1)] leading-relaxed">{goal}</p>
           </div>
 
           {/* Files List */}
           <div className="space-y-1">
-            <span className="text-xs text-[#8a8f99] block px-1 mb-1">
+            <span className="text-xs text-[var(--t2)] block px-1 mb-1">
               Arquivos da sessão
             </span>
 
@@ -75,23 +75,23 @@ export function SessionWorklogViewer({ onRollback }: SessionWorklogViewerProps) 
                 onClick={() => setActiveFileTab(f.id as any)}
                 className={`w-full p-2.5 rounded-lg text-left transition-colors flex items-center justify-between text-xs font-mono ${
                   activeFileTab === f.id
-                    ? 'bg-white border border-[#c7d6fe] text-[#1d2f9e] shadow-[0_1px_3px_rgba(20,30,70,0.05)]'
-                    : 'bg-transparent border border-transparent text-[#333333] hover:bg-[#eff1f6]'
+                    ? 'bg-[var(--s0)] border border-[var(--acc-border)] text-[var(--acc-text)] shadow-[0_1px_3px_rgba(20,30,70,0.05)]'
+                    : 'bg-transparent border border-transparent text-[var(--t1)] hover:bg-[var(--s2)]'
                 }`}
               >
                 <span className="truncate">{f.label}</span>
-                <span className="text-[10px] text-[#8a8f99] shrink-0 pl-2">{f.desc}</span>
+                <span className="text-[10px] text-[var(--t2)] shrink-0 pl-2">{f.desc}</span>
               </button>
             ))}
           </div>
         </div>
 
         {/* Right Content Viewer (8 cols) */}
-        <div className="col-span-8 bg-white p-5 overflow-y-auto text-sm timeline-scroll">
+        <div className="col-span-8 bg-[var(--s0)] p-5 overflow-y-auto text-sm timeline-scroll">
           {activeFileTab === 'plan' && (
             <div className="space-y-2">
-              <span className="text-[#8a8f99] text-xs block font-mono"># plan.md</span>
-              <pre className="p-4 rounded-xl bg-[#f7f8fa] border border-[#e4e8ef] text-[#333333] font-mono text-xs leading-relaxed overflow-x-auto whitespace-pre-wrap">
+              <span className="text-[var(--t2)] text-xs block font-mono"># plan.md</span>
+              <pre className="p-4 rounded-xl bg-[var(--s2)] border border-[var(--b1)] text-[var(--t1)] font-mono text-xs leading-relaxed overflow-x-auto whitespace-pre-wrap">
 {session?.roughPlan || `1. [x] Inicializar projeto e ler metadados
 2. [x] Detectar limites de cena e corte de silêncio
 3. [ ] Aplicar estilo visual de DNA de ritmo
@@ -103,28 +103,29 @@ export function SessionWorklogViewer({ onRollback }: SessionWorklogViewerProps) 
 
           {activeFileTab === 'log' && (
             <div className="space-y-2">
-              <span className="text-[#8a8f99] text-xs block font-mono"># execution.log</span>
-              <div className="p-4 rounded-xl bg-[#f7f8fa] border border-[#e4e8ef] space-y-1.5 text-xs font-mono text-[#333333]">
-                <div className="text-[#8a8f99]">[00:00:01] agent_init → OK (0.2s)</div>
-                <div className="text-[#8a8f99]">[00:00:02] tool: video_inspect(src="input.mp4") → 1920x1080 60fps</div>
-                <div className="text-[#1d2f9e]">[00:00:03] tool: shot_boundary_detect(threshold=27.5) → 6 cuts found</div>
-                <div className="text-[#16a34a]">[00:00:04] timeline_commit(snap_id="snap_1") → snapshot created</div>
+              <span className="text-[var(--t2)] text-xs block font-mono"># execution.log</span>
+              <div className="p-4 rounded-xl bg-[var(--s2)] border border-[var(--b1)] space-y-1.5 text-xs font-mono text-[var(--t1)]">
+                <div className="text-[var(--t2)]">[00:00:01] agent_init → OK (0.2s)</div>
+                <div className="text-[var(--t2)]">[00:00:02] tool: video_inspect(src="input.mp4") → 1920x1080 60fps</div>
+                <div className="text-[var(--acc-text)]">[00:00:03] tool: shot_boundary_detect(threshold=27.5) → 6 cuts found</div>
+                <div className="text-[var(--ok)]">[00:00:04] timeline_commit(snap_id="snap_1") → snapshot created</div>
               </div>
             </div>
           )}
 
           {activeFileTab === 'decisions' && (
             <div className="space-y-2">
-              <span className="text-[#8a8f99] text-xs block font-mono"># decisions.md</span>
-              <div className="p-4 rounded-xl bg-[#f7f8fa] border border-[#e4e8ef] space-y-2.5">
+              <span className="text-[var(--t2)] text-xs block font-mono"># decisions.md</span>
+              <div className="p-4 rounded-xl bg-[var(--s2)] border border-[var(--b1)] space-y-2.5">
                 {decisions.length === 0 ? (
-                  <p className="text-sm text-[#8a8f99]">Nenhuma decisão registrada ainda nesta sessão.</p>
+                  <p className="text-sm text-[var(--t2)]">Nenhuma decisão registrada ainda nesta sessão.</p>
                 ) : (
                   decisions.map((d, i) => (
-                    <div key={i} className="flex items-start gap-2.5 border-b border-[#e4e8ef] pb-2.5 last:border-0 last:pb-0">
-                      <CheckCircle2 className="w-4 h-4 text-[#16a34a] shrink-0 mt-0.5" />
-                      <div className="text-sm text-[#333333]">
-                        <span className="text-[#8a8f99] text-xs font-mono">[{d.questionId}]</span> {d.decision}
+                    <div key={i} className="flex items-start gap-2.5 border-b border-[var(--b1)] pb-2.5 last:border-0 last:pb-0">
+                      <CheckCircle2 className="w-4 h-4 text-[var(--ok)] shrink-0 mt-0.5" />
+                      <div className="text-sm text-[var(--t1)]">
+                        <span className="text-[var(--t2)] text-xs font-mono">[{new Date(d.timestamp).toLocaleTimeString('pt-BR')}]</span>{' '}
+                        <span className="font-mono text-xs text-[var(--acc-text)]">{d.toolCalled}</span> — {d.reason}
                       </div>
                     </div>
                   ))
@@ -135,7 +136,7 @@ export function SessionWorklogViewer({ onRollback }: SessionWorklogViewerProps) 
 
           {activeFileTab === 'snapshots' && (
             <div className="space-y-2">
-              <span className="text-[#8a8f99] text-xs block font-mono"># timeline_snapshots/ (rollback determinístico)</span>
+              <span className="text-[var(--t2)] text-xs block font-mono"># timeline_snapshots/ (rollback determinístico)</span>
               <div className="space-y-2">
                 {[
                   { id: 'snap_init', label: 'v1.0 — Estado Inicial', date: 'Há 5 minutos', clips: 1 },
@@ -143,17 +144,17 @@ export function SessionWorklogViewer({ onRollback }: SessionWorklogViewerProps) 
                 ].map((snap) => (
                   <div
                     key={snap.id}
-                    className="p-4 rounded-xl bg-white border border-[#e4e8ef] flex items-center justify-between"
+                    className="p-4 rounded-xl bg-[var(--s0)] border border-[var(--b1)] flex items-center justify-between"
                   >
                     <div>
-                      <span className="text-sm font-medium text-[#333333] block">{snap.label}</span>
-                      <span className="text-xs text-[#8a8f99]">{snap.date} · {snap.clips} clipes</span>
+                      <span className="text-sm font-medium text-[var(--t1)] block">{snap.label}</span>
+                      <span className="text-xs text-[var(--t2)]">{snap.date} · {snap.clips} clipes</span>
                     </div>
 
                     <button
                       type="button"
                       onClick={() => handleRollbackClick(snap.id)}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-[#f2f4f7] text-[#333333] text-xs border border-[#e4e8ef] transition-colors"
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--s0)] hover:bg-[var(--s2)] text-[var(--t1)] text-xs border border-[var(--b1)] transition-colors"
                     >
                       <RotateCcw className="w-3 h-3" />
                       <span>{rollbackSuccess === snap.id ? 'Restaurado' : 'Restaurar'}</span>

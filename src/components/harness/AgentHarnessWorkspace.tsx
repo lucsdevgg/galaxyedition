@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useRef, useCallback, useMemo } from 'react';
 import { HarnessTopNav } from './HarnessTopNav';
 import { AgentCommandCenter } from './AgentCommandCenter';
 import { TimelineCodeView, TimelineClipItem } from './TimelineCodeView';
@@ -13,6 +13,9 @@ import { ModelHubModal } from '@/components/agent/ModelHubModal';
 import { ExportHubModal } from '@/components/agent/ExportHubModal';
 import { UpdateDialog } from '@/components/editor/UpdateDialog';
 import { subAgentRouter } from '@/lib/agent/subAgentRouter';
+import { runSubAgentOnce } from '@/lib/agent/agentRuntime';
+import { ToolExecutionContext } from '@/lib/agent/toolExecutor';
+import { desktop } from '@/lib/editor/desktop';
 import { NewProjectFormData } from '@/components/setup/ProjectLauncherHub';
 import {
   Play,
@@ -50,6 +53,17 @@ export function AgentHarnessWorkspace({
   const [agentConfig, setAgentConfig] = useState(subAgentRouter.getConfig());
   const [projectName, setProjectName] = useState(projectData.projectName || 'Edição Sem Título');
 
+  // Log do terminal compartilhado (agente + comandos manuais)
+  const [terminalLines, setTerminalLines] = useState<string[]>([]);
+  const terminalLineKey = useRef(0);
+  const appendTerminal = useCallback((line: string) => {
+    terminalLineKey.current += 1;
+    setTerminalLines((prev) => [...prev.slice(-200), `[agente ${new Date().toLocaleTimeString('pt-BR')}] ${line}`]);
+  }, []);
+
+  // Código Remotion vindo do agente
+  const [remotionCode, setRemotionCode] = useState<{ code: string; version: number }>({ code: '', version: 0 });
+
   // Modals
   const [isModelHubOpen, setIsModelHubOpen] = useState(false);
   const [isExportOpen, setIsExportOpen] = useState(false);
@@ -84,8 +98,28 @@ export function AgentHarnessWorkspace({
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}:${String(f).padStart(2, '0')}`;
   };
 
+  // Contexto real de ferramentas para o agente diretor
+  const toolContext: Omit<ToolExecutionContext, 'runSubAgent'> = useMemo(
+    () => ({
+      getClips: () => timelineClips,
+      setClips: (clips) => setTimelineClips(clips as TimelineClipItem[]),
+      log: appendTerminal,
+      askClarification: () => {
+        /* interceptado pelo AgentCommandCenter */
+      },
+      openExport: () => setIsExportOpen(true),
+      setRemotionCode: (code: string) =>
+        setRemotionCode((prev) => ({ code, version: prev.version + 1 })),
+    }),
+    [timelineClips, appendTerminal]
+  );
+
+  const environmentNote = desktop
+    ? 'App desktop (Electron) com ponte IPC disponível.'
+    : 'Navegador/web — processamento local de mídia e comandos de sistema indisponíveis; o agente planeja e edita a estrutura da timeline.';
+
   return (
-    <div className="flex flex-col h-screen w-screen bg-white text-[#333333] font-sans select-none overflow-hidden">
+    <div className="flex flex-col h-screen w-screen bg-[var(--s0)] text-[var(--t1)] font-sans select-none overflow-hidden">
       {/* Top Navigation Bar with HUD & Updater status */}
       <HarnessTopNav
         currentModel={agentConfig.mainDirector.modelName}
@@ -108,34 +142,36 @@ export function AgentHarnessWorkspace({
       />
 
       {/* Main Workspace Body */}
-      <main className="flex-1 overflow-hidden relative bg-white">
+      <main className="flex-1 overflow-hidden relative bg-[var(--s0)]">
         {activeView === 'harness' && (
           <div className="h-full grid grid-cols-12 overflow-hidden">
             {/* Left Column: Autonomous Agent Task Runner (6 cols) */}
-            <div className="col-span-6 border-r border-[#e4e8ef] bg-white overflow-hidden flex flex-col">
+            <div className="col-span-6 border-r border-[var(--b1)] bg-[var(--s0)] overflow-hidden flex flex-col">
               <AgentCommandCenter
-                onExecuteTool={(tool, params) => {
-                  setAgentStatus('executing');
-                  setTimeout(() => setAgentStatus('idle'), 1500);
+                toolContext={toolContext}
+                project={{
+                  projectName,
+                  aspectRatio,
+                  fps: projectData.fps,
+                  environmentNote,
                 }}
-                onApplyFormat={(f) => setAspectRatio(f)}
-                onOpenModelHub={() => setIsModelHubOpen(true)}
+                onStatusChange={(s) => setAgentStatus(s)}
               />
             </div>
 
             {/* Right Column: Dual Workstation Stage (6 cols) */}
-            <div className="col-span-6 flex flex-col h-full bg-white overflow-hidden">
+            <div className="col-span-6 flex flex-col h-full bg-[var(--s0)] overflow-hidden">
               {/* Top Half: Real Video Preview Stage & Timecode */}
-              <div className="h-[46%] border-b border-[#e4e8ef] bg-[#f9fbff] flex flex-col overflow-hidden relative">
+              <div className="h-[46%] border-b border-[var(--b1)] bg-[var(--s1)] flex flex-col overflow-hidden relative">
                 {/* Stage Header */}
-                <div className="px-4 py-2 border-b border-[#e4e8ef] bg-white flex items-center justify-between text-xs shrink-0">
+                <div className="px-4 py-2 border-b border-[var(--b1)] bg-[var(--s0)] flex items-center justify-between text-xs shrink-0">
                   <div className="flex items-center gap-2">
-                    <Film className="w-3.5 h-3.5 text-[#8a8f99]" />
-                    <span className="text-[13px] font-medium text-[#333333]">Pré-visualização</span>
+                    <Film className="w-3.5 h-3.5 text-[var(--t2)]" />
+                    <span className="text-[13px] font-medium text-[var(--t1)]">Pré-visualização</span>
                   </div>
 
                   {/* Aspect Ratio Selector Pills */}
-                  <div className="flex items-center bg-[#f2f4f7] p-0.5 rounded-lg border border-[#e4e8ef] gap-0.5">
+                  <div className="flex items-center bg-[var(--s2)] p-0.5 rounded-lg border border-[var(--b1)] gap-0.5">
                     {(['16:9', '9:16', '1:1', '4:5', '21:9'] as const).map((ratio) => (
                       <button
                         key={ratio}
@@ -143,8 +179,8 @@ export function AgentHarnessWorkspace({
                         onClick={() => setAspectRatio(ratio)}
                         className={`px-2 py-0.5 rounded-md text-xs font-mono transition-all btn-tactile ${
                           aspectRatio === ratio
-                            ? 'bg-white text-[#1d2f9e] font-medium shadow-[0_1px_2px_rgba(20,30,70,0.08)]'
-                            : 'text-[#8a8f99] hover:text-[#333333]'
+                            ? 'bg-[var(--s0)] text-[var(--acc-text)] font-medium shadow-[0_1px_2px_rgba(20,30,70,0.08)]'
+                            : 'text-[var(--t2)] hover:text-[var(--t1)]'
                         }`}
                       >
                         {ratio}
@@ -154,7 +190,7 @@ export function AgentHarnessWorkspace({
                 </div>
 
                 {/* Preview Viewport Canvas Box */}
-                <div className="flex-1 flex items-center justify-center p-3 overflow-hidden bg-[#f2f4f7] relative">
+                <div className="flex-1 flex items-center justify-center p-3 overflow-hidden bg-[var(--s2)] relative">
                   <div
                     style={{
                       aspectRatio:
@@ -168,7 +204,7 @@ export function AgentHarnessWorkspace({
                           ? '4 / 5'
                           : '21 / 9',
                     }}
-                    className="max-h-full max-w-full rounded-xl border border-[#d5dae3] bg-[#2a2b2f] flex flex-col items-center justify-center relative overflow-hidden shadow-[0_4px_16px_rgba(20,30,70,0.10)]"
+                    className="max-h-full max-w-full rounded-xl border border-[var(--b2)] bg-[#2a2b2f] flex flex-col items-center justify-center relative overflow-hidden shadow-[0_4px_16px_rgba(20,30,70,0.10)]"
                   >
                     <div className="text-center p-4 space-y-1.5 select-none">
                       <span className="text-xs font-mono font-medium text-[#d4d4d4] block">
@@ -187,7 +223,7 @@ export function AgentHarnessWorkspace({
                         <button
                           type="button"
                           onClick={() => setIsPlaying(!isPlaying)}
-                          className="w-7 h-7 rounded-full bg-white/95 hover:bg-white text-[#333333] flex items-center justify-center transition-colors btn-tactile shadow-sm"
+                          className="w-7 h-7 rounded-full bg-white/95 hover:bg-[var(--s0)] text-[var(--t1)] flex items-center justify-center transition-colors btn-tactile shadow-sm"
                           title="Reproduzir / Pausar (Barra de Espaço)"
                         >
                           {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
@@ -213,9 +249,9 @@ export function AgentHarnessWorkspace({
               </div>
 
               {/* Bottom Half: Tabbed Studio Workstation Inspector */}
-              <div className="flex-1 flex flex-col overflow-hidden bg-white">
+              <div className="flex-1 flex flex-col overflow-hidden bg-[var(--s0)]">
                 {/* Inspector Tabs Switcher */}
-                <div className="px-4 py-1.5 border-b border-[#e4e8ef] bg-white flex items-center gap-1 shrink-0 text-xs">
+                <div className="px-4 py-1.5 border-b border-[var(--b1)] bg-[var(--s0)] flex items-center gap-1 shrink-0 text-xs">
                   {[
                     { id: 'timeline' as const, label: 'Timeline as Code', icon: Layers },
                     { id: 'remotion' as const, label: 'Remotion TSX', icon: Code2 },
@@ -232,8 +268,8 @@ export function AgentHarnessWorkspace({
                         onClick={() => setRightInspectorTab(tab.id)}
                         className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs transition-all btn-tactile ${
                           isActive
-                            ? 'bg-[#eff6ff] text-[#1d2f9e] font-medium border border-[#c7d6fe]'
-                            : 'text-[#8a8f99] hover:text-[#333333] hover:bg-[#f2f4f7] border border-transparent'
+                            ? 'bg-[var(--acc-soft)] text-[var(--acc-text)] font-medium border border-[var(--acc-border)]'
+                            : 'text-[var(--t2)] hover:text-[var(--t1)] hover:bg-[var(--s2)] border border-transparent'
                         }`}
                       >
                         <Icon className="w-3 h-3" />
@@ -263,29 +299,14 @@ export function AgentHarnessWorkspace({
 
                   {rightInspectorTab === 'remotion' && (
                     <RemotionCodeStudio
-                      defaultCode={`import { AbsoluteFill, spring, useCurrentFrame, useVideoConfig } from 'remotion';
-
-export const KineticTitle: React.FC = () => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-
-  const scale = spring({
-    frame,
-    fps,
-    config: { damping: 12, mass: 0.6, stiffness: 120 },
-  });
-
-  return (
-    <AbsoluteFill className="bg-[#07080b] flex items-center justify-center">
-      <h1
-        style={{ transform: \`scale(\${scale})\` }}
-        className="text-5xl font-mono font-bold text-white tracking-tight"
-      >
-        GALAXYCUT AI
-      </h1>
-    </AbsoluteFill>
-  );
-};`}
+                      externalCode={remotionCode}
+                      onGenerateCode={async (prompt) =>
+                        runSubAgentOnce(
+                          'motion_graphics_coder',
+                          `Gere um componente Remotion TSX para: ${prompt}. Retorne APENAS o código TSX completo (export function + export default), sem explicações.`,
+                          ''
+                        )
+                      }
                     />
                   )}
 
@@ -299,7 +320,9 @@ export const KineticTitle: React.FC = () => {
 
                   {rightInspectorTab === 'worklogs' && <SessionWorklogViewer />}
 
-                  {rightInspectorTab === 'terminal' && <TerminalConsole />}
+                  {rightInspectorTab === 'terminal' && (
+                    <TerminalConsole externalLines={terminalLines} sessionKey={projectData.projectName} />
+                  )}
                 </div>
               </div>
             </div>
@@ -308,7 +331,7 @@ export const KineticTitle: React.FC = () => {
 
         {/* Dedicated Full Views */}
         {activeView === 'timeline' && (
-          <div className="h-full bg-white">
+          <div className="h-full bg-[var(--s0)]">
             <TimelineCodeView
               clips={timelineClips}
               currentTime={currentTimeSec}
@@ -322,20 +345,29 @@ export const KineticTitle: React.FC = () => {
         )}
 
         {activeView === 'remotion' && (
-          <div className="h-full bg-white">
-            <RemotionCodeStudio />
+          <div className="h-full bg-[var(--s0)]">
+            <RemotionCodeStudio
+              externalCode={remotionCode}
+              onGenerateCode={async (prompt) =>
+                runSubAgentOnce(
+                  'motion_graphics_coder',
+                  `Gere um componente Remotion TSX para: ${prompt}. Retorne APENAS o código TSX completo (export function + export default), sem explicações.`,
+                  ''
+                )
+              }
+            />
           </div>
         )}
 
         {activeView === 'worklogs' && (
-          <div className="h-full bg-white">
+          <div className="h-full bg-[var(--s0)]">
             <SessionWorklogViewer />
           </div>
         )}
 
         {activeView === 'terminal' && (
-          <div className="h-full bg-white">
-            <TerminalConsole />
+          <div className="h-full bg-[var(--s0)]">
+            <TerminalConsole externalLines={terminalLines} sessionKey={projectData.projectName} />
           </div>
         )}
       </main>

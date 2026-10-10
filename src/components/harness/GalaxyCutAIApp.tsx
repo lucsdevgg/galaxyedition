@@ -29,7 +29,7 @@ export function GalaxyCutAIApp() {
   }, []);
 
   return (
-    <div className="min-h-screen w-full bg-white text-[#333333] font-sans antialiased select-none">
+    <div className="min-h-screen w-full bg-[var(--s0)] text-[var(--t1)] font-sans antialiased select-none">
       {appState === 'setup' && (
         <ModelProvisioningWizard
           onComplete={() => setAppState('launcher')}

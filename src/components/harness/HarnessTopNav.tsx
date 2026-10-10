@@ -6,6 +6,7 @@ import { checkForUpdate, UpdateInfo } from '@/lib/editor/updater';
 import { useUpdatePrompt } from '@/components/editor/UpdateDialog';
 import { APP_VERSION } from '@/lib/editor/version';
 import { desktop } from '@/lib/editor/desktop';
+import { ThemeToggle } from '@/components/common/ThemeToggle';
 import {
   ArrowLeft,
   Cpu,
@@ -99,13 +100,13 @@ export function HarnessTopNav({
   ];
 
   return (
-    <header className="h-12 border-b border-[#e4e8ef] bg-white px-4 flex items-center justify-between shrink-0 select-none text-[#333333] z-30">
+    <header className="h-12 border-b border-[var(--b1)] bg-[var(--s0)] px-4 flex items-center justify-between shrink-0 select-none text-[var(--t1)] z-30">
       {/* Left: Brand Identity & Project Name */}
       <div className="flex items-center gap-2.5 min-w-0">
         {onReturnToLauncher && (
           <button
             onClick={onReturnToLauncher}
-            className="w-7 h-7 rounded-lg hover:bg-[#f2f4f7] text-[#8a8f99] hover:text-[#333333] flex items-center justify-center transition-colors"
+            className="w-7 h-7 rounded-lg hover:bg-[var(--s2)] text-[var(--t2)] hover:text-[var(--t1)] flex items-center justify-center transition-colors"
             title="Voltar ao Painel de Projetos"
           >
             <ArrowLeft className="w-4 h-4" />
@@ -118,22 +119,22 @@ export function HarnessTopNav({
               <path d="M20 24 V 10 M 15 24 V 4 M 10 24 v-9 M 5 24 V 8" transform="scale(0.85) translate(2, 0)" />
             </svg>
           </div>
-          <span className="text-[13px] font-semibold tracking-tight text-[#333333]">GalaxyCut</span>
+          <span className="text-[13px] font-semibold tracking-tight text-[var(--t1)]">GalaxyCut</span>
         </div>
 
-        <span className="text-[#d5dae3] text-xs">/</span>
+        <span className="text-[var(--b2)] text-xs">/</span>
 
         <input
           type="text"
           value={projectName}
           onChange={(e) => onUpdateProjectName?.(e.target.value)}
-          className="bg-transparent hover:bg-[#f2f4f7] focus:bg-[#f2f4f7] px-2 py-0.5 rounded-md text-[13px] text-[#333333] border border-transparent focus:border-[#c7d6fe] outline-none font-medium truncate max-w-[200px] transition-all"
+          className="bg-transparent hover:bg-[var(--s2)] focus:bg-[var(--s2)] px-2 py-0.5 rounded-md text-[13px] text-[var(--t1)] border border-transparent focus:border-[var(--acc-border)] outline-none font-medium truncate max-w-[200px] transition-all"
           title="Clique para renomear a edição"
         />
       </div>
 
       {/* Center: Workstation Tab Switcher */}
-      <nav className="flex items-center bg-[#f2f4f7] p-0.5 rounded-lg gap-0.5">
+      <nav className="flex items-center bg-[var(--s2)] p-0.5 rounded-lg gap-0.5">
         {navTabs.map((tab) => {
           const isActive = activeView === tab.id;
           const Icon = tab.icon;
@@ -143,8 +144,8 @@ export function HarnessTopNav({
               onClick={() => onSelectView(tab.id)}
               className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs transition-all btn-tactile ${
                 isActive
-                  ? 'bg-white text-[#333333] font-medium shadow-[0_1px_2px_rgba(20,30,70,0.08)]'
-                  : 'text-[#8a8f99] hover:text-[#333333]'
+                  ? 'bg-[var(--s0)] text-[var(--t1)] font-medium shadow-[0_1px_2px_rgba(20,30,70,0.08)]'
+                  : 'text-[var(--t2)] hover:text-[var(--t1)]'
               }`}
             >
               <Icon className="w-3.5 h-3.5" />
@@ -162,10 +163,10 @@ export function HarnessTopNav({
           disabled={isCheckingUpdate}
           className={`flex items-center gap-1.5 px-2 py-1 rounded-lg text-xs transition-all btn-tactile border ${
             updateAvailable
-              ? 'bg-[#fffbeb] hover:bg-[#fef3c7] border-[#fde68a] text-[#d97706]'
+              ? 'bg-[#fffbeb] hover:bg-[#fef3c7] border-[#fde68a] text-[var(--warn)]'
               : downloadPct !== null
-              ? 'bg-[#eff6ff] border-[#c7d6fe] text-[#1d2f9e]'
-              : 'bg-white hover:bg-[#f2f4f7] border-[#e4e8ef] text-[#8a8f99] hover:text-[#333333]'
+              ? 'bg-[var(--acc-soft)] border-[var(--acc-border)] text-[var(--acc-text)]'
+              : 'bg-[var(--s0)] hover:bg-[var(--s2)] border-[var(--b1)] text-[var(--t2)] hover:text-[var(--t1)]'
           }`}
           title="Verificar atualizações do GalaxyCut AI"
         >
@@ -184,16 +185,16 @@ export function HarnessTopNav({
           onClick={onOpenModelHub}
           className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs transition-all btn-tactile border ${
             currentModel
-              ? 'bg-white hover:bg-[#f2f4f7] border-[#e4e8ef] text-[#333333]'
-              : 'bg-white hover:bg-[#f2f4f7] border-[#e4e8ef] text-[#d97706] font-medium'
+              ? 'bg-[var(--s0)] hover:bg-[var(--s2)] border-[var(--b1)] text-[var(--t1)]'
+              : 'bg-[var(--s0)] hover:bg-[var(--s2)] border-[var(--b1)] text-[var(--warn)] font-medium'
           }`}
           title="Configurações de Modelos e Provedores"
         >
-          <Cpu className="w-3.5 h-3.5 text-[#d97706]" />
+          <Cpu className="w-3.5 h-3.5 text-[var(--warn)]" />
           {currentModel ? (
             <>
-              <span className="font-medium text-[#333333] truncate max-w-[120px]">{currentModel}</span>
-              <span className="text-[10px] text-[#8a8f99]">{provider?.replace('_', ' ')}</span>
+              <span className="font-medium text-[var(--t1)] truncate max-w-[120px]">{currentModel}</span>
+              <span className="text-[10px] text-[var(--t2)]">{provider?.replace('_', ' ')}</span>
             </>
           ) : (
             <span>Configurar Modelo</span>
@@ -201,7 +202,7 @@ export function HarnessTopNav({
         </button>
 
         {/* Agent Status Pill */}
-        <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-[#f7f8fa] border border-[#e4e8ef] text-xs text-[#8a8f99]">
+        <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-[var(--s2)] border border-[var(--b1)] text-xs text-[var(--t2)]">
           <span
             className={`w-1.5 h-1.5 rounded-full ${
               agentStatus === 'idle'
@@ -221,10 +222,13 @@ export function HarnessTopNav({
           </span>
         </div>
 
+        {/* Tema claro/escuro */}
+        <ThemeToggle />
+
         {/* Export CTA Button */}
         <button
           onClick={onOpenExport}
-          className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#4d6bfe] hover:bg-[#3a56e8] text-white text-xs font-medium transition-all btn-tactile"
+          className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] text-white text-xs font-medium transition-all btn-tactile"
         >
           <Download className="w-3.5 h-3.5" />
           <span>Exportar</span>

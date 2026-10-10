@@ -1,7 +1,53 @@
 {
   "name": "GalaxyCut AI",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "changelog": [
+    {
+      "version": "1.4.0",
+      "date": "2026-10-10",
+      "items": [
+        "DARK MODE: full light/dark theme via CSS variables, toggle in every top bar, persisted, no flash on load, theme-aware toasts",
+        "REAL AGENT RUNTIME: multi-provider LLM client (OpenAI-compatible, Anthropic, Gemini, Ollama) with true tool calling — the agent actually splits clips, reorders, injects Remotion code, writes worklogs and delegates to sub-agents",
+        "SKILLS LIBRARY: 17 built-in skills (silence-removal defaults, Hormozi captions spec, punch-ins, J/L-cuts, Remotion core rules, interpolate/spring patterns, kinetic typography, animated counters/charts/route maps, logo stingers, briefing, delegation protocol, worklog discipline, audio ducking/beat-sync, vision review, Style DNA) with contextual auto-activation",
+        "SYSTEM PROMPT v2: director agent rewritten from scratch — skills-driven, honest environment awareness, structured delegation, PT-BR output",
+        "SLASH COMMANDS: typing / in chat opens the full command palette (18 commands, keyboard navigation, categories)",
+        "ADD PROVIDER: connect any OpenAI-compatible/Anthropic/Gemini/Ollama endpoint (LM Studio, vLLM, Together, etc.) with a real connection test before saving",
+        "REAL MODEL LISTING: providers list all models from your account via API once you add your key (search bar always visible); curated suggestions shown without a key",
+        "SUB-AGENT MODEL ASSIGNMENT: every delegatable function can use a dedicated model or inherit the Director's model, with per-role toggle",
+        "HONEST LOCAL MODELS: nothing appears pre-downloaded; Ollama detection lists what is actually installed",
+        "NO DEMO DATA: removed fake YouTube Style-DNA extraction, fake terminal echoes, simulated connection tests and hardcoded AI-generated code — the app never pretends to run something it did not",
+        "REMOTION STUDIO: AI code generation now goes through the real motion-graphics sub-agent; agent-injected TSX opens directly in the studio",
+        "AGENT AUDIT TRAIL: tool calls and sub-agent delegations render as expandable cards with params, results and duration; the terminal receives live agent logs"
+      ],
+      "items_pt": [
+        "MODO ESCURO: tema claro/escuro completo via variáveis CSS, toggle em todas as barras superiores, persistente, sem flash no carregamento e toasts que seguem o tema",
+        "RUNTIME REAL DO AGENTE: cliente LLM multi-provider (OpenAI-compatible, Anthropic, Gemini, Ollama) com tool calling de verdade — o agente divide clipes, reordena, injeta código Remotion, escreve worklogs e delega para sub-agentes de fato",
+        "BIBLIOTECA DE SKILLS: 17 skills internas (defaults de remoção de silêncio, spec de legendas Hormozi, punch-ins, J/L-cuts, regras nucleares do Remotion, padrões interpolate/spring, tipografia cinética, contadores/gráficos/mapas de rota, stingers de logo, briefing, protocolo de delegação, disciplina de worklog, ducking/beat-sync, revisão visual, Style DNA) com ativação contextual automática",
+        "SYSTEM PROMPT v2: agente diretor reescrito do zero — orientado a skills, consciência honesta do ambiente, delegação estruturada, saída em PT-BR",
+        "COMANDOS /: digitar / no chat abre a paleta completa de comandos (18 comandos, navegação por setas, categorias)",
+        "ADICIONAR PROVEDOR: conecte qualquer endpoint OpenAI-compatible/Anthropic/Gemini/Ollama (LM Studio, vLLM, Together etc.) com teste de conexão real antes de salvar",
+        "LISTAGEM REAL DE MODELOS: os provedores listam todos os modelos da sua conta via API quando você adiciona a chave (barra de pesquisa sempre visível); sem chave, mostram sugestões curadas",
+        "MODELO POR SUB-AGENTE: cada função delegável pode usar modelo dedicado ou herdar o modelo do Diretor, com toggle por papel",
+        "MODELOS LOCAIS HONESTOS: nada aparece como baixado por padrão; a detecção via Ollama lista o que está de fato instalado",
+        "SEM MODO DEMO: removida a extração fake de Style DNA por URL, eco fake do terminal, simulação de teste de conexão e código hardcoded de IA — o app nunca finge ter executado algo que não executou",
+        "ESTÚDIO REMOTION: geração de código por IA agora passa pelo sub-agente de motion graphics de verdade; TSX injetado pelo agente abre direto no estúdio",
+        "TRILHA DE AUDITORIA DO AGENTE: chamadas de ferramenta e delegações aparecem como cards expansíveis com parâmetros, resultados e duração; o terminal recebe os logs do agente ao vivo"
+      ],
+      "items_es": [
+        "MODO OSCURO: tema claro/oscuro completo mediante variables CSS, interruptor en todas las barras superiores, persistente, sin flash al cargar y toasts que siguen el tema",
+        "RUNTIME REAL DEL AGENTE: cliente LLM multi-proveedor (OpenAI-compatible, Anthropic, Gemini, Ollama) con tool calling real — el agente divide clips, reordena, inyecta código Remotion, escribe worklogs y delega a sub-agentes de verdad",
+        "BIBLIOTECA DE SKILLS: 17 skills internas (defaults de eliminación de silencios, spec de subtítulos Hormozi, punch-ins, J/L-cuts, reglas nucleares de Remotion, patrones interpolate/spring, tipografía cinética, contadores/gráficos/mapas de ruta, stingers de logo, briefing, protocolo de delegación, disciplina de worklog, ducking/beat-sync, revisión visual, Style DNA) con activación contextual automática",
+        "SYSTEM PROMPT v2: agente director reescrito desde cero — orientado a skills, conciencia honesta del entorno, delegación estructurada, salida en PT-BR",
+        "COMANDOS /: escribir / en el chat abre la paleta completa de comandos (18 comandos, navegación por teclado, categorías)",
+        "AGREGAR PROVEEDOR: conecta cualquier endpoint OpenAI-compatible/Anthropic/Gemini/Ollama (LM Studio, vLLM, Together etc.) con prueba de conexión real antes de guardar",
+        "LISTADO REAL DE MODELOS: los proveedores listan todos los modelos de tu cuenta vía API al agregar la clave (barra de búsqueda siempre visible); sin clave muestran sugerencias curadas",
+        "MODELO POR SUB-AGENTE: cada función delegable puede usar modelo dedicado o heredar el modelo del Director, con interruptor por rol",
+        "MODELOS LOCALES HONESTOS: nada aparece como descargado por defecto; la detección vía Ollama lista lo que está realmente instalado",
+        "SIN MODO DEMO: eliminada la extracción fake de Style DNA por URL, eco fake de terminal, simulación de prueba de conexión y código hardcoded de IA — la app nunca finge ejecutar algo que no ejecutó",
+        "ESTUDIO REMOTION: la generación de código por IA pasa por el sub-agente de motion graphics real; el TSX inyectado por el agente se abre directo en el estudio",
+        "TRAIL DE AUDITORÍA DEL AGENTE: llamadas de herramientas y delegaciones aparecen como cards expandibles con parámetros, resultados y duración; la terminal recibe los logs del agente en vivo"
+      ]
+    },
     {
       "version": "1.3.0",
       "date": "2026-10-10",
@@ -109,5 +155,5 @@
       ]
     }
   ],
-  "date": "2026-10-10T03:11:56.575Z"
+  "date": "2026-10-10T04:22:12.091Z"
 }

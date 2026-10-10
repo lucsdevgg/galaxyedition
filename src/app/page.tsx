@@ -32,9 +32,9 @@ class ClientErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySta
   render() {
     if (this.state.hasError) {
       return (
-        <div className="flex h-screen w-screen flex-col items-center justify-center bg-white p-6 text-[#333333] select-none font-sans">
-          <div className="max-w-md w-full p-8 rounded-2xl bg-white border border-[#e4e8ef] shadow-[0_8px_30px_rgba(20,30,70,0.06)] space-y-5 text-center">
-            <div className="w-11 h-11 rounded-full bg-[#fef2f2] border border-[#fecaca] text-[#e5484d] flex items-center justify-center mx-auto">
+        <div className="flex h-screen w-screen flex-col items-center justify-center bg-[var(--s0)] p-6 text-[var(--t1)] select-none font-sans">
+          <div className="max-w-md w-full p-8 rounded-2xl bg-[var(--s0)] border border-[var(--b1)] shadow-[0_8px_30px_rgba(20,30,70,0.06)] space-y-5 text-center">
+            <div className="w-11 h-11 rounded-full bg-[var(--err-soft)] border border-[var(--err)]/30 text-[var(--err)] flex items-center justify-center mx-auto">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
                 <line x1="12" y1="9" x2="12" y2="13" />
@@ -42,13 +42,13 @@ class ClientErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySta
               </svg>
             </div>
             <div className="space-y-1.5">
-              <h3 className="text-base font-semibold text-[#333333]">Recuperação de Sessão</h3>
-              <p className="text-sm text-[#8a8f99] leading-relaxed">
+              <h3 className="text-base font-semibold text-[var(--t1)]">Recuperação de Sessão</h3>
+              <p className="text-sm text-[var(--t2)] leading-relaxed">
                 Um estado transitório foi interceptado com sucesso. Clique abaixo para restaurar a interface do estúdio.
               </p>
             </div>
             {this.state.error?.message && (
-              <pre className="p-3 rounded-lg bg-[#f7f8fa] border border-[#e4e8ef] text-[#e5484d] font-mono text-[11px] overflow-x-auto text-left max-h-24 timeline-scroll">
+              <pre className="p-3 rounded-lg bg-[var(--s2)] border border-[var(--b1)] text-[var(--err)] font-mono text-[11px] overflow-x-auto text-left max-h-24 timeline-scroll">
                 {this.state.error.message}
               </pre>
             )}
@@ -58,7 +58,7 @@ class ClientErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySta
                 this.setState({ hasError: false, error: null });
                 window.location.reload();
               }}
-              className="w-full py-2.5 rounded-lg bg-[#4d6bfe] hover:bg-[#3a56e8] text-white text-sm font-medium transition-all btn-tactile"
+              className="w-full py-2.5 rounded-lg bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] text-white text-sm font-medium transition-all btn-tactile"
             >
               Restaurar Estúdio
             </button>
@@ -95,10 +95,10 @@ export default function Page() {
 
   if (appState === 'loading') {
     return (
-      <div className="flex h-screen w-full items-center justify-center bg-white select-none">
+      <div className="flex h-screen w-full items-center justify-center bg-[var(--s0)] select-none">
         <div className="flex flex-col items-center gap-4">
           <div className="h-7 w-7 animate-spin rounded-full border-2 border-[#4d6bfe] border-t-transparent" />
-          <p className="text-sm text-[#8a8f99]">Carregando GalaxyCut AI…</p>
+          <p className="text-sm text-[var(--t2)]">Carregando GalaxyCut AI…</p>
         </div>
       </div>
     );

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { ThemeToggle } from '@/components/common/ThemeToggle';
 import {
   Plus,
   Layers,
@@ -125,9 +126,9 @@ export function ProjectLauncherHub({
   };
 
   return (
-    <div className="flex flex-col h-screen w-screen bg-white text-[#333333] font-sans select-none overflow-hidden">
+    <div className="flex flex-col h-screen w-screen bg-[var(--s0)] text-[var(--t1)] font-sans select-none overflow-hidden">
       {/* Top Navbar */}
-      <header className="h-14 border-b border-[#e4e8ef] bg-white px-6 flex items-center justify-between shrink-0">
+      <header className="h-14 border-b border-[var(--b1)] bg-[var(--s0)] px-6 flex items-center justify-between shrink-0">
         <div className="flex items-center gap-2.5">
           <div className="w-6 h-6 rounded-md bg-[#4d6bfe] flex items-center justify-center">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
@@ -135,8 +136,8 @@ export function ProjectLauncherHub({
             </svg>
           </div>
           <span className="text-[15px] font-semibold tracking-tight">GalaxyCut AI</span>
-          <span className="text-[#d5dae3]">·</span>
-          <span className="text-sm text-[#8a8f99]">Workstation v{appVersion}</span>
+          <span className="text-[var(--b2)]">·</span>
+          <span className="text-sm text-[var(--t2)]">Workstation v{appVersion}</span>
         </div>
 
         {/* Action Controls */}
@@ -144,20 +145,22 @@ export function ProjectLauncherHub({
           <button
             type="button"
             onClick={handleCheckUpdateClick}
-            className="px-3 py-1.5 rounded-lg bg-white hover:bg-[#f2f4f7] border border-[#e4e8ef] text-[#333333] text-sm transition-colors flex items-center gap-1.5"
+            className="px-3 py-1.5 rounded-lg bg-[var(--s0)] hover:bg-[var(--s2)] border border-[var(--b1)] text-[var(--t1)] text-sm transition-colors flex items-center gap-1.5"
           >
-            <RefreshCw className="w-3.5 h-3.5 text-[#8a8f99]" />
+            <RefreshCw className="w-3.5 h-3.5 text-[var(--t2)]" />
             <span>{updateStatus || 'Atualizações'}</span>
           </button>
 
           <button
             type="button"
             onClick={onOpenModelSettings}
-            className="px-3 py-1.5 rounded-lg bg-white hover:bg-[#f2f4f7] border border-[#e4e8ef] text-[#333333] text-sm transition-colors flex items-center gap-1.5"
+            className="px-3 py-1.5 rounded-lg bg-[var(--s0)] hover:bg-[var(--s2)] border border-[var(--b1)] text-[var(--t1)] text-sm transition-colors flex items-center gap-1.5"
           >
-            <Cpu className="w-3.5 h-3.5 text-[#8a8f99]" />
+            <Cpu className="w-3.5 h-3.5 text-[var(--t2)]" />
             <span>Modelos & APIs</span>
           </button>
+
+          <ThemeToggle />
         </div>
       </header>
 
@@ -166,10 +169,10 @@ export function ProjectLauncherHub({
         {/* Hero Section */}
         <div className="pt-8 space-y-5">
           <div className="space-y-3 max-w-xl">
-            <h2 className="text-2xl font-medium tracking-tight text-[#333333]">
+            <h2 className="text-2xl font-medium tracking-tight text-[var(--t1)]">
               Edição de vídeo agentic, autônoma e programática.
             </h2>
-            <p className="text-[15px] text-[#666b75] leading-relaxed">
+            <p className="text-[15px] text-[var(--t2)] leading-relaxed">
               Análise semântica de cortes, alinhamento temporal de fala, código Remotion React e auto-ducking orquestrados por LLM.
             </p>
           </div>
@@ -178,7 +181,7 @@ export function ProjectLauncherHub({
             <button
               type="button"
               onClick={() => setIsCreatingModalOpen(true)}
-              className="px-5 py-2.5 rounded-lg bg-[#4d6bfe] hover:bg-[#3a56e8] text-white text-sm font-medium transition-colors flex items-center gap-2"
+              className="px-5 py-2.5 rounded-lg bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] text-white text-sm font-medium transition-colors flex items-center gap-2"
             >
               <Plus className="w-4 h-4" />
               <span>Nova Edição</span>
@@ -187,9 +190,9 @@ export function ProjectLauncherHub({
             <button
               type="button"
               onClick={onOpenModelSettings}
-              className="px-4 py-2.5 rounded-lg bg-white hover:bg-[#f2f4f7] text-[#333333] text-sm transition-colors border border-[#e4e8ef] flex items-center gap-2"
+              className="px-4 py-2.5 rounded-lg bg-[var(--s0)] hover:bg-[var(--s2)] text-[var(--t1)] text-sm transition-colors border border-[var(--b1)] flex items-center gap-2"
             >
-              <Cpu className="w-4 h-4 text-[#8a8f99]" />
+              <Cpu className="w-4 h-4 text-[var(--t2)]" />
               <span>Modelo: {configuredPrimaryModel}</span>
             </button>
           </div>
@@ -198,17 +201,17 @@ export function ProjectLauncherHub({
         {/* Recent Projects Section */}
         <section className="space-y-3">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-medium text-[#333333]">
+            <h3 className="text-sm font-medium text-[var(--t1)]">
               Projetos recentes
             </h3>
-            <span className="text-xs text-[#8a8f99]">{recentProjects.length} sessões</span>
+            <span className="text-xs text-[var(--t2)]">{recentProjects.length} sessões</span>
           </div>
 
           {recentProjects.length === 0 ? (
-            <div className="p-10 rounded-xl bg-[#f9fbff] border border-dashed border-[#c9d1dc] text-center space-y-2">
-              <Film className="w-7 h-7 text-[#b9c0cc] mx-auto" />
-              <h4 className="text-sm text-[#333333] font-medium">Nenhum projeto recente</h4>
-              <p className="text-sm text-[#8a8f99] max-w-sm mx-auto">
+            <div className="p-10 rounded-xl bg-[var(--s1)] border border-dashed border-[var(--b2)] text-center space-y-2">
+              <Film className="w-7 h-7 text-[var(--t3)] mx-auto" />
+              <h4 className="text-sm text-[var(--t1)] font-medium">Nenhum projeto recente</h4>
+              <p className="text-sm text-[var(--t2)] max-w-sm mx-auto">
                 Clique em "Nova Edição" acima para iniciar um novo corte com mídias e instruções.
               </p>
             </div>
@@ -218,15 +221,15 @@ export function ProjectLauncherHub({
                 <div
                   key={p.id}
                   onClick={() => onOpenRecentProject(p.id)}
-                  className="p-4 rounded-xl bg-white border border-[#e4e8ef] hover:border-[#c7d6fe] cursor-pointer transition-colors space-y-2 group"
+                  className="p-4 rounded-xl bg-[var(--s0)] border border-[var(--b1)] hover:border-[var(--acc-border)] cursor-pointer transition-colors space-y-2 group"
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-sm font-medium text-[#333333] truncate">
+                    <span className="text-sm font-medium text-[var(--t1)] truncate">
                       {p.name}
                     </span>
-                    <span className="text-xs text-[#8a8f99] shrink-0">{p.date}</span>
+                    <span className="text-xs text-[var(--t2)] shrink-0">{p.date}</span>
                   </div>
-                  <div className="text-xs text-[#8a8f99]">
+                  <div className="text-xs text-[var(--t2)]">
                     {p.clipsCount} {p.clipsCount === 1 ? 'mídia' : 'mídias'}
                   </div>
                 </div>
@@ -239,11 +242,11 @@ export function ProjectLauncherHub({
       {/* Modal: Criar Nova Edição */}
       {isCreatingModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/25 flex items-center justify-center p-4 select-none">
-          <div className="w-full max-w-lg bg-white border border-[#e4e8ef] rounded-2xl overflow-hidden shadow-[0_16px_50px_rgba(20,30,70,0.14)] flex flex-col text-[#333333]">
+          <div className="w-full max-w-lg bg-[var(--s0)] border border-[var(--b1)] rounded-2xl overflow-hidden shadow-[0_16px_50px_rgba(20,30,70,0.14)] flex flex-col text-[var(--t1)]">
             {/* Modal Header */}
-            <div className="px-6 py-4 border-b border-[#e4e8ef] flex items-center justify-between">
+            <div className="px-6 py-4 border-b border-[var(--b1)] flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <Film className="w-4 h-4 text-[#8a8f99]" />
+                <Film className="w-4 h-4 text-[var(--t2)]" />
                 <h3 className="text-[15px] font-semibold">
                   Criar Nova Edição
                 </h3>
@@ -251,7 +254,7 @@ export function ProjectLauncherHub({
               <button
                 type="button"
                 onClick={() => setIsCreatingModalOpen(false)}
-                className="w-8 h-8 rounded-lg hover:bg-[#f2f4f7] text-[#8a8f99] hover:text-[#333333] flex items-center justify-center transition-colors"
+                className="w-8 h-8 rounded-lg hover:bg-[var(--s2)] text-[var(--t2)] hover:text-[var(--t1)] flex items-center justify-center transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -261,7 +264,7 @@ export function ProjectLauncherHub({
             <form onSubmit={handleCreateSubmit} className="p-6 space-y-5 overflow-y-auto max-h-[75vh] timeline-scroll">
               {/* Project Name */}
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-[#8a8f99] block">
+                <label className="text-xs font-medium text-[var(--t2)] block">
                   Nome do projeto
                 </label>
                 <input
@@ -269,13 +272,13 @@ export function ProjectLauncherHub({
                   placeholder="Ex: Corte YouTube #01, Reel TikTok…"
                   value={projectName}
                   onChange={(e) => setProjectName(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-lg bg-white border border-[#d5dae3] text-sm text-[#333333] outline-none focus:border-[#4d6bfe] focus:ring-2 focus:ring-[#4d6bfe]/15 transition-shadow placeholder:text-[#b9c0cc]"
+                  className="w-full px-3 py-2.5 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-sm text-[var(--t1)] outline-none focus:border-[#4d6bfe] focus:ring-2 focus:ring-[#4d6bfe]/15 transition-shadow placeholder:text-[var(--t3)]"
                 />
               </div>
 
               {/* Format / Aspect Ratio */}
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-[#8a8f99] block">
+                <label className="text-xs font-medium text-[var(--t2)] block">
                   Proporção e formato
                 </label>
                 <div className="grid grid-cols-5 gap-2">
@@ -292,12 +295,12 @@ export function ProjectLauncherHub({
                       onClick={() => setAspectRatio(fmt.id as any)}
                       className={`p-2.5 rounded-lg border text-center transition-colors ${
                         aspectRatio === fmt.id
-                          ? 'bg-[#eff6ff] border-[#4d6bfe] text-[#1d2f9e]'
-                          : 'bg-white border-[#e4e8ef] text-[#333333] hover:border-[#c7d6fe]'
+                          ? 'bg-[var(--acc-soft)] border-[#4d6bfe] text-[var(--acc-text)]'
+                          : 'bg-[var(--s0)] border-[var(--b1)] text-[var(--t1)] hover:border-[var(--acc-border)]'
                       }`}
                     >
                       <div className="text-sm font-medium">{fmt.label}</div>
-                      <div className="text-[10px] text-[#8a8f99] truncate">{fmt.sub}</div>
+                      <div className="text-[10px] text-[var(--t2)] truncate">{fmt.sub}</div>
                     </button>
                   ))}
                 </div>
@@ -305,7 +308,7 @@ export function ProjectLauncherHub({
 
               {/* Media Import Dropzone */}
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-[#8a8f99] block">
+                <label className="text-xs font-medium text-[var(--t2)] block">
                   Mídias iniciais (opcional)
                 </label>
                 <div
@@ -317,32 +320,32 @@ export function ProjectLauncherHub({
                   onDrop={handleDropMedia}
                   className={`p-6 rounded-xl border border-dashed text-center transition-colors ${
                     isDragging
-                      ? 'border-[#4d6bfe] bg-[#eff6ff] text-[#1d2f9e]'
-                      : 'border-[#d5dae3] bg-[#f9fbff] text-[#8a8f99] hover:border-[#c7d6fe]'
+                      ? 'border-[#4d6bfe] bg-[var(--acc-soft)] text-[var(--acc-text)]'
+                      : 'border-[var(--b2)] bg-[var(--s1)] text-[var(--t2)] hover:border-[var(--acc-border)]'
                   }`}
                 >
-                  <Upload className="w-5 h-5 mx-auto mb-2 text-[#8a8f99]" />
-                  <span className="text-sm block text-[#333333]">
+                  <Upload className="w-5 h-5 mx-auto mb-2 text-[var(--t2)]" />
+                  <span className="text-sm block text-[var(--t1)]">
                     Arraste arquivos de vídeo, áudio ou fotos para cá
                   </span>
-                  <span className="text-xs text-[#8a8f99]">
+                  <span className="text-xs text-[var(--t2)]">
                     MKV, MP4, WebM, MOV, WAV, MP3 aceitos diretamente
                   </span>
                 </div>
 
                 {mediaFiles.length > 0 && (
                   <div className="pt-1.5 space-y-1">
-                    <span className="text-xs text-[#8a8f99] block">
+                    <span className="text-xs text-[var(--t2)] block">
                       {mediaFiles.length} arquivos prontos para importar
                     </span>
                     <div className="max-h-24 overflow-y-auto space-y-1 pr-1 text-xs timeline-scroll">
                       {mediaFiles.map((f, i) => (
                         <div
                           key={i}
-                          className="flex items-center justify-between p-2 rounded-lg bg-[#f7f8fa] border border-[#e4e8ef] text-[#333333]"
+                          className="flex items-center justify-between p-2 rounded-lg bg-[var(--s2)] border border-[var(--b1)] text-[var(--t1)]"
                         >
                           <span className="truncate">{f.name}</span>
-                          <span className="text-[10px] text-[#8a8f99] shrink-0">
+                          <span className="text-[10px] text-[var(--t2)] shrink-0">
                             {(f.size / (1024 * 1024)).toFixed(1)} MB
                           </span>
                         </div>
@@ -353,17 +356,17 @@ export function ProjectLauncherHub({
               </div>
 
               {/* Submit Buttons */}
-              <div className="pt-4 flex items-center justify-end gap-2 border-t border-[#e4e8ef]">
+              <div className="pt-4 flex items-center justify-end gap-2 border-t border-[var(--b1)]">
                 <button
                   type="button"
                   onClick={() => setIsCreatingModalOpen(false)}
-                  className="px-4 py-2 rounded-lg bg-white hover:bg-[#f2f4f7] border border-[#e4e8ef] text-[#333333] text-sm transition-colors"
+                  className="px-4 py-2 rounded-lg bg-[var(--s0)] hover:bg-[var(--s2)] border border-[var(--b1)] text-[var(--t1)] text-sm transition-colors"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-lg bg-[#4d6bfe] hover:bg-[#3a56e8] text-white text-sm font-medium transition-colors flex items-center gap-1.5"
+                  className="px-4 py-2 rounded-lg bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] text-white text-sm font-medium transition-colors flex items-center gap-1.5"
                 >
                   <span>Iniciar Edição</span>
                   <ArrowRight className="w-4 h-4" />

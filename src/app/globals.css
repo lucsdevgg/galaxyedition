@@ -45,9 +45,10 @@
 
 /* ------------------------------------------------------------------
    GALAXYCUT AI · CLEAN HARNESS DESIGN SYSTEM
-   Estilo DeepSeek: fundo branco, um único azul, cinzas suaves,
+   Estilo DeepSeek: fundo claro, um único azul, cinzas suaves,
    bordas discretas, tipografia confortável. Sem emoji, sem gradiente,
    sem glow. Simples, organizado, funcional.
+   Todas as cores da UI passam por variáveis → tema claro e escuro.
 ------------------------------------------------------------------ */
 :root {
   --radius: 0.625rem;
@@ -58,17 +59,28 @@
   --gc-blue-soft: #eff6ff;
   --gc-blue-border: #c7d6fe;
 
-  /* Superfícies neutras */
-  --surface-0: #ffffff;
-  --surface-1: #f9fbff;
-  --surface-2: #f2f4f7;
-  --surface-3: #eef0f4;
+  /* Tokens semânticos usados pelos componentes (tema claro) */
+  --s0: #ffffff;        /* superfície principal */
+  --s1: #f9fbff;        /* superfície de apoio (sidebar) */
+  --s2: #f2f4f7;        /* superfície suave (hover, chips) */
+  --t1: #333333;        /* texto principal */
+  --t2: #8a8f99;        /* texto secundário */
+  --t3: #b9c0cc;        /* placeholder */
+  --b1: #e4e8ef;        /* borda discreta */
+  --b2: #d5dae3;        /* borda forte (inputs) */
+  --acc-soft: #eff6ff;   /* fundo de acento suave */
+  --acc-text: #1d2f9e;  /* texto sobre acento suave */
+  --acc-border: #c7d6fe;
+  --ok: #16a34a;
+  --ok-soft: #ecfdf3;
+  --ok-border: #a7f3d0;
+  --ok-text: #065f46;
+  --warn: #d97706;
+  --warn-soft: #fffbeb;
+  --err: #e5484d;
+  --err-soft: #fef2f2;
 
-  /* Bordas */
-  --border-subtle: #e4e8ef;
-  --border-strong: #d5dae3;
-
-  /* Estados semânticos (só onde importa) */
+  /* Estados semânticos (legado) */
   --gc-success: #16a34a;
   --gc-success-soft: #ecfdf3;
   --gc-warning: #d97706;
@@ -112,8 +124,33 @@
 }
 
 .dark {
-  --background: #212222;
-  --foreground: #ececec;
+  /* Tokens semânticos (tema escuro — carvão suave estilo DeepSeek) */
+  --s0: #1c1d1f;
+  --s1: #212327;
+  --s2: #292b2f;
+  --t1: #e2e3e6;
+  --t2: #9b9ea7;
+  --t3: #6a6d75;
+  --b1: #313338;
+  --b2: #3d4046;
+  --acc-soft: #262d4d;
+  --acc-text: #9db1ff;
+  --acc-border: #3b4a7a;
+  --ok: #4ade80;
+  --ok-soft: #11291c;
+  --ok-border: #1f5c3a;
+  --ok-text: #6ee7a0;
+  --warn: #fbbf24;
+  --warn-soft: #2c2410;
+  --err: #f87171;
+  --err-soft: #341a1c;
+
+  --gc-blue-hover: #5f7bff;
+  --gc-blue-soft: #262d4d;
+  --gc-blue-border: #3b4a7a;
+
+  --background: #1c1d1f;
+  --foreground: #e2e3e6;
   --card: #292a2d;
   --card-foreground: #ececec;
   --popover: #292a2d;
@@ -137,6 +174,8 @@
     @apply border-border outline-ring/50;
     box-sizing: border-box;
   }
+  :root { color-scheme: light; }
+  html.dark { color-scheme: dark; }
   body {
     @apply bg-background text-foreground;
     font-family: var(--font-inter), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -146,13 +185,13 @@
 }
 
 /* Superfícies utilitárias */
-.surface-0 { background-color: #ffffff; }
-.surface-1 { background-color: #f9fbff; }
-.surface-2 { background-color: #f2f4f7; }
-.surface-3 { background-color: #eef0f4; }
+.surface-0 { background-color: var(--s0); }
+.surface-1 { background-color: var(--s1); }
+.surface-2 { background-color: var(--s2); }
+.surface-3 { background-color: var(--s2); }
 
-.border-hairline { border-color: #e4e8ef; }
-.border-hairline-light { border-color: #d5dae3; }
+.border-hairline { border-color: var(--b1); }
+.border-hairline-light { border-color: var(--b2); }
 
 /* Resposta tátil sutil dos botões (sem exagero) */
 .btn-tactile {
@@ -162,23 +201,23 @@
   transform: scale(0.985);
 }
 
-/* Scrollbars discretas e claras */
+/* Scrollbars discretas (seguem o tema) */
 .timeline-scroll {
   scrollbar-width: thin;
-  scrollbar-color: #d5dae3 transparent;
+  scrollbar-color: var(--b2) transparent;
 }
 .timeline-scroll::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 .timeline-scroll::-webkit-scrollbar-thumb {
-  background: #d5dae3;
+  background: var(--b2);
   border-radius: 8px;
   border: 2px solid transparent;
   background-clip: content-box;
 }
 .timeline-scroll::-webkit-scrollbar-thumb:hover {
-  background: #b9c0cc;
+  background: var(--t3);
   border: 2px solid transparent;
   background-clip: content-box;
 }

@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
-import { Toaster } from "@/components/ui/sonner";
+import { ThemedToaster } from "@/components/common/ThemedToaster";
 
 // Clean Harness: Inter (UI neutra e legível) + JetBrains Mono (código,
 // timecodes e terminal). Estilo DeepSeek: simples, organizado, funcional.
@@ -42,7 +42,10 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#ffffff",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#1c1d1f" },
+  ],
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
@@ -55,8 +58,16 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="pt-BR" suppressHydrationWarning>
+      <head>
+        {/* aplica o tema salvo antes da hidratação (sem flash branco) */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{if(localStorage.getItem('galaxycut_theme')==='dark'){document.documentElement.classList.add('dark')}}catch(e){}`,
+          }}
+        />
+      </head>
       <body
-        className={`${inter.variable} ${jetbrainsMono.variable} antialiased bg-white text-[#333333]`}
+        className={`${inter.variable} ${jetbrainsMono.variable} antialiased bg-[var(--s0)] text-[var(--t1)]`}
       >
         {/* fontes de legenda/thumbnail (Anton, Bangers, Luckiest Guy, Bebas Neue) — React 19 sobe pro <head> */}
         <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -66,7 +77,7 @@ export default function RootLayout({
           rel="stylesheet"
         />
         {children}
-        <Toaster theme="light" position="bottom-left" richColors />
+        <ThemedToaster />
       </body>
     </html>
   );

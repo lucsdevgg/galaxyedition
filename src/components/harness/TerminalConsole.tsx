@@ -1,16 +1,33 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
-import { Terminal, Send, Play, Trash2 } from 'lucide-react';
+import { Terminal, Trash2 } from 'lucide-react';
 
-export function TerminalConsole() {
+interface TerminalConsoleProps {
+  /** Linhas injetadas pelo agente/runtime (além das digitadas aqui). */
+  externalLines?: string[];
+  /** Reseta o console quando muda (nova sessão). */
+  sessionKey?: string;
+}
+
+export function TerminalConsole({ externalLines = [], sessionKey }: TerminalConsoleProps) {
   const [command, setCommand] = useState('');
   const [history, setHistory] = useState<string[]>([
-    'GalaxyCut AI Integrated Terminal v1.1.0',
-    'Type "help" to see available built-in commands (ffmpeg, remotion, shot_detect, yt-dlp).',
+    'GalaxyCut AI Integrated Terminal',
+    'Digite "help" para ver os comandos integrados. Ações do agente também aparecem aqui.',
   ]);
 
   const bottomRef = useRef<HTMLDivElement>(null);
+  const seenExternal = useRef<string[]>([]);
+
+  useEffect(() => {
+    // adiciona apenas linhas externas novas
+    const fresh = externalLines.filter((l) => !seenExternal.current.includes(l));
+    if (fresh.length > 0) {
+      seenExternal.current = [...seenExternal.current, ...fresh];
+      setHistory((prev) => [...prev, ...fresh]);
+    }
+  }, [externalLines]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -31,19 +48,15 @@ export function TerminalConsole() {
     if (cmd === 'help') {
       setHistory((prev) => [
         ...prev,
-        'Available commands:',
-        '  ffmpeg -i <input> -vf <filter> <output>  Run video filtering',
-        '  shot_detect --threshold 27.5              Scan video transitions',
-        '  yt-dlp <url>                             Download video asset',
-        '  remotion preview                         Open Remotion live preview',
-        '  clear                                    Clear terminal output',
+        'Comandos integrados:',
+        '  help      Mostra esta ajuda',
+        '  clear     Limpa o console',
+        'Comandos do sistema (ffmpeg, shot_detect, yt-dlp) rodam no app desktop.',
       ]);
       return;
     }
 
-    setTimeout(() => {
-      setHistory((prev) => [...prev, `[exec] ${cmd} completed successfully (0.12s)`]);
-    }, 200);
+    setHistory((prev) => [...prev, `[echo] ${cmd} — comandos do sistema rodam no app desktop.`]);
   };
 
   return (

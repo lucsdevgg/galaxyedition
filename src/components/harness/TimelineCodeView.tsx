@@ -10,6 +10,11 @@ export interface TimelineClipItem {
   startSec: number;
   durationSec: number;
   color?: string;
+  /** Metadados aplicados pelo agente (opcionais). */
+  speed?: number;
+  zoomPct?: number;
+  tsxCode?: string;
+  notes?: string;
 }
 
 interface TimelineCodeViewProps {
@@ -41,7 +46,7 @@ export function TimelineCodeView({
     { index: 0, name: 'V1 · Vídeo Principal', color: 'bg-[#dbe7fe] border-[#93b4fe] text-[#1e3a8a]' },
     { index: 1, name: 'V2 · Remotion TSX', color: 'bg-[#ede9fe] border-[#c4b5fd] text-[#5b21b6]' },
     { index: 2, name: 'T1 · Legendas', color: 'bg-[#fef3c7] border-[#fcd34d] text-[#92400e]' },
-    { index: 3, name: 'A1 · Trilha (BGM)', color: 'bg-[#d1fae5] border-[#6ee7b7] text-[#065f46]' },
+    { index: 3, name: 'A1 · Trilha (BGM)', color: 'bg-[#d1fae5] border-[#6ee7b7] text-[var(--ok-text)]' },
     { index: 4, name: 'A2 · Efeitos (SFX)', color: 'bg-[#fee2e2] border-[#fca5a5] text-[#991b1b]' },
   ];
 
@@ -76,24 +81,24 @@ export function TimelineCodeView({
   };
 
   return (
-    <div className="h-full flex flex-col bg-white overflow-hidden select-none font-sans">
+    <div className="h-full flex flex-col bg-[var(--s0)] overflow-hidden select-none font-sans">
       {/* View Switcher Header */}
-      <div className="px-4 py-2 border-b border-[#e4e8ef] bg-white flex items-center justify-between shrink-0">
+      <div className="px-4 py-2 border-b border-[var(--b1)] bg-[var(--s0)] flex items-center justify-between shrink-0">
         <div className="flex items-center gap-2">
-          <Layers className="w-3.5 h-3.5 text-[#8a8f99]" />
-          <span className="text-[13px] font-medium text-[#333333]">Timeline as Code</span>
-          <span className="text-xs text-[#8a8f99] font-mono">{aspectRatio} · {fps} FPS</span>
+          <Layers className="w-3.5 h-3.5 text-[var(--t2)]" />
+          <span className="text-[13px] font-medium text-[var(--t1)]">Timeline as Code</span>
+          <span className="text-xs text-[var(--t2)] font-mono">{aspectRatio} · {fps} FPS</span>
         </div>
 
         {/* Mode Tabs */}
-        <div className="flex items-center bg-[#f2f4f7] p-0.5 rounded-lg border border-[#e4e8ef] gap-0.5 text-xs">
+        <div className="flex items-center bg-[var(--s2)] p-0.5 rounded-lg border border-[var(--b1)] gap-0.5 text-xs">
           <button
             type="button"
             onClick={() => setActiveTab('visual')}
             className={`px-2.5 py-0.5 rounded-md text-xs transition-all btn-tactile ${
               activeTab === 'visual'
-                ? 'bg-white text-[#333333] font-medium shadow-[0_1px_2px_rgba(20,30,70,0.08)]'
-                : 'text-[#8a8f99] hover:text-[#333333]'
+                ? 'bg-[var(--s0)] text-[var(--t1)] font-medium shadow-[0_1px_2px_rgba(20,30,70,0.08)]'
+                : 'text-[var(--t2)] hover:text-[var(--t1)]'
             }`}
           >
             Faixas visuais
@@ -103,8 +108,8 @@ export function TimelineCodeView({
             onClick={() => setActiveTab('json')}
             className={`px-2.5 py-0.5 rounded-md text-xs transition-all btn-tactile ${
               activeTab === 'json'
-                ? 'bg-white text-[#333333] font-medium shadow-[0_1px_2px_rgba(20,30,70,0.08)]'
-                : 'text-[#8a8f99] hover:text-[#333333]'
+                ? 'bg-[var(--s0)] text-[var(--t1)] font-medium shadow-[0_1px_2px_rgba(20,30,70,0.08)]'
+                : 'text-[var(--t2)] hover:text-[var(--t1)]'
             }`}
           >
             JSON Schema
@@ -117,11 +122,11 @@ export function TimelineCodeView({
         {activeTab === 'visual' ? (
           <div className="space-y-3">
             {/* Scrubber & Timecode Ruler */}
-            <div className="p-3 rounded-xl bg-[#f9fbff] border border-[#e4e8ef] flex items-center justify-between text-xs">
+            <div className="p-3 rounded-xl bg-[var(--s1)] border border-[var(--b1)] flex items-center justify-between text-xs">
               <div className="flex items-center gap-2 font-mono">
-                <span className="text-[#1d2f9e] font-semibold">{formatTimecode(currentTime)}</span>
-                <span className="text-[#b9c0cc]">/</span>
-                <span className="text-[#8a8f99]">{formatTimecode(totalDurationSec)}</span>
+                <span className="text-[var(--acc-text)] font-semibold">{formatTimecode(currentTime)}</span>
+                <span className="text-[var(--t3)]">/</span>
+                <span className="text-[var(--t2)]">{formatTimecode(totalDurationSec)}</span>
               </div>
 
               <div className="flex-1 max-w-md mx-4">
@@ -140,14 +145,14 @@ export function TimelineCodeView({
                 <button
                   type="button"
                   onClick={() => setZoomLevel((z) => Math.max(0.5, z - 0.2))}
-                  className="w-7 h-7 rounded-lg bg-white hover:bg-[#f2f4f7] text-[#333333] flex items-center justify-center border border-[#e4e8ef] btn-tactile"
+                  className="w-7 h-7 rounded-lg bg-[var(--s0)] hover:bg-[var(--s2)] text-[var(--t1)] flex items-center justify-center border border-[var(--b1)] btn-tactile"
                 >
                   <ZoomOut className="w-3.5 h-3.5" />
                 </button>
                 <button
                   type="button"
                   onClick={() => setZoomLevel((z) => Math.min(3, z + 0.2))}
-                  className="w-7 h-7 rounded-lg bg-white hover:bg-[#f2f4f7] text-[#333333] flex items-center justify-center border border-[#e4e8ef] btn-tactile"
+                  className="w-7 h-7 rounded-lg bg-[var(--s0)] hover:bg-[var(--s2)] text-[var(--t1)] flex items-center justify-center border border-[var(--b1)] btn-tactile"
                 >
                   <ZoomIn className="w-3.5 h-3.5" />
                 </button>
@@ -155,21 +160,21 @@ export function TimelineCodeView({
             </div>
 
             {/* Tracks Stack */}
-            <div className="space-y-2 rounded-xl border border-[#e4e8ef] bg-white p-2.5">
+            <div className="space-y-2 rounded-xl border border-[var(--b1)] bg-[var(--s0)] p-2.5">
               {TRACKS.map((track) => {
                 const trackClips = clips.filter((c) => c.trackIndex === track.index);
                 return (
                   <div key={track.index} className="flex items-center gap-2.5">
                     {/* Track Header */}
-                    <div className="w-44 shrink-0 px-3 py-2 rounded-lg bg-[#f7f8fa] border border-[#e4e8ef] text-[#333333] text-[13px] truncate flex items-center justify-between">
+                    <div className="w-44 shrink-0 px-3 py-2 rounded-lg bg-[var(--s2)] border border-[var(--b1)] text-[var(--t1)] text-[13px] truncate flex items-center justify-between">
                       <span className="truncate">{track.name}</span>
-                      <span className="text-[#8a8f99] text-[11px]">{trackClips.length}</span>
+                      <span className="text-[var(--t2)] text-[11px]">{trackClips.length}</span>
                     </div>
 
                     {/* Track Lane */}
-                    <div className="flex-1 h-10 rounded-lg bg-[#f7f8fa] border border-[#e4e8ef] relative overflow-hidden flex items-center px-1">
+                    <div className="flex-1 h-10 rounded-lg bg-[var(--s2)] border border-[var(--b1)] relative overflow-hidden flex items-center px-1">
                       {trackClips.length === 0 ? (
-                        <span className="text-xs text-[#9aa2af] italic select-none pl-2">Vazio</span>
+                        <span className="text-xs text-[var(--t3)] italic select-none pl-2">Vazio</span>
                       ) : (
                         trackClips.map((clip) => {
                           const leftPct = (clip.startSec / totalDurationSec) * 100;
@@ -200,12 +205,12 @@ export function TimelineCodeView({
             <button
               type="button"
               onClick={handleCopyJson}
-              className="absolute top-2 right-2 px-2.5 py-1 rounded-lg bg-white hover:bg-[#f2f4f7] text-[#333333] border border-[#e4e8ef] text-xs flex items-center gap-1.5 transition-colors z-10 btn-tactile"
+              className="absolute top-2 right-2 px-2.5 py-1 rounded-lg bg-[var(--s0)] hover:bg-[var(--s2)] text-[var(--t1)] border border-[var(--b1)] text-xs flex items-center gap-1.5 transition-colors z-10 btn-tactile"
             >
-              {copied ? <Check className="w-3.5 h-3.5 text-[#16a34a]" /> : <Copy className="w-3.5 h-3.5 text-[#8a8f99]" />}
+              {copied ? <Check className="w-3.5 h-3.5 text-[var(--ok)]" /> : <Copy className="w-3.5 h-3.5 text-[var(--t2)]" />}
               <span>{copied ? 'Copiado' : 'Copiar JSON'}</span>
             </button>
-            <pre className="p-4 bg-[#f7f8fa] border border-[#e4e8ef] rounded-xl text-[#333333] font-mono text-[11px] overflow-x-auto leading-relaxed h-full timeline-scroll">
+            <pre className="p-4 bg-[var(--s2)] border border-[var(--b1)] rounded-xl text-[var(--t1)] font-mono text-[11px] overflow-x-auto leading-relaxed h-full timeline-scroll">
               {jsonSchema}
             </pre>
           </div>

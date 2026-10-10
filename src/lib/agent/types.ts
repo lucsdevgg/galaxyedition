@@ -49,16 +49,44 @@ export interface AgentChatMessage {
   clarification?: AgentClarificationQuestion;
 }
 
-export type AIProvider = 'anthropic' | 'openai' | 'gemini' | 'groq' | 'deepseek' | 'mistral' | 'openrouter' | 'ollama_local';
+export type AIProvider =
+  | 'anthropic'
+  | 'openai'
+  | 'gemini'
+  | 'groq'
+  | 'deepseek'
+  | 'mistral'
+  | 'openrouter'
+  | 'ollama_local'
+  | 'custom';
+
+/** Protocolo de API que um provedor personalizado fala. */
+export type CustomProviderProtocol = 'openai-compatible' | 'anthropic' | 'gemini' | 'ollama';
+
+/** Provedor adicionado pelo usuário (option Adicionar Provedor). */
+export interface CustomProviderDefinition {
+  id: string;
+  name: string;
+  protocol: CustomProviderProtocol;
+  baseUrl: string;
+  apiKey?: string;
+  /** IDs de modelos já carregados da conta (cache local). */
+  cachedModelIds?: string[];
+  createdAt: number;
+}
 
 export interface ProviderModelCatalogItem {
   id: string;
   name: string;
   provider: AIProvider;
+  /** Provedor personalizado dono do item (quando provider === 'custom'). */
+  customProviderId?: string;
   contextWindow: string;
-  category: 'flagship' | 'fast' | 'reasoning' | 'vision' | 'audio' | 'coding';
+  category: 'flagship' | 'fast' | 'reasoning' | 'vision' | 'audio' | 'coding' | 'api';
   badge: string;
   description: string;
+  /** true quando veio de uma listagem real da conta do usuário. */
+  fromApi?: boolean;
 }
 
 export interface SubAgentAPIConfig {
@@ -68,6 +96,10 @@ export interface SubAgentAPIConfig {
   modelName: string;
   endpointUrl?: string;
   customInstructions?: string;
+  /** Referência ao provedor personalizado (quando provider === 'custom'). */
+  customProviderId?: string;
+  /** false = herda a configuração do Diretor (executa no modelo principal). */
+  enabled?: boolean;
 }
 
 export interface AIAgentMasterConfig {
@@ -111,6 +143,9 @@ export interface StyleDnaMetrics {
     backgroundMusicLufs: number;
     voiceDuckingAttenuationDb: number;
     sfxTriggers: Record<string, string>;
+    sfxFrequencyPerMinute?: number;
+    riserBuildDurationSec?: number;
+    favoriteSfxCategories?: string[];
   };
   subtitles: {
     enabled: boolean;
@@ -132,6 +167,8 @@ export interface StyleDnaMetrics {
     primaryColor: string;
     secondaryColor: string;
     transitionDefault: string;
+    styleKeywords?: string[];
+    preferredAnimationPhysics?: string;
   };
   creatorIntentRules: string[];
 }
@@ -164,12 +201,15 @@ export interface AgentWorklogSession {
 export interface LocalModelInfo {
   id: string;
   name: string;
-  category: 'transcription' | 'ocr' | 'scene_detection' | 'stem_separation' | 'vision' | 'tts';
+  category: 'transcription' | 'ocr' | 'scene_detection' | 'stem_separation' | 'vision' | 'tts' | 'llm';
   sizeFormatted: string;
   ramRequirement: string;
+  /** Só fica true quando detectado de verdade no sistema (ex.: via Ollama). */
   downloaded: boolean;
   downloadProgress?: number;
   isPrimary: boolean;
   active: boolean;
   description: string;
+  /** De onde veio o estado: catálogo estático vs detecção real. */
+  detected?: boolean;
 }
