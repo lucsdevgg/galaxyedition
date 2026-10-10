@@ -125,18 +125,18 @@ export function UpdateDialog() {
           </p>
         )}
 
-        {/* Dica de atualização sem desinstalar + comando de terminal */}
+        {/* Dica de atualização sem desinstalar */}
         <div className="rounded-lg border border-[var(--b1)] bg-[var(--s1)] p-3 space-y-1.5 text-xs">
           <p className="text-[var(--t2)] leading-relaxed">
-            <strong>Atualização sem desinstalar:</strong> seus projetos e configurações salvos continuam intactos.
+            <strong>Atualização sem desinstalar:</strong> seus projetos, chaves de API e configurações salvos continuam intactos.
           </p>
           <div className="flex items-center justify-between gap-2 rounded border border-[var(--b1)] bg-[var(--s0)] px-2 py-1 font-mono text-[10px] text-[var(--t1)]">
-            <span className="truncate">wget -qO- https://raw.githubusercontent.com/lucasgabrieldevgg/galaxycut/main/scripts/update.sh | bash</span>
+            <span className="truncate">github.com/lucasgabrieldevgg/galaxycut-ai-releases</span>
             <button
               type="button"
               onClick={() => {
-                navigator.clipboard.writeText("wget -qO- https://raw.githubusercontent.com/lucasgabrieldevgg/galaxycut/main/scripts/update.sh | bash");
-                toast.success("Comando de terminal copiado!");
+                navigator.clipboard.writeText("https://github.com/lucasgabrieldevgg/galaxycut-ai-releases");
+                toast.success("Link das releases copiado!");
               }}
               className="shrink-0 text-[#4d6bfe] hover:underline font-sans text-[10px]"
             >

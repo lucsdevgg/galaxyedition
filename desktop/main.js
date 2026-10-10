@@ -59,8 +59,12 @@ try {
   log("electron-updater indisponível (dev/fallback):", String(e));
 }
 
-const UPDATE_FEED = "https://github.com/lucasgabrieldevgg/galaxycut-ai/releases/latest/download/latest.json";
-const GITHUB_RELEASES = "https://github.com/lucasgabrieldevgg/galaxycut-ai/releases";
+// Repo PÚBLICO de releases: o código-fonte fica no repo privado galaxycut-ai,
+// mas o auto-updater do Electron só enxerga releases anônimas em repo público.
+// Toda release nova precisa subir aqui (AppImage + latest-linux.yml).
+const RELEASES_REPO = "lucasgabrieldevgg/galaxycut-ai-releases";
+const UPDATE_FEED = `https://github.com/${RELEASES_REPO}/releases/latest/download/latest-linux.yml`;
+const GITHUB_RELEASES = `https://github.com/${RELEASES_REPO}/releases`;
 
 function getUserDataDir() {
   return app.getPath("userData");
@@ -253,7 +257,7 @@ async function checkUpdates() {
 
   // Fallback 1: GitHub API latest release
   try {
-    const ghRelease = await fetchJson("https://api.github.com/repos/lucasgabrieldevgg/galaxycut-ai/releases/latest");
+    const ghRelease = await fetchJson(`https://api.github.com/repos/${RELEASES_REPO}/releases/latest`);
     if (ghRelease && ghRelease.tag_name) {
       const v = ghRelease.tag_name.replace(/^v/, '');
       if (cmpVersions(v, APP_VERSION) > 0) {

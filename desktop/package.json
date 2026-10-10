@@ -24,7 +24,7 @@
     "publish": {
       "provider": "github",
       "owner": "lucasgabrieldevgg",
-      "repo": "galaxycut-ai"
+      "repo": "galaxycut-ai-releases"
     },
     "files": [
       "main.js",
