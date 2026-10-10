@@ -1,6 +1,25 @@
 {
-  "version": "1.2.0",
+  "version": "1.2.1",
   "entries": [
+    {
+      "version": "1.2.1",
+      "date": "2026-10-10",
+      "items": [
+        "CRITICAL BOOT FIX: Eliminated circular import (desktop->exporter->render->settings) that crashed the app on launch with 'Cannot access before initialization'",
+        "STABLE MODULE GRAPH: desktop.ts is now a zero-dependency bridge module; downloadBlob inlined locally",
+        "PRODUCTION VERIFIED: Full E2E pass on static build (setup wizard, launcher, harness workspace, all studio tabs) with zero console errors"
+      ],
+      "items_pt": [
+        "CORRECAO CRITICA DE INICIALIZACAO: Eliminado o import circular (desktop->exporter->render->settings) que travava o app ao abrir com 'Cannot access before initialization'",
+        "GRAFO DE MODULOS ESTAVEL: desktop.ts agora e um modulo ponte sem dependencias; downloadBlob internalizado",
+        "VERIFICADO EM PRODUCAO: Teste completo E2E no build estatico (assistente de configuracao, launcher, workspace, todas as abas) sem nenhum erro de console"
+      ],
+      "items_es": [
+        "CORRECCION CRITICA DE ARRANQUE: Eliminada la importacion circular que bloqueaba la app al abrir",
+        "GRAFO DE MODULOS ESTABLE: desktop.ts ahora es un modulo puente sin dependencias",
+        "VERIFICADO EN PRODUCCION: Prueba E2E completa en build estatico sin errores de consola"
+      ]
+    },
     {
       "version": "1.2.0",
       "date": "2026-10-09",
