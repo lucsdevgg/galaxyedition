@@ -98,7 +98,7 @@ export function UpdateDialog() {
         </DialogHeader>
 
         <div className="max-h-[46vh] space-y-1.5 overflow-y-auto rounded-lg border border-[#232d3d] bg-[#0e1320] p-3 timeline-scroll">
-          {info.notes.map((n, i) => (
+          {(info.notes || []).map((n, i) => (
             <p key={i} className="flex items-start gap-2 text-[12px] leading-relaxed text-zinc-300">
               <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--gc-accent)]" />
               {n}

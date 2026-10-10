@@ -140,16 +140,22 @@ async function cleanupOldVersions() {
 const MIME = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".json": "application/json; charset=utf-8",
+  ".map": "application/json; charset=utf-8",
   ".svg": "image/svg+xml",
   ".png": "image/png",
   ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
   ".ico": "image/x-icon",
   ".woff2": "font/woff2",
   ".woff": "font/woff",
   ".ttf": "font/ttf",
   ".txt": "text/plain; charset=utf-8",
+  ".wasm": "application/wasm",
+  ".webmanifest": "application/manifest+json",
 };
 
 function startServer(root) {
@@ -157,10 +163,13 @@ function startServer(root) {
     try {
       let urlPath = decodeURIComponent(new URL(req.url, "http://127.0.0.1").pathname);
       if (urlPath.endsWith("/")) urlPath += "index.html";
-      const file = path.normalize(path.join(root, urlPath));
+      let file = path.normalize(path.join(root, urlPath));
       if (!file.startsWith(root)) {
         res.writeHead(403);
         return res.end("forbidden");
+      }
+      if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+        file = path.join(root, "index.html");
       }
       const ext = path.extname(file).toLowerCase();
       const stream = fs.createReadStream(file);
