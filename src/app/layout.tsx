@@ -16,27 +16,27 @@ const martian = Martian_Mono({
 });
 
 const DESCRIPTION =
-  "Free video editor that runs 100% in your browser: multi-track timeline, automatic karaoke captions, silence detector, voice recording, free music & SFX search. No watermark.";
+  "GalaxyCut AI — Autonomous Agentic Video Editor for creators, powered by Sub-Agents, Remotion TSX, and MCP tools.";
 
 export const metadata: Metadata = {
-  title: "GalaxyCut — Free video editor in your browser",
+  title: "GalaxyCut AI — Autonomous Agentic Video Editor",
   description: DESCRIPTION,
-  applicationName: "GalaxyCut",
-  keywords: ["video editor", "free video editor", "online video editor", "shorts", "automatic captions", "galaxycut"],
+  applicationName: "GalaxyCut AI",
+  keywords: ["video editor", "ai video editor", "agentic video editor", "remotion", "galaxycut ai"],
   icons: {
     icon: [{ url: "favicon.svg", type: "image/svg+xml" }, { url: "icon-192.png", sizes: "192x192", type: "image/png" }],
     apple: [{ url: "icon-192.png" }],
   },
   manifest: undefined,
   openGraph: {
-    title: "GalaxyCut — Free video editor in your browser",
+    title: "GalaxyCut AI — Autonomous Agentic Video Editor",
     description: DESCRIPTION,
     type: "website",
-    siteName: "GalaxyCut",
+    siteName: "GalaxyCut AI",
   },
   twitter: {
     card: "summary_large_image",
-    title: "GalaxyCut — Free video editor in your browser",
+    title: "GalaxyCut AI — Autonomous Agentic Video Editor",
     description: DESCRIPTION,
   },
 };

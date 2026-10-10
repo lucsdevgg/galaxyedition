@@ -2384,8 +2384,9 @@ if (typeof window !== "undefined") {
 
 /** Traduz uma chave no idioma atual; {nome} é substituído por placeholders. */
 export function t(key: string, vars?: Record<string, string | number>): string {
-  const lang = useLang.getState().lang;
-  let s = DICTS[lang][key] ?? PT[key] ?? key;
+  const lang = useLang.getState()?.lang || "pt";
+  const dict = DICTS[lang] || PT;
+  let s = dict[key] ?? PT[key] ?? key;
   if (vars) {
     for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, String(v));
   }
