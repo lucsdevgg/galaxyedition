@@ -116,123 +116,99 @@ export function ProjectLauncherHub({
   };
 
   const handleCheckUpdateClick = () => {
-    setUpdateStatus('Verificando...');
+    setUpdateStatus('Verificando…');
     setTimeout(() => {
-      setUpdateStatus(`v${appVersion} (Mais recente)`);
+      setUpdateStatus(`v${appVersion} (mais recente)`);
       setTimeout(() => setUpdateStatus(null), 3000);
     }, 1000);
     if (onCheckUpdates) onCheckUpdates();
   };
 
   return (
-    <div className="flex flex-col h-screen w-screen bg-[#07080c] text-zinc-100 font-sans select-none overflow-hidden">
+    <div className="flex flex-col h-screen w-screen bg-white text-[#333333] font-sans select-none overflow-hidden">
       {/* Top Navbar */}
-      <header className="h-12 border-b border-zinc-800/80 bg-[#090a0f] px-5 flex items-center justify-between shrink-0 text-zinc-200">
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1.5 px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800">
-            <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
-            <span className="text-[11px] font-mono font-semibold tracking-tight text-zinc-100">GalaxyCut</span>
-            <span className="text-[10px] font-mono text-cyan-400 font-medium">AI</span>
+      <header className="h-14 border-b border-[#e4e8ef] bg-white px-6 flex items-center justify-between shrink-0">
+        <div className="flex items-center gap-2.5">
+          <div className="w-6 h-6 rounded-md bg-[#4d6bfe] flex items-center justify-center">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M20 24 V 10 M 15 24 V 4 M 10 24 v-9 M 5 24 V 8" transform="scale(0.85) translate(2, 0)" />
+            </svg>
           </div>
-          <span className="text-zinc-600 font-mono text-xs">•</span>
-          <span className="text-xs font-mono text-zinc-400">Workstation v{appVersion}</span>
+          <span className="text-[15px] font-semibold tracking-tight">GalaxyCut AI</span>
+          <span className="text-[#d5dae3]">·</span>
+          <span className="text-sm text-[#8a8f99]">Workstation v{appVersion}</span>
         </div>
 
         {/* Action Controls */}
-        <div className="flex items-center gap-2 text-xs font-mono">
+        <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={handleCheckUpdateClick}
-            className="px-2.5 py-1 rounded-md bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-400 hover:text-zinc-200 transition-colors flex items-center gap-1.5"
+            className="px-3 py-1.5 rounded-lg bg-white hover:bg-[#f2f4f7] border border-[#e4e8ef] text-[#333333] text-sm transition-colors flex items-center gap-1.5"
           >
-            <RefreshCw className="w-3 h-3 text-zinc-500" />
+            <RefreshCw className="w-3.5 h-3.5 text-[#8a8f99]" />
             <span>{updateStatus || 'Atualizações'}</span>
           </button>
 
           <button
             type="button"
             onClick={onOpenModelSettings}
-            className="px-2.5 py-1 rounded-md bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 hover:text-white transition-colors flex items-center gap-1.5"
+            className="px-3 py-1.5 rounded-lg bg-white hover:bg-[#f2f4f7] border border-[#e4e8ef] text-[#333333] text-sm transition-colors flex items-center gap-1.5"
           >
-            <Cpu className="w-3.5 h-3.5 text-cyan-400" />
+            <Cpu className="w-3.5 h-3.5 text-[#8a8f99]" />
             <span>Modelos & APIs</span>
           </button>
         </div>
       </header>
 
       {/* Main Container */}
-      <main className="flex-1 p-8 overflow-y-auto max-w-5xl mx-auto w-full space-y-8">
+      <main className="flex-1 p-10 overflow-y-auto max-w-4xl mx-auto w-full space-y-8 timeline-scroll">
         {/* Hero Section */}
-        <div className="p-6 rounded-2xl bg-[#0c0e14] border border-zinc-800 flex items-center justify-between shadow-sm">
-          <div className="space-y-2 max-w-xl">
-            <div className="flex items-center gap-2">
-              <span className="text-[10px] font-mono font-medium text-cyan-400 px-2 py-0.5 rounded bg-cyan-950/40 border border-cyan-800/40 uppercase tracking-wider">
-                Autonomous Video Harness
-              </span>
-              <span className="text-[11px] font-mono text-zinc-500">Pronto para execução</span>
-            </div>
-
-            <h2 className="text-xl font-bold tracking-tight text-white font-sans">
+        <div className="pt-8 space-y-5">
+          <div className="space-y-3 max-w-xl">
+            <h2 className="text-2xl font-medium tracking-tight text-[#333333]">
               Edição de vídeo agentic, autônoma e programática.
             </h2>
-            <p className="text-xs text-zinc-400 leading-relaxed font-sans">
+            <p className="text-[15px] text-[#666b75] leading-relaxed">
               Análise semântica de cortes, alinhamento temporal de fala, código Remotion React e auto-ducking orquestrados por LLM.
             </p>
-
-            <div className="pt-2 flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => setIsCreatingModalOpen(true)}
-                className="px-4 py-2 rounded-md bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-semibold transition-colors flex items-center gap-1.5 shadow-sm"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Nova Edição</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={onOpenModelSettings}
-                className="px-3 py-2 rounded-md bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-xs font-mono transition-colors border border-zinc-800 flex items-center gap-1.5"
-              >
-                <Cpu className="w-3.5 h-3.5 text-zinc-400" />
-                <span>Modelo: {configuredPrimaryModel}</span>
-              </button>
-            </div>
           </div>
 
-          <div className="hidden md:flex flex-col gap-1.5 p-4 rounded-xl bg-zinc-950 border border-zinc-800/80 font-mono text-xs text-zinc-400 w-64">
-            <span className="text-[10px] text-zinc-500 uppercase tracking-wider font-semibold block mb-1">
-              Engine Status
-            </span>
-            <div className="flex items-center justify-between">
-              <span>Harness MCP:</span>
-              <span className="text-emerald-400 font-medium">Ativo</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span>PySceneDetect:</span>
-              <span className="text-emerald-400 font-medium">OK (WASM)</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span>Remotion 4.0:</span>
-              <span className="text-emerald-400 font-medium">Renderizador OK</span>
-            </div>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setIsCreatingModalOpen(true)}
+              className="px-5 py-2.5 rounded-lg bg-[#4d6bfe] hover:bg-[#3a56e8] text-white text-sm font-medium transition-colors flex items-center gap-2"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Nova Edição</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenModelSettings}
+              className="px-4 py-2.5 rounded-lg bg-white hover:bg-[#f2f4f7] text-[#333333] text-sm transition-colors border border-[#e4e8ef] flex items-center gap-2"
+            >
+              <Cpu className="w-4 h-4 text-[#8a8f99]" />
+              <span>Modelo: {configuredPrimaryModel}</span>
+            </button>
           </div>
         </div>
 
         {/* Recent Projects Section */}
         <section className="space-y-3">
           <div className="flex items-center justify-between">
-            <h3 className="text-xs font-mono font-semibold text-zinc-400 uppercase tracking-wider">
-              Projetos Recentes
+            <h3 className="text-sm font-medium text-[#333333]">
+              Projetos recentes
             </h3>
-            <span className="text-xs text-zinc-600 font-mono">{recentProjects.length} sessões</span>
+            <span className="text-xs text-[#8a8f99]">{recentProjects.length} sessões</span>
           </div>
 
           {recentProjects.length === 0 ? (
-            <div className="p-8 rounded-xl bg-[#090b10] border border-dashed border-zinc-800 text-center space-y-2">
-              <Film className="w-6 h-6 text-zinc-600 mx-auto" />
-              <h4 className="text-xs font-mono text-zinc-400">Nenhum projeto recente</h4>
-              <p className="text-xs text-zinc-600 max-w-sm mx-auto font-sans">
+            <div className="p-10 rounded-xl bg-[#f9fbff] border border-dashed border-[#c9d1dc] text-center space-y-2">
+              <Film className="w-7 h-7 text-[#b9c0cc] mx-auto" />
+              <h4 className="text-sm text-[#333333] font-medium">Nenhum projeto recente</h4>
+              <p className="text-sm text-[#8a8f99] max-w-sm mx-auto">
                 Clique em "Nova Edição" acima para iniciar um novo corte com mídias e instruções.
               </p>
             </div>
@@ -242,15 +218,15 @@ export function ProjectLauncherHub({
                 <div
                   key={p.id}
                   onClick={() => onOpenRecentProject(p.id)}
-                  className="p-3.5 rounded-xl bg-[#0c0e14] border border-zinc-800 hover:border-zinc-700 cursor-pointer transition-colors space-y-1.5 group"
+                  className="p-4 rounded-xl bg-white border border-[#e4e8ef] hover:border-[#c7d6fe] cursor-pointer transition-colors space-y-2 group"
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-zinc-200 group-hover:text-white transition-colors">
+                    <span className="text-sm font-medium text-[#333333] truncate">
                       {p.name}
                     </span>
-                    <span className="text-[10px] text-zinc-600 font-mono">{p.date}</span>
+                    <span className="text-xs text-[#8a8f99] shrink-0">{p.date}</span>
                   </div>
-                  <div className="text-[11px] text-zinc-500 font-mono">
+                  <div className="text-xs text-[#8a8f99]">
                     {p.clipsCount} {p.clipsCount === 1 ? 'mídia' : 'mídias'}
                   </div>
                 </div>
@@ -262,47 +238,47 @@ export function ProjectLauncherHub({
 
       {/* Modal: Criar Nova Edição */}
       {isCreatingModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 select-none">
-          <div className="w-full max-w-lg bg-[#0c0e14] border border-zinc-800 rounded-2xl overflow-hidden shadow-2xl flex flex-col text-zinc-200">
+        <div className="fixed inset-0 z-50 bg-black/25 flex items-center justify-center p-4 select-none">
+          <div className="w-full max-w-lg bg-white border border-[#e4e8ef] rounded-2xl overflow-hidden shadow-[0_16px_50px_rgba(20,30,70,0.14)] flex flex-col text-[#333333]">
             {/* Modal Header */}
-            <div className="px-5 py-3 border-b border-zinc-800 bg-[#090a0f] flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Film className="w-4 h-4 text-zinc-400" />
-                <h3 className="text-xs font-semibold text-zinc-100 font-sans">
+            <div className="px-6 py-4 border-b border-[#e4e8ef] flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <Film className="w-4 h-4 text-[#8a8f99]" />
+                <h3 className="text-[15px] font-semibold">
                   Criar Nova Edição
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setIsCreatingModalOpen(false)}
-                className="w-6 h-6 rounded bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white flex items-center justify-center text-xs transition-colors"
+                className="w-8 h-8 rounded-lg hover:bg-[#f2f4f7] text-[#8a8f99] hover:text-[#333333] flex items-center justify-center transition-colors"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
             {/* Modal Body */}
-            <form onSubmit={handleCreateSubmit} className="p-5 space-y-4 overflow-y-auto max-h-[75vh]">
+            <form onSubmit={handleCreateSubmit} className="p-6 space-y-5 overflow-y-auto max-h-[75vh] timeline-scroll">
               {/* Project Name */}
-              <div className="space-y-1">
-                <label className="text-[11px] font-mono text-zinc-400 uppercase tracking-wider block">
-                  Nome do Projeto
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-[#8a8f99] block">
+                  Nome do projeto
                 </label>
                 <input
                   type="text"
-                  placeholder="Ex: Corte YouTube #01, Reel TikTok..."
+                  placeholder="Ex: Corte YouTube #01, Reel TikTok…"
                   value={projectName}
                   onChange={(e) => setProjectName(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-xs font-mono text-white outline-none focus:border-zinc-700"
+                  className="w-full px-3 py-2.5 rounded-lg bg-white border border-[#d5dae3] text-sm text-[#333333] outline-none focus:border-[#4d6bfe] focus:ring-2 focus:ring-[#4d6bfe]/15 transition-shadow placeholder:text-[#b9c0cc]"
                 />
               </div>
 
               {/* Format / Aspect Ratio */}
-              <div className="space-y-1">
-                <label className="text-[11px] font-mono text-zinc-400 uppercase tracking-wider block">
-                  Proporção & Formato
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-[#8a8f99] block">
+                  Proporção e formato
                 </label>
-                <div className="grid grid-cols-5 gap-1.5">
+                <div className="grid grid-cols-5 gap-2">
                   {[
                     { id: '16:9', label: '16:9', sub: 'Horizontal' },
                     { id: '9:16', label: '9:16', sub: 'Shorts/Reels' },
@@ -314,23 +290,23 @@ export function ProjectLauncherHub({
                       key={fmt.id}
                       type="button"
                       onClick={() => setAspectRatio(fmt.id as any)}
-                      className={`p-2 rounded-lg border text-center transition-colors ${
+                      className={`p-2.5 rounded-lg border text-center transition-colors ${
                         aspectRatio === fmt.id
-                          ? 'bg-zinc-800 border-zinc-600 text-white font-medium'
-                          : 'bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-white'
+                          ? 'bg-[#eff6ff] border-[#4d6bfe] text-[#1d2f9e]'
+                          : 'bg-white border-[#e4e8ef] text-[#333333] hover:border-[#c7d6fe]'
                       }`}
                     >
-                      <div className="text-xs font-mono font-medium">{fmt.label}</div>
-                      <div className="text-[9px] text-zinc-500 truncate">{fmt.sub}</div>
+                      <div className="text-sm font-medium">{fmt.label}</div>
+                      <div className="text-[10px] text-[#8a8f99] truncate">{fmt.sub}</div>
                     </button>
                   ))}
                 </div>
               </div>
 
               {/* Media Import Dropzone */}
-              <div className="space-y-1">
-                <label className="text-[11px] font-mono text-zinc-400 uppercase tracking-wider block">
-                  Mídias Iniciais (Opcional)
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-[#8a8f99] block">
+                  Mídias iniciais (opcional)
                 </label>
                 <div
                   onDragOver={(e) => {
@@ -339,34 +315,34 @@ export function ProjectLauncherHub({
                   }}
                   onDragLeave={() => setIsDragging(false)}
                   onDrop={handleDropMedia}
-                  className={`p-4 rounded-xl border border-dashed text-center transition-colors ${
+                  className={`p-6 rounded-xl border border-dashed text-center transition-colors ${
                     isDragging
-                      ? 'border-cyan-400 bg-cyan-950/20 text-cyan-200'
-                      : 'border-zinc-800 bg-zinc-950 text-zinc-500 hover:border-zinc-700'
+                      ? 'border-[#4d6bfe] bg-[#eff6ff] text-[#1d2f9e]'
+                      : 'border-[#d5dae3] bg-[#f9fbff] text-[#8a8f99] hover:border-[#c7d6fe]'
                   }`}
                 >
-                  <Upload className="w-5 h-5 mx-auto mb-1 text-zinc-500" />
-                  <span className="text-xs block text-zinc-300 font-sans">
+                  <Upload className="w-5 h-5 mx-auto mb-2 text-[#8a8f99]" />
+                  <span className="text-sm block text-[#333333]">
                     Arraste arquivos de vídeo, áudio ou fotos para cá
                   </span>
-                  <span className="text-[10px] font-mono text-zinc-600">
+                  <span className="text-xs text-[#8a8f99]">
                     MKV, MP4, WebM, MOV, WAV, MP3 aceitos diretamente
                   </span>
                 </div>
 
                 {mediaFiles.length > 0 && (
                   <div className="pt-1.5 space-y-1">
-                    <span className="text-[10px] font-mono text-zinc-500 block">
+                    <span className="text-xs text-[#8a8f99] block">
                       {mediaFiles.length} arquivos prontos para importar
                     </span>
-                    <div className="max-h-24 overflow-y-auto space-y-1 pr-1 font-mono text-[11px]">
+                    <div className="max-h-24 overflow-y-auto space-y-1 pr-1 text-xs timeline-scroll">
                       {mediaFiles.map((f, i) => (
                         <div
                           key={i}
-                          className="flex items-center justify-between p-1.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-300"
+                          className="flex items-center justify-between p-2 rounded-lg bg-[#f7f8fa] border border-[#e4e8ef] text-[#333333]"
                         >
                           <span className="truncate">{f.name}</span>
-                          <span className="text-[9px] text-zinc-500">
+                          <span className="text-[10px] text-[#8a8f99] shrink-0">
                             {(f.size / (1024 * 1024)).toFixed(1)} MB
                           </span>
                         </div>
@@ -377,20 +353,20 @@ export function ProjectLauncherHub({
               </div>
 
               {/* Submit Buttons */}
-              <div className="pt-2 flex items-center justify-end gap-2 border-t border-zinc-800">
+              <div className="pt-4 flex items-center justify-end gap-2 border-t border-[#e4e8ef]">
                 <button
                   type="button"
                   onClick={() => setIsCreatingModalOpen(false)}
-                  className="px-3 py-1.5 rounded-md bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white text-xs font-mono transition-colors"
+                  className="px-4 py-2 rounded-lg bg-white hover:bg-[#f2f4f7] border border-[#e4e8ef] text-[#333333] text-sm transition-colors"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-1.5 rounded-md bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-semibold transition-colors flex items-center gap-1.5 shadow-sm"
+                  className="px-4 py-2 rounded-lg bg-[#4d6bfe] hover:bg-[#3a56e8] text-white text-sm font-medium transition-colors flex items-center gap-1.5"
                 >
                   <span>Iniciar Edição</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
+                  <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
             </form>

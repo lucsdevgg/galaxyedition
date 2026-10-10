@@ -71,7 +71,7 @@ export function AgentHarnessWorkspace({
       trackIndex: 0,
       startSec: idx * 8,
       durationSec: 8,
-      color: idx % 2 === 0 ? 'bg-cyan-700' : 'bg-indigo-700',
+      color: idx % 2 === 0 ? 'bg-[#dbe7fe] border-[#93b4fe] text-[#1e3a8a]' : 'bg-[#ede9fe] border-[#c4b5fd] text-[#5b21b6]',
     }));
   });
 
@@ -85,7 +85,7 @@ export function AgentHarnessWorkspace({
   };
 
   return (
-    <div className="flex flex-col h-screen w-screen bg-[#07080b] text-zinc-100 font-sans select-none overflow-hidden">
+    <div className="flex flex-col h-screen w-screen bg-white text-[#333333] font-sans select-none overflow-hidden">
       {/* Top Navigation Bar with HUD & Updater status */}
       <HarnessTopNav
         currentModel={agentConfig.mainDirector.modelName}
@@ -108,11 +108,11 @@ export function AgentHarnessWorkspace({
       />
 
       {/* Main Workspace Body */}
-      <main className="flex-1 overflow-hidden relative">
+      <main className="flex-1 overflow-hidden relative bg-white">
         {activeView === 'harness' && (
           <div className="h-full grid grid-cols-12 overflow-hidden">
             {/* Left Column: Autonomous Agent Task Runner (6 cols) */}
-            <div className="col-span-6 border-r border-hairline bg-[#08090d] overflow-hidden flex flex-col">
+            <div className="col-span-6 border-r border-[#e4e8ef] bg-white overflow-hidden flex flex-col">
               <AgentCommandCenter
                 onExecuteTool={(tool, params) => {
                   setAgentStatus('executing');
@@ -124,27 +124,27 @@ export function AgentHarnessWorkspace({
             </div>
 
             {/* Right Column: Dual Workstation Stage (6 cols) */}
-            <div className="col-span-6 flex flex-col h-full bg-[#07080b] overflow-hidden">
+            <div className="col-span-6 flex flex-col h-full bg-white overflow-hidden">
               {/* Top Half: Real Video Preview Stage & Timecode */}
-              <div className="h-[46%] border-b border-hairline bg-[#090b10] flex flex-col overflow-hidden relative">
+              <div className="h-[46%] border-b border-[#e4e8ef] bg-[#f9fbff] flex flex-col overflow-hidden relative">
                 {/* Stage Header */}
-                <div className="px-3.5 py-1.5 border-b border-hairline bg-[#0c0e14] flex items-center justify-between text-xs font-mono shrink-0">
+                <div className="px-4 py-2 border-b border-[#e4e8ef] bg-white flex items-center justify-between text-xs shrink-0">
                   <div className="flex items-center gap-2">
-                    <Film className="w-3.5 h-3.5 text-cyan-400" />
-                    <span className="text-[11px] font-semibold text-zinc-200">Dual Preview Stage</span>
+                    <Film className="w-3.5 h-3.5 text-[#8a8f99]" />
+                    <span className="text-[13px] font-medium text-[#333333]">Pré-visualização</span>
                   </div>
 
                   {/* Aspect Ratio Selector Pills */}
-                  <div className="flex items-center bg-[#07080b] p-0.5 rounded border border-hairline gap-0.5">
+                  <div className="flex items-center bg-[#f2f4f7] p-0.5 rounded-lg border border-[#e4e8ef] gap-0.5">
                     {(['16:9', '9:16', '1:1', '4:5', '21:9'] as const).map((ratio) => (
                       <button
                         key={ratio}
                         type="button"
                         onClick={() => setAspectRatio(ratio)}
-                        className={`px-2 py-0.5 rounded text-[10px] font-mono transition-all btn-tactile ${
+                        className={`px-2 py-0.5 rounded-md text-xs font-mono transition-all btn-tactile ${
                           aspectRatio === ratio
-                            ? 'bg-[#1a1e2b] text-white font-semibold shadow-sm border border-zinc-700/60'
-                            : 'text-zinc-500 hover:text-zinc-300'
+                            ? 'bg-white text-[#1d2f9e] font-medium shadow-[0_1px_2px_rgba(20,30,70,0.08)]'
+                            : 'text-[#8a8f99] hover:text-[#333333]'
                         }`}
                       >
                         {ratio}
@@ -154,7 +154,7 @@ export function AgentHarnessWorkspace({
                 </div>
 
                 {/* Preview Viewport Canvas Box */}
-                <div className="flex-1 flex items-center justify-center p-3 overflow-hidden bg-black/60 relative">
+                <div className="flex-1 flex items-center justify-center p-3 overflow-hidden bg-[#f2f4f7] relative">
                   <div
                     style={{
                       aspectRatio:
@@ -168,31 +168,31 @@ export function AgentHarnessWorkspace({
                           ? '4 / 5'
                           : '21 / 9',
                     }}
-                    className="max-h-full max-w-full rounded border border-hairline bg-[#0a0c12] flex flex-col items-center justify-center relative overflow-hidden shadow-2xl"
+                    className="max-h-full max-w-full rounded-xl border border-[#d5dae3] bg-[#2a2b2f] flex flex-col items-center justify-center relative overflow-hidden shadow-[0_4px_16px_rgba(20,30,70,0.10)]"
                   >
-                    <div className="text-center p-4 space-y-1 select-none">
-                      <span className="text-[11px] font-mono font-semibold text-zinc-300 block">
+                    <div className="text-center p-4 space-y-1.5 select-none">
+                      <span className="text-xs font-mono font-medium text-[#d4d4d4] block">
                         Composição Principal [{aspectRatio}]
                       </span>
-                      <p className="text-[10px] text-zinc-500 font-mono">
+                      <p className="text-[11px] text-[#9b9ea7] font-mono">
                         {timelineClips.length > 0
-                          ? `${timelineClips.length} faixas e clipes mapeados`
+                          ? `${timelineClips.length} clipes mapeados`
                           : 'Aguardando render da IA ou mídia importada'}
                       </p>
                     </div>
 
                     {/* Integrated Mini Control HUD */}
-                    <div className="absolute bottom-0 inset-x-0 p-2.5 bg-gradient-to-t from-black/95 via-black/80 to-transparent flex items-center justify-between text-xs font-mono">
+                    <div className="absolute bottom-0 inset-x-0 p-2.5 bg-gradient-to-t from-black/80 via-black/50 to-transparent flex items-center justify-between text-xs font-mono">
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
                           onClick={() => setIsPlaying(!isPlaying)}
-                          className="w-6 h-6 rounded bg-[#181c28] hover:bg-[#232838] text-white flex items-center justify-center transition-colors border border-hairline btn-tactile"
+                          className="w-7 h-7 rounded-full bg-white/95 hover:bg-white text-[#333333] flex items-center justify-center transition-colors btn-tactile shadow-sm"
                           title="Reproduzir / Pausar (Barra de Espaço)"
                         >
-                          {isPlaying ? <Pause className="w-3 h-3 text-cyan-400" /> : <Play className="w-3 h-3" />}
+                          {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
                         </button>
-                        <span className="text-[11px] font-mono font-medium text-zinc-200">
+                        <span className="text-[11px] font-mono font-medium text-white">
                           {formatTimecode(currentTimeSec)} / {formatTimecode(totalDurationSec)}
                         </span>
                       </div>
@@ -201,10 +201,10 @@ export function AgentHarnessWorkspace({
                         <button
                           type="button"
                           onClick={() => setMuted(!muted)}
-                          className="text-zinc-400 hover:text-white transition-colors"
+                          className="text-white/80 hover:text-white transition-colors"
                           title="Alternar Mudo"
                         >
-                          {muted ? <VolumeX className="w-3.5 h-3.5 text-rose-400" /> : <Volume2 className="w-3.5 h-3.5" />}
+                          {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
                         </button>
                       </div>
                     </div>
@@ -213,15 +213,15 @@ export function AgentHarnessWorkspace({
               </div>
 
               {/* Bottom Half: Tabbed Studio Workstation Inspector */}
-              <div className="flex-1 flex flex-col overflow-hidden bg-[#07080c]">
+              <div className="flex-1 flex flex-col overflow-hidden bg-white">
                 {/* Inspector Tabs Switcher */}
-                <div className="px-3.5 py-1 border-b border-hairline bg-[#0c0e14] flex items-center gap-1 shrink-0 text-xs font-mono">
+                <div className="px-4 py-1.5 border-b border-[#e4e8ef] bg-white flex items-center gap-1 shrink-0 text-xs">
                   {[
                     { id: 'timeline' as const, label: 'Timeline as Code', icon: Layers },
                     { id: 'remotion' as const, label: 'Remotion TSX', icon: Code2 },
                     { id: 'style_dna' as const, label: 'Style DNA', icon: Dna },
-                    { id: 'worklogs' as const, label: 'Session Memory', icon: FileText },
-                    { id: 'terminal' as const, label: 'CLI Console', icon: Terminal },
+                    { id: 'worklogs' as const, label: 'Sessão', icon: FileText },
+                    { id: 'terminal' as const, label: 'Terminal', icon: Terminal },
                   ].map((tab) => {
                     const isActive = rightInspectorTab === tab.id;
                     const Icon = tab.icon;
@@ -230,13 +230,13 @@ export function AgentHarnessWorkspace({
                         key={tab.id}
                         type="button"
                         onClick={() => setRightInspectorTab(tab.id)}
-                        className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px] transition-all btn-tactile ${
+                        className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs transition-all btn-tactile ${
                           isActive
-                            ? 'bg-[#1a1e2b] text-white font-medium border border-zinc-700/60 shadow-inner'
-                            : 'text-zinc-400 hover:text-zinc-200 hover:bg-[#12151e]'
+                            ? 'bg-[#eff6ff] text-[#1d2f9e] font-medium border border-[#c7d6fe]'
+                            : 'text-[#8a8f99] hover:text-[#333333] hover:bg-[#f2f4f7] border border-transparent'
                         }`}
                       >
-                        <Icon className="w-3 h-3 text-cyan-400" />
+                        <Icon className="w-3 h-3" />
                         <span>{tab.label}</span>
                       </button>
                     );
@@ -308,7 +308,7 @@ export const KineticTitle: React.FC = () => {
 
         {/* Dedicated Full Views */}
         {activeView === 'timeline' && (
-          <div className="h-full bg-[#08090d]">
+          <div className="h-full bg-white">
             <TimelineCodeView
               clips={timelineClips}
               currentTime={currentTimeSec}
@@ -322,19 +322,19 @@ export const KineticTitle: React.FC = () => {
         )}
 
         {activeView === 'remotion' && (
-          <div className="h-full bg-[#08090d]">
+          <div className="h-full bg-white">
             <RemotionCodeStudio />
           </div>
         )}
 
         {activeView === 'worklogs' && (
-          <div className="h-full bg-[#08090d]">
+          <div className="h-full bg-white">
             <SessionWorklogViewer />
           </div>
         )}
 
         {activeView === 'terminal' && (
-          <div className="h-full bg-[#08090d]">
+          <div className="h-full bg-white">
             <TerminalConsole />
           </div>
         )}

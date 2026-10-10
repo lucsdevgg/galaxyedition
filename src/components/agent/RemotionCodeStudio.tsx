@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { Download, Code2, Sparkles, Check } from 'lucide-react';
 
 export interface MotionGraphicTemplate {
   id: string;
@@ -123,25 +124,27 @@ export function CustomGraphic() {
   };
 
   const handleInsert = () => {
-    onInsertToTimeline(selectedTemplate.name, selectedTemplate.durationSec);
+    onInsertToTimeline?.(selectedTemplate.name, selectedTemplate.durationSec);
     setInsertSuccess(true);
     setTimeout(() => setInsertSuccess(false), 2000);
   };
 
   return (
-    <div className="h-full flex flex-col bg-[#07070a] border border-zinc-800 rounded-2xl overflow-hidden">
+    <div className="h-full flex flex-col bg-white overflow-hidden">
       {/* Studio Header */}
-      <div className="px-5 py-3 border-b border-zinc-800 bg-zinc-950/80 flex items-center justify-between">
+      <div className="px-5 py-3 border-b border-[#e4e8ef] bg-white flex items-center justify-between shrink-0">
         <div className="flex items-center gap-3">
-          <span className="text-xl">💻</span>
+          <div className="w-8 h-8 rounded-lg bg-[#eff6ff] border border-[#c7d6fe] flex items-center justify-center">
+            <Code2 className="w-4 h-4 text-[#4d6bfe]" />
+          </div>
           <div>
-            <h3 className="text-sm font-bold text-white flex items-center gap-2">
-              Remotion & HyperFrames Studio
-              <span className="text-[10px] px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
-                Code-to-Video Engine
+            <h3 className="text-sm font-semibold text-[#333333] flex items-center gap-2">
+              Remotion Studio
+              <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#f2f4f7] text-[#8a8f99] border border-[#e4e8ef]">
+                Code-to-Video
               </span>
             </h3>
-            <p className="text-[11px] text-zinc-400">
+            <p className="text-xs text-[#8a8f99] mt-0.5">
               O agente escreve animações React/TSX e Canvas diretamente na timeline
             </p>
           </div>
@@ -149,13 +152,14 @@ export function CustomGraphic() {
 
         <button
           onClick={handleInsert}
-          className="px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-600 to-purple-600 hover:from-cyan-500 hover:to-purple-500 text-white text-xs font-bold shadow-lg shadow-cyan-500/20 transition-all flex items-center gap-2"
+          className="px-4 py-2 rounded-lg bg-[#4d6bfe] hover:bg-[#3a56e8] text-white text-xs font-medium transition-colors flex items-center gap-2"
         >
           {insertSuccess ? (
-            <span className="text-emerald-300 font-bold">✓ Inserido na Timeline!</span>
+            <span className="flex items-center gap-1.5"><Check className="w-3.5 h-3.5" /> Inserido na timeline</span>
           ) : (
             <>
-              <span>📥 Inserir na Faixa de Motion</span>
+              <Download className="w-3.5 h-3.5" />
+              <span>Inserir na faixa de motion</span>
               <span className="text-[10px] opacity-75 font-mono">({selectedTemplate.durationSec}s)</span>
             </>
           )}
@@ -163,72 +167,72 @@ export function CustomGraphic() {
       </div>
 
       {/* AI Prompt Input Bar */}
-      <div className="p-3 border-b border-zinc-800 bg-zinc-900/40 flex items-center gap-2">
-        <span className="text-purple-400 text-xs">✨</span>
+      <div className="p-3 border-b border-[#e4e8ef] bg-[#f9fbff] flex items-center gap-2">
+        <Sparkles className="w-3.5 h-3.5 text-[#4d6bfe] shrink-0" />
         <input
           type="text"
-          placeholder="Peça ao Agente Coder (Ex: crie um contador de inscritos neon com som de glitch)..."
+          placeholder="Peça ao Agente Coder (Ex: crie um contador de inscritos neon com som de glitch)…"
           value={aiPrompt}
           onChange={(e) => setAiPrompt(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && handleGenerateAiCode()}
-          className="flex-1 bg-zinc-950 border border-zinc-700 focus:border-purple-500 rounded-lg px-3 py-1.5 text-xs text-white outline-none placeholder:text-zinc-500"
+          className="flex-1 bg-white border border-[#d5dae3] focus:border-[#4d6bfe] rounded-lg px-3 py-2 text-sm text-[#333333] outline-none placeholder:text-[#b9c0cc] transition-colors"
         />
         <button
           onClick={handleGenerateAiCode}
           disabled={isGenerating || !aiPrompt.trim()}
-          className="px-3.5 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 disabled:opacity-40 text-white text-xs font-bold transition-all flex items-center gap-1.5"
+          className="px-3.5 py-2 rounded-lg bg-[#4d6bfe] hover:bg-[#3a56e8] disabled:bg-[#d5dae3] text-white text-xs font-medium transition-all flex items-center gap-1.5 shrink-0"
         >
-          {isGenerating ? 'Gerando Código...' : 'Gerar Código com IA'}
+          {isGenerating ? 'Gerando…' : 'Gerar código com IA'}
         </button>
       </div>
 
       {/* Main Workspace: Template Picker + Code Editor + Live Visual Preview */}
       <div className="flex-1 grid grid-cols-12 overflow-hidden">
         {/* Templates Sidebar (3 cols) */}
-        <div className="col-span-3 border-r border-zinc-800 bg-zinc-950/60 p-3 overflow-y-auto space-y-2">
-          <span className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider block mb-1">
-            Componentes Prontos
+        <div className="col-span-3 border-r border-[#e8ebf3] bg-[#f9fbff] p-3 overflow-y-auto space-y-1.5 timeline-scroll">
+          <span className="text-xs text-[#8a8f99] block mb-1.5">
+            Componentes prontos
           </span>
           {templates.map((tmpl) => (
             <div
               key={tmpl.id}
               onClick={() => handleSelectTemplate(tmpl)}
-              className={`p-2.5 rounded-xl border cursor-pointer transition-all ${
+              className={`p-3 rounded-xl border cursor-pointer transition-all ${
                 selectedTemplate.id === tmpl.id
-                  ? 'bg-purple-950/30 border-purple-500/50 text-white shadow-[0_0_15px_rgba(168,85,247,0.2)]'
-                  : 'bg-zinc-900/40 border-zinc-800/80 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700'
+                  ? 'bg-white border-[#4d6bfe] shadow-[0_1px_3px_rgba(20,30,70,0.06)]'
+                  : 'bg-white border-[#e4e8ef] hover:border-[#c7d6fe]'
               }`}
             >
-              <div className="font-bold text-xs truncate">{tmpl.name}</div>
-              <div className="flex items-center justify-between text-[10px] text-zinc-500 mt-1 font-mono">
+              <div className="font-medium text-xs truncate text-[#333333]">{tmpl.name}</div>
+              <div className="flex items-center justify-between text-[10px] text-[#8a8f99] mt-1">
                 <span className="capitalize">{tmpl.category.replace('_', ' ')}</span>
-                <span>{tmpl.durationSec}s</span>
+                <span className="font-mono">{tmpl.durationSec}s</span>
               </div>
             </div>
           ))}
         </div>
 
         {/* Code View (5 cols) */}
-        <div className="col-span-5 border-r border-zinc-800 bg-[#060608] flex flex-col">
-          <div className="px-3 py-1.5 bg-zinc-900/70 border-b border-zinc-800 text-[10px] text-zinc-400 font-mono flex items-center justify-between">
+        <div className="col-span-5 border-r border-[#e4e8ef] bg-[#f7f8fa] flex flex-col">
+          <div className="px-4 py-1.5 bg-[#f2f4f7] border-b border-[#e4e8ef] text-[11px] text-[#8a8f99] font-mono flex items-center justify-between">
             <span>Editor React / TSX</span>
-            <span className="text-cyan-400">Remotion 4.0</span>
+            <span className="text-[#4d6bfe]">Remotion 4.0</span>
           </div>
           <textarea
             value={currentCode}
             onChange={(e) => setCurrentCode(e.target.value)}
-            className="flex-1 w-full p-4 bg-transparent text-emerald-400 font-mono text-[11px] leading-relaxed resize-none outline-none overflow-y-auto"
+            className="flex-1 w-full p-4 bg-transparent text-[#333333] font-mono text-[11px] leading-relaxed resize-none outline-none overflow-y-auto timeline-scroll"
             spellCheck={false}
           />
         </div>
 
         {/* Live Visual Canvas Preview (4 cols) */}
-        <div className="col-span-4 bg-[#0b0b10] flex flex-col p-4 items-center justify-center relative overflow-hidden">
-          <div className="text-[10px] text-zinc-500 font-mono absolute top-3 left-4">
-            PREVIEW DE RENDERIZAÇÃO EM TEMPO REAL
+        <div className="col-span-4 bg-[#f2f4f7] flex flex-col p-5 items-center justify-center relative overflow-hidden">
+          <div className="text-[11px] text-[#8a8f99] font-mono absolute top-3 left-5">
+            PREVIEW DE RENDERIZAÇÃO
           </div>
 
-          <div className="w-full aspect-video rounded-xl bg-gradient-to-br from-zinc-900 via-black to-zinc-950 border border-zinc-800 flex items-center justify-center relative shadow-2xl overflow-hidden">
+          <div className="w-full aspect-video rounded-xl bg-[#1e1f20] border border-[#e4e8ef] flex items-center justify-center relative shadow-[0_4px_16px_rgba(20,30,70,0.10)] overflow-hidden">
             {/* Dynamic Simulated Render */}
             {selectedTemplate.id === 'neon_lower_third' && (
               <div className="absolute bottom-4 left-4 flex items-center gap-2 bg-black/80 border border-purple-500/50 p-2.5 rounded-xl shadow-lg">

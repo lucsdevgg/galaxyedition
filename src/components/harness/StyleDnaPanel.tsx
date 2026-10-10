@@ -105,18 +105,18 @@ export function StyleDnaPanel({ onApplyStyle }: StyleDnaPanelProps) {
   };
 
   return (
-    <div className="h-full flex flex-col bg-[#07080b] font-sans text-xs text-zinc-200 select-none overflow-hidden">
+    <div className="h-full flex flex-col bg-white font-sans text-sm text-[#333333] select-none overflow-hidden">
       {/* Header */}
-      <div className="px-3.5 py-2 border-b border-hairline bg-[#0c0e14] flex items-center justify-between shrink-0">
+      <div className="px-4 py-2 border-b border-[#e4e8ef] bg-white flex items-center justify-between shrink-0">
         <div className="flex items-center gap-2">
-          <Dna className="w-3.5 h-3.5 text-cyan-400" />
-          <span className="font-mono font-medium text-xs text-zinc-200">Style DNA Engine</span>
-          <span className="text-[10px] font-mono text-zinc-500">Mapeamento de Ritmo e Áudio</span>
+          <Dna className="w-3.5 h-3.5 text-[#8a8f99]" />
+          <span className="font-medium text-[13px] text-[#333333]">Style DNA Engine</span>
+          <span className="text-xs text-[#8a8f99]">Mapeamento de ritmo e áudio</span>
         </div>
 
         {applied && (
-          <span className="text-[11px] font-mono text-emerald-400 flex items-center gap-1 animate-in fade-in">
-            <Check className="w-3.5 h-3.5" /> Aplicado à Timeline
+          <span className="text-xs text-[#16a34a] flex items-center gap-1">
+            <Check className="w-3.5 h-3.5" /> Aplicado à timeline
           </span>
         )}
       </div>
@@ -124,59 +124,59 @@ export function StyleDnaPanel({ onApplyStyle }: StyleDnaPanelProps) {
       {/* Main 2-Pane Content */}
       <div className="flex-1 grid grid-cols-12 overflow-hidden">
         {/* Left Column: Presets & YouTube Extractor (5 cols) */}
-        <div className="col-span-5 border-r border-hairline bg-[#090b10] p-3 space-y-3 overflow-y-auto timeline-scroll">
+        <div className="col-span-5 border-r border-[#e8ebf3] bg-[#f9fbff] p-4 space-y-4 overflow-y-auto timeline-scroll">
           {/* YouTube Style Extractor */}
-          <div className="p-2.5 rounded-lg bg-[#0c0e14] border border-hairline space-y-2">
-            <div className="flex items-center gap-1.5 text-[11px] font-mono text-zinc-300">
-              <Video className="w-3.5 h-3.5 text-cyan-400" />
-              <span>Desconstruir URL de Vídeo</span>
+          <div className="p-3.5 rounded-xl bg-white border border-[#e4e8ef] space-y-2.5">
+            <div className="flex items-center gap-2 text-[13px] font-medium text-[#333333]">
+              <Video className="w-4 h-4 text-[#4d6bfe]" />
+              <span>Desconstruir URL de vídeo</span>
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-2">
               <input
                 type="text"
-                placeholder="https://youtube.com/watch?v=..."
+                placeholder="https://youtube.com/watch?v=…"
                 value={youtubeUrl}
                 onChange={(e) => setYoutubeUrl(e.target.value)}
-                className="flex-1 px-2.5 py-1.5 rounded bg-[#12151e] border border-hairline text-zinc-100 placeholder:text-zinc-600 outline-none text-[11px] font-mono"
+                className="flex-1 px-3 py-2 rounded-lg bg-white border border-[#d5dae3] text-[#333333] placeholder:text-[#b9c0cc] outline-none focus:border-[#4d6bfe] focus:ring-2 focus:ring-[#4d6bfe]/15 transition-shadow text-[13px]"
               />
               <button
                 type="button"
                 onClick={handleAnalyzeYoutube}
                 disabled={!youtubeUrl.trim() || isAnalyzing}
-                className="px-2.5 py-1.5 rounded bg-zinc-100 hover:bg-white disabled:opacity-40 text-zinc-950 font-semibold text-[10px] transition-all btn-tactile shrink-0"
+                className="px-3 py-2 rounded-lg bg-[#4d6bfe] hover:bg-[#3a56e8] disabled:bg-[#d5dae3] text-white font-medium text-xs transition-all btn-tactile shrink-0"
               >
-                {isAnalyzing ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Extrair'}
+                {isAnalyzing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Extrair'}
               </button>
             </div>
           </div>
 
           {/* Style Presets List */}
-          <div className="space-y-1.5">
-            <span className="text-[10px] font-mono text-zinc-500 uppercase tracking-wider block px-1">
-              Perfis de Estilo Salvos ({styles.length})
+          <div className="space-y-2">
+            <span className="text-xs text-[#8a8f99] block px-1">
+              Perfis salvos ({styles.length})
             </span>
 
-            <div className="space-y-1">
+            <div className="space-y-1.5">
               {styles.map((style) => {
                 const isSel = selectedStyle.id === style.id;
                 return (
                   <div
                     key={style.id}
                     onClick={() => handleApply(style)}
-                    className={`p-2.5 rounded-lg border cursor-pointer transition-all btn-tactile ${
+                    className={`p-3 rounded-xl border cursor-pointer transition-all btn-tactile ${
                       isSel
-                        ? 'bg-[#161a26] border-zinc-600 text-white shadow-inner'
-                        : 'bg-[#0c0e14] border-hairline text-zinc-400 hover:text-zinc-200 hover:bg-[#12151e]'
+                        ? 'bg-white border-[#4d6bfe] shadow-[0_1px_3px_rgba(20,30,70,0.06)]'
+                        : 'bg-white border-[#e4e8ef] hover:border-[#c7d6fe]'
                     }`}
                   >
-                    <div className="flex items-center justify-between mb-0.5">
-                      <span className="font-semibold text-zinc-200 truncate">{style.styleName}</span>
-                      <span className="text-[9px] font-mono text-cyan-400 uppercase">
+                    <div className="flex items-center justify-between mb-0.5 gap-2">
+                      <span className={`font-medium truncate text-[13px] ${isSel ? 'text-[#1d2f9e]' : 'text-[#333333]'}`}>{style.styleName}</span>
+                      <span className="text-[10px] font-mono text-[#4d6bfe] shrink-0">
                         {style.pacing.targetAvgShotDurationSec}s/corte
                       </span>
                     </div>
-                    <p className="text-[10px] text-zinc-500 line-clamp-1">{style.author}</p>
+                    <p className="text-xs text-[#8a8f99] line-clamp-1">{style.author}</p>
                   </div>
                 );
               })}
@@ -185,72 +185,72 @@ export function StyleDnaPanel({ onApplyStyle }: StyleDnaPanelProps) {
         </div>
 
         {/* Right Column: Style Metrics Breakdown (7 cols) */}
-        <div className="col-span-7 p-4 bg-[#07080b] space-y-4 overflow-y-auto timeline-scroll">
-          <div className="border-b border-hairline pb-2 flex items-center justify-between">
+        <div className="col-span-7 p-6 bg-white space-y-5 overflow-y-auto timeline-scroll">
+          <div className="border-b border-[#e4e8ef] pb-4 flex items-center justify-between">
             <div>
-              <h3 className="text-sm font-semibold text-zinc-100">{selectedStyle.styleName}</h3>
-              <p className="text-[11px] text-zinc-500">{selectedStyle.author}</p>
+              <h3 className="text-[15px] font-semibold text-[#333333]">{selectedStyle.styleName}</h3>
+              <p className="text-xs text-[#8a8f99] mt-0.5">{selectedStyle.author}</p>
             </div>
 
             <button
               type="button"
               onClick={() => handleApply(selectedStyle)}
-              className="px-3 py-1 rounded bg-cyan-600 hover:bg-cyan-500 text-white font-semibold text-xs transition-all shadow-sm btn-tactile"
+              className="px-4 py-1.5 rounded-lg bg-[#4d6bfe] hover:bg-[#3a56e8] text-white font-medium text-xs transition-all btn-tactile"
             >
               Aplicar à Edição
             </button>
           </div>
 
           {/* Pacing Breakdown */}
-          <div className="space-y-2">
-            <div className="flex items-center gap-1.5 text-[11px] font-mono font-semibold text-zinc-300">
-              <Sliders className="w-3.5 h-3.5 text-cyan-400" />
-              <span>Métricas de Ritmo e Cortes de Cena</span>
+          <div className="space-y-2.5">
+            <div className="flex items-center gap-2 text-[13px] font-medium text-[#333333]">
+              <Sliders className="w-4 h-4 text-[#4d6bfe]" />
+              <span>Ritmo e cortes de cena</span>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 text-[11px] font-mono">
-              <div className="p-2 rounded bg-[#0c0e14] border border-hairline">
-                <span className="text-zinc-500 block text-[10px]">Duração Média por Tomada:</span>
-                <span className="text-zinc-200 font-semibold">{pacing.targetAvgShotDurationSec}s</span>
+            <div className="grid grid-cols-2 gap-2.5 text-sm">
+              <div className="p-3 rounded-xl bg-[#f7f8fa] border border-[#e4e8ef]">
+                <span className="text-[#8a8f99] block text-xs mb-0.5">Duração média por tomada</span>
+                <span className="font-medium">{pacing.targetAvgShotDurationSec}s</span>
               </div>
-              <div className="p-2 rounded bg-[#0c0e14] border border-hairline">
-                <span className="text-zinc-500 block text-[10px]">Corte de Silêncio:</span>
-                <span className="text-zinc-200 font-semibold">{pacing.silenceCutoffThresholdSec}s</span>
+              <div className="p-3 rounded-xl bg-[#f7f8fa] border border-[#e4e8ef]">
+                <span className="text-[#8a8f99] block text-xs mb-0.5">Corte de silêncio</span>
+                <span className="font-medium">{pacing.silenceCutoffThresholdSec}s</span>
               </div>
-              <div className="p-2 rounded bg-[#0c0e14] border border-hairline">
-                <span className="text-zinc-500 block text-[10px]">Frequência de Jump-Cuts:</span>
-                <span className="text-zinc-200 font-semibold">{pacing.jumpCutFrequencyPercent}%</span>
+              <div className="p-3 rounded-xl bg-[#f7f8fa] border border-[#e4e8ef]">
+                <span className="text-[#8a8f99] block text-xs mb-0.5">Frequência de jump-cuts</span>
+                <span className="font-medium">{pacing.jumpCutFrequencyPercent}%</span>
               </div>
-              <div className="p-2 rounded bg-[#0c0e14] border border-hairline">
-                <span className="text-zinc-500 block text-[10px]">Intervalo de Zoom Dinâmico:</span>
-                <span className="text-zinc-200 font-semibold">{pacing.zoomInIntervalSec}s ({pacing.zoomScaleDefault}x)</span>
+              <div className="p-3 rounded-xl bg-[#f7f8fa] border border-[#e4e8ef]">
+                <span className="text-[#8a8f99] block text-xs mb-0.5">Intervalo de zoom dinâmico</span>
+                <span className="font-medium">{pacing.zoomInIntervalSec}s ({pacing.zoomScaleDefault}x)</span>
               </div>
             </div>
           </div>
 
           {/* Sound Design Breakdown */}
-          <div className="space-y-2">
-            <div className="flex items-center gap-1.5 text-[11px] font-mono font-semibold text-zinc-300">
-              <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Engenharia de Áudio & Auto-Ducking</span>
+          <div className="space-y-2.5">
+            <div className="flex items-center gap-2 text-[13px] font-medium text-[#333333]">
+              <Volume2 className="w-4 h-4 text-[#4d6bfe]" />
+              <span>Áudio e auto-ducking</span>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 text-[11px] font-mono">
-              <div className="p-2 rounded bg-[#0c0e14] border border-hairline">
-                <span className="text-zinc-500 block text-[10px]">Volume Alvo Trilha (BGM):</span>
-                <span className="text-zinc-200 font-semibold">{sound.backgroundMusicLufs} LUFS</span>
+            <div className="grid grid-cols-2 gap-2.5 text-sm">
+              <div className="p-3 rounded-xl bg-[#f7f8fa] border border-[#e4e8ef]">
+                <span className="text-[#8a8f99] block text-xs mb-0.5">Volume alvo da trilha (BGM)</span>
+                <span className="font-medium">{sound.backgroundMusicLufs} LUFS</span>
               </div>
-              <div className="p-2 rounded bg-[#0c0e14] border border-hairline">
-                <span className="text-zinc-500 block text-[10px]">Atenuação de Voz (Ducking):</span>
-                <span className="text-zinc-200 font-semibold">{sound.voiceDuckingAttenuationDb} dB</span>
+              <div className="p-3 rounded-xl bg-[#f7f8fa] border border-[#e4e8ef]">
+                <span className="text-[#8a8f99] block text-xs mb-0.5">Atenuação de voz (ducking)</span>
+                <span className="font-medium">{sound.voiceDuckingAttenuationDb} dB</span>
               </div>
-              <div className="p-2 rounded bg-[#0c0e14] border border-hairline">
-                <span className="text-zinc-500 block text-[10px]">Densidade de SFX / min:</span>
-                <span className="text-zinc-200 font-semibold">{sound.sfxFrequencyPerMinute} efeitos</span>
+              <div className="p-3 rounded-xl bg-[#f7f8fa] border border-[#e4e8ef]">
+                <span className="text-[#8a8f99] block text-xs mb-0.5">Densidade de SFX por minuto</span>
+                <span className="font-medium">{sound.sfxFrequencyPerMinute} efeitos</span>
               </div>
-              <div className="p-2 rounded bg-[#0c0e14] border border-hairline">
-                <span className="text-zinc-500 block text-[10px]">Duração de Riser:</span>
-                <span className="text-zinc-200 font-semibold">{sound.riserBuildDurationSec}s</span>
+              <div className="p-3 rounded-xl bg-[#f7f8fa] border border-[#e4e8ef]">
+                <span className="text-[#8a8f99] block text-xs mb-0.5">Duração de riser</span>
+                <span className="font-medium">{sound.riserBuildDurationSec}s</span>
               </div>
             </div>
           </div>

@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import dynamic from 'next/dynamic';
 import { ModelProvisioningWizard } from '@/components/setup/ModelProvisioningWizard';
 import { ProjectLauncherHub, NewProjectFormData } from '@/components/setup/ProjectLauncherHub';
 import { AgentHarnessWorkspace } from '@/components/harness/AgentHarnessWorkspace';
@@ -30,7 +29,7 @@ export function GalaxyCutAIApp() {
   }, []);
 
   return (
-    <div className="min-h-screen w-full bg-[#07080b] text-zinc-100 font-sans antialiased select-none">
+    <div className="min-h-screen w-full bg-white text-[#333333] font-sans antialiased select-none">
       {appState === 'setup' && (
         <ModelProvisioningWizard
           onComplete={() => setAppState('launcher')}

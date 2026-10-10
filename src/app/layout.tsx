@@ -1,18 +1,18 @@
 import type { Metadata, Viewport } from "next";
-import { Archivo, Martian_Mono } from "next/font/google";
+import { Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
 
-// Identidade SALA DE MONTAGEM: Archivo (UI de editor, industrial e compacta)
-// + Martian Mono (timecodes e números tabulares). Zero fonte-default de template.
-const archivo = Archivo({
-  variable: "--font-archivo",
+// Clean Harness: Inter (UI neutra e legível) + JetBrains Mono (código,
+// timecodes e terminal). Estilo DeepSeek: simples, organizado, funcional.
+const inter = Inter({
+  variable: "--font-inter",
   subsets: ["latin"],
 });
-const martian = Martian_Mono({
-  variable: "--font-martian",
+
+const jetbrainsMono = JetBrains_Mono({
+  variable: "--font-jetbrains",
   subsets: ["latin"],
-  weight: ["400", "500", "700"],
 });
 
 const DESCRIPTION =
@@ -42,7 +42,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#080b11",
+  themeColor: "#ffffff",
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
@@ -54,9 +54,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="pt-BR" className="dark" suppressHydrationWarning>
+    <html lang="pt-BR" suppressHydrationWarning>
       <body
-        className={`${archivo.variable} ${martian.variable} antialiased bg-[#080b11] text-zinc-200`}
+        className={`${inter.variable} ${jetbrainsMono.variable} antialiased bg-white text-[#333333]`}
       >
         {/* fontes de legenda/thumbnail (Anton, Bangers, Luckiest Guy, Bebas Neue) — React 19 sobe pro <head> */}
         <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -66,7 +66,7 @@ export default function RootLayout({
           rel="stylesheet"
         />
         {children}
-        <Toaster theme="dark" position="bottom-left" richColors />
+        <Toaster theme="light" position="bottom-left" richColors />
       </body>
     </html>
   );

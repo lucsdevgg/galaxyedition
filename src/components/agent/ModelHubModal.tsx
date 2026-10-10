@@ -14,6 +14,7 @@ import {
   SubAgentAPIConfig,
   SubAgentRole,
 } from '@/lib/agent/types';
+import { X, Check, Search, Crown, Users, Package, Brain, Star, Download, Cpu } from 'lucide-react';
 
 interface ModelHubModalProps {
   isOpen: boolean;
@@ -53,9 +54,9 @@ function ModelSearchPicker({
 
   return (
     <div className="relative">
-      <div className="flex items-center justify-between mb-1">
-        <label className="text-[11px] text-zinc-400 block font-medium">{label}</label>
-        <span className="text-[10px] text-zinc-500">
+      <div className="flex items-center justify-between mb-1.5">
+        <label className="text-xs text-[#8a8f99] block font-medium">{label}</label>
+        <span className="text-xs text-[#8a8f99]">
           {allProviderModels.length} modelo(s) disponível(is)
         </span>
       </div>
@@ -63,47 +64,47 @@ function ModelSearchPicker({
       {/* Trigger Button */}
       <div
         onClick={() => setIsOpen(!isOpen)}
-        className="w-full px-3 py-2 rounded-lg bg-zinc-950 border border-zinc-700 hover:border-purple-500/80 cursor-pointer flex items-center justify-between text-white transition-all text-xs"
+        className="w-full px-3 py-2.5 rounded-lg bg-white border border-[#d5dae3] hover:border-[#c7d6fe] cursor-pointer flex items-center justify-between text-[#333333] transition-all text-sm"
       >
         <div className="flex items-center gap-2 overflow-hidden truncate">
-          <span className="font-mono text-purple-300 font-semibold truncate">
-            {currentModelInfo ? currentModelInfo.name : selectedModelId || 'Selecionar Modelo...'}
+          <span className="text-[#1d2f9e] font-medium truncate">
+            {currentModelInfo ? currentModelInfo.name : selectedModelId || 'Selecionar modelo…'}
           </span>
           {currentModelInfo?.badge && (
-            <span className="text-[9px] px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30 whitespace-nowrap">
+            <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#eff6ff] text-[#1d2f9e] border border-[#c7d6fe] whitespace-nowrap">
               {currentModelInfo.badge}
             </span>
           )}
         </div>
-        <span className="text-zinc-500 text-xs ml-2">▼</span>
+        <span className="text-[#8a8f99] text-xs ml-2">▾</span>
       </div>
 
       {/* Dropdown Search Panel */}
       {isOpen && (
-        <div className="absolute left-0 right-0 top-full mt-1.5 z-50 bg-[#0c0d14] border border-purple-500/40 rounded-xl shadow-[0_10px_35px_rgba(0,0,0,0.8)] overflow-hidden flex flex-col max-h-72 animate-in fade-in zoom-in-95 duration-150">
+        <div className="absolute left-0 right-0 top-full mt-1.5 z-50 bg-white border border-[#e4e8ef] rounded-xl shadow-[0_10px_35px_rgba(20,30,70,0.14)] overflow-hidden flex flex-col max-h-72 animate-in fade-in zoom-in-95 duration-150">
           {/* Search Header */}
-          <div className="p-2 border-b border-zinc-800 bg-zinc-900/60 flex items-center gap-2">
-            <span className="text-zinc-400 text-xs pl-1">🔍</span>
+          <div className="p-2.5 border-b border-[#e4e8ef] bg-[#f9fbff] flex items-center gap-2">
+            <Search className="text-[#8a8f99] w-3.5 h-3.5 shrink-0" />
             <input
               type="text"
-              placeholder={`Filtrar ${allProviderModels.length} modelos de ${provider}...`}
+              placeholder={`Filtrar ${allProviderModels.length} modelos…`}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               autoFocus
-              className="w-full bg-transparent border-none text-white text-xs outline-none placeholder:text-zinc-500 font-mono"
+              className="w-full bg-transparent border-none text-[#333333] text-sm outline-none placeholder:text-[#b9c0cc]"
             />
             {searchQuery && (
               <button
                 onClick={() => setSearchQuery('')}
-                className="text-zinc-400 hover:text-white text-xs px-1.5"
+                className="text-[#8a8f99] hover:text-[#333333] transition-colors"
               >
-                ✕
+                <X className="w-3.5 h-3.5" />
               </button>
             )}
           </div>
 
           {/* Model Items List */}
-          <div className="overflow-y-auto p-1.5 space-y-1 flex-1">
+          <div className="overflow-y-auto p-1.5 space-y-1 flex-1 timeline-scroll">
             {availableModels.length > 0 ? (
               availableModels.map((m) => {
                 const isSelected = m.id === selectedModelId;
@@ -115,42 +116,44 @@ function ModelSearchPicker({
                       setIsOpen(false);
                       setSearchQuery('');
                     }}
-                    className={`p-2 rounded-lg cursor-pointer transition-all text-xs flex flex-col gap-0.5 ${
+                    className={`p-2.5 rounded-lg cursor-pointer transition-all text-sm flex flex-col gap-0.5 ${
                       isSelected
-                        ? 'bg-purple-600/25 border border-purple-500/50 text-white'
-                        : 'hover:bg-zinc-800/70 text-zinc-300 hover:text-white border border-transparent'
+                        ? 'bg-[#eff6ff] border border-[#c7d6fe] text-[#1d2f9e]'
+                        : 'hover:bg-[#f2f4f7] text-[#333333] border border-transparent'
                     }`}
                   >
                     <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-1.5 font-bold">
-                        <span className="text-purple-300 font-mono text-[11px]">{m.name}</span>
-                        {isSelected && <span className="text-purple-400 text-[10px]">✓</span>}
+                      <div className="flex items-center gap-1.5 font-medium">
+                        <span className="text-[13px]">{m.name}</span>
+                        {isSelected && <Check className="w-3.5 h-3.5 text-[#4d6bfe]" />}
                       </div>
                       <div className="flex items-center gap-1">
-                        <span className="text-[9px] px-1.5 py-0.2 rounded bg-zinc-800 text-zinc-300 border border-zinc-700">
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#f2f4f7] text-[#8a8f99] border border-[#e4e8ef]">
                           {m.contextWindow}
                         </span>
-                        <span className="text-[9px] px-1.5 py-0.2 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30">
-                          {m.badge}
-                        </span>
+                        {m.badge && (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#eff6ff] text-[#1d2f9e] border border-[#c7d6fe]">
+                            {m.badge}
+                          </span>
+                        )}
                       </div>
                     </div>
-                    <div className="text-[10px] text-zinc-500 font-mono">{m.id}</div>
-                    <p className="text-[10px] text-zinc-400 leading-tight mt-0.5">{m.description}</p>
+                    <div className="text-[11px] text-[#8a8f99] font-mono">{m.id}</div>
+                    {m.description && <p className="text-xs text-[#8a8f99] leading-tight mt-0.5">{m.description}</p>}
                   </div>
                 );
               })
             ) : (
-              <div className="p-3 text-center text-zinc-500 text-xs">
-                Nenhum modelo padrão encontrado para "{searchQuery}".
+              <div className="p-3 text-center text-[#8a8f99] text-sm">
+                Nenhum modelo encontrado para "{searchQuery}".
               </div>
             )}
           </div>
 
           {/* Custom Model Direct Input */}
-          <div className="p-2 border-t border-zinc-800/80 bg-zinc-950 flex flex-col gap-1.5">
-            <span className="text-[10px] text-zinc-400 font-medium">
-              ✏️ Ou digite qualquer ID de modelo customizado:
+          <div className="p-2.5 border-t border-[#e4e8ef] bg-[#f9fbff] flex flex-col gap-1.5">
+            <span className="text-xs text-[#8a8f99] font-medium">
+              Ou digite um ID de modelo personalizado:
             </span>
             <div className="flex items-center gap-1.5">
               <input
@@ -158,7 +161,7 @@ function ModelSearchPicker({
                 placeholder="Ex: claude-3-7-sonnet-custom / gpt-4o-2024-11-20"
                 value={customInput}
                 onChange={(e) => setCustomInput(e.target.value)}
-                className="flex-1 px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-zinc-700 text-white text-xs font-mono outline-none focus:border-purple-500"
+                className="flex-1 px-2.5 py-1.5 rounded-lg bg-white border border-[#d5dae3] text-[#333333] text-xs outline-none focus:border-[#4d6bfe] transition-colors placeholder:text-[#b9c0cc]"
               />
               <button
                 type="button"
@@ -170,7 +173,7 @@ function ModelSearchPicker({
                     setCustomInput('');
                   }
                 }}
-                className="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 disabled:opacity-40 text-white text-[11px] font-bold transition-all"
+                className="px-3 py-1.5 rounded-lg bg-[#4d6bfe] hover:bg-[#3a56e8] disabled:bg-[#d5dae3] text-white text-xs font-medium transition-all"
               >
                 Aplicar
               </button>
@@ -225,93 +228,97 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig }: 
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in fade-in duration-200">
-      <div className="w-full max-w-3xl rounded-2xl bg-[#08080c] border border-purple-500/30 shadow-[0_0_60px_rgba(168,85,247,0.2)] overflow-hidden flex flex-col max-h-[88vh]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/25 p-4 animate-in fade-in duration-200">
+      <div className="w-full max-w-3xl rounded-2xl bg-white border border-[#e4e8ef] shadow-[0_16px_50px_rgba(20,30,70,0.14)] overflow-hidden flex flex-col max-h-[88vh] text-[#333333]">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-zinc-800 flex items-center justify-between bg-zinc-950/70">
+        <div className="px-6 py-4 border-b border-[#e4e8ef] flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <span className="text-xl">⚙️</span>
+            <div className="w-9 h-9 rounded-lg bg-[#eff6ff] border border-[#c7d6fe] flex items-center justify-center">
+              <Cpu className="w-5 h-5 text-[#4d6bfe]" />
+            </div>
             <div>
-              <h2 className="text-base font-bold text-white flex items-center gap-2">
-                Central de Inteligência Artificial & Sub-Agentes
-              </h2>
-              <p className="text-xs text-zinc-400">
-                Configure chaves de API, catálogo completo de modelos com busca e sub-agentes especializados
+              <h2 className="text-[15px] font-semibold">Central de IA e Sub-Agentes</h2>
+              <p className="text-xs text-[#8a8f99] mt-0.5">
+                Configure chaves de API, catálogo de modelos com busca e sub-agentes especializados
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 text-zinc-400 hover:text-white rounded-lg hover:bg-zinc-800 text-sm transition-all"
+            className="w-8 h-8 rounded-lg hover:bg-[#f2f4f7] text-[#8a8f99] hover:text-[#333333] flex items-center justify-center transition-colors"
           >
-            ✕
+            <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Tabs */}
-        <div className="flex border-b border-zinc-800 bg-zinc-950/40 px-6 gap-6 text-xs font-semibold overflow-x-auto">
+        <div className="flex border-b border-[#e4e8ef] px-6 gap-6 text-sm font-medium overflow-x-auto">
           <button
             onClick={() => setActiveTab('apis')}
-            className={`py-3 border-b-2 transition-all whitespace-nowrap ${
+            className={`py-3 border-b-2 transition-all whitespace-nowrap flex items-center gap-1.5 ${
               activeTab === 'apis'
-                ? 'border-purple-500 text-purple-400'
-                : 'border-transparent text-zinc-400 hover:text-zinc-200'
+                ? 'border-[#4d6bfe] text-[#1d2f9e]'
+                : 'border-transparent text-[#8a8f99] hover:text-[#333333]'
             }`}
           >
-            👑 Agente Diretor
+            <Crown className="w-3.5 h-3.5" />
+            Agente Diretor
           </button>
           <button
             onClick={() => setActiveTab('subagents')}
-            className={`py-3 border-b-2 transition-all whitespace-nowrap ${
+            className={`py-3 border-b-2 transition-all whitespace-nowrap flex items-center gap-1.5 ${
               activeTab === 'subagents'
-                ? 'border-cyan-500 text-cyan-400'
-                : 'border-transparent text-zinc-400 hover:text-zinc-200'
+                ? 'border-[#4d6bfe] text-[#1d2f9e]'
+                : 'border-transparent text-[#8a8f99] hover:text-[#333333]'
             }`}
           >
-            👥 Sub-Agentes Especializados
+            <Users className="w-3.5 h-3.5" />
+            Sub-Agentes
           </button>
           <button
             onClick={() => setActiveTab('local_models')}
-            className={`py-3 border-b-2 transition-all whitespace-nowrap ${
+            className={`py-3 border-b-2 transition-all whitespace-nowrap flex items-center gap-1.5 ${
               activeTab === 'local_models'
-                ? 'border-emerald-500 text-emerald-400'
-                : 'border-transparent text-zinc-400 hover:text-zinc-200'
+                ? 'border-[#4d6bfe] text-[#1d2f9e]'
+                : 'border-transparent text-[#8a8f99] hover:text-[#333333]'
             }`}
           >
-            📦 Central de Modelos Locais
+            <Package className="w-3.5 h-3.5" />
+            Modelos Locais
           </button>
           <button
             onClick={() => setActiveTab('thinking')}
-            className={`py-3 border-b-2 transition-all whitespace-nowrap ${
+            className={`py-3 border-b-2 transition-all whitespace-nowrap flex items-center gap-1.5 ${
               activeTab === 'thinking'
-                ? 'border-amber-500 text-amber-400'
-                : 'border-transparent text-zinc-400 hover:text-zinc-200'
+                ? 'border-[#4d6bfe] text-[#1d2f9e]'
+                : 'border-transparent text-[#8a8f99] hover:text-[#333333]'
             }`}
           >
-            🧠 Níveis de Thinking
+            <Brain className="w-3.5 h-3.5" />
+            Níveis de Thinking
           </button>
         </div>
 
         {/* Tab Content */}
-        <div className="p-6 overflow-y-auto space-y-6 flex-1 text-xs">
+        <div className="p-6 overflow-y-auto space-y-6 flex-1 text-sm timeline-scroll">
           {activeTab === 'apis' && (
             <div className="space-y-4">
-              <div className="p-4 rounded-xl bg-zinc-900/60 border border-purple-500/30 space-y-3">
+              <div className="p-5 rounded-xl bg-white border border-[#e4e8ef] space-y-4">
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 font-bold text-white text-sm">
-                    <span>👑 Agente Diretor Principal</span>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30">
+                  <div className="flex items-center gap-2 font-semibold text-[#333333]">
+                    <span>Agente Diretor Principal</span>
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#eff6ff] text-[#1d2f9e] border border-[#c7d6fe]">
                       Orquestrador Master
                     </span>
                   </div>
                 </div>
-                <p className="text-[11px] text-zinc-400 leading-relaxed">
+                <p className="text-xs text-[#8a8f99] leading-relaxed">
                   Coordena todo o fluxo de edição, diálogo de briefing, cortes na timeline, worklogs em subpastas e exportação.
                 </p>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="text-[11px] text-zinc-400 mb-1 block font-medium">Provedor:</label>
+                    <label className="text-xs text-[#8a8f99] mb-1 block font-medium">Provedor:</label>
                     <select
                       value={config.mainDirector.provider}
                       onChange={(e) => {
@@ -326,7 +333,7 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig }: 
                           },
                         });
                       }}
-                      className="w-full px-3 py-2 rounded-lg bg-zinc-950 border border-zinc-700 text-white focus:border-purple-500 outline-none"
+                      className="w-full px-3 py-2.5 rounded-lg bg-white border border-[#d5dae3] text-[#333333] focus:border-[#4d6bfe] outline-none text-[13px]"
                     >
                       <option value="anthropic">Anthropic (Claude 3.7 / 3.5)</option>
                       <option value="openai">OpenAI (GPT-4o / o3-mini / o1)</option>
@@ -340,10 +347,10 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig }: 
                   </div>
 
                   <div>
-                    <label className="text-[11px] text-zinc-400 mb-1 block font-medium">Chave de API:</label>
+                    <label className="text-xs text-[#8a8f99] mb-1 block font-medium">Chave de API:</label>
                     <input
                       type="password"
-                      placeholder="sk-ant-... / sk-proj-... / gsk_..."
+                      placeholder="sk-ant-… / sk-proj-… / gsk_…"
                       value={config.mainDirector.apiKey || ''}
                       onChange={(e) =>
                         setConfig({
@@ -351,7 +358,7 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig }: 
                           mainDirector: { ...config.mainDirector, apiKey: e.target.value },
                         })
                       }
-                      className="w-full px-3 py-2 rounded-lg bg-zinc-950 border border-zinc-700 text-white focus:border-purple-500 outline-none font-mono text-xs"
+                      className="w-full px-3 py-2.5 rounded-lg bg-white border border-[#d5dae3] text-[#333333] focus:border-[#4d6bfe] outline-none text-[13px] placeholder:text-[#b9c0cc]"
                     />
                   </div>
                 </div>
@@ -367,7 +374,7 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig }: 
                         mainDirector: { ...config.mainDirector, modelName: modelId },
                       })
                     }
-                    label="Modelo Selecionado para o Diretor:"
+                    label="Modelo selecionado para o Diretor:"
                   />
                 </div>
               </div>
@@ -376,42 +383,42 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig }: 
 
           {activeTab === 'subagents' && (
             <div className="space-y-4">
-              <p className="text-zinc-400 text-xs">
+              <p className="text-[#8a8f99] text-xs leading-relaxed">
                 O Diretor pode delegar tarefas especializadas para modelos dedicados para economizar tokens e acelerar a edição. Cada sub-agente possui seu próprio catálogo com busca:
               </p>
 
               {[
                 {
                   role: 'research_script' as SubAgentRole,
-                  title: '📝 Sub-Agente de Pesquisa & Roteiro',
+                  title: 'Sub-Agente de Pesquisa & Roteiro',
                   desc: 'Analisa o conteúdo bruto, extrai tópicos e sugere ganchos virais.',
                   defaultProv: 'openai' as AIProvider,
                   defaultModel: 'gpt-4o',
                 },
                 {
                   role: 'motion_graphics_coder' as SubAgentRole,
-                  title: '🎨 Sub-Agente Coder de Motion Graphics',
+                  title: 'Sub-Agente Coder de Motion Graphics',
                   desc: 'Escreve componentes React/TSX/Canvas frame a frame para gráficos e animações.',
                   defaultProv: 'anthropic' as AIProvider,
                   defaultModel: 'claude-3-5-sonnet-20241022',
                 },
                 {
                   role: 'sound_designer' as SubAgentRole,
-                  title: '🎧 Sub-Agente de Sound Design',
+                  title: 'Sub-Agente de Sound Design',
                   desc: 'Seleciona músicas instrumentais e sincroniza efeitos de Whoosh, Pop e Ducking.',
                   defaultProv: 'gemini' as AIProvider,
                   defaultModel: 'gemini-2.0-flash',
                 },
                 {
                   role: 'vision_reviewer' as SubAgentRole,
-                  title: '👁️ Sub-Agente de Visão & Enquadramento',
+                  title: 'Sub-Agente de Visão & Enquadramento',
                   desc: 'Inspeciona enquadramento 9:16, rostos e leitura visual de texto.',
                   defaultProv: 'gemini' as AIProvider,
                   defaultModel: 'gemini-2.0-flash',
                 },
                 {
                   role: 'audio_transcriber' as SubAgentRole,
-                  title: '🎙️ Sub-Agente de Transcrição & Áudio',
+                  title: 'Sub-Agente de Transcrição & Áudio',
                   desc: 'Gera alinhamento palavra por palavra e separação de faixas.',
                   defaultProv: 'groq' as AIProvider,
                   defaultModel: 'whisper-large-v3',
@@ -425,16 +432,16 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig }: 
                 };
 
                 return (
-                  <div key={sub.role} className="p-3.5 rounded-xl bg-zinc-900/50 border border-zinc-800 space-y-3">
-                    <div className="flex items-center justify-between font-bold text-white">
+                  <div key={sub.role} className="p-4 rounded-xl bg-white border border-[#e4e8ef] space-y-3">
+                    <div className="flex items-center justify-between font-medium text-[#333333]">
                       <span>{sub.title}</span>
-                      <span className="text-[10px] text-zinc-500">Opcional (Usa Diretor se chave vazia)</span>
+                      <span className="text-xs text-[#8a8f99] font-normal">Opcional (usa Diretor se vazio)</span>
                     </div>
-                    <p className="text-[10px] text-zinc-400">{sub.desc}</p>
+                    <p className="text-xs text-[#8a8f99]">{sub.desc}</p>
 
                     <div className="grid grid-cols-2 gap-3 pt-1">
                       <div>
-                        <label className="text-[10px] text-zinc-400 mb-1 block">Provedor:</label>
+                        <label className="text-xs text-[#8a8f99] mb-1 block">Provedor:</label>
                         <select
                           value={current.provider}
                           onChange={(e) => {
@@ -448,7 +455,7 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig }: 
                             });
                             setConfig({ ...config, delegatedSubAgents: updated });
                           }}
-                          className="w-full px-3 py-1.5 rounded-lg bg-zinc-950 border border-zinc-700 text-white text-[11px]"
+                          className="w-full px-3 py-2 rounded-lg bg-white border border-[#d5dae3] text-[#333333] text-[13px] outline-none focus:border-[#4d6bfe]"
                         >
                           <option value="anthropic">Anthropic (Claude)</option>
                           <option value="openai">OpenAI (GPT / o3)</option>
@@ -462,7 +469,7 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig }: 
                       </div>
 
                       <div>
-                        <label className="text-[10px] text-zinc-400 mb-1 block">Chave de API Dedicada:</label>
+                        <label className="text-xs text-[#8a8f99] mb-1 block">Chave de API dedicada:</label>
                         <input
                           type="password"
                           placeholder="Vazio = chave do Diretor"
@@ -472,7 +479,7 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig }: 
                             updated.push({ ...current, apiKey: e.target.value });
                             setConfig({ ...config, delegatedSubAgents: updated });
                           }}
-                          className="w-full px-3 py-1.5 rounded-lg bg-zinc-950 border border-zinc-700 text-white font-mono text-[11px]"
+                          className="w-full px-3 py-2 rounded-lg bg-white border border-[#d5dae3] text-[#333333] text-[13px] outline-none focus:border-[#4d6bfe] placeholder:text-[#b9c0cc]"
                         />
                       </div>
                     </div>
@@ -498,52 +505,60 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig }: 
 
           {activeTab === 'local_models' && (
             <div className="space-y-4">
-              <div className="p-3 rounded-lg bg-emerald-950/30 border border-emerald-500/30 text-emerald-300 text-xs">
-                💡 <strong>Modelos Locais:</strong> Executam diretamente no hardware do seu computador (WASM / CPU / GPU) sem consumir tokens de API e com privacidade total.
+              <div className="p-3.5 rounded-xl bg-[#ecfdf5] border border-[#a7f3d0] text-[#065f46] text-xs leading-relaxed">
+                <strong>Modelos locais:</strong> executam diretamente no hardware do seu computador (WASM / CPU / GPU) sem consumir tokens de API e com privacidade total.
               </div>
 
               <div className="space-y-2.5">
                 {localModels.map((m) => (
                   <div
                     key={m.id}
-                    className={`p-3.5 rounded-xl border transition-all ${
+                    className={`p-4 rounded-xl border transition-all ${
                       m.isPrimary
-                        ? 'bg-emerald-950/20 border-emerald-500/50'
-                        : 'bg-zinc-900/50 border-zinc-800'
+                        ? 'bg-[#ecfdf5]/60 border-[#6ee7b7]'
+                        : 'bg-white border-[#e4e8ef]'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-4">
                       <div className="space-y-1">
                         <div className="flex items-center gap-2">
-                          <span className="font-bold text-white text-xs">{m.name}</span>
+                          <span className="font-semibold text-[#333333] text-sm">{m.name}</span>
                           {m.isPrimary && (
-                            <span className="text-[9px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                              ⭐ Modelo Principal Offline
+                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#ecfdf5] text-[#065f46] border border-[#a7f3d0] flex items-center gap-1">
+                              <Star className="w-2.5 h-2.5" /> Principal offline
                             </span>
                           )}
-                          <span className="text-[10px] text-zinc-500">({m.sizeFormatted})</span>
+                          <span className="text-xs text-[#8a8f99]">({m.sizeFormatted})</span>
                         </div>
-                        <p className="text-[11px] text-zinc-400">{m.description}</p>
-                        <div className="text-[10px] text-zinc-500 font-mono">
+                        <p className="text-xs text-[#8a8f99]">{m.description}</p>
+                        <div className="text-xs text-[#8a8f99] font-mono">
                           Requisito: {m.ramRequirement}
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 shrink-0">
                         <button
                           onClick={() => toggleDownloadLocalModel(m.id)}
-                          className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                          className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 ${
                             m.downloaded
-                              ? 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
-                              : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                              ? 'bg-[#f2f4f7] text-[#333333] hover:bg-[#e4e8ef]'
+                              : 'bg-[#4d6bfe] hover:bg-[#3a56e8] text-white'
                           }`}
                         >
-                          {m.downloaded ? '✓ Baixado' : '⬇️ Baixar'}
+                          {m.downloaded ? (
+                            <>
+                              <Check className="w-3 h-3" /> Baixado
+                            </>
+                          ) : (
+                            <>
+                              <Download className="w-3 h-3" /> Baixar
+                            </>
+                          )}
                         </button>
                         {m.downloaded && !m.isPrimary && (
                           <button
                             onClick={() => setPrimaryLocalModel(m.id)}
-                            className="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs transition-all"
+                            className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-[#f2f4f7] text-[#333333] text-xs border border-[#e4e8ef] transition-colors"
                             title="Tornar este o modelo padrão para tarefas locais"
                           >
                             Tornar Principal
@@ -559,7 +574,7 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig }: 
 
           {activeTab === 'thinking' && (
             <div className="space-y-4">
-              <p className="text-zinc-400 text-xs">
+              <p className="text-[#8a8f99] text-xs leading-relaxed">
                 O nível de reflexão define quantos passos de raciocínio e validação o agente executa antes de mexer na timeline:
               </p>
 
@@ -567,19 +582,19 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig }: 
                 {[
                   {
                     id: 'fast_action',
-                    title: '⚡ Ação Rápida',
+                    title: 'Ação Rápida',
                     desc: 'Executa comandos diretos na timeline imediatamente.',
                     sub: 'Ideal para cortes manuais e ajustes pontuais.',
                   },
                   {
                     id: 'balanced_director',
-                    title: '🎬 Diretor Criativo',
+                    title: 'Diretor Criativo',
                     desc: 'Cria plano em 3 etapas, valida coerência e sugere melhorias.',
                     sub: 'Recomendado para edições completas e vídeos de YouTube.',
                   },
                   {
                     id: 'deep_research',
-                    title: '🔬 Retenção & Análise',
+                    title: 'Retenção & Análise',
                     desc: 'Calcula curva de retenção, sincronia BPM e Style DNA.',
                     sub: 'Para documentários, ensaios visuais e alta retenção.',
                   },
@@ -589,13 +604,13 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig }: 
                     onClick={() => setConfig({ ...config, thinkingLevel: t.id as any })}
                     className={`p-4 rounded-xl border cursor-pointer transition-all ${
                       config.thinkingLevel === t.id
-                        ? 'bg-amber-950/20 border-amber-500/50 shadow-[0_0_20px_rgba(245,158,11,0.15)]'
-                        : 'bg-zinc-900/50 border-zinc-800 hover:border-zinc-700'
+                        ? 'bg-[#eff6ff] border-[#4d6bfe]'
+                        : 'bg-white border-[#e4e8ef] hover:border-[#c7d6fe]'
                     }`}
                   >
-                    <h3 className="font-bold text-white text-xs mb-1">{t.title}</h3>
-                    <p className="text-[11px] text-zinc-300 mb-2 leading-relaxed">{t.desc}</p>
-                    <p className="text-[10px] text-zinc-500">{t.sub}</p>
+                    <h3 className={`font-semibold text-sm mb-1.5 ${config.thinkingLevel === t.id ? 'text-[#1d2f9e]' : 'text-[#333333]'}`}>{t.title}</h3>
+                    <p className="text-xs text-[#333333] mb-2 leading-relaxed">{t.desc}</p>
+                    <p className="text-xs text-[#8a8f99]">{t.sub}</p>
                   </div>
                 ))}
               </div>
@@ -604,24 +619,26 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig }: 
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3 border-t border-zinc-800 flex items-center justify-between bg-zinc-950/70">
-          <div className="text-[11px] text-zinc-400">
+        <div className="px-6 py-4 border-t border-[#e4e8ef] flex items-center justify-between bg-white">
+          <div className="text-xs text-[#8a8f99]">
             {savedSuccess ? (
-              <span className="text-emerald-400 font-semibold animate-pulse">✓ Configurações salvas com sucesso!</span>
+              <span className="text-[#16a34a] font-medium flex items-center gap-1.5">
+                <Check className="w-3.5 h-3.5" /> Configurações salvas com sucesso!
+              </span>
             ) : (
               <span>Todas as configurações são salvas localmente no seu computador.</span>
             )}
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
             <button
               onClick={onClose}
-              className="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold transition-all"
+              className="px-4 py-2 rounded-lg bg-white hover:bg-[#f2f4f7] border border-[#e4e8ef] text-[#333333] text-sm font-medium transition-colors"
             >
               Cancelar
             </button>
             <button
               onClick={handleSave}
-              className="px-5 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-cyan-600 hover:from-purple-500 hover:to-cyan-500 text-white text-xs font-bold shadow-lg shadow-purple-500/20 transition-all"
+              className="px-5 py-2 rounded-lg bg-[#4d6bfe] hover:bg-[#3a56e8] text-white text-sm font-medium transition-colors"
             >
               Salvar Configurações
             </button>

@@ -6,8 +6,8 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-archivo);
-  --font-mono: var(--font-martian);
+  --font-sans: var(--font-inter);
+  --font-mono: var(--font-jetbrains);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -43,60 +43,93 @@
   --radius-xl: calc(var(--radius) + 4px);
 }
 
-/* ---------- GALAXYCUT AI OBSIDIAN STUDIO DESIGN SYSTEM ---------- */
+/* ------------------------------------------------------------------
+   GALAXYCUT AI · CLEAN HARNESS DESIGN SYSTEM
+   Estilo DeepSeek: fundo branco, um único azul, cinzas suaves,
+   bordas discretas, tipografia confortável. Sem emoji, sem gradiente,
+   sem glow. Simples, organizado, funcional.
+------------------------------------------------------------------ */
 :root {
-  --radius: 0.5rem;
-  --bg-obsidian-0: #07080b;
-  --bg-obsidian-1: #0c0e14;
-  --bg-obsidian-2: #12151e;
-  --bg-obsidian-3: #1a1e2b;
-  
-  --border-subtle: rgba(255, 255, 255, 0.07);
-  --border-focus: rgba(56, 189, 248, 0.45);
-  
-  --gc-accent: #38bdf8;
-  --gc-accent-rgb: 56, 189, 248;
-  --gc-accent-glow: rgba(56, 189, 248, 0.25);
+  --radius: 0.625rem;
 
-  --background: #07080b;
-  --foreground: #f1f5f9;
-  --card: #0c0e14;
-  --card-foreground: #f1f5f9;
-  --popover: #12151e;
-  --popover-foreground: #f1f5f9;
-  --primary: #f8fafc;
-  --primary-foreground: #090a0f;
-  --secondary: #161a24;
-  --secondary-foreground: #f1f5f9;
-  --muted: #161a24;
-  --muted-foreground: #94a3b8;
-  --accent: #161a24;
-  --accent-foreground: #f1f5f9;
-  --destructive: #ef4444;
-  --border: rgba(255, 255, 255, 0.08);
-  --input: rgba(255, 255, 255, 0.08);
-  --ring: #38bdf8;
+  /* Acento único (DeepSeek blue) */
+  --gc-blue: #4d6bfe;
+  --gc-blue-hover: #3a56e8;
+  --gc-blue-soft: #eff6ff;
+  --gc-blue-border: #c7d6fe;
+
+  /* Superfícies neutras */
+  --surface-0: #ffffff;
+  --surface-1: #f9fbff;
+  --surface-2: #f2f4f7;
+  --surface-3: #eef0f4;
+
+  /* Bordas */
+  --border-subtle: #e4e8ef;
+  --border-strong: #d5dae3;
+
+  /* Estados semânticos (só onde importa) */
+  --gc-success: #16a34a;
+  --gc-success-soft: #ecfdf3;
+  --gc-warning: #d97706;
+  --gc-warning-soft: #fffbeb;
+  --gc-danger: #e5484d;
+  --gc-danger-soft: #fef2f2;
+
+  --background: #ffffff;
+  --foreground: #333333;
+  --card: #ffffff;
+  --card-foreground: #333333;
+  --popover: #ffffff;
+  --popover-foreground: #333333;
+  --primary: #4d6bfe;
+  --primary-foreground: #ffffff;
+  --secondary: #f2f4f7;
+  --secondary-foreground: #333333;
+  --muted: #f7f8fa;
+  --muted-foreground: #8a8f99;
+  --accent: #eff6ff;
+  --accent-foreground: #1d2f9e;
+  --destructive: #e5484d;
+  --border: #e4e8ef;
+  --input: #d5dae3;
+  --ring: #4d6bfe;
+
+  --sidebar: #f9fbff;
+  --sidebar-foreground: #333333;
+  --sidebar-primary: #4d6bfe;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #eff6ff;
+  --sidebar-accent-foreground: #1d2f9e;
+  --sidebar-border: #e8ebf3;
+  --sidebar-ring: #4d6bfe;
+
+  --chart-1: #4d6bfe;
+  --chart-2: #16a34a;
+  --chart-3: #d97706;
+  --chart-4: #8a8f99;
+  --chart-5: #e5484d;
 }
 
 .dark {
-  --background: #07080b;
-  --foreground: #f1f5f9;
-  --card: #0c0e14;
-  --card-foreground: #f1f5f9;
-  --popover: #12151e;
-  --popover-foreground: #f1f5f9;
-  --primary: #f8fafc;
-  --primary-foreground: #090a0f;
-  --secondary: #161a24;
-  --secondary-foreground: #f1f5f9;
-  --muted: #161a24;
-  --muted-foreground: #94a3b8;
-  --accent: #161a24;
-  --accent-foreground: #f1f5f9;
-  --destructive: #ef4444;
-  --border: rgba(255, 255, 255, 0.08);
-  --input: rgba(255, 255, 255, 0.08);
-  --ring: #38bdf8;
+  --background: #212222;
+  --foreground: #ececec;
+  --card: #292a2d;
+  --card-foreground: #ececec;
+  --popover: #292a2d;
+  --popover-foreground: #ececec;
+  --primary: #4d6bfe;
+  --primary-foreground: #ffffff;
+  --secondary: #333438;
+  --secondary-foreground: #ececec;
+  --muted: #2e2f32;
+  --muted-foreground: #9b9ea7;
+  --accent: #2c3366;
+  --accent-foreground: #c7d6fe;
+  --destructive: #e5484d;
+  --border: #3a3b40;
+  --input: #3a3b40;
+  --ring: #4d6bfe;
 }
 
 @layer base {
@@ -106,53 +139,57 @@
   }
   body {
     @apply bg-background text-foreground;
-    font-family: var(--font-archivo), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    letter-spacing: -0.012em;
+    font-family: var(--font-inter), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 }
 
-/* Hairline high-contrast borders and tactical studio surfaces */
-.surface-0 { background-color: #07080b; }
-.surface-1 { background-color: #0c0e14; }
-.surface-2 { background-color: #12151e; }
-.surface-3 { background-color: #1a1e2b; }
+/* Superfícies utilitárias */
+.surface-0 { background-color: #ffffff; }
+.surface-1 { background-color: #f9fbff; }
+.surface-2 { background-color: #f2f4f7; }
+.surface-3 { background-color: #eef0f4; }
 
-.border-hairline {
-  border-color: rgba(255, 255, 255, 0.07);
-}
+.border-hairline { border-color: #e4e8ef; }
+.border-hairline-light { border-color: #d5dae3; }
 
-.border-hairline-light {
-  border-color: rgba(255, 255, 255, 0.12);
-}
-
-/* Snappy tactile button response without floaty AI bounce */
+/* Resposta tátil sutil dos botões (sem exagero) */
 .btn-tactile {
-  transition: background-color 100ms ease, border-color 100ms ease, color 100ms ease;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
 }
 .btn-tactile:active {
   transform: scale(0.985);
 }
 
-/* Custom scrollbars for timeline, inspector and chat */
+/* Scrollbars discretas e claras */
 .timeline-scroll {
   scrollbar-width: thin;
-  scrollbar-color: #232836 transparent;
+  scrollbar-color: #d5dae3 transparent;
 }
 .timeline-scroll::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
 }
 .timeline-scroll::-webkit-scrollbar-thumb {
-  background: #232836;
-  border-radius: 4px;
+  background: #d5dae3;
+  border-radius: 8px;
+  border: 2px solid transparent;
+  background-clip: content-box;
 }
 .timeline-scroll::-webkit-scrollbar-thumb:hover {
-  background: #333a4d;
+  background: #b9c0cc;
+  border: 2px solid transparent;
+  background-clip: content-box;
 }
 .timeline-scroll::-webkit-scrollbar-corner {
   background: transparent;
+}
+
+/* Terminal embutido: área escura intencional (janela de terminal) */
+.terminal-surface {
+  background-color: #1e1f20;
+  color: #d4d4d4;
 }
 
 [data-empty], .select-none-drag {
@@ -164,5 +201,5 @@ canvas {
 }
 
 .timeline-scroll input[type="range"] {
-  accent-color: #38bdf8;
+  accent-color: #4d6bfe;
 }

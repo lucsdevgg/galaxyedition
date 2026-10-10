@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { VideoExportPresetConfig } from '@/lib/agent/types';
+import { X, Download, FolderOpen, FileText, Film } from 'lucide-react';
 
 interface ExportHubModalProps {
   isOpen: boolean;
@@ -47,51 +48,51 @@ export function ExportHubModal({ isOpen, onClose, onStartExport, timelineDuratio
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in fade-in duration-200">
-      <div className="w-full max-w-xl rounded-2xl bg-[#08080c] border border-cyan-500/30 shadow-[0_0_50px_rgba(6,182,212,0.15)] overflow-hidden flex flex-col text-xs">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/25 p-4 animate-in fade-in duration-200">
+      <div className="w-full max-w-xl rounded-2xl bg-white border border-[#e4e8ef] shadow-[0_16px_50px_rgba(20,30,70,0.14)] overflow-hidden flex flex-col text-sm text-[#333333]">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-zinc-800 flex items-center justify-between bg-zinc-950/60">
+        <div className="px-6 py-4 border-b border-[#e4e8ef] flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <span className="text-xl">🚀</span>
+            <Film className="w-4 h-4 text-[#8a8f99]" />
             <div>
-              <h2 className="text-base font-bold text-white">Central de Exportação & Renderização</h2>
-              <p className="text-[11px] text-zinc-400">Resoluções de 8K a 480p, taxa de quadros e formatos profissionais</p>
+              <h2 className="text-[15px] font-semibold">Central de Exportação</h2>
+              <p className="text-xs text-[#8a8f99] mt-0.5">Resoluções de 8K a 480p, taxa de quadros e formatos profissionais</p>
             </div>
           </div>
           <button
             onClick={onClose}
             disabled={isExporting}
-            className="p-1.5 text-zinc-400 hover:text-white rounded-lg hover:bg-zinc-800 text-sm"
+            className="w-8 h-8 rounded-lg hover:bg-[#f2f4f7] text-[#8a8f99] hover:text-[#333333] flex items-center justify-center transition-colors"
           >
-            ✕
+            <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Content */}
-        <div className="p-6 space-y-5 overflow-y-auto max-h-[70vh]">
+        <div className="p-6 space-y-6 overflow-y-auto max-h-[70vh] timeline-scroll">
           {/* Resolution Selector */}
           <div>
-            <label className="text-zinc-300 font-bold mb-2 block">📐 Resolução de Vídeo:</label>
+            <label className="text-xs font-medium text-[#8a8f99] mb-2 block">Resolução de vídeo</label>
             <div className="grid grid-cols-3 gap-2">
               {[
-                { id: '8k', label: '8K Ultra HD', desc: '7680 x 4320' },
-                { id: '4k', label: '4K Ultra HD', desc: '3840 x 2160' },
-                { id: '2k', label: '2K Quad HD', desc: '2560 x 1440' },
-                { id: '1080p', label: '1080p Full HD', desc: '1920 x 1080' },
-                { id: '720p', label: '720p HD', desc: '1280 x 720' },
-                { id: '480p', label: '480p SD', desc: '854 x 480' },
+                { id: '8k', label: '8K Ultra HD', desc: '7680 × 4320' },
+                { id: '4k', label: '4K Ultra HD', desc: '3840 × 2160' },
+                { id: '2k', label: '2K Quad HD', desc: '2560 × 1440' },
+                { id: '1080p', label: '1080p Full HD', desc: '1920 × 1080' },
+                { id: '720p', label: '720p HD', desc: '1280 × 720' },
+                { id: '480p', label: '480p SD', desc: '854 × 480' },
               ].map((res) => (
                 <button
                   key={res.id}
                   onClick={() => setSettings({ ...settings, resolution: res.id as any })}
                   className={`p-2.5 rounded-xl border text-left transition-all ${
                     settings.resolution === res.id
-                      ? 'bg-cyan-950/40 border-cyan-500 text-white shadow-[0_0_15px_rgba(6,182,212,0.2)]'
-                      : 'bg-zinc-900/50 border-zinc-800 text-zinc-400 hover:border-zinc-700'
+                      ? 'bg-[#eff6ff] border-[#4d6bfe] text-[#1d2f9e]'
+                      : 'bg-white border-[#e4e8ef] text-[#333333] hover:border-[#c7d6fe]'
                   }`}
                 >
-                  <div className="font-bold text-white">{res.label}</div>
-                  <div className="text-[10px] text-zinc-500">{res.desc}</div>
+                  <div className="font-medium text-[13px]">{res.label}</div>
+                  <div className="text-[10px] text-[#8a8f99] font-mono">{res.desc}</div>
                 </button>
               ))}
             </div>
@@ -99,7 +100,7 @@ export function ExportHubModal({ isOpen, onClose, onStartExport, timelineDuratio
 
           {/* Aspect Ratio Selector */}
           <div>
-            <label className="text-zinc-300 font-bold mb-1.5 block">📱 Proporção de Tela:</label>
+            <label className="text-xs font-medium text-[#8a8f99] mb-1.5 block">Proporção de tela</label>
             <div className="grid grid-cols-4 gap-2">
               {[
                 { id: '16:9', label: '16:9', desc: 'YouTube' },
@@ -112,12 +113,12 @@ export function ExportHubModal({ isOpen, onClose, onStartExport, timelineDuratio
                   onClick={() => setSettings({ ...settings, aspectRatio: asp.id as any })}
                   className={`p-2 rounded-lg border text-center transition-all ${
                     settings.aspectRatio === asp.id
-                      ? 'bg-purple-950/40 border-purple-500 text-white shadow-[0_0_10px_rgba(168,85,247,0.2)]'
-                      : 'bg-zinc-900/50 border-zinc-800 text-zinc-400 hover:border-zinc-700'
+                      ? 'bg-[#eff6ff] border-[#4d6bfe] text-[#1d2f9e]'
+                      : 'bg-white border-[#e4e8ef] text-[#333333] hover:border-[#c7d6fe]'
                   }`}
                 >
-                  <span className="font-bold block">{asp.label}</span>
-                  <span className="text-[9px] text-zinc-500">{asp.desc}</span>
+                  <span className="font-medium block text-[13px]">{asp.label}</span>
+                  <span className="text-[10px] text-[#8a8f99]">{asp.desc}</span>
                 </button>
               ))}
             </div>
@@ -126,11 +127,11 @@ export function ExportHubModal({ isOpen, onClose, onStartExport, timelineDuratio
           {/* FPS & Codec */}
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="text-zinc-300 font-bold mb-1.5 block">⏱️ Taxa de Quadros (FPS):</label>
+              <label className="text-xs font-medium text-[#8a8f99] mb-1.5 block">Taxa de quadros (FPS)</label>
               <select
                 value={settings.fps}
                 onChange={(e) => setSettings({ ...settings, fps: Number(e.target.value) as any })}
-                className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-700 text-white focus:border-cyan-500 outline-none"
+                className="w-full px-3 py-2.5 rounded-lg bg-white border border-[#d5dae3] text-[#333333] focus:border-[#4d6bfe] outline-none text-[13px]"
               >
                 <option value={24}>24 FPS (Cinematográfico)</option>
                 <option value={30}>30 FPS (Padrão Web)</option>
@@ -140,14 +141,14 @@ export function ExportHubModal({ isOpen, onClose, onStartExport, timelineDuratio
             </div>
 
             <div>
-              <label className="text-zinc-300 font-bold mb-1.5 block">🎞️ Formato & Codec:</label>
+              <label className="text-xs font-medium text-[#8a8f99] mb-1.5 block">Formato e codec</label>
               <select
                 value={settings.codec}
                 onChange={(e) => setSettings({ ...settings, codec: e.target.value as any })}
-                className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-700 text-white focus:border-cyan-500 outline-none"
+                className="w-full px-3 py-2.5 rounded-lg bg-white border border-[#d5dae3] text-[#333333] focus:border-[#4d6bfe] outline-none text-[13px]"
               >
-                <option value="h264">MP4 (H.264 - Universal)</option>
-                <option value="h265">MP4 / MKV (H.265 HEVC - Alta Eficiência)</option>
+                <option value="h264">MP4 (H.264 — Universal)</option>
+                <option value="h265">MP4 / MKV (H.265 HEVC — Alta Eficiência)</option>
                 <option value="prores">Apple ProRes / MOV (Qualidade Master)</option>
                 <option value="webm">WebM (VP9 / AV1)</option>
                 <option value="audio_only">Apenas Áudio (MP3 / WAV)</option>
@@ -156,26 +157,24 @@ export function ExportHubModal({ isOpen, onClose, onStartExport, timelineDuratio
           </div>
 
           {/* Destination Folder & File Name */}
-          <div className="space-y-3 p-4 rounded-xl bg-zinc-900/50 border border-zinc-800">
+          <div className="space-y-3 p-4 rounded-xl bg-[#f9fbff] border border-[#e4e8ef]">
             <div>
-              <label className="text-zinc-400 text-[11px] mb-1 block">📁 Pasta de Destino:</label>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={settings.outputDirectory}
-                  onChange={(e) => setSettings({ ...settings, outputDirectory: e.target.value })}
-                  className="flex-1 px-3 py-2 rounded-lg bg-zinc-950 border border-zinc-700 text-zinc-300 font-mono text-[11px]"
-                />
-              </div>
+              <label className="text-xs text-[#8a8f99] mb-1 block flex items-center gap-1.5"><FolderOpen className="w-3.5 h-3.5" /> Pasta de destino</label>
+              <input
+                type="text"
+                value={settings.outputDirectory}
+                onChange={(e) => setSettings({ ...settings, outputDirectory: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg bg-white border border-[#d5dae3] text-[#333333] font-mono text-xs outline-none focus:border-[#4d6bfe] transition-colors"
+              />
             </div>
 
             <div>
-              <label className="text-zinc-400 text-[11px] mb-1 block">📄 Nome do Arquivo:</label>
+              <label className="text-xs text-[#8a8f99] mb-1 block flex items-center gap-1.5"><FileText className="w-3.5 h-3.5" /> Nome do arquivo</label>
               <input
                 type="text"
                 value={settings.filename}
                 onChange={(e) => setSettings({ ...settings, filename: e.target.value })}
-                className="w-full px-3 py-2 rounded-lg bg-zinc-950 border border-zinc-700 text-zinc-300 font-mono text-[11px]"
+                className="w-full px-3 py-2 rounded-lg bg-white border border-[#d5dae3] text-[#333333] font-mono text-xs outline-none focus:border-[#4d6bfe] transition-colors"
               />
             </div>
 
@@ -185,24 +184,24 @@ export function ExportHubModal({ isOpen, onClose, onStartExport, timelineDuratio
                 id="thumb_gen"
                 checked={settings.generateThumbnail}
                 onChange={(e) => setSettings({ ...settings, generateThumbnail: e.target.checked })}
-                className="rounded accent-purple-500"
+                className="rounded accent-[#4d6bfe] w-4 h-4"
               />
-              <label htmlFor="thumb_gen" className="text-zinc-300 select-none cursor-pointer">
-                Gerar capa (Thumbnail) otimizada para YouTube automaticamente
+              <label htmlFor="thumb_gen" className="text-[13px] text-[#333333] select-none cursor-pointer">
+                Gerar capa (thumbnail) otimizada para YouTube automaticamente
               </label>
             </div>
           </div>
 
           {/* Export Progress Bar */}
           {isExporting && (
-            <div className="space-y-2 p-3 rounded-xl bg-cyan-950/20 border border-cyan-500/30">
-              <div className="flex justify-between font-semibold text-cyan-300 text-xs">
-                <span>Renderizando Vídeo...</span>
+            <div className="space-y-2 p-4 rounded-xl bg-[#eff6ff] border border-[#c7d6fe]">
+              <div className="flex justify-between font-medium text-[#1d2f9e] text-xs">
+                <span>Renderizando vídeo…</span>
                 <span>{exportProgress}%</span>
               </div>
-              <div className="w-full h-2 rounded-full bg-zinc-800 overflow-hidden">
+              <div className="w-full h-2 rounded-full bg-[#dbe7fe] overflow-hidden">
                 <div
-                  className="h-full bg-gradient-to-r from-purple-500 to-cyan-400 transition-all duration-200"
+                  className="h-full bg-[#4d6bfe] transition-all duration-200"
                   style={{ width: `${exportProgress}%` }}
                 />
               </div>
@@ -211,20 +210,21 @@ export function ExportHubModal({ isOpen, onClose, onStartExport, timelineDuratio
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3.5 border-t border-zinc-800 bg-zinc-950/80 flex items-center justify-end gap-3">
+        <div className="px-6 py-4 border-t border-[#e4e8ef] bg-white flex items-center justify-end gap-2.5">
           <button
             onClick={onClose}
             disabled={isExporting}
-            className="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-semibold"
+            className="px-4 py-2 rounded-lg bg-white hover:bg-[#f2f4f7] border border-[#e4e8ef] text-[#333333] text-sm font-medium transition-colors disabled:opacity-50"
           >
             Fechar
           </button>
           <button
             onClick={handleExportNow}
             disabled={isExporting}
-            className="px-6 py-2 rounded-xl bg-gradient-to-r from-cyan-600 to-purple-600 hover:from-cyan-500 hover:to-purple-500 text-white font-bold shadow-[0_0_20px_rgba(6,182,212,0.4)] flex items-center gap-2"
+            className="px-5 py-2 rounded-lg bg-[#4d6bfe] hover:bg-[#3a56e8] text-white text-sm font-medium transition-colors flex items-center gap-2 disabled:opacity-60"
           >
-            <span>{isExporting ? '⏳ Renderizando...' : '🎬 Exportar Vídeo Agora'}</span>
+            <Download className="w-4 h-4" />
+            <span>{isExporting ? 'Renderizando…' : 'Exportar Vídeo Agora'}</span>
           </button>
         </div>
       </div>

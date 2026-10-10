@@ -90,51 +90,50 @@ export function HarnessTopNav({
   };
 
   const navTabs = [
-    { id: 'harness' as const, label: 'Runner & Scratchpad', icon: Bot, shortcut: '⌘1' },
-    { id: 'timeline' as const, label: 'Timeline as Code', icon: Layers, shortcut: '⌘2' },
-    { id: 'remotion' as const, label: 'Remotion TSX', icon: Code2, shortcut: '⌘3' },
+    { id: 'harness' as const, label: 'Runner', icon: Bot, shortcut: '⌘1' },
+    { id: 'timeline' as const, label: 'Timeline', icon: Layers, shortcut: '⌘2' },
+    { id: 'remotion' as const, label: 'Remotion', icon: Code2, shortcut: '⌘3' },
     { id: 'style_dna' as const, label: 'Style DNA', icon: Dna, shortcut: '⌘4' },
-    { id: 'worklogs' as const, label: 'Session Memory', icon: FileText, shortcut: '⌘5' },
-    { id: 'terminal' as const, label: 'Terminal CLI', icon: Terminal, shortcut: '⌘6' },
+    { id: 'worklogs' as const, label: 'Memória', icon: FileText, shortcut: '⌘5' },
+    { id: 'terminal' as const, label: 'Terminal', icon: Terminal, shortcut: '⌘6' },
   ];
 
   return (
-    <header className="h-11 border-b border-hairline bg-[#090b10] px-3.5 flex items-center justify-between shrink-0 select-none text-zinc-200 z-30">
+    <header className="h-12 border-b border-[#e4e8ef] bg-white px-4 flex items-center justify-between shrink-0 select-none text-[#333333] z-30">
       {/* Left: Brand Identity & Project Name */}
       <div className="flex items-center gap-2.5 min-w-0">
         {onReturnToLauncher && (
           <button
             onClick={onReturnToLauncher}
-            className="w-7 h-7 rounded bg-[#12151e] hover:bg-[#1a1e2b] text-zinc-400 hover:text-zinc-100 flex items-center justify-center transition-colors border border-hairline text-xs btn-tactile"
+            className="w-7 h-7 rounded-lg hover:bg-[#f2f4f7] text-[#8a8f99] hover:text-[#333333] flex items-center justify-center transition-colors"
             title="Voltar ao Painel de Projetos"
           >
-            <ArrowLeft className="w-3.5 h-3.5" />
+            <ArrowLeft className="w-4 h-4" />
           </button>
         )}
 
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#10131b] border border-hairline shadow-inner">
-            <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 shadow-[0_0_8px_rgba(56,189,248,0.6)]" />
-            <span className="text-[11px] font-mono font-semibold tracking-tight text-zinc-100">GalaxyCut</span>
-            <span className="text-[9px] font-mono px-1 py-0.2 rounded bg-cyan-950/80 text-cyan-300 border border-cyan-800/40">
-              AI
-            </span>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <div className="w-5 h-5 rounded-md bg-[#4d6bfe] flex items-center justify-center">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M20 24 V 10 M 15 24 V 4 M 10 24 v-9 M 5 24 V 8" transform="scale(0.85) translate(2, 0)" />
+            </svg>
           </div>
-
-          <span className="text-zinc-700 text-xs">/</span>
-
-          <input
-            type="text"
-            value={projectName}
-            onChange={(e) => onUpdateProjectName?.(e.target.value)}
-            className="bg-transparent hover:bg-[#12151e] focus:bg-[#12151e] px-2 py-0.5 rounded text-xs text-zinc-200 focus:text-white border border-transparent focus:border-zinc-700 outline-none font-sans font-medium truncate max-w-[200px] transition-all"
-            title="Clique para renomear a edição"
-          />
+          <span className="text-[13px] font-semibold tracking-tight text-[#333333]">GalaxyCut</span>
         </div>
+
+        <span className="text-[#d5dae3] text-xs">/</span>
+
+        <input
+          type="text"
+          value={projectName}
+          onChange={(e) => onUpdateProjectName?.(e.target.value)}
+          className="bg-transparent hover:bg-[#f2f4f7] focus:bg-[#f2f4f7] px-2 py-0.5 rounded-md text-[13px] text-[#333333] border border-transparent focus:border-[#c7d6fe] outline-none font-medium truncate max-w-[200px] transition-all"
+          title="Clique para renomear a edição"
+        />
       </div>
 
       {/* Center: Workstation Tab Switcher */}
-      <nav className="flex items-center bg-[#0d0f16] p-0.5 rounded-lg border border-hairline gap-0.5">
+      <nav className="flex items-center bg-[#f2f4f7] p-0.5 rounded-lg gap-0.5">
         {navTabs.map((tab) => {
           const isActive = activeView === tab.id;
           const Icon = tab.icon;
@@ -142,40 +141,40 @@ export function HarnessTopNav({
             <button
               key={tab.id}
               onClick={() => onSelectView(tab.id)}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px] font-medium transition-all btn-tactile ${
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs transition-all btn-tactile ${
                 isActive
-                  ? 'bg-[#1a1e2b] text-zinc-100 shadow-sm border border-zinc-700/60 font-semibold'
-                  : 'text-zinc-400 hover:text-zinc-200 hover:bg-[#141722]/50'
+                  ? 'bg-white text-[#333333] font-medium shadow-[0_1px_2px_rgba(20,30,70,0.08)]'
+                  : 'text-[#8a8f99] hover:text-[#333333]'
               }`}
             >
-              <Icon className="w-3.5 h-3.5 opacity-85" />
+              <Icon className="w-3.5 h-3.5" />
               <span>{tab.label}</span>
             </button>
           );
         })}
       </nav>
 
-      {/* Right Telemetry: Auto-Updater, Model Pill & Export CTA */}
+      {/* Right: Model pill, status & Export CTA */}
       <div className="flex items-center gap-2">
         {/* Auto-Updater Pill */}
         <button
           onClick={handleManualCheck}
           disabled={isCheckingUpdate}
-          className={`flex items-center gap-1.5 px-2 py-1 rounded text-[10px] font-mono transition-all btn-tactile border ${
+          className={`flex items-center gap-1.5 px-2 py-1 rounded-lg text-xs transition-all btn-tactile border ${
             updateAvailable
-              ? 'bg-amber-950/40 hover:bg-amber-900/50 border-amber-800/60 text-amber-300 animate-pulse'
+              ? 'bg-[#fffbeb] hover:bg-[#fef3c7] border-[#fde68a] text-[#d97706]'
               : downloadPct !== null
-              ? 'bg-cyan-950/40 border-cyan-800/60 text-cyan-300'
-              : 'bg-[#12151e] hover:bg-[#181c28] border-hairline text-zinc-400 hover:text-zinc-200'
+              ? 'bg-[#eff6ff] border-[#c7d6fe] text-[#1d2f9e]'
+              : 'bg-white hover:bg-[#f2f4f7] border-[#e4e8ef] text-[#8a8f99] hover:text-[#333333]'
           }`}
           title="Verificar atualizações do GalaxyCut AI"
         >
-          <RefreshCw className={`w-3 h-3 ${isCheckingUpdate ? 'animate-spin text-cyan-400' : 'opacity-70'}`} />
+          <RefreshCw className={`w-3 h-3 ${isCheckingUpdate ? 'animate-spin text-[#4d6bfe]' : ''}`} />
           <span>
             {downloadPct !== null
               ? `Baixando ${downloadPct}%`
               : updateAvailable
-              ? `v${updateAvailable.version} Disp.`
+              ? `v${updateAvailable.version} disponível`
               : `v${APP_VERSION}`}
           </span>
         </button>
@@ -183,49 +182,49 @@ export function HarnessTopNav({
         {/* Model Trigger */}
         <button
           onClick={onOpenModelHub}
-          className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px] font-mono transition-all btn-tactile border ${
+          className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs transition-all btn-tactile border ${
             currentModel
-              ? 'bg-[#12151e] hover:bg-[#181c28] border-hairline hover:border-zinc-700 text-zinc-200'
-              : 'bg-amber-950/40 hover:bg-amber-900/50 border-amber-800/60 text-amber-300 font-semibold'
+              ? 'bg-white hover:bg-[#f2f4f7] border-[#e4e8ef] text-[#333333]'
+              : 'bg-white hover:bg-[#f2f4f7] border-[#e4e8ef] text-[#d97706] font-medium'
           }`}
           title="Configurações de Modelos e Provedores"
         >
-          <Cpu className={`w-3 h-3 ${currentModel ? 'text-cyan-400' : 'text-amber-400'}`} />
+          <Cpu className="w-3.5 h-3.5 text-[#d97706]" />
           {currentModel ? (
             <>
-              <span className="font-semibold text-zinc-100 truncate max-w-[120px]">{currentModel}</span>
-              <span className="text-[9px] text-zinc-500 uppercase">{provider?.replace('_', ' ')}</span>
+              <span className="font-medium text-[#333333] truncate max-w-[120px]">{currentModel}</span>
+              <span className="text-[10px] text-[#8a8f99]">{provider?.replace('_', ' ')}</span>
             </>
           ) : (
-            <span>[Configurar Modelo]</span>
+            <span>Configurar Modelo</span>
           )}
         </button>
 
         {/* Agent Status Pill */}
-        <div className="flex items-center gap-1.5 px-2 py-1 rounded bg-[#0b0d13] border border-hairline text-[10px] font-mono">
+        <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-[#f7f8fa] border border-[#e4e8ef] text-xs text-[#8a8f99]">
           <span
             className={`w-1.5 h-1.5 rounded-full ${
               agentStatus === 'idle'
-                ? 'bg-zinc-500'
+                ? 'bg-[#b9c0cc]'
                 : agentStatus === 'thinking'
-                ? 'bg-amber-400 animate-pulse'
+                ? 'bg-[#d97706] animate-pulse'
                 : agentStatus === 'executing'
-                ? 'bg-emerald-400 animate-pulse'
-                : 'bg-rose-400'
+                ? 'bg-[#16a34a] animate-pulse'
+                : 'bg-[#e5484d]'
             }`}
           />
-          <span className="text-zinc-400">
-            {agentStatus === 'idle' && 'Idle'}
-            {agentStatus === 'thinking' && 'Thinking'}
-            {agentStatus === 'executing' && 'Active'}
-            {agentStatus === 'paused' && 'Paused'}
+          <span>
+            {agentStatus === 'idle' && 'Em espera'}
+            {agentStatus === 'thinking' && 'Pensando'}
+            {agentStatus === 'executing' && 'Executando'}
+            {agentStatus === 'paused' && 'Pausado'}
           </span>
         </div>
 
         {/* Export CTA Button */}
         <button
           onClick={onOpenExport}
-          className="flex items-center gap-1.5 px-3 py-1 rounded bg-zinc-100 hover:bg-white text-zinc-950 text-[11px] font-semibold transition-all shadow-sm btn-tactile"
+          className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#4d6bfe] hover:bg-[#3a56e8] text-white text-xs font-medium transition-all btn-tactile"
         >
           <Download className="w-3.5 h-3.5" />
           <span>Exportar</span>

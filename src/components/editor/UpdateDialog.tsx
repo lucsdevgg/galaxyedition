@@ -87,20 +87,20 @@ export function UpdateDialog() {
 
   return (
     <Dialog open onOpenChange={(v) => !v && clear()}>
-      <DialogContent className="max-w-md border-[#232d3d] bg-[#121722] text-zinc-200">
+      <DialogContent className="max-w-md border-[#e4e8ef] bg-white text-[#333333]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Rocket className="h-4 w-4 text-[var(--gc-accent)]" /> {t("upd.available", { v: info.version })}
+            <Rocket className="h-4 w-4 text-[#4d6bfe]" /> {t("upd.available", { v: info.version })}
           </DialogTitle>
-          <DialogDescription className="text-zinc-500">
+          <DialogDescription className="text-[#8a8f99]">
             {t("upd.current", { v: APP_VERSION })}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="max-h-[46vh] space-y-1.5 overflow-y-auto rounded-lg border border-[#232d3d] bg-[#0e1320] p-3 timeline-scroll">
+        <div className="max-h-[46vh] space-y-1.5 overflow-y-auto rounded-lg border border-[#e4e8ef] bg-[#f7f8fa] p-3 timeline-scroll">
           {(info.notes || []).map((n, i) => (
-            <p key={i} className="flex items-start gap-2 text-[12px] leading-relaxed text-zinc-300">
-              <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--gc-accent)]" />
+            <p key={i} className="flex items-start gap-2 text-[13px] leading-relaxed text-[#333333]">
+              <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#4d6bfe]" />
               {n}
             </p>
           ))}
@@ -108,28 +108,28 @@ export function UpdateDialog() {
 
         {/* download da atualização em andamento (app) */}
         {desktop && dlState === "downloading" && (
-          <div className="space-y-2 rounded-lg border border[var(--gc-accent-30)] bg[var(--gc-accent-5)] p-3">
+          <div className="space-y-2 rounded-lg border border-[#c7d6fe] bg-[#eff6ff] p-3">
             <div className="flex items-center justify-between text-xs">
-              <span className="flex items-center gap-1.5 text-zinc-300">
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--gc-accent)]" /> {t("upd.downloading")}
+              <span className="flex items-center gap-1.5 text-[#333333]">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#4d6bfe]" /> {t("upd.downloading")}
               </span>
-              <span className="font-mono text-[var(--gc-accent)]">{Math.round(pct * 100)}%</span>
+              <span className="font-mono text-[#1d2f9e]">{Math.round(pct * 100)}%</span>
             </div>
-            <Progress value={pct * 100} className="h-1.5 bg-[#0a0d14]" />
+            <Progress value={pct * 100} className="h-1.5 bg-[#dbe7fe]" />
           </div>
         )}
         {desktop && dlState === "ready" && (
-          <p className="flex items-center gap-2 rounded-lg border border[var(--gc-accent-40)] bg[var(--gc-accent-10)] p-2.5 text-[11px] text-[var(--gc-accent-text)]">
+          <p className="flex items-center gap-2 rounded-lg border border-[#a7f3d0] bg-[#ecfdf5] p-2.5 text-xs text-[#065f46]">
             <Check className="h-4 w-4 shrink-0" /> {t("upd.downloaded")}
           </p>
         )}
 
         {/* Dica de atualização sem desinstalar + comando de terminal */}
-        <div className="rounded-lg border border-[#232d3d] bg-[#0c1017] p-2.5 space-y-1.5 text-[11px]">
-          <p className="text-zinc-400 leading-relaxed">
-            💡 <strong>Atualização sem desinstalar:</strong> Seus projetos e configurações salvos continuam intactos.
+        <div className="rounded-lg border border-[#e4e8ef] bg-[#f9fbff] p-3 space-y-1.5 text-xs">
+          <p className="text-[#8a8f99] leading-relaxed">
+            <strong>Atualização sem desinstalar:</strong> seus projetos e configurações salvos continuam intactos.
           </p>
-          <div className="flex items-center justify-between gap-2 rounded border border-[#1e293b] bg-[#090d14] px-2 py-1 font-mono text-[10px] text-zinc-300">
+          <div className="flex items-center justify-between gap-2 rounded border border-[#e4e8ef] bg-white px-2 py-1 font-mono text-[10px] text-[#333333]">
             <span className="truncate">wget -qO- https://raw.githubusercontent.com/lucasgabrieldevgg/galaxycut/main/scripts/update.sh | bash</span>
             <button
               type="button"
@@ -137,7 +137,7 @@ export function UpdateDialog() {
                 navigator.clipboard.writeText("wget -qO- https://raw.githubusercontent.com/lucasgabrieldevgg/galaxycut/main/scripts/update.sh | bash");
                 toast.success("Comando de terminal copiado!");
               }}
-              className="shrink-0 text-[var(--gc-accent)] hover:underline font-sans text-[10px]"
+              className="shrink-0 text-[#4d6bfe] hover:underline font-sans text-[10px]"
             >
               Copiar
             </button>
@@ -148,7 +148,7 @@ export function UpdateDialog() {
           <Button
             variant="ghost"
             size="sm"
-            className="gap-1.5 text-zinc-500 hover:text-zinc-300"
+            className="gap-1.5 text-[#8a8f99] hover:text-[#333333]"
             onClick={() => {
               skipVersion(info.version);
               clear();
@@ -156,13 +156,13 @@ export function UpdateDialog() {
           >
             <SkipForward className="h-3.5 w-3.5" /> {t("upd.skip")}
           </Button>
-          <Button variant="outline" size="sm" className="gap-1.5 border-[#2a3546] bg-transparent text-zinc-300 hover:bg-[#1c2430]" onClick={clear}>
+          <Button variant="outline" size="sm" className="gap-1.5 border-[#e4e8ef] bg-transparent text-[#333333] hover:bg-[#f2f4f7]" onClick={clear}>
             <Clock className="h-3.5 w-3.5" /> {t("upd.later")}
           </Button>
           <Button
             onClick={() => (desktop ? void install() : applyWeb())}
             disabled={desktop && dlState === "downloading"}
-            className="gap-1.5 bg-[var(--gc-accent)] font-semibold text-black hover:bg-[var(--gc-accent-hover)]"
+            className="gap-1.5 bg-[#4d6bfe] font-medium text-white hover:bg-[#3a56e8]"
           >
             {desktop ? (
               dlState === "downloading" ? (

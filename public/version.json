@@ -1,7 +1,32 @@
 {
   "name": "GalaxyCut AI",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "changelog": [
+    {
+      "version": "1.3.0",
+      "date": "2026-10-10",
+      "items": [
+        "COMPLETE UI REDESIGN: True DeepSeek-style clean light theme — white background, single blue accent (#4D6BFE), soft grays and subtle 1px borders across every screen",
+        "ANTI-SLOP CLEANUP: Removed all emojis from UI chrome, all cyan/purple gradients, all glow shadows and terminal-style uppercase micro-labels",
+        "COMFORTABLE TYPOGRAPHY: Inter for UI + JetBrains Mono for code/timecodes only, with readable 13-15px text replacing cramped 9-11px terminal text",
+        "DEEPSEEK CHAT RUNNER: Agent command center now matches DeepSeek chat — light blue user bubbles, plain-text agent replies, round send button, collapsible thinking card",
+        "CONSISTENT COMPONENTS: Unified cards, modals, tabs, dropdowns and buttons in light neutral style with clear blue selection states"
+      ],
+      "items_pt": [
+        "REDESIGN COMPLETO DE INTERFACE: Tema claro limpo estilo DeepSeek de verdade — fundo branco, azul único (#4D6BFE), cinzas suaves e bordas 1px discretas em todas as telas",
+        "LIMPEZA ANTI-SLOP: Removidos todos os emojis da interface, gradientes ciano/roxo, sombras com glow e micro-rótulos maiúsculos estilo terminal",
+        "TIPOGRAFIA CONFORTÁVEL: Inter para a interface + JetBrains Mono apenas para código/timecodes, com texto legível de 13-15px no lugar dos 9-11px apertados",
+        "RUNNER ESTILO CHAT DEEPSEEK: Centro de comando do agente agora segue o chat do DeepSeek — bolhas azul-claro do usuário, respostas em texto simples, botão redondo de envio, card de raciocínio colapsável",
+        "COMPONENTES CONSISTENTES: Cards, modais, abas, dropdowns e botões unificados no estilo neutro claro com estados de seleção azuis claros"
+      ],
+      "items_es": [
+        "REDISEÑO COMPLETO DE UI: Tema claro limpio estilo DeepSeek real — fondo blanco, azul único (#4D6BFE), grises suaves y bordes 1px discretos en todas las pantallas",
+        "LIMPIEZA ANTI-SLOP: Eliminados todos los emojis de la interfaz, degradados cian/morado, sombras con glow y microetiquetas mayúsculas estilo terminal",
+        "TIPOGRAFÍA CÓMODA: Inter para la interfaz + JetBrains Mono solo para código, con texto legible de 13-15px en lugar de los 9-11px apretados",
+        "RUNNER ESTILO CHAT DEEPSEEK: Centro de comandos del agente ahora sigue el chat de DeepSeek — burbujas azul claro, respuestas en texto plano, botón redondo de envío",
+        "COMPONENTES CONSISTENTES: Tarjetas, modales, pestañas y botones unificados en estilo neutro claro con estados de selección azules"
+      ]
+    },
     {
       "version": "1.2.1",
       "date": "2026-10-10",
@@ -84,5 +109,5 @@
       ]
     }
   ],
-  "date": "2026-10-10T02:38:32.384Z"
+  "date": "2026-10-10T03:11:56.575Z"
 }

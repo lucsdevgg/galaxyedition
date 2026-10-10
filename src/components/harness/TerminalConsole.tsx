@@ -47,18 +47,18 @@ export function TerminalConsole() {
   };
 
   return (
-    <div className="h-full flex flex-col bg-[#07080c] font-mono text-xs select-none overflow-hidden">
+    <div className="h-full flex flex-col font-mono text-xs select-none overflow-hidden terminal-surface">
       {/* Header */}
-      <div className="px-4 py-2 border-b border-zinc-800/80 bg-[#0c0e14] flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-2 text-zinc-300">
-          <Terminal className="w-3.5 h-3.5 text-zinc-400" />
+      <div className="px-4 py-2 border-b border-[#333438] flex items-center justify-between shrink-0">
+        <div className="flex items-center gap-2 text-[#d4d4d4]">
+          <Terminal className="w-3.5 h-3.5 text-[#9b9ea7]" />
           <span className="font-medium text-xs">CLI Console</span>
         </div>
 
         <button
           type="button"
           onClick={() => setHistory([])}
-          className="text-zinc-500 hover:text-zinc-300 transition-colors p-1"
+          className="text-[#9b9ea7] hover:text-[#d4d4d4] transition-colors p-1"
           title="Limpar console"
         >
           <Trash2 className="w-3.5 h-3.5" />
@@ -66,16 +66,16 @@ export function TerminalConsole() {
       </div>
 
       {/* Terminal Output */}
-      <div className="flex-1 p-3 overflow-y-auto space-y-1 text-zinc-300 leading-relaxed bg-[#050608]">
+      <div className="flex-1 p-3 overflow-y-auto space-y-1 text-[#d4d4d4] leading-relaxed bg-[#1e1f20] timeline-scroll">
         {history.map((line, idx) => (
           <div
             key={idx}
             className={
               line.startsWith('$')
-                ? 'text-cyan-400 font-semibold'
+                ? 'text-[#7ea0ff] font-semibold'
                 : line.startsWith('[exec]')
-                ? 'text-emerald-400'
-                : 'text-zinc-400'
+                ? 'text-[#6fd59a]'
+                : 'text-[#9b9ea7]'
             }
           >
             {line}
@@ -85,8 +85,8 @@ export function TerminalConsole() {
       </div>
 
       {/* Prompt Input */}
-      <div className="p-2 border-t border-zinc-800/80 bg-[#090b10] flex items-center gap-2">
-        <span className="text-cyan-400 pl-2">$</span>
+      <div className="p-2.5 border-t border-[#333438] bg-[#242526] flex items-center gap-2">
+        <span className="text-[#7ea0ff] pl-2">$</span>
         <input
           type="text"
           value={command}
@@ -94,13 +94,13 @@ export function TerminalConsole() {
           onKeyDown={(e) => {
             if (e.key === 'Enter') handleRun();
           }}
-          placeholder="Digite um comando (ex: ffmpeg, shot_detect)..."
-          className="flex-1 bg-transparent text-zinc-100 placeholder:text-zinc-600 outline-none text-xs"
+          placeholder="Digite um comando (ex: ffmpeg, shot_detect)…"
+          className="flex-1 bg-transparent text-[#d4d4d4] placeholder:text-[#5b5e66] outline-none text-xs"
         />
         <button
           type="button"
           onClick={handleRun}
-          className="px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs border border-zinc-700 transition-colors"
+          className="px-2.5 py-1 rounded-md bg-[#4d6bfe] hover:bg-[#3a56e8] text-white text-xs transition-colors"
         >
           Enviar
         </button>

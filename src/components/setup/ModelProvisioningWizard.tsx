@@ -138,35 +138,36 @@ export function ModelProvisioningWizard({ onComplete, isInitialSetup = true }: M
   ];
 
   return (
-    <div className="flex flex-col h-screen w-screen bg-[#07080c] text-zinc-100 font-sans select-none overflow-hidden">
+    <div className="flex flex-col h-screen w-screen bg-white text-[#333333] font-sans select-none overflow-hidden">
       {/* Top Navbar */}
-      <header className="h-12 border-b border-zinc-800/80 bg-[#090a0f] px-5 flex items-center justify-between shrink-0 text-zinc-200">
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1.5 px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800">
-            <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
-            <span className="text-[11px] font-mono font-semibold text-zinc-100">GalaxyCut</span>
-            <span className="text-[10px] font-mono text-cyan-400 font-medium">AI</span>
+      <header className="h-14 border-b border-[#e4e8ef] bg-white px-6 flex items-center justify-between shrink-0">
+        <div className="flex items-center gap-2.5">
+          <div className="w-6 h-6 rounded-md bg-[#4d6bfe] flex items-center justify-center">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M20 24 V 10 M 15 24 V 4 M 10 24 v-9 M 5 24 V 8" transform="scale(0.85) translate(2, 0)" />
+            </svg>
           </div>
-          <span className="text-zinc-600 font-mono text-xs">•</span>
-          <span className="text-xs font-mono text-zinc-400">Provedores & Modelos de Linguagem</span>
+          <span className="text-[15px] font-semibold tracking-tight">GalaxyCut AI</span>
+          <span className="text-[#d5dae3]">·</span>
+          <span className="text-sm text-[#8a8f99]">Provedores e Modelos</span>
         </div>
 
         <button
           type="button"
           onClick={handleSaveAndContinue}
-          className="px-4 py-1.5 rounded-md bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-semibold transition-colors flex items-center gap-1.5 shadow-sm"
+          className="px-4 py-1.5 rounded-lg bg-[#4d6bfe] hover:bg-[#3a56e8] text-white text-sm font-medium transition-colors flex items-center gap-1.5"
         >
           <span>Concluir Configuração</span>
-          <ArrowRight className="w-3.5 h-3.5" />
+          <ArrowRight className="w-4 h-4" />
         </button>
       </header>
 
       {/* Main 2-Column Container */}
       <main className="flex-1 grid grid-cols-12 overflow-hidden">
-        {/* Left Column: Providers List (4 cols) */}
-        <div className="col-span-4 border-r border-zinc-800/80 bg-[#090b10] p-4 overflow-y-auto space-y-1.5">
-          <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 px-1 block mb-2">
-            Provedores Suportados
+        {/* Left Column: Providers List (4 cols) — sidebar azul suave estilo DeepSeek */}
+        <div className="col-span-4 border-r border-[#e8ebf3] bg-[#f9fbff] p-4 overflow-y-auto space-y-1">
+          <span className="text-xs font-medium text-[#8a8f99] px-3 block mb-2">
+            Provedores suportados
           </span>
 
           {providers.map((prov) => {
@@ -177,51 +178,51 @@ export function ModelProvisioningWizard({ onComplete, isInitialSetup = true }: M
                 key={prov.id}
                 type="button"
                 onClick={() => setSelectedProvider(prov.id)}
-                className={`w-full p-2.5 rounded-lg border text-left transition-colors ${
+                className={`w-full px-3 py-2.5 rounded-lg border text-left transition-colors ${
                   isSelected
-                    ? 'bg-zinc-800 border-zinc-700 text-white'
-                    : 'bg-[#0c0e14] border-zinc-800/80 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
+                    ? 'bg-white border-[#c7d6fe] shadow-[0_1px_3px_rgba(20,30,70,0.05)]'
+                    : 'bg-transparent border-transparent hover:bg-[#eff1f6]'
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold font-mono text-zinc-200">{prov.name}</span>
+                  <span className={`text-sm ${isSelected ? 'font-medium text-[#333333]' : 'text-[#333333]'}`}>{prov.name}</span>
                   {isPrimary && (
-                    <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-950/80 text-emerald-400 border border-emerald-800/40">
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#eff6ff] text-[#1d2f9e] border border-[#c7d6fe]">
                       Principal
                     </span>
                   )}
                 </div>
-                <p className="text-[11px] text-zinc-500 mt-0.5 truncate font-sans">{prov.desc}</p>
+                <p className="text-xs text-[#8a8f99] mt-0.5 truncate">{prov.desc}</p>
               </button>
             );
           })}
         </div>
 
         {/* Right Column: Configuration & Model Selection (8 cols) */}
-        <div className="col-span-8 p-6 overflow-y-auto space-y-5 bg-[#07080c]">
+        <div className="col-span-8 p-8 overflow-y-auto space-y-8 bg-white">
           {/* API Key Box */}
-          <div className="p-4 rounded-xl bg-[#0c0e14] border border-zinc-800 space-y-3">
+          <div className="p-5 rounded-xl bg-white border border-[#e4e8ef] space-y-3">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="text-xs font-mono font-semibold text-zinc-200 uppercase">
-                  Chave de Acesso / Endpoint ({selectedProvider.toUpperCase()})
+                <h3 className="text-sm font-semibold text-[#333333]">
+                  {selectedProvider === 'ollama_local' ? 'Endpoint local' : 'Chave de acesso'} — {providers.find((p) => p.id === selectedProvider)?.name}
                 </h3>
-                <p className="text-[11px] text-zinc-500 mt-0.5 font-sans">
+                <p className="text-xs text-[#8a8f99] mt-1">
                   {selectedProvider === 'ollama_local'
-                    ? 'Endpoint local do servidor Ollama (padrão: http://127.0.0.1:11434)'
-                    : `Chave de API do ${selectedProvider}. Salva apenas localmente no navegador.`}
+                    ? 'Endpoint do servidor Ollama (padrão: http://127.0.0.1:11434)'
+                    : 'Salva apenas localmente no seu navegador. Nunca sai do seu computador.'}
                 </p>
               </div>
 
               <button
                 type="button"
                 onClick={() => handleTestConnection(selectedProvider)}
-                className="px-2.5 py-1 rounded bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-mono text-zinc-300 transition-colors"
+                className="px-3 py-1.5 rounded-lg bg-white hover:bg-[#f2f4f7] border border-[#e4e8ef] text-xs text-[#333333] transition-colors shrink-0"
               >
                 {testStatus[selectedProvider] === 'testing' ? (
-                  <span className="text-amber-400">Testando...</span>
+                  <span className="text-[#d97706]">Testando…</span>
                 ) : testStatus[selectedProvider] === 'success' ? (
-                  <span className="text-emerald-400">✓ Conectado</span>
+                  <span className="text-[#16a34a]">Conectado</span>
                 ) : (
                   'Testar'
                 )}
@@ -233,21 +234,21 @@ export function ModelProvisioningWizard({ onComplete, isInitialSetup = true }: M
               placeholder={
                 selectedProvider === 'ollama_local'
                   ? 'http://127.0.0.1:11434'
-                  : `sk-... (Chave de API do ${selectedProvider})`
+                  : 'sk-…'
               }
               value={apiKeys[selectedProvider] || ''}
               onChange={(e) => setApiKeys({ ...apiKeys, [selectedProvider]: e.target.value })}
-              className="w-full px-3 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-xs font-mono text-white outline-none focus:border-zinc-700"
+              className="w-full px-3 py-2.5 rounded-lg bg-white border border-[#d5dae3] text-sm text-[#333333] outline-none focus:border-[#4d6bfe] focus:ring-2 focus:ring-[#4d6bfe]/15 transition-shadow placeholder:text-[#9aa2af]"
             />
           </div>
 
           {/* Catalog of Models for this Provider */}
-          <div className="space-y-2">
-            <h4 className="text-xs font-mono font-semibold text-zinc-400 uppercase tracking-wider">
-              Modelos do Provedor
+          <div className="space-y-3 pt-2">
+            <h4 className="text-xs font-medium text-[#8a8f99]">
+              Modelos do provedor
             </h4>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
               {getModelsForProvider(selectedProvider, searchQuery).map((m) => {
                 const isCurrent =
                   primaryModel.provider === selectedProvider && primaryModel.modelId === m.id;
@@ -257,22 +258,22 @@ export function ModelProvisioningWizard({ onComplete, isInitialSetup = true }: M
                     onClick={() => {
                       setPrimaryModel({ provider: selectedProvider, modelId: m.id });
                     }}
-                    className={`p-3 rounded-xl border text-left cursor-pointer transition-colors btn-tactile ${
+                    className={`p-4 rounded-xl border text-left cursor-pointer transition-colors btn-tactile ${
                       isCurrent
-                        ? 'bg-zinc-800 border-zinc-600 shadow-sm'
-                        : 'bg-[#0c0e14] border-zinc-800/80 hover:border-zinc-700'
+                        ? 'bg-[#eff6ff] border-[#4d6bfe]'
+                        : 'bg-white border-[#e4e8ef] hover:border-[#c7d6fe]'
                     }`}
                   >
                     <div className="flex items-center justify-between mb-1">
-                      <span className="text-xs font-mono font-semibold text-zinc-200 truncate">{m.name}</span>
-                      {isCurrent && <Check className="w-3.5 h-3.5 text-cyan-400 shrink-0" />}
+                      <span className={`text-sm truncate ${isCurrent ? 'font-medium text-[#1d2f9e]' : 'text-[#333333]'}`}>{m.name}</span>
+                      {isCurrent && <Check className="w-4 h-4 text-[#4d6bfe] shrink-0" />}
                     </div>
-                    <div className="flex items-center gap-2 text-[10px] font-mono text-zinc-500">
+                    <div className="flex items-center gap-2 text-xs text-[#8a8f99]">
                       <span>{m.contextWindow}</span>
                       {m.badge && (
                         <>
-                          <span>•</span>
-                          <span className="text-cyan-400/80 truncate">{m.badge}</span>
+                          <span>·</span>
+                          <span className="truncate">{m.badge}</span>
                         </>
                       )}
                     </div>
