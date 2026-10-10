@@ -1,8 +1,9 @@
 // GalaxyCut — ponte com o app de desktop (Electron). No navegador é só um stub:
 // o mesmo código roda nos dois lugares, mudando só o destino do arquivo exportado.
+// ⚠️ NÃO importar de ./exporter (nem de qualquer módulo do motor de edição) aqui:
+// isso criava um ciclo (desktop → exporter → render → settings → desktop) que
+// estourava "Cannot access 'desktop' before initialization" no boot do app.
 "use client";
-
-import { downloadBlob } from "./exporter";
 
 export interface DesktopSavedMedia {
   id: string;
@@ -91,6 +92,18 @@ export async function askExportDestination(filename: string): Promise<
  * (ou na pasta própria, num app antigo); no navegador baixa como sempre.
  * Devolve o caminho salvo (desktop) ou null (navegador).
  */
+/** Download no navegador — cópia local da utilidade (quebrava o ciclo de imports). */
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const el = document.createElement("a");
+  el.href = url;
+  el.download = filename;
+  document.body.appendChild(el);
+  el.click();
+  el.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
 export async function deliverExport(blob: Blob, filename: string, chosenPath?: string): Promise<string | null> {
   if (desktop) {
     if (chosenPath && desktop.saveExportAt) {
