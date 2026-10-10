@@ -6,6 +6,7 @@ import { AgentCommandCenter } from './AgentCommandCenter';
 import { TimelineCodeView, TimelineClipItem } from './TimelineCodeView';
 import { SessionWorklogViewer } from './SessionWorklogViewer';
 import { TerminalConsole } from './TerminalConsole';
+import { MediaLibraryPanel, MediaItem } from './MediaLibraryPanel';
 import { RemotionCodeStudio } from '@/components/agent/RemotionCodeStudio';
 import { StyleDnaPanel } from './StyleDnaPanel';
 import { StyleDnaStudioModal } from '@/components/agent/StyleDnaStudioModal';
@@ -46,7 +47,7 @@ export function AgentHarnessWorkspace({
   onReturnToLauncher,
   onOpenModelSettings,
 }: AgentHarnessWorkspaceProps) {
-  const [activeView, setActiveView] = useState<'harness' | 'timeline' | 'remotion' | 'style_dna' | 'terminal' | 'worklogs'>('harness');
+  const [activeView, setActiveView] = useState<'harness' | 'media' | 'timeline' | 'remotion' | 'style_dna' | 'terminal' | 'worklogs'>('harness');
   const [rightInspectorTab, setRightInspectorTab] = useState<'timeline' | 'remotion' | 'style_dna' | 'worklogs' | 'terminal'>('timeline');
   const [agentStatus, setAgentStatus] = useState<'idle' | 'thinking' | 'executing' | 'paused'>('idle');
   const [agentConfig, setAgentConfig] = useState(subAgentRouter.getConfig());
@@ -76,6 +77,9 @@ export function AgentHarnessWorkspace({
   const [isPlaying, setIsPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
 
+  // Biblioteca de mídia do projeto (aba Mídia) — não some mais após a criação
+  const [mediaItems, setMediaItems] = useState<MediaItem[]>(projectData.mediaFiles || []);
+
   // Real Project Media & Timeline Clips State
   const [timelineClips, setTimelineClips] = useState<TimelineClipItem[]>(() => {
     return (projectData.mediaFiles || []).map((file, idx) => ({
@@ -89,6 +93,34 @@ export function AgentHarnessWorkspace({
   });
 
   const totalDurationSec = timelineClips.reduce((acc, c) => Math.max(acc, c.startSec + c.durationSec), 30);
+
+  // insere uma mídia da biblioteca como novo clipe no fim da timeline V1
+  const insertMediaToTimeline = useCallback(
+    (item: MediaItem) => {
+      setTimelineClips((prev) => {
+        const lastEnd = prev.reduce((acc, c) => Math.max(acc, c.startSec + c.durationSec), 0);
+        const idx = prev.length;
+        return [
+          ...prev,
+          {
+            id: `clip_${Date.now()}_${idx}`,
+            name: item.name,
+            trackIndex: 0,
+            startSec: lastEnd,
+            durationSec: 8,
+            color: idx % 2 === 0 ? 'bg-[#dbe7fe] border-[#93b4fe] text-[#1e3a8a]' : 'bg-[#ede9fe] border-[#c4b5fd] text-[#5b21b6]',
+          },
+        ];
+      });
+      appendTerminal(`mídia "${item.name}" inserida na timeline`);
+    },
+    [appendTerminal]
+  );
+
+  const isMediaOnTimeline = useCallback(
+    (name: string) => timelineClips.some((c) => c.name === name),
+    [timelineClips]
+  );
 
   const formatTimecode = (sec: number) => {
     const m = Math.floor(sec / 60);
@@ -142,8 +174,9 @@ export function AgentHarnessWorkspace({
 
       {/* Main Workspace Body */}
       <main className="flex-1 overflow-hidden relative bg-[var(--s0)]">
-        {activeView === 'harness' && (
-          <div className="h-full grid grid-cols-12 overflow-hidden">
+        {/* as views ficam SEMPRE montadas e alternam com 'hidden' — trocar de
+            aba não perde mais a conversa do chat nem o estado das outras telas */}
+        <div className={activeView === 'harness' ? 'h-full grid grid-cols-12 overflow-hidden' : 'hidden'}>
             {/* Left Column: Autonomous Agent Task Runner (6 cols) */}
             <div className="col-span-6 border-r border-[var(--b1)] bg-[var(--s0)] overflow-hidden flex flex-col">
               <AgentCommandCenter
@@ -326,11 +359,22 @@ export function AgentHarnessWorkspace({
               </div>
             </div>
           </div>
-        )}
 
-        {/* Dedicated Full Views */}
-        {activeView === 'timeline' && (
-          <div className="h-full bg-[var(--s0)]">
+        {/* Biblioteca de Mídia do projeto (persistente) */}
+        <div className={activeView === 'media' ? 'h-full bg-[var(--s0)]' : 'hidden'}>
+            <MediaLibraryPanel
+              media={mediaItems}
+              onAddMedia={(items) => {
+                setMediaItems((prev) => [...prev, ...items]);
+                appendTerminal(`${items.length} mídia(s) adicionada(s) à biblioteca`);
+              }}
+              onInsertToTimeline={insertMediaToTimeline}
+              isOnTimeline={isMediaOnTimeline}
+            />
+        </div>
+
+        {/* Dedicated Full Views (persistentes — mesmo motivo do chat) */}
+        <div className={activeView === 'timeline' ? 'h-full bg-[var(--s0)]' : 'hidden'}>
             <TimelineCodeView
               clips={timelineClips}
               currentTime={currentTimeSec}
@@ -340,11 +384,9 @@ export function AgentHarnessWorkspace({
               }}
               onAddClip={(newClip) => setTimelineClips((prev) => [...prev, newClip])}
             />
-          </div>
-        )}
+        </div>
 
-        {activeView === 'remotion' && (
-          <div className="h-full bg-[var(--s0)]">
+        <div className={activeView === 'remotion' ? 'h-full bg-[var(--s0)]' : 'hidden'}>
             <RemotionCodeStudio
               externalCode={remotionCode}
               onGenerateCode={async (prompt) =>
@@ -355,20 +397,15 @@ export function AgentHarnessWorkspace({
                 )
               }
             />
-          </div>
-        )}
+        </div>
 
-        {activeView === 'worklogs' && (
-          <div className="h-full bg-[var(--s0)]">
+        <div className={activeView === 'worklogs' ? 'h-full bg-[var(--s0)]' : 'hidden'}>
             <SessionWorklogViewer />
-          </div>
-        )}
+        </div>
 
-        {activeView === 'terminal' && (
-          <div className="h-full bg-[var(--s0)]">
+        <div className={activeView === 'terminal' ? 'h-full bg-[var(--s0)]' : 'hidden'}>
             <TerminalConsole externalLines={terminalLines} sessionKey={projectData.projectName} />
-          </div>
-        )}
+        </div>
       </main>
 
       {/* Global Modals & Dialogs */}

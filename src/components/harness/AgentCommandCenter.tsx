@@ -265,7 +265,7 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
   return (
     <div className="flex flex-col h-full bg-[var(--s0)] text-[var(--t1)] select-none overflow-hidden font-sans">
       {/* Feed */}
-      <div className="flex-1 overflow-y-auto py-6 timeline-scroll">
+      <div className="flex-1 overflow-y-auto py-6 timeline-scroll select-text cursor-text">
         <div className="max-w-2xl mx-auto w-full px-5 space-y-6">
           {messages.length === 0 && toolCards.length === 0 && (
             <EmptyState onQuickAction={(cmd) => runPrompt(cmd)} />

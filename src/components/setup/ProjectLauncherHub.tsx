@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { ThemeToggle } from '@/components/common/ThemeToggle';
 import { checkForUpdate } from '@/lib/editor/updater';
 import { useUpdatePrompt } from '@/components/editor/UpdateDialog';
@@ -18,6 +18,8 @@ import {
   Cpu,
   Sparkles,
   Check,
+  Pencil,
+  Trash2,
 } from 'lucide-react';
 
 export interface NewProjectFormData {
@@ -51,6 +53,41 @@ export function ProjectLauncherHub({
   const [initialPrompt, setInitialPrompt] = useState('');
   const [mediaFiles, setMediaFiles] = useState<{ name: string; size: number; type: string }[]>([]);
   const [isDragging, setIsDragging] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // renomear/apagar sessão da homepage — persiste direto no localStorage
+  const persistRecentProjects = (next: typeof recentProjects) => {
+    setRecentProjects(next);
+    try {
+      localStorage.setItem('galaxycut_recent_projects', JSON.stringify(next));
+    } catch {}
+  };
+
+  const handleRenameProject = (id: string) => {
+    const proj = recentProjects.find((p) => p.id === id);
+    if (!proj) return;
+    const name = window.prompt('Novo nome da sessão:', proj.name);
+    if (name === null) return; // cancelou
+    persistRecentProjects(recentProjects.map((p) => (p.id === id ? { ...p, name: name.trim() || p.name } : p)));
+  };
+
+  const handleDeleteProject = (id: string) => {
+    const proj = recentProjects.find((p) => p.id === id);
+    if (!proj) return;
+    if (!window.confirm(`Apagar a sessão "${proj.name}" da lista?`)) return;
+    persistRecentProjects(recentProjects.filter((p) => p.id !== id));
+  };
+
+  // clicar na área de mídia também abre o seletor de arquivos (não só arrastar)
+  const handlePickMedia = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const newItems = Array.from(e.target.files ?? []).map((file) => ({
+      name: file.name,
+      size: file.size,
+      type: file.type || file.name.split('.').pop() || 'media',
+    }));
+    if (newItems.length) setMediaFiles((prev) => [...prev, ...newItems]);
+    e.target.value = ''; // permite escolher o mesmo arquivo de novo
+  };
 
   // Real projects list from storage
   const [recentProjects, setRecentProjects] = useState<{ id: string; name: string; date: string; clipsCount: number }[]>([]);
@@ -231,13 +268,31 @@ export function ProjectLauncherHub({
                 <div
                   key={p.id}
                   onClick={() => onOpenRecentProject(p.id)}
-                  className="p-4 rounded-xl bg-[var(--s0)] border border-[var(--b1)] hover:border-[var(--acc-border)] cursor-pointer transition-colors space-y-2 group"
+                  className="p-4 rounded-xl bg-[var(--s0)] border border-[var(--b1)] hover:border-[var(--acc-border)] cursor-pointer transition-colors space-y-2 group relative"
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-medium text-[var(--t1)] truncate">
                       {p.name}
                     </span>
-                    <span className="text-xs text-[var(--t2)] shrink-0">{p.date}</span>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <span className="text-xs text-[var(--t2)]">{p.date}</span>
+                      <button
+                        type="button"
+                        title="Renomear sessão"
+                        onClick={(e) => { e.stopPropagation(); handleRenameProject(p.id); }}
+                        className="w-6 h-6 rounded-md items-center justify-center text-[var(--t2)] hover:text-[var(--t1)] hover:bg-[var(--s2)] hidden group-hover:flex"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        title="Apagar sessão"
+                        onClick={(e) => { e.stopPropagation(); handleDeleteProject(p.id); }}
+                        className="w-6 h-6 rounded-md items-center justify-center text-[var(--t2)] hover:text-[var(--err)] hover:bg-[var(--s2)] hidden group-hover:flex"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                   <div className="text-xs text-[var(--t2)]">
                     {p.clipsCount} {p.clipsCount === 1 ? 'mídia' : 'mídias'}
@@ -328,7 +383,9 @@ export function ProjectLauncherHub({
                   }}
                   onDragLeave={() => setIsDragging(false)}
                   onDrop={handleDropMedia}
-                  className={`p-6 rounded-xl border border-dashed text-center transition-colors ${
+                  onClick={() => fileInputRef.current?.click()}
+                  title="Clique para escolher arquivos (ou arraste para cá)"
+                  className={`p-6 rounded-xl border border-dashed text-center transition-colors cursor-pointer ${
                     isDragging
                       ? 'border-[#4d6bfe] bg-[var(--acc-soft)] text-[var(--acc-text)]'
                       : 'border-[var(--b2)] bg-[var(--s1)] text-[var(--t2)] hover:border-[var(--acc-border)]'
@@ -336,11 +393,19 @@ export function ProjectLauncherHub({
                 >
                   <Upload className="w-5 h-5 mx-auto mb-2 text-[var(--t2)]" />
                   <span className="text-sm block text-[var(--t1)]">
-                    Arraste arquivos de vídeo, áudio ou fotos para cá
+                    Arraste arquivos para cá — ou clique para escolher do computador
                   </span>
                   <span className="text-xs text-[var(--t2)]">
                     MKV, MP4, WebM, MOV, WAV, MP3 aceitos diretamente
                   </span>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    multiple
+                    accept="video/*,audio/*,image/*,.mkv,.mov,.webm"
+                    onChange={handlePickMedia}
+                    className="hidden"
+                  />
                 </div>
 
                 {mediaFiles.length > 0 && (

@@ -1,7 +1,32 @@
 {
   "name": "GalaxyCut AI",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "changelog": [
+    {
+      "version": "1.4.2",
+      "date": "2026-10-10",
+      "items": [
+        "MEDIA TAB: the project's media library is now a workspace tab — media no longer disappears after creating an edition; add files anytime (click or drag) and insert any item into the timeline with one button",
+        "CHAT PERSISTS: switching tabs no longer resets the conversation — all views stay mounted and keep their state while you navigate",
+        "SELECTABLE CHAT TEXT: you can now select and copy agent messages (and everything in the chat feed) to report issues",
+        "SESSION MANAGEMENT: rename and delete sessions directly from the home screen (hover a card)",
+        "CLICK TO ADD MEDIA: the create-edition media dropzone now also opens the file picker on click — no more drag-only"
+      ],
+      "items_pt": [
+        "ABA MÍDIA: a biblioteca de mídia do projeto agora é uma aba do workspace — a mídia não some mais depois de criar a edição; adicione arquivos a qualquer momento (clique ou arraste) e insira qualquer item na timeline com um botão",
+        "CHAT PERSISTENTE: trocar de aba não reseta mais a conversa — todas as views ficam montadas e guardam o estado durante a navegação",
+        "TEXTO SELECIONÁVEL: dá pra selecionar e copiar as mensagens do agente (e tudo que está no chat) pra reportar problemas",
+        "GERENCIAR SESSÕES: renomeie e apague sessões direto da tela inicial (passe o mouse no card)",
+        "CLIQUE PRA ADICIONAR MÍDIA: a área de mídia da criação de edição também abre o seletor de arquivos ao clicar — não é mais só arrastar"
+      ],
+      "items_es": [
+        "PESTAÑA MÍDIA: la biblioteca de medios del proyecto ahora es una pestaña del workspace — los medios ya no desaparecen tras crear la edición; agrega archivos cuando quieras (clic o arrastrar) e insértalos en la línea de tiempo con un botón",
+        "CHAT PERSISTENTE: cambiar de pestaña ya no reinicia la conversación — todas las vistas permanecen montadas y conservan su estado",
+        "TEXTO SELECCIONABLE: puedes seleccionar y copiar los mensajes del agente para reportar problemas",
+        "GESTIÓN DE SESIONES: renombra y elimina sesiones desde la pantalla de inicio (pasa el cursor sobre la tarjeta)",
+        "CLIC PARA AGREGAR MÍDIA: la zona de medios también abre el selector de archivos al hacer clic — ya no es solo arrastrar"
+      ]
+    },
     {
       "version": "1.4.1",
       "date": "2026-10-10",
@@ -177,5 +202,5 @@
       ]
     }
   ],
-  "date": "2026-10-10T05:22:21.933Z"
+  "date": "2026-10-10T06:05:32.922Z"
 }

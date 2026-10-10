@@ -17,6 +17,7 @@ import {
   Dna,
   Download,
   Bot,
+  Clapperboard,
   RefreshCw,
   CheckCircle2,
   Sparkles,
@@ -25,8 +26,8 @@ import {
 interface HarnessTopNavProps {
   currentModel: string;
   provider: AIProvider;
-  activeView: 'harness' | 'timeline' | 'remotion' | 'style_dna' | 'terminal' | 'worklogs';
-  onSelectView: (view: 'harness' | 'timeline' | 'remotion' | 'style_dna' | 'terminal' | 'worklogs') => void;
+  activeView: 'harness' | 'media' | 'timeline' | 'remotion' | 'style_dna' | 'terminal' | 'worklogs';
+  onSelectView: (view: 'harness' | 'media' | 'timeline' | 'remotion' | 'style_dna' | 'terminal' | 'worklogs') => void;
   onOpenModelHub: () => void;
   onOpenExport: () => void;
   onReturnToLauncher?: () => void;
@@ -92,11 +93,12 @@ export function HarnessTopNav({
 
   const navTabs = [
     { id: 'harness' as const, label: 'Runner', icon: Bot, shortcut: '⌘1' },
-    { id: 'timeline' as const, label: 'Timeline', icon: Layers, shortcut: '⌘2' },
-    { id: 'remotion' as const, label: 'Remotion', icon: Code2, shortcut: '⌘3' },
-    { id: 'style_dna' as const, label: 'Style DNA', icon: Dna, shortcut: '⌘4' },
-    { id: 'worklogs' as const, label: 'Memória', icon: FileText, shortcut: '⌘5' },
-    { id: 'terminal' as const, label: 'Terminal', icon: Terminal, shortcut: '⌘6' },
+    { id: 'media' as const, label: 'Mídia', icon: Clapperboard, shortcut: '⌘2' },
+    { id: 'timeline' as const, label: 'Timeline', icon: Layers, shortcut: '⌘3' },
+    { id: 'remotion' as const, label: 'Remotion', icon: Code2, shortcut: '⌘4' },
+    { id: 'style_dna' as const, label: 'Style DNA', icon: Dna, shortcut: '⌘5' },
+    { id: 'worklogs' as const, label: 'Memória', icon: FileText, shortcut: '⌘6' },
+    { id: 'terminal' as const, label: 'Terminal', icon: Terminal, shortcut: '⌘7' },
   ];
 
   return (
