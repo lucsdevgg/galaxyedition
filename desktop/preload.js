@@ -26,6 +26,19 @@ contextBridge.exposeInMainWorld("galaxyDesktop", {
     ipcRenderer.on("update-available", handler);
     return () => ipcRenderer.removeListener("update-available", handler);
   },
+  /** fluxo automático da INICIALIZAÇÃO começou: o main já está baixando —
+   *  o renderer abre o overlay de progresso (evento "startup-update") */
+  onStartupUpdate: (cb) => {
+    const handler = (_ev, info) => cb(info);
+    ipcRenderer.on("startup-update", handler);
+    return () => ipcRenderer.removeListener("startup-update", handler);
+  },
+  /** o download automático da inicialização falhou — o renderer fecha o overlay */
+  onStartupUpdateFailed: (cb) => {
+    const handler = () => cb();
+    ipcRenderer.on("startup-update-failed", handler);
+    return () => ipcRenderer.removeListener("startup-update-failed", handler);
+  },
   /** progresso do download da atualização (0..1) */
   onUpdateProgress: (cb) => {
     const handler = (_ev, info) => cb(info);

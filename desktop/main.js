@@ -47,7 +47,7 @@ let autoUpdater = null;
 try {
   autoUpdater = require("electron-updater").autoUpdater;
   if (autoUpdater) {
-    autoUpdater.autoDownload = false; // Usuário confirma o download
+    autoUpdater.autoDownload = false; // o download é controlado por nós (startup = automático)
     autoUpdater.autoInstallOnAppQuit = true;
     autoUpdater.logger = {
       info: (...args) => log("[updater:info]", ...args),
@@ -310,11 +310,55 @@ function wireAutoUpdater() {
     if (win && !win.isDestroyed()) {
       win.webContents.send("update-ready", { version: info?.version });
     }
+    // fluxo da inicialização: reinicia o app sozinho depois de baixar
+    // (o renderer mostra "Reiniciando..." nesse intervalo)
+    if (startupFlow) {
+      setTimeout(() => {
+        try {
+          autoUpdater.quitAndInstall(false, true);
+        } catch (e) {
+          log("quitAndInstall:", String(e));
+        }
+      }, 2000);
+    }
   });
   autoUpdater.on("error", (e) => {
     // Log silencioso e elegante: não assusta o usuário se estiver offline ou privado
     log("autoUpdater (status normal/offline):", e.message || String(e));
+    // se o download automático da inicialização falhou, o renderer fecha o
+    // overlay e a pessoa continua usando a versão atual normalmente
+    if (startupFlow) {
+      startupFlow = false;
+      if (win && !win.isDestroyed()) win.webContents.send("startup-update-failed", {});
+    }
   });
+}
+
+// ---------- atualização automática na inicialização ----------
+// Fluxo (pedido do usuário): ao abrir o app → detecta atualização →
+// baixa mostrando o % no overlay → instala e REINICIA o app sozinho.
+let startupFlow = false;
+let startupCheckDone = false;
+
+async function startupAutoUpdate() {
+  if (startupCheckDone || !autoUpdater) return;
+  startupCheckDone = true;
+  try {
+    const u = await checkUpdates();
+    if (!u?.hasUpdate || !win || win.isDestroyed()) return;
+    startupFlow = true;
+    log(`[startup] atualização v${u.version} encontrada — baixando e instalando sozinho`);
+    // o renderer abre o overlay de progresso (ele pega o % via update-progress)
+    win.webContents.send("startup-update", { version: u.version, notes: u.notes, url: u.url });
+    await autoUpdater.downloadUpdate();
+    // quando terminar, o evento update-downloaded reinicia o app
+  } catch (e) {
+    log("[startup] atualização automática falhou:", e?.message || String(e));
+    if (startupFlow) {
+      startupFlow = false;
+      if (win && !win.isDestroyed()) win.webContents.send("startup-update-failed", {});
+    }
+  }
 }
 
 // ---------- janela ----------
@@ -328,7 +372,7 @@ function createWindow() {
     height: 860,
     minWidth: 1000,
     minHeight: 640,
-    backgroundColor: "#080b11",
+    backgroundColor: "#1c1d1f", // mesmo tom do tema escuro (--s0) — abre sem flash branco
     autoHideMenuBar: true,
     icon: fs.existsSync(iconPath) ? iconPath : undefined,
     webPreferences: {
@@ -340,6 +384,13 @@ function createWindow() {
   });
   win.loadURL(APP_URL);
   win.on("closed", () => (win = null));
+
+  // detector de atualização SEMPRE na inicialização: assim que a janela carrega,
+  // verifica se existe versão nova — se sim, baixa (o overlay mostra o %) e
+  // reinicia o app sozinho depois de baixar.
+  win.webContents.once("did-finish-load", () => {
+    setTimeout(() => void startupAutoUpdate(), 600);
+  });
 }
 
 // ---------- menu pt-BR ----------
@@ -430,17 +481,19 @@ if (!gotLock) {
     createWindow();
     wireAutoUpdater();
 
-    // verificador de atualização: 4s após abrir + a cada 6h
-    // (o autoUpdater já BAIXA sozinho; o renderer pergunta se instala)
+    // verificador periódico: a cada 6h (fluxo manual com diálogo).
+    // A checagem da INICIALIZAÇÃO roda via did-finish-load → startupAutoUpdate().
     const runCheck = async () => {
+      if (startupFlow || startupCheckDone === false) return; // ainda checando/inicializando
       const u = await checkUpdates();
       if (u.hasUpdate && win && !win.isDestroyed()) {
         log(`atualização disponível: v${u.version}`);
         win.webContents.send("update-available", u);
       }
     };
-    setTimeout(() => void runCheck(), 4000);
     setInterval(() => void runCheck(), 6 * 3600 * 1000);
+    // rede de segurança: se o did-finish-load não disparar em 15s, verifica mesmo assim
+    setTimeout(() => void startupAutoUpdate(), 15000);
 
     app.on("activate", () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();

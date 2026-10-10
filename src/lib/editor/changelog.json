@@ -1,6 +1,28 @@
 {
-  "version": "1.4.0",
+  "version": "1.4.1",
   "entries": [
+    {
+      "version": "1.4.1",
+      "date": "2026-10-10",
+      "items": [
+        "DARK BY DEFAULT: the app now opens in dark mode out of the box — light theme is still one click away and your choice is remembered",
+        "STARTUP AUTO-UPDATE (desktop): every time the app opens it checks for a new version, downloads it automatically with a live progress overlay (%) and restarts itself when done — projects, API keys and settings stay intact",
+        "The updater now runs right after the window loads (plus a safety fallback) and the periodic check no longer pops the manual dialog during the startup flow",
+        "Electron window opens with the dark background color (no white flash), dead component removed, trilingual changelog"
+      ],
+      "items_pt": [
+        "MODO ESCURO POR PADRÃO: o app agora abre direto no tema escuro — o claro continua a um clique de distância e a sua escolha é lembrada",
+        "ATUALIZAÇÃO AUTOMÁTICA NA INICIALIZAÇÃO (desktop): toda vez que o app abre ele verifica se existe versão nova, baixa sozinho com overlay de progresso (%) e reinicia o app ao terminar — projetos, chaves de API e configurações ficam intactos",
+        "O verificador roda logo após a janela carregar (com fallback de segurança) e a checagem periódica não abre mais o diálogo manual durante o fluxo de inicialização",
+        "Janela do Electron abre já com a cor de fundo escura (sem flash branco), componente morto removido, changelog trilíngue"
+      ],
+      "items_es": [
+        "MODO OSCURO POR DEFECTO: la app ahora abre directamente en tema oscuro — el claro sigue a un clic y tu elección se recuerda",
+        "ACTUALIZACIÓN AUTOMÁTICA AL INICIAR (desktop): cada vez que la app abre verifica si hay versión nueva, la descarga sola con overlay de progreso (%) y reinicia la app al terminar — proyectos, claves de API y configuraciones quedan intactos",
+        "El verificador corre apenas carga la ventana (con fallback de seguridad) y la verificación periódica ya no abre el diálogo manual durante el flujo de inicio",
+        "La ventana de Electron abre con el color de fondo oscuro (sin flash blanco), componente muerto eliminado, changelog trilingüe"
+      ]
+    },
     {
       "version": "1.4.0",
       "date": "2026-10-10",

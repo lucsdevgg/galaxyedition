@@ -45,6 +45,11 @@ export interface DesktopApi {
   openExternal(url: string): void;
   showInFolder(path: string): void;
   onUpdateAvailable(cb: (info: { version: string; notes: string[]; url: string }) => void): void;
+  /** fluxo automático da INICIALIZAÇÃO: o main já está baixando a atualização —
+   *  o renderer abre o overlay de progresso (v1.4.1) */
+  onStartupUpdate?(cb: (info: { version: string }) => void): () => void;
+  /** o download automático da inicialização falhou — fecha o overlay e segue normal */
+  onStartupUpdateFailed?(cb: () => void): () => void;
   /** progresso do download da atualização (0..1 + bytes) */
   onUpdateProgress?(cb: (info: { pct: number; transferred?: number; total?: number; bps?: number }) => void): () => void;
   /** a atualização terminou de baixar — pode instalar */

@@ -59,10 +59,11 @@ export default function RootLayout({
   return (
     <html lang="pt-BR" suppressHydrationWarning>
       <head>
-        {/* aplica o tema salvo antes da hidratação (sem flash branco) */}
+        {/* aplica o tema salvo antes da hidratação (sem flash) — padrão ESCURO:
+            só fica claro se a pessoa tiver escolhido e salvo 'light' */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `try{if(localStorage.getItem('galaxycut_theme')==='dark'){document.documentElement.classList.add('dark')}}catch(e){}`,
+            __html: `try{if(localStorage.getItem('galaxycut_theme')!=='light'){document.documentElement.classList.add('dark')}}catch(e){document.documentElement.classList.add('dark')}`,
           }}
         />
       </head>

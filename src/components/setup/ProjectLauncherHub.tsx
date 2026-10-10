@@ -2,6 +2,9 @@
 
 import React, { useState, useEffect } from 'react';
 import { ThemeToggle } from '@/components/common/ThemeToggle';
+import { checkForUpdate } from '@/lib/editor/updater';
+import { useUpdatePrompt } from '@/components/editor/UpdateDialog';
+import { APP_VERSION } from '@/lib/editor/version';
 import {
   Plus,
   Layers,
@@ -38,7 +41,7 @@ export function ProjectLauncherHub({
   onStartNewProject,
   onOpenRecentProject,
   onOpenModelSettings,
-  appVersion = '1.2.0',
+  appVersion = APP_VERSION,
   onCheckUpdates,
 }: ProjectLauncherHubProps) {
   const [isCreatingModalOpen, setIsCreatingModalOpen] = useState(false);
@@ -116,13 +119,20 @@ export function ProjectLauncherHub({
     });
   };
 
-  const handleCheckUpdateClick = () => {
+  const handleCheckUpdateClick = async () => {
     setUpdateStatus('Verificando…');
-    setTimeout(() => {
-      setUpdateStatus(`v${appVersion} (mais recente)`);
-      setTimeout(() => setUpdateStatus(null), 3000);
-    }, 1000);
-    if (onCheckUpdates) onCheckUpdates();
+    try {
+      const info = await checkForUpdate(); // verificação REAL (desktop: GitHub; web: version.json)
+      if (info) {
+        useUpdatePrompt.getState().show(info); // diálogo com changelog + botão baixar
+        setUpdateStatus(`v${info.version} disponível`);
+      } else {
+        setUpdateStatus(`v${appVersion} (mais recente)`);
+      }
+    } catch {
+      setUpdateStatus('Não foi possível verificar');
+    }
+    setTimeout(() => setUpdateStatus(null), 4000);
   };
 
   return (

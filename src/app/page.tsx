@@ -4,6 +4,9 @@ import React, { useState, useEffect, Component, ErrorInfo, ReactNode } from 'rea
 import { ModelProvisioningWizard } from '@/components/setup/ModelProvisioningWizard';
 import { ProjectLauncherHub, NewProjectFormData } from '@/components/setup/ProjectLauncherHub';
 import { AgentHarnessWorkspace } from '@/components/harness/AgentHarnessWorkspace';
+import { StartupUpdateOverlay } from '@/components/common/StartupUpdateOverlay';
+import { UpdateDialog } from '@/components/editor/UpdateDialog';
+import { APP_VERSION } from '@/lib/editor/version';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -105,7 +108,12 @@ export default function Page() {
   }
 
   return (
-    <ClientErrorBoundary>
+    <>
+      {/* atualização automática na inicialização (desktop): overlay com % do
+          download + reinício do app. Fora do ErrorBoundary de propósito — o
+          download continua mesmo se a interface der algum problema. */}
+      <StartupUpdateOverlay />
+      <ClientErrorBoundary>
       {appState === 'setup' && (
         <ModelProvisioningWizard
           onComplete={() => setAppState('launcher')}
@@ -115,6 +123,7 @@ export default function Page() {
 
       {appState === 'launcher' && (
         <ProjectLauncherHub
+          appVersion={APP_VERSION}
           onStartNewProject={(data) => {
             setActiveProjectData(data);
             setAppState('workspace');
@@ -141,5 +150,9 @@ export default function Page() {
         />
       )}
     </ClientErrorBoundary>
+      {/* diálogo de atualização (fluxo manual) — montado na raiz pra existir
+          em TODAS as telas: wizard, launcher e workspace */}
+      <UpdateDialog />
+    </>
   );
 }

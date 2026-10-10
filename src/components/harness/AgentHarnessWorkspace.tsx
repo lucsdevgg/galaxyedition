@@ -11,7 +11,6 @@ import { StyleDnaPanel } from './StyleDnaPanel';
 import { StyleDnaStudioModal } from '@/components/agent/StyleDnaStudioModal';
 import { ModelHubModal } from '@/components/agent/ModelHubModal';
 import { ExportHubModal } from '@/components/agent/ExportHubModal';
-import { UpdateDialog } from '@/components/editor/UpdateDialog';
 import { subAgentRouter } from '@/lib/agent/subAgentRouter';
 import { runSubAgentOnce } from '@/lib/agent/agentRuntime';
 import { ToolExecutionContext } from '@/lib/agent/toolExecutor';
@@ -396,7 +395,6 @@ export function AgentHarnessWorkspace({
         }}
       />
 
-      <UpdateDialog />
     </div>
   );
 }
