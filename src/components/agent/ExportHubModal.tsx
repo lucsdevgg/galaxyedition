@@ -6,10 +6,11 @@ import { VideoExportPresetConfig } from '@/lib/agent/types';
 interface ExportHubModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onStartExport: (settings: VideoExportPresetConfig) => void;
+  onStartExport?: (settings: VideoExportPresetConfig) => void;
+  timelineDurationSec?: number;
 }
 
-export function ExportHubModal({ isOpen, onClose, onStartExport }: ExportHubModalProps) {
+export function ExportHubModal({ isOpen, onClose, onStartExport, timelineDurationSec }: ExportHubModalProps) {
   const [settings, setSettings] = useState<VideoExportPresetConfig>({
     resolution: '1080p',
     aspectRatio: '16:9',
@@ -36,7 +37,9 @@ export function ExportHubModal({ isOpen, onClose, onStartExport }: ExportHubModa
       setExportProgress(Math.min(p, 100));
     }
 
-    onStartExport(settings);
+    if (onStartExport) {
+      onStartExport(settings);
+    }
     setTimeout(() => {
       setIsExporting(false);
       onClose();

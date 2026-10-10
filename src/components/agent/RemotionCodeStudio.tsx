@@ -82,13 +82,14 @@ export function KineticWord({ word = "INACREDITÁVEL!" }) {
 ];
 
 interface RemotionCodeStudioProps {
-  onInsertToTimeline: (componentName: string, durationSec: number) => void;
+  onInsertToTimeline?: (componentName: string, durationSec: number) => void;
+  defaultCode?: string;
 }
 
-export function RemotionCodeStudio({ onInsertToTimeline }: RemotionCodeStudioProps) {
+export function RemotionCodeStudio({ onInsertToTimeline, defaultCode }: RemotionCodeStudioProps) {
   const [templates, setTemplates] = useState(DEFAULT_MOTION_TEMPLATES);
   const [selectedTemplate, setSelectedTemplate] = useState(DEFAULT_MOTION_TEMPLATES[0]);
-  const [currentCode, setCurrentCode] = useState(DEFAULT_MOTION_TEMPLATES[0].code);
+  const [currentCode, setCurrentCode] = useState(defaultCode || DEFAULT_MOTION_TEMPLATES[0].code);
   const [aiPrompt, setAiPrompt] = useState('');
   const [isGenerating, setIsGenerating] = useState(false);
   const [insertSuccess, setInsertSuccess] = useState(false);

@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { AIProvider, ProviderModelCatalogItem, LocalModelInfo } from '@/lib/agent/types';
-import { PROVIDER_MODELS_CATALOG, LOCAL_MODELS_CATALOG, subAgentRouter } from '@/lib/agent/subAgentRouter';
+import { PROVIDER_MODELS_CATALOG, LOCAL_MODELS_CATALOG, getModelsForProvider, subAgentRouter } from '@/lib/agent/subAgentRouter';
 import {
   Cpu,
   Server,
@@ -248,7 +248,7 @@ export function ModelProvisioningWizard({ onComplete, isInitialSetup = true }: M
             </h4>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-              {(PROVIDER_MODELS_CATALOG[selectedProvider] || []).map((m) => {
+              {getModelsForProvider(selectedProvider, searchQuery).map((m) => {
                 const isCurrent =
                   primaryModel.provider === selectedProvider && primaryModel.modelId === m.id;
                 return (
@@ -257,20 +257,24 @@ export function ModelProvisioningWizard({ onComplete, isInitialSetup = true }: M
                     onClick={() => {
                       setPrimaryModel({ provider: selectedProvider, modelId: m.id });
                     }}
-                    className={`p-3 rounded-xl border text-left cursor-pointer transition-colors ${
+                    className={`p-3 rounded-xl border text-left cursor-pointer transition-colors btn-tactile ${
                       isCurrent
                         ? 'bg-zinc-800 border-zinc-600 shadow-sm'
-                        : 'bg-[#0c0e14] border-zinc-800 hover:border-zinc-700'
+                        : 'bg-[#0c0e14] border-zinc-800/80 hover:border-zinc-700'
                     }`}
                   >
                     <div className="flex items-center justify-between mb-1">
-                      <span className="text-xs font-mono font-semibold text-zinc-200">{m.name}</span>
-                      {isCurrent && <Check className="w-3.5 h-3.5 text-cyan-400" />}
+                      <span className="text-xs font-mono font-semibold text-zinc-200 truncate">{m.name}</span>
+                      {isCurrent && <Check className="w-3.5 h-3.5 text-cyan-400 shrink-0" />}
                     </div>
                     <div className="flex items-center gap-2 text-[10px] font-mono text-zinc-500">
-                      <span>{m.contextWindow} tokens</span>
-                      <span>•</span>
-                      <span>{m.inputCostPerM}</span>
+                      <span>{m.contextWindow}</span>
+                      {m.badge && (
+                        <>
+                          <span>•</span>
+                          <span className="text-cyan-400/80 truncate">{m.badge}</span>
+                        </>
+                      )}
                     </div>
                   </div>
                 );
