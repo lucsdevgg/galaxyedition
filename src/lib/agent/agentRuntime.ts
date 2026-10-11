@@ -11,7 +11,7 @@
  */
 
 import { chatWithTools, ChatMessageIn, ChatToolDef } from './llmClient';
-import { createToolExecutor, ToolExecutionContext } from './toolExecutor';
+import { createToolExecutor, ToolExecutionContext, looksLikeApproval, approveRecentGates } from './toolExecutor';
 import { buildSystemPrompt } from './systemPrompt';
 import { selectSkillsForTask, skillInstructionsForPrompt } from './skills';
 import { GALAXYCUT_AI_TOOLS } from './toolsRegistry';
@@ -131,6 +131,19 @@ export class AgentRuntime {
         parameters: t.parameters,
       }));
 
+      // Se o usuário está respondendo a um gate pendente (a última resposta do agente
+      // pediu confirmação) e a resposta parece uma aprovação, marcamos isso
+      // explicitamente para o modelo reexecutar a ferramenta com confirmed: true.
+      let finalUserText = userText;
+      const lastAgentMsg = history.length ? history[history.length - 1].text : '';
+      const gatePending = /confirmed: ?true|gate_key|Aguardo sua (confirmação|resposta)|Podemos prosseguir/i.test(lastAgentMsg);
+      if (gatePending && looksLikeApproval(userText)) {
+        approveRecentGates(); // o usuário aprovou: destrava a operação bloqueada
+        finalUserText =
+          userText +
+          '\n\n[APROVAÇÃO REGISTRADA: o usuário aprovou a operação que estava aguardando confirmação. Reexecute agora a ferramenta bloqueada com os MESMOS parâmetros + confirmed: true, sem perguntar de novo.]';
+      }
+
       const messages: ChatMessageIn[] = [
         { role: 'system', content: fullSystem },
         ...history
@@ -140,7 +153,7 @@ export class AgentRuntime {
             role: m.sender === 'user' ? ('user' as const) : ('assistant' as const),
             content: m.text,
           })),
-        { role: 'user', content: userText },
+        { role: 'user', content: finalUserText },
       ];
 
       const executor = createToolExecutor({

@@ -101,6 +101,31 @@ export function findCustomProvider(id: string | undefined): CustomProviderDefini
   return loadCustomProviders().find((p) => p.id === id);
 }
 
+
+/* ------------------------------------------------------------------ */
+/* Fetch que funciona no desktop (sem CORS) e no browser               */
+/* ------------------------------------------------------------------ */
+
+/**
+ * fetch normal no browser; no app desktop usa a ponte IPC (net:fetch),
+ * que não sofre restrição de CORS — resolve Ollama e hosts locais.
+ */
+async function fetchAnywhere(url: string, init?: RequestInit): Promise<Response> {
+  const bridge = typeof window !== 'undefined' ? (window as any).galaxyDesktop : null;
+  if (bridge?.isDesktop && typeof bridge.netFetch === 'function') {
+    const res = await bridge.netFetch(url, {
+      method: init?.method || 'GET',
+      headers: (init?.headers as Record<string, string>) || {},
+      body: typeof init?.body === 'string' ? init.body : init?.body ? String(init.body) : undefined,
+    });
+    return new Response(res.body || '', {
+      status: res.status > 0 ? res.status : 502,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+  return fetch(url, init);
+}
+
 /* ------------------------------------------------------------------ */
 /* Listagem REAL de modelos                                            */
 /* ------------------------------------------------------------------ */
@@ -131,7 +156,7 @@ export async function fetchProviderModels(opts: {
 
   try {
     if (protocol === 'ollama') {
-      const res = await fetch(`${base}/api/tags`);
+      const res = await fetchAnywhere(`${base}/api/tags`);
       if (!res.ok) return { ok: false, models: [], error: `Ollama respondeu ${res.status}` };
       const json = await res.json();
       return {
@@ -145,7 +170,7 @@ export async function fetchProviderModels(opts: {
     }
 
     if (protocol === 'anthropic') {
-      const res = await fetch(`${base}/models`, {
+      const res = await fetchAnywhere(`${base}/models`, {
         headers: {
           'x-api-key': key,
           'anthropic-version': '2023-06-01',
@@ -163,7 +188,7 @@ export async function fetchProviderModels(opts: {
     }
 
     if (protocol === 'gemini') {
-      const res = await fetch(`${base}/models?key=${encodeURIComponent(key)}`);
+      const res = await fetchAnywhere(`${base}/models?key=${encodeURIComponent(key)}`);
       if (!res.ok) {
         const err = await res.text().catch(() => '');
         return { ok: false, models: [], error: `Gemini ${res.status}: ${sliceErr(err)}` };
@@ -181,7 +206,7 @@ export async function fetchProviderModels(opts: {
     }
 
     // OpenAI-compatible: OpenAI, DeepSeek, Groq, Mistral, OpenRouter, custom
-    const res = await fetch(`${base}/models`, {
+    const res = await fetchAnywhere(`${base}/models`, {
       headers: key ? { Authorization: `Bearer ${key}` } : {},
     });
     if (!res.ok) {
@@ -201,7 +226,9 @@ export async function fetchProviderModels(opts: {
       ok: false,
       models: [],
       error: e?.message?.includes('Failed to fetch')
-        ? 'Não foi possível conectar (endpoint inacessível ou CORS bloqueado pelo provedor).'
+        ? protocol === 'ollama'
+          ? 'Não foi possível conectar ao Ollama. Confira: (1) o Ollama está rodando? (ollama serve); (2) liberar o app: rode o servidor com OLLAMA_ORIGINS=* para permitir o acesso; (3) o endpoint está certo (padrão http://127.0.0.1:11434). No app desktop a conexão é feita sem CORS automaticamente.'
+          : 'Não foi possível conectar (endpoint inacessível ou CORS bloqueado pelo provedor).'
         : e?.message || 'Erro de rede.',
     };
   }

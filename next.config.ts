@@ -11,7 +11,9 @@ const nextConfig: NextConfig = {
   images: { unoptimized: true },
   env: { NEXT_PUBLIC_BASE_PATH: basePath },
   typescript: {
-    ignoreBuildErrors: true,
+    // v1.4.3: typecheck voltou a bloquear o build — erros de tipo são
+    // bombas-relógio (o TDZ crash da v1.2 foi causado por isso)
+    ignoreBuildErrors: false,
   },
   reactStrictMode: false,
 };

@@ -212,4 +212,6 @@ export interface LocalModelInfo {
   description: string;
   /** De onde veio o estado: catálogo estático vs detecção real. */
   detected?: boolean;
+  /** Tag de download no Ollama (ex.: llama3.2:3b) — habilita o botão Baixar. */
+  ollamaTag?: string;
 }

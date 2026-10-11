@@ -67,4 +67,12 @@ contextBridge.exposeInMainWorld("galaxyDesktop", {
   // ---- configurações em disco (persistência garantida) ----
   settingsLoad: () => ipcRenderer.invoke("settings:load"),
   settingsSave: (data) => ipcRenderer.invoke("settings:save", data),
+
+  // ---- v1.4.3: agente de verdade no desktop ----
+  /** executa um comando local com whitelist de binários (ffmpeg/ffprobe/ytgrap/ollama/node/python3/whisper) */
+  runCommand: (cmd, args, opts) => ipcRenderer.invoke("shell:run", cmd, args, opts || {}),
+  /** abre o diálogo nativo de seleção de mídias (o agente importa arquivos do PC) */
+  pickMediaFiles: () => ipcRenderer.invoke("dialog:pick-media"),
+  /** fetch sem restrições de CORS (para Ollama e provedores localhost) */
+  netFetch: (url, options) => ipcRenderer.invoke("net:fetch", url, options || {}),
 });

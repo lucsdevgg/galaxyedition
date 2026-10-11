@@ -6,6 +6,7 @@ import { AgentRuntime, AgentRuntimeEvents } from '@/lib/agent/agentRuntime';
 import { ToolExecutionContext } from '@/lib/agent/toolExecutor';
 import { SLASH_COMMANDS, filterSlashCommands, SlashCommand } from '@/lib/agent/slashCommands';
 import { skillsListingForChat } from '@/lib/agent/skills';
+import { approveGate, approveRecentGates, looksLikeApproval } from '@/lib/agent/toolExecutor';
 import {
   ChevronRight,
   ChevronDown,
@@ -56,6 +57,24 @@ interface SubagentCard {
   result?: string;
 }
 
+/**
+ * Um turno = uma interação completa, em ORDEM CRONOLÓGICA REAL:
+ * pergunta do usuário → raciocínio → sub-agentes → ferramentas → resposta final.
+ * A resposta fica sempre EMBAIXO do que a produziu (nunca mais em cima).
+ */
+interface ChatTurn {
+  id: string;
+  userText: string;
+  status: 'running' | 'done';
+  thinkingSteps: string[];
+  thinkingTimeSec?: number;
+  subagents: SubagentCard[];
+  tools: ActiveToolCard[];
+  finalMessage?: string;
+  error?: string;
+  clarification?: AgentClarificationQuestion & { gateKey?: string };
+}
+
 const CATEGORY_LABELS: Record<string, string> = {
   edição: 'Edição',
   animação: 'Animação',
@@ -65,108 +84,133 @@ const CATEGORY_LABELS: Record<string, string> = {
 };
 
 export function AgentCommandCenter({ toolContext, project, onStatusChange }: AgentCommandCenterProps) {
+  const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [prompt, setPrompt] = useState('');
-  const [thinkingSteps, setThinkingSteps] = useState<string[]>([]);
-  const [thinkingTimeSec, setThinkingTimeSec] = useState(0);
-  const [isThinkingOpen, setIsThinkingOpen] = useState(true);
-  const [toolCards, setToolCards] = useState<ActiveToolCard[]>([]);
-  const [subagentCards, setSubagentCards] = useState<SubagentCard[]>([]);
   const [isRunning, setIsRunning] = useState(false);
-  const [messages, setMessages] = useState<AgentChatMessage[]>([]);
-  const [clarification, setClarification] = useState<AgentClarificationQuestion | null>(null);
+  const [isThinkingOpen, setIsThinkingOpen] = useState(true);
   const [clarificationAnswer, setClarificationAnswer] = useState('');
-
-  // paleta de comandos /
   const [slashIndex, setSlashIndex] = useState(0);
 
   const runtimeRef = useRef<AgentRuntime | null>(null);
+  const toolContextRef = useRef(toolContext);
+  toolContextRef.current = toolContext; // a cada render, o runtime vê o estado mais fresco
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const runningTurnIdRef = useRef<string | null>(null);
 
   const slashQuery = prompt.startsWith('/') ? prompt : '';
   const slashMatches = useMemo(() => filterSlashCommands(slashQuery), [slashQuery]);
   const showSlashPalette = slashQuery !== '' && slashMatches.length > 0 && !isRunning;
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, thinkingSteps, toolCards, subagentCards]);
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [turns]);
 
   useEffect(() => {
     if (!showSlashPalette) setSlashIndex(0);
   }, [showSlashPalette]);
+
+  /** Atualiza o turno em execução (o último com status running). */
+  const updateRunningTurn = (fn: (t: ChatTurn) => ChatTurn) => {
+    // captura o id AGORA (sync) — o updater do setTurns roda no próximo
+    // render, quando o ref pode já ter sido limpo pelo finishTurn()
+    const turnId = runningTurnIdRef.current;
+    if (!turnId) return;
+    setTurns((prev) => {
+      const idx = prev.findIndex((t) => t.id === turnId);
+      if (idx < 0) return prev;
+      const next = [...prev];
+      next[idx] = fn(next[idx]);
+      return next;
+    });
+  };
 
   /* ---------------- runtime ---------------- */
 
   const ensureRuntime = (): AgentRuntime => {
     if (runtimeRef.current) return runtimeRef.current;
 
-    // intercepta askClarification para renderizar o card de pergunta no chat
+    // IMPORTANTE: delegação via ref — espalhar ...toolContext capturaria
+    // closures VELHOS (o agente deixaria de ver mídia/clipes adicionados depois)
     const localCtx: ToolExecutionContext = {
-      ...toolContext,
+      getClips: (...a) => toolContextRef.current.getClips(...a),
+      setClips: (...a) => toolContextRef.current.setClips(...a),
+      log: (...a) => toolContextRef.current.log(...a),
+      openExport: () => toolContextRef.current.openExport(),
+      setRemotionCode: (c) => toolContextRef.current.setRemotionCode(c),
+      getMediaLibrary: () => toolContextRef.current.getMediaLibrary?.() ?? [],
+      addMedia: (items) => toolContextRef.current.addMedia?.(items),
+      seekTo: (t) => toolContextRef.current.seekTo?.(t),
+      getActiveMediaInfo: () => toolContextRef.current.getActiveMediaInfo?.() ?? { currentTimeSec: 0, isPlaying: false, activeClipId: null },
+      // intercepta askClarification para renderizar o card de pergunta no chat
       askClarification: (q) => {
-        setClarification({
-          id: `q_${Date.now()}`,
-          question: q.question,
-          category: 'custom',
-          options: q.options.map((o, i) => ({
-            id: `opt_${i}`,
-            label: o.label,
-            dataPayload: { value: o.value },
-          })),
-          allowCustomText: q.allowCustom,
-          customTextPlaceholder: 'Resposta personalizada…',
-        });
+        updateRunningTurn((t) => ({
+          ...t,
+          clarification: {
+            id: `q_${Date.now()}`,
+            question: q.question,
+            category: 'custom',
+            options: q.options.map((o, i) => ({
+              id: `opt_${i}`,
+              label: o.label,
+              dataPayload: { value: o.value },
+            })),
+            allowCustomText: q.allowCustom,
+            customTextPlaceholder: 'Resposta personalizada…',
+            gateKey: (q as any).gateKey,
+          },
+        }));
       },
     };
 
     const events: AgentRuntimeEvents = {
-      onThinkingStep: (step) => setThinkingSteps((prev) => [...prev, step]),
+      onThinkingStep: (step) => updateRunningTurn((t) => ({ ...t, thinkingSteps: [...t.thinkingSteps, step] })),
       onToolStart: ({ name, params }) => {
         onStatusChange?.('executing');
-        setToolCards((prev) => [
-          ...prev,
-          { key: `t_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, name, params, status: 'running' },
-        ]);
+        updateRunningTurn((t) => ({
+          ...t,
+          tools: [
+            ...t.tools,
+            { key: `t_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, name, params, status: 'running' },
+          ],
+        }));
       },
-      onToolEnd: ({ name, params, ok, result, durationMs }) => {
-        setToolCards((prev) => {
-          const idx = [...prev].reverse().findIndex((c) => c.name === name && c.status === 'running');
-          if (idx < 0) return prev;
-          const realIdx = prev.length - 1 - idx;
-          const next = [...prev];
-          next[realIdx] = { ...next[realIdx], status: ok ? 'success' : 'failed', result, durationMs };
-          return next;
+      onToolEnd: ({ name, ok, result, durationMs }) => {
+        updateRunningTurn((t) => {
+          const idx = [...t.tools].reverse().findIndex((c) => c.name === name && c.status === 'running');
+          if (idx < 0) return t;
+          const realIdx = t.tools.length - 1 - idx;
+          const tools = [...t.tools];
+          tools[realIdx] = { ...tools[realIdx], status: ok ? 'success' : 'failed', result, durationMs };
+          return { ...t, tools };
         });
       },
       onSubagentStart: (role, task) => {
         onStatusChange?.('executing');
-        setSubagentCards((prev) => [
-          ...prev,
-          { key: `s_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, role, task, status: 'running' },
-        ]);
+        updateRunningTurn((t) => ({
+          ...t,
+          subagents: [
+            ...t.subagents,
+            { key: `s_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, role, task, status: 'running' },
+          ],
+        }));
       },
       onSubagentEnd: (role, result) => {
-        setSubagentCards((prev) => {
-          const idx = [...prev].reverse().findIndex((c) => c.role === role && c.status === 'running');
-          if (idx < 0) return prev;
-          const realIdx = prev.length - 1 - idx;
-          const next = [...prev];
-          next[realIdx] = { ...next[realIdx], status: 'done', result };
-          return next;
+        updateRunningTurn((t) => {
+          const idx = [...t.subagents].reverse().findIndex((c) => c.role === role && c.status === 'running');
+          if (idx < 0) return t;
+          const realIdx = t.subagents.length - 1 - idx;
+          const subagents = [...t.subagents];
+          subagents[realIdx] = { ...subagents[realIdx], status: result.startsWith('Sub-agente') && result.includes('falhou') ? 'failed' : 'done', result };
+          return { ...t, subagents };
         });
       },
       onFinalMessage: (text) => {
-        setMessages((prev) => [
-          ...prev,
-          { id: `a_${Date.now()}`, sender: 'agent', timestamp: Date.now(), text },
-        ]);
+        updateRunningTurn((t) => ({ ...t, finalMessage: text, status: 'done' }));
         finishTurn();
       },
       onError: (message) => {
-        setMessages((prev) => [
-          ...prev,
-          { id: `e_${Date.now()}`, sender: 'agent', timestamp: Date.now(), text: `**Erro:** ${message}` },
-        ]);
+        updateRunningTurn((t) => ({ ...t, error: message, status: 'done' }));
         finishTurn();
       },
     };
@@ -176,68 +220,75 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
   };
 
   const finishTurn = () => {
-    setThinkingTimeSec((t) => t || 0.1);
+    updateRunningTurn((t) => ({ ...t, status: 'done' }));
+    runningTurnIdRef.current = null;
     setIsRunning(false);
     onStatusChange?.('idle');
-    // cards de ferramenta/sub-agente PERMANECEM visíveis como trilha do que rodou
-    // (limpos somente no início do próximo turno, em startTurn)
-  };
-
-  const startTurn = () => {
-    setThinkingSteps([]);
-    setThinkingTimeSec(0);
-    setToolCards([]);
-    setSubagentCards([]);
-    setIsThinkingOpen(true);
-    setIsRunning(true);
-    onStatusChange?.('thinking');
   };
 
   /* ---------------- execução ---------------- */
+
+  /** Histórico plano (para o LLM) derivado dos turnos concluídos. */
+  const historyFromTurns = (): AgentChatMessage[] =>
+    turns
+      .filter((t) => t.finalMessage || t.error)
+      .flatMap((t) => [
+        { id: `u_${t.id}`, sender: 'user' as const, timestamp: 0, text: t.userText },
+        { id: `a_${t.id}`, sender: 'agent' as const, timestamp: 0, text: t.finalMessage || t.error || '' },
+      ]);
 
   const runPrompt = async (rawText: string) => {
     const textToRun = rawText.trim();
     if (!textToRun || isRunning) return;
 
     setPrompt('');
-    setClarification(null);
 
-    // comandos locais
-    if (textToRun === '/skills') {
-      setMessages((prev) => [
+    // comandos locais que não passam pelo LLM
+    if (textToRun === '/skills' || textToRun === '/help') {
+      const answer = textToRun === '/skills' ? skillsListingForChat() : HELP_TEXT;
+      setTurns((prev) => [
         ...prev,
-        { id: `u_${Date.now()}`, sender: 'user', timestamp: Date.now(), text: textToRun },
-        { id: `a_${Date.now()}`, sender: 'agent', timestamp: Date.now(), text: skillsListingForChat() },
-      ]);
-      return;
-    }
-    if (textToRun === '/help') {
-      setMessages((prev) => [
-        ...prev,
-        { id: `u_${Date.now()}`, sender: 'user', timestamp: Date.now(), text: textToRun },
         {
-          id: `a_${Date.now()}`,
-          sender: 'agent',
-          timestamp: Date.now(),
-          text: HELP_TEXT,
+          id: `local_${Date.now()}`,
+          userText: textToRun,
+          status: 'done',
+          thinkingSteps: [],
+          subagents: [],
+          tools: [],
+          finalMessage: answer,
         },
       ]);
       return;
     }
 
-    setMessages((prev) => [
+    const turnId = `turn_${Date.now()}`;
+    runningTurnIdRef.current = turnId;
+    setTurns((prev) => [
       ...prev,
-      { id: `u_${Date.now()}`, sender: 'user', timestamp: Date.now(), text: textToRun },
+      {
+        id: turnId,
+        userText: textToRun,
+        status: 'running',
+        thinkingSteps: [],
+        subagents: [],
+        tools: [],
+      },
     ]);
 
-    startTurn();
-    const t0 = performance.now();
+    setIsThinkingOpen(true);
+    setIsRunning(true);
+    onStatusChange?.('thinking');
 
+    const history = historyFromTurns();
     const runtime = ensureRuntime();
-    await runtime.run(textToRun, messages);
+    await runtime.run(textToRun, history);
 
-    const elapsed = (performance.now() - t0) / 1000;
-    setThinkingTimeSec(Number(elapsed.toFixed(1)));
+    // registra tempo total no turno
+    setTurns((prev) =>
+      prev.map((t) =>
+        t.id === turnId && t.thinkingTimeSec === undefined ? { ...t, thinkingTimeSec: 0.1 } : t
+      )
+    );
   };
 
   const handleSlashSelect = (cmd: SlashCommand) => {
@@ -247,7 +298,7 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
       return;
     }
     if (cmd.action === 'clear_chat') {
-      setMessages([]);
+      setTurns([]);
       return;
     }
     setPrompt(cmd.insert || `${cmd.cmd} `);
@@ -255,8 +306,19 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
   };
 
   const handleClarificationAnswer = (answer: string) => {
-    setClarification(null);
     setClarificationAnswer('');
+    // a pergunta foi respondida: remove o card e, se era um gate aprovado,
+    // registra a aprovação para a reexecução da ferramenta
+    setTurns((prev) =>
+      prev.map((t) => {
+        if (looksLikeApproval(answer)) {
+          if (t.clarification?.gateKey) approveGate(t.clarification.gateKey);
+          // mesmo sem gate_key na pergunta, a resposta positiva destrava a operação
+          approveRecentGates();
+        }
+        return t.clarification ? { ...t, clarification: undefined } : t;
+      })
+    );
     runPrompt(answer);
   };
 
@@ -264,64 +326,77 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
 
   return (
     <div className="flex flex-col h-full bg-[var(--s0)] text-[var(--t1)] select-none overflow-hidden font-sans">
-      {/* Feed */}
+      {/* Feed cronológico: cada turno na ordem real em que aconteceu */}
       <div className="flex-1 overflow-y-auto py-6 timeline-scroll select-text cursor-text">
         <div className="max-w-2xl mx-auto w-full px-5 space-y-6">
-          {messages.length === 0 && toolCards.length === 0 && (
-            <EmptyState onQuickAction={(cmd) => runPrompt(cmd)} />
-          )}
+          {turns.length === 0 && <EmptyState onQuickAction={(cmd) => runPrompt(cmd)} />}
 
-          {messages.map((m) => (
-            <div key={m.id}>
-              {m.sender === 'user' ? (
-                <div className="flex justify-end">
-                  <div className="max-w-[85%] rounded-2xl rounded-br-md bg-[var(--acc-soft)] px-4 py-2.5 text-sm text-[var(--t1)] leading-relaxed whitespace-pre-wrap">
-                    {m.text}
-                  </div>
+          {turns.map((turn) => (
+            <div key={turn.id} className="space-y-3">
+              {/* 1. pergunta do usuário */}
+              <div className="flex justify-end">
+                <div className="max-w-[85%] rounded-2xl rounded-br-md bg-[var(--acc-soft)] px-4 py-2.5 text-sm text-[var(--t1)] leading-relaxed whitespace-pre-wrap">
+                  {turn.userText}
                 </div>
-              ) : (
+              </div>
+
+              {/* 2. raciocínio */}
+              {turn.thinkingSteps.length > 0 && (
+                <ThinkingCard
+                  steps={turn.thinkingSteps}
+                  isOpen={isThinkingOpen}
+                  onToggle={() => setIsThinkingOpen(!isThinkingOpen)}
+                  isRunning={turn.status === 'running'}
+                  seconds={turn.thinkingTimeSec ?? 0}
+                />
+              )}
+
+              {/* 3. sub-agentes */}
+              {turn.subagents.map((s) => (
+                <SubagentCardView key={s.key} card={s} />
+              ))}
+
+              {/* 4. ferramentas */}
+              {turn.tools.map((t) => (
+                <ToolCardView key={t.key} card={t} />
+              ))}
+
+              {/* 5. RESPOSTA FINAL — sempre embaixo, após tudo que a produziu */}
+              {turn.finalMessage && (
                 <div className="flex gap-3 items-start">
                   <div className="w-7 h-7 rounded-full bg-[#4d6bfe] text-white flex items-center justify-center shrink-0 text-[10px] font-semibold">
                     GC
                   </div>
                   <div className="flex-1 pt-1 text-sm text-[var(--t1)] leading-relaxed whitespace-pre-wrap">
-                    {renderMarkdownLite(m.text)}
+                    {renderMarkdownLite(turn.finalMessage)}
                   </div>
                 </div>
               )}
+
+              {/* erro do turno */}
+              {turn.error && !turn.finalMessage && (
+                <div className="flex gap-3 items-start">
+                  <div className="w-7 h-7 rounded-full bg-[var(--err)] text-white flex items-center justify-center shrink-0 text-[10px] font-semibold">
+                    !
+                  </div>
+                  <div className="flex-1 pt-1 text-sm text-[var(--err)] leading-relaxed whitespace-pre-wrap">
+                    {renderMarkdownLite(turn.error)}
+                  </div>
+                </div>
+              )}
+
+              {/* pergunta pendente: continua visível mesmo depois do turno fechar —
+                  o agente pode terminar esperando a resposta do usuário */}
+              {turn.clarification && (
+                <ClarificationCard
+                  question={turn.clarification}
+                  answerDraft={clarificationAnswer}
+                  onAnswerDraft={setClarificationAnswer}
+                  onAnswer={handleClarificationAnswer}
+                />
+              )}
             </div>
           ))}
-
-          {/* Card de raciocínio */}
-          {thinkingSteps.length > 0 && (
-            <ThinkingCard
-              steps={thinkingSteps}
-              isOpen={isThinkingOpen}
-              onToggle={() => setIsThinkingOpen(!isThinkingOpen)}
-              isRunning={isRunning}
-              seconds={thinkingTimeSec}
-            />
-          )}
-
-          {/* Cards de sub-agente */}
-          {subagentCards.map((s) => (
-            <SubagentCardView key={s.key} card={s} />
-          ))}
-
-          {/* Cards de ferramenta */}
-          {toolCards.map((t) => (
-            <ToolCardView key={t.key} card={t} />
-          ))}
-
-          {/* Pergunta de clarificação */}
-          {clarification && (
-            <ClarificationCard
-              question={clarification}
-              answerDraft={clarificationAnswer}
-              onAnswerDraft={setClarificationAnswer}
-              onAnswer={handleClarificationAnswer}
-            />
-          )}
 
           <div ref={messagesEndRef} />
         </div>
@@ -783,13 +858,13 @@ const HELP_TEXT = `**Como eu funciono**
 
 Sou o GalaxyCopilot, o agente diretor desta edição. Meu fluxo:
 
-1. **Briefing** — pergunto formato, ritmo, legendas e destino (quando não estiver claro).
-2. **Planejo** — consulto minhas skills (playbooks de edição, animação em código e áudio).
-3. **Executo** — opero a timeline com ferramentas reais: cortar, reordenar, punch-ins, injeção de código Remotion, snapshots e worklog.
-4. **Delego** — tarefas especializadas vão para sub-agentes (roteiro, motion graphics, som, visão, transcrição) quando configurados.
+1. **Briefing** — confirmo objetivo e formato (quando não estiver claro).
+2. **Plano** — apresento o plano de edição ANTES de executar.
+3. **Execução** — opero a timeline com ferramentas reais: cortar, reordenar, punch-ins, injeção de código Remotion, snapshots e worklog.
+4. **Delegação** — tarefas especializadas vão para sub-agentes (roteiro, motion graphics, som, visão, transcrição) quando configurados.
 
 **Comandos rápidos**: digite **/** no campo de mensagem para ver a lista completa.
 **Skills**: digite **/skills** para ver meus playbooks instalados.
 **Configuração**: modelos e chaves ficam em Modelos & APIs (topo).
 
-**Honestidade**: se algo não for possível neste ambiente, eu digo — nunca finho uma execução.`;
+**Honestidade**: se algo não for possível neste ambiente, eu digo — nunca finjo uma execução.`;

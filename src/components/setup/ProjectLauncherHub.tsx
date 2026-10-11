@@ -5,6 +5,7 @@ import { ThemeToggle } from '@/components/common/ThemeToggle';
 import { checkForUpdate } from '@/lib/editor/updater';
 import { useUpdatePrompt } from '@/components/editor/UpdateDialog';
 import { APP_VERSION } from '@/lib/editor/version';
+import { LauncherMediaItem, probeMediaFiles } from '@/lib/agent/mediaFile';
 import {
   Plus,
   Layers,
@@ -28,7 +29,7 @@ export interface NewProjectFormData {
   customResolution?: { width: number; height: number };
   fps: number;
   initialPrompt: string;
-  mediaFiles: { name: string; size: number; type: string }[];
+  mediaFiles: LauncherMediaItem[];
 }
 
 interface ProjectLauncherHubProps {
@@ -51,7 +52,7 @@ export function ProjectLauncherHub({
   const [aspectRatio, setAspectRatio] = useState<'16:9' | '9:16' | '1:1' | '4:5' | '21:9' | 'custom'>('16:9');
   const [fps, setFps] = useState(60);
   const [initialPrompt, setInitialPrompt] = useState('');
-  const [mediaFiles, setMediaFiles] = useState<{ name: string; size: number; type: string }[]>([]);
+  const [mediaFiles, setMediaFiles] = useState<LauncherMediaItem[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -79,13 +80,18 @@ export function ProjectLauncherHub({
   };
 
   // clicar na área de mídia também abre o seletor de arquivos (não só arrastar)
-  const handlePickMedia = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const newItems = Array.from(e.target.files ?? []).map((file) => ({
-      name: file.name,
-      size: file.size,
-      type: file.type || file.name.split('.').pop() || 'media',
-    }));
-    if (newItems.length) setMediaFiles((prev) => [...prev, ...newItems]);
+  const [probingCount, setProbingCount] = useState(0);
+
+  // clicar na área de mídia também abre o seletor (não só arrastar).
+  // Desde v1.4.3: lê a duração REAL do arquivo antes de criar o clipe.
+  const handlePickMedia = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    if (files.length) {
+      setProbingCount((p) => p + files.length);
+      const probed = await probeMediaFiles(files);
+      setProbingCount((p) => Math.max(0, p - files.length));
+      if (probed.length) setMediaFiles((prev) => [...prev, ...probed]);
+    }
     e.target.value = ''; // permite escolher o mesmo arquivo de novo
   };
 
@@ -113,21 +119,16 @@ export function ProjectLauncherHub({
     }
   }, []);
 
-  const handleDropMedia = (e: React.DragEvent) => {
+  const handleDropMedia = async (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
 
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      const newItems: { name: string; size: number; type: string }[] = [];
-      for (let i = 0; i < e.dataTransfer.files.length; i++) {
-        const file = e.dataTransfer.files[i];
-        newItems.push({
-          name: file.name,
-          size: file.size,
-          type: file.type || file.name.split('.').pop() || 'media',
-        });
-      }
-      setMediaFiles((prev) => [...prev, ...newItems]);
+      const files = Array.from(e.dataTransfer.files);
+      setProbingCount((p) => p + files.length);
+      const probed = await probeMediaFiles(files);
+      setProbingCount((p) => Math.max(0, p - files.length));
+      setMediaFiles((prev) => [...prev, ...probed]);
     }
   };
 

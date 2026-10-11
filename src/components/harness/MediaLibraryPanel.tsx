@@ -2,20 +2,18 @@
 
 /**
  * GalaxyCut AI — Biblioteca de Mídia do projeto (aba Mídia do workspace).
- * A mídia não some mais depois de criar a edição: fica listada aqui,
+ * A mídia não some depois de criar a edição: fica listada aqui,
  * dá pra adicionar mais a qualquer momento (clique → seletor de arquivos)
  * e inserir qualquer item na timeline com um botão — o agente vê tudo
  * pela mesma estrutura de clipes (toolContext.getClips).
+ * Desde v1.4.3: a duração REAL do arquivo é lida no momento da importação.
  */
 
 import React, { useRef, useState } from 'react';
-import { Film, Music, ImageIcon, Upload, Plus, Check, FileVideo } from 'lucide-react';
+import { Film, Music, ImageIcon, Upload, Plus, Check, FileVideo, Loader2 } from 'lucide-react';
+import { formatDuration, kindOfMedia, probeMediaFile, LauncherMediaItem } from '@/lib/agent/mediaFile';
 
-export interface MediaItem {
-  name: string;
-  size: number;
-  type: string;
-}
+export type MediaItem = LauncherMediaItem;
 
 interface MediaLibraryPanelProps {
   media: MediaItem[];
@@ -24,12 +22,11 @@ interface MediaLibraryPanelProps {
   isOnTimeline: (name: string) => boolean;
 }
 
-function typeIcon(type: string, name: string) {
-  const t = (type || '').toLowerCase();
-  const ext = name.split('.').pop()?.toLowerCase() ?? '';
-  if (t.startsWith('video') || ['mp4', 'mkv', 'webm', 'mov', 'avi'].includes(ext)) return Film;
-  if (t.startsWith('audio') || ['mp3', 'wav', 'aac', 'ogg', 'flac', 'm4a'].includes(ext)) return Music;
-  if (t.startsWith('image') || ['png', 'jpg', 'jpeg', 'webp', 'gif', 'avif'].includes(ext)) return ImageIcon;
+function typeIcon(kind?: string, name = '') {
+  const k = kind || kindOfMedia('', name);
+  if (k === 'video') return Film;
+  if (k === 'audio') return Music;
+  if (k === 'image') return ImageIcon;
   return FileVideo;
 }
 
@@ -41,14 +38,22 @@ function fmtSize(bytes: number) {
 
 export function MediaLibraryPanel({ media, onAddMedia, onInsertToTimeline, isOnTimeline }: MediaLibraryPanelProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const [probing, setProbing] = useState(0);
 
-  const handlePick = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const items = Array.from(e.target.files ?? []).map((f) => ({
-      name: f.name,
-      size: f.size,
-      type: f.type || f.name.split('.').pop() || 'media',
-    }));
+  const addFiles = async (fileList: FileList | File[]) => {
+    const files = Array.from(fileList);
+    if (!files.length) return;
+    setProbing((p) => p + files.length);
+    const items: MediaItem[] = [];
+    for (const f of files) {
+      items.push(await probeMediaFile(f));
+      setProbing((p) => p - 1);
+    }
     if (items.length) onAddMedia(items);
+  };
+
+  const handlePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    await addFiles(e.target.files ?? []);
     e.target.value = '';
   };
 
@@ -65,9 +70,11 @@ export function MediaLibraryPanel({ media, onAddMedia, onInsertToTimeline, isOnT
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
-          className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] text-white text-[13px] font-medium transition-colors"
+          disabled={probing > 0}
+          className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] text-white text-[13px] font-medium transition-colors disabled:opacity-60"
         >
-          <Upload className="w-3.5 h-3.5" /> Adicionar mídias
+          {probing > 0 ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+          {probing > 0 ? `Lendo ${probing}…` : 'Adicionar mídias'}
         </button>
         <input
           ref={inputRef}
@@ -103,18 +110,13 @@ export function MediaLibraryPanel({ media, onAddMedia, onInsertToTimeline, isOnT
             className="grid gap-3"
             style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))' }}
             onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => {
+            onDrop={async (e) => {
               e.preventDefault();
-              const items = Array.from(e.dataTransfer.files).map((f) => ({
-                name: f.name,
-                size: f.size,
-                type: f.type || f.name.split('.').pop() || 'media',
-              }));
-              if (items.length) onAddMedia(items);
+              await addFiles(e.dataTransfer.files);
             }}
           >
             {media.map((m, i) => {
-              const Icon = typeIcon(m.type, m.name);
+              const Icon = typeIcon(m.kind, m.name);
               const onTimeline = isOnTimeline(m.name);
               return (
                 <div
@@ -135,8 +137,8 @@ export function MediaLibraryPanel({ media, onAddMedia, onInsertToTimeline, isOnT
                     <p className="text-[13px] font-medium text-[var(--t1)] truncate" title={m.name}>
                       {m.name}
                     </p>
-                    <p className="text-[11px] text-[var(--t2)] mt-0.5">
-                      {fmtSize(m.size)} · {(m.type || 'arquivo').split('/')[0]}
+                    <p className="text-[11px] text-[var(--t2)] mt-0.5 font-mono tabular-nums">
+                      {fmtSize(m.size)} · {formatDuration(m.durationSec)}
                     </p>
                   </div>
                   <button

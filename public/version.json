@@ -1,7 +1,50 @@
 {
   "name": "GalaxyCut AI",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "changelog": [
+    {
+      "version": "1.4.3",
+      "date": "2026-10-11",
+      "items": [
+        "REAL MEDIA DURATIONS: imported video/audio files are probed for their true duration — a 61-minute video no longer becomes a fake 30s clip on the timeline",
+        "REAL VIDEO PREVIEW + PLAY: the preview stage now plays your actual media file; play/pause button and Space bar work, and the playhead follows playback",
+        "TIMELINE RULER + PLAYHEAD: a proper time ruler with adaptive tick labels (small, out of the way) and a moving needle across all tracks; click anywhere to seek",
+        "CLIP LABELS REDESIGNED: compact names, speed/zoom/TSX badges and short durations inside clips — the big numbers are gone",
+        "CHRONOLOGICAL CHAT: each turn now renders in true order (question, reasoning, sub-agents, tools, FINAL ANSWER LAST) — the agent's response no longer appears above the work that produced it",
+        "PROFESSIONAL AGENT PROTOCOL (system prompt v3): the director now confirms the goal, presents a numbered plan BEFORE editing, asks for confirmation before sweeping changes (accelerating the whole video, cutting 20%+ of duration), reports each step and closes with a summary",
+        "SILENCE REMOVAL IS REAL: timeline_remove_silences decodes the actual audio (WebAudio RMS analysis) and rebuilds the clip keeping only speech segments — with an honest confirmation gate when it would cut more than 20%",
+        "PACING CURVE BY SEGMENTS: timeline_apply_pacing_curve accepts per-segment speeds instead of blindly applying a global 1.5x to everything",
+        "AGENT COMMANDS ON DESKTOP: system_run_command executes ffmpeg/ffprobe/ytgrap/ollama and friends for real via the IPC bridge (whitelisted binaries); media_import_local_folder opens the native file dialog",
+        "OLLAMA FIXED: the Model Hub connects without CORS issues in the desktop app (IPC net fetch), shows a step-by-step OLLAMA_ORIGINS guide on the web, and local models (Llama 3.2, Qwen 2.5, vision) can be DOWNLOADED with one button in the desktop app",
+        "TYPE SAFETY RESTORED: TypeScript errors block the build again (ignoreBuildErrors: false)"
+      ],
+      "items_pt": [
+        "DURAÇÕES REAIS DE MÍDIA: vídeos e áudios importados passam por probe de duração verdadeira — um vídeo de 61 minutos não vira mais um clipe falso de 30s na timeline",
+        "PREVIEW DE VÍDEO REAL + PLAY: o palco de pré-visualização reproduz o arquivo de mídia de verdade; botão play/pause e barra de espaço funcionam, e a agulha acompanha a reprodução",
+        "RÉGUA DE TEMPO + PLAYHEAD: régua adaptativa com marcações discretas e a agulha que atravessa todas as faixas; clique em qualquer ponto para dar seek",
+        "RÓTULOS DE CLIPE REDESENHADOS: nomes compactos, badges de velocidade/zoom/TSX e durações curtas dentro dos clipes — os números grandes sumiram",
+        "CHAT CRONOLÓGICO: cada turno agora renderiza na ordem real (pergunta, raciocínio, sub-agentes, ferramentas, RESPOSTA POR ÚLTIMO) — a resposta não aparece mais em cima do trabalho que a produziu",
+        "PROTOCOLO DE AGENTE PROFISSIONAL (system prompt v3): o diretor confirma o objetivo, apresenta um plano numerado ANTES de editar, pede confirmação para mudanças abrangentes (acelerar o vídeo inteiro, cortar 20%+ da duração), reporta cada passo e fecha com resumo",
+        "REMOÇÃO DE SILÊNCIOS REAL: timeline_remove_silences decodifica o áudio de verdade (análise RMS via WebAudio) e reconstrói o clipe mantendo só os segmentos de fala — com trava honesta de confirmação quando for cortar mais de 20%",
+        "CURVA DE CADÊNCIA POR SEGMENTOS: timeline_apply_pacing_curve aceita velocidades por trecho em vez de aplicar 1.5x global às cegas",
+        "COMANDOS DO AGENTE NO DESKTOP: system_run_command executa ffmpeg/ffprobe/ytgrap/ollama de verdade pela ponte IPC (binários com whitelist); media_import_local_folder abre o diálogo nativo de arquivos",
+        "OLLAMA CONSERTADO: a Central de Modelos conecta sem problema de CORS no app desktop (fetch via IPC), mostra um guia passo a passo de OLLAMA_ORIGINS na web, e modelos locais (Llama 3.2, Qwen 2.5, vision) podem ser BAIXADOS com um botão no desktop",
+        "SEGURANÇA DE TIPOS DE VOLTA: erros de TypeScript voltam a bloquear o build (ignoreBuildErrors: false)"
+      ],
+      "items_es": [
+        "DURACIONES REALES DE MEDIOS: los archivos importados pasan por una sonda de duración verdadera — un vídeo de 61 minutos ya no se convierte en un clip falso de 30s",
+        "PREVIEW DE VÍDEO REAL + PLAY: el escenario reproduce el archivo real; el botón play/pause y la barra espaciadora funcionan, y la aguja sigue la reproducción",
+        "REGLA DE TIEMPO + PLAYHEAD: regla adaptativa con marcas discretas y la aguja que cruza todas las pistas; haz clic en cualquier punto para buscar",
+        "ETIQUETAS DE CLIP REDISEÑADAS: nombres compactos, badges de velocidad/zoom/TSX y duraciones cortas dentro de los clips",
+        "CHAT CRONOLÓGICO: cada turno se muestra en orden real (pregunta, razonamiento, subagentes, herramientas, RESPUESTA AL FINAL)",
+        "PROTOCOLO DE AGENTE PROFESIONAL (system prompt v3): confirma el objetivo, presenta un plan numerado ANTES de editar, pide confirmación para cambios amplios y reporta cada paso",
+        "ELIMINACIÓN REAL DE SILENCIOS: timeline_remove_silences decodifica el audio real (análisis RMS WebAudio) y reconstruye el clip conservando solo los segmentos de habla",
+        "CURVA DE RITMO POR SEGMENTOS: velocidades por tramo en vez de un 1.5x global a ciegas",
+        "COMANDOS DEL AGENTE EN ESCRITORIO: system_run_command ejecuta ffmpeg/ffprobe/ytgrap/ollama de verdad (binarios con whitelist); media_import_local_folder abre el diálogo nativo",
+        "OLLAMA ARREGLADO: conexión sin CORS en la app de escritorio (fetch vía IPC), guía paso a paso de OLLAMA_ORIGINS en la web y descarga de modelos locales con un botón",
+        "SEGURIDAD DE TIPOS RESTAURADA: los errores de TypeScript vuelven a bloquear el build"
+      ]
+    },
     {
       "version": "1.4.2",
       "date": "2026-10-10",
@@ -202,5 +245,5 @@
       ]
     }
   ],
-  "date": "2026-10-10T06:05:32.922Z"
+  "date": "2026-10-11T00:05:56.695Z"
 }

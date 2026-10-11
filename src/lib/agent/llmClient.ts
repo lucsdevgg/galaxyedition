@@ -108,6 +108,30 @@ function resolveEndpoint(cfg: SubAgentAPIConfig): ResolvedEndpoint {
 /* Chamada principal                                                   */
 /* ------------------------------------------------------------------ */
 
+
+/**
+ * fetch normal no browser; no app desktop usa a ponte IPC (net:fetch) sem CORS
+ * — necessário para conversar com Ollama e provedores localhost.
+ */
+async function fetchAnywhere(url: string, init: RequestInit): Promise<Response> {
+  const bridge = typeof window !== 'undefined' ? (window as any).galaxyDesktop : null;
+  if (bridge?.isDesktop && typeof bridge.netFetch === 'function') {
+    const headers: Record<string, string> = {};
+    const h = init.headers as Record<string, string> | undefined;
+    if (h) for (const k of Object.keys(h)) headers[k] = String(h[k]);
+    const res = await bridge.netFetch(url, {
+      method: init.method || 'POST',
+      headers,
+      body: typeof init.body === 'string' ? init.body : undefined,
+    });
+    return new Response(res.body || '', {
+      status: res.status > 0 ? res.status : 502,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+  return fetch(url, init);
+}
+
 export async function chatWithTools(
   cfg: SubAgentAPIConfig,
   messages: ChatMessageIn[],
@@ -187,7 +211,7 @@ async function callOpenAICompatible(
     body.tool_choice = 'auto';
   }
 
-  const res = await fetch(`${ep.baseUrl}/chat/completions`, {
+  const res = await fetchAnywhere(`${ep.baseUrl}/chat/completions`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -272,7 +296,7 @@ async function callOllama(
     }));
   }
 
-  const res = await fetch(`${ep.baseUrl}/api/chat`, {
+  const res = await fetchAnywhere(`${ep.baseUrl}/api/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -361,7 +385,7 @@ async function callAnthropic(
     }));
   }
 
-  const res = await fetch(`${ep.baseUrl}/messages`, {
+  const res = await fetchAnywhere(`${ep.baseUrl}/messages`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -457,7 +481,7 @@ async function callGemini(
     ];
   }
 
-  const res = await fetch(
+  const res = await fetchAnywhere(
     `${ep.baseUrl}/models/${encodeURIComponent(ep.model)}:generateContent?key=${encodeURIComponent(ep.apiKey)}`,
     {
       method: 'POST',

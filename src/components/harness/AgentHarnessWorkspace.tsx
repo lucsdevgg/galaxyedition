@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useRef, useCallback, useMemo, useEffect } from 'react';
 import { HarnessTopNav } from './HarnessTopNav';
 import { AgentCommandCenter } from './AgentCommandCenter';
 import { TimelineCodeView, TimelineClipItem } from './TimelineCodeView';
@@ -23,17 +23,12 @@ import {
   RotateCcw,
   Volume2,
   VolumeX,
-  Maximize2,
   Film,
   Layers,
   Code2,
   FileText,
   Terminal,
   Dna,
-  Sliders,
-  Columns,
-  Maximize,
-  Sparkles,
 } from 'lucide-react';
 
 interface AgentHarnessWorkspaceProps {
@@ -77,24 +72,37 @@ export function AgentHarnessWorkspace({
   const [isPlaying, setIsPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
 
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const rafRef = useRef<number>(0);
+
   // Biblioteca de mídia do projeto (aba Mídia) — não some mais após a criação
   const [mediaItems, setMediaItems] = useState<MediaItem[]>(projectData.mediaFiles || []);
 
-  // Real Project Media & Timeline Clips State
+  // Real Project Media & Timeline Clips State — duração REAL do arquivo
   const [timelineClips, setTimelineClips] = useState<TimelineClipItem[]>(() => {
-    return (projectData.mediaFiles || []).map((file, idx) => ({
-      id: `clip_${idx + 1}`,
-      name: file.name,
-      trackIndex: 0,
-      startSec: idx * 8,
-      durationSec: 8,
-      color: idx % 2 === 0 ? 'bg-[#dbe7fe] border-[#93b4fe] text-[#1e3a8a]' : 'bg-[#ede9fe] border-[#c4b5fd] text-[#5b21b6]',
-    }));
+    let cursor = 0;
+    return (projectData.mediaFiles || []).map((file, idx) => {
+      const dur = file.durationSec && file.durationSec > 0 ? file.durationSec : 30; // fallback honesto 30s apenas se não conseguiu ler
+      const clip: TimelineClipItem = {
+        id: `clip_${idx + 1}`,
+        name: file.name,
+        trackIndex: 0,
+        startSec: cursor,
+        durationSec: dur,
+        mediaUrl: file.objectUrl,
+        color: idx % 2 === 0 ? 'bg-[#dbe7fe] border-[#93b4fe] text-[#1e3a8a]' : 'bg-[#ede9fe] border-[#c4b5fd] text-[#5b21b6]',
+      };
+      cursor += dur;
+      return clip;
+    });
   });
 
-  const totalDurationSec = timelineClips.reduce((acc, c) => Math.max(acc, c.startSec + c.durationSec), 30);
+  const totalDurationSec = useMemo(
+    () => timelineClips.reduce((acc, c) => Math.max(acc, c.startSec + c.durationSec), 0),
+    [timelineClips]
+  );
 
-  // insere uma mídia da biblioteca como novo clipe no fim da timeline V1
+  // insere uma mídia da biblioteca como novo clipe no fim da timeline V1 (duração real)
   const insertMediaToTimeline = useCallback(
     (item: MediaItem) => {
       setTimelineClips((prev) => {
@@ -107,7 +115,8 @@ export function AgentHarnessWorkspace({
             name: item.name,
             trackIndex: 0,
             startSec: lastEnd,
-            durationSec: 8,
+            durationSec: item.durationSec && item.durationSec > 0 ? item.durationSec : 30,
+            mediaUrl: (item as any).objectUrl,
             color: idx % 2 === 0 ? 'bg-[#dbe7fe] border-[#93b4fe] text-[#1e3a8a]' : 'bg-[#ede9fe] border-[#c4b5fd] text-[#5b21b6]',
           },
         ];
@@ -129,6 +138,111 @@ export function AgentHarnessWorkspace({
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}:${String(f).padStart(2, '0')}`;
   };
 
+  /* ---------------- Playback REAL do vídeo ---------------- */
+
+  // clipe de vídeo que cobre o currentTime (para o <video> do preview)
+  const activeVideoClip = useMemo(
+    () =>
+      timelineClips.find(
+        (c) => c.trackIndex === 0 && c.mediaUrl && currentTimeSec >= c.startSec && currentTimeSec < c.startSec + c.durationSec
+      ) ?? null,
+    [timelineClips, currentTimeSec]
+  );
+
+  // loop de animação: enquanto toca, atualiza o playhead via rAF (suave)
+  useEffect(() => {
+    const tick = () => {
+      const v = videoRef.current;
+      if (v && !v.paused && !v.ended) {
+        const clip = activeVideoClip;
+        if (clip) {
+          // tempo na timeline = início do clipe + (tempo no arquivo * velocidade)
+          setCurrentTimeSec(clip.startSec + v.currentTime * (clip.speed || 1));
+        } else {
+          setCurrentTimeSec(v.currentTime);
+        }
+      }
+      rafRef.current = requestAnimationFrame(tick);
+    };
+    rafRef.current = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafRef.current);
+  }, [activeVideoClip]);
+
+  const seekTo = useCallback(
+    (t: number) => {
+      const clamped = Math.max(0, Math.min(t, totalDurationSec));
+      setCurrentTimeSec(clamped);
+      const v = videoRef.current;
+      if (v) {
+        const clip = timelineClips.find(
+          (c) => c.trackIndex === 0 && c.mediaUrl && clamped >= c.startSec && clamped < c.startSec + c.durationSec
+        );
+        if (clip) {
+          // tempo dentro do arquivo original correspondente ao ponto da timeline
+          const inClip = (clamped - clip.startSec) * (clip.speed || 1);
+          try { v.currentTime = inClip; } catch { /* seek pode falhar antes do metadata */ }
+        }
+      }
+    },
+    [timelineClips, totalDurationSec]
+  );
+
+  const togglePlay = useCallback(() => {
+    const v = videoRef.current;
+    if (!v) {
+      // sem mídia carregada no preview: playhead anda sozinho sobre a timeline estrutural
+      setIsPlaying((p) => !p);
+      return;
+    }
+    if (v.paused) {
+      v.play().then(() => setIsPlaying(true)).catch(() => setIsPlaying(false));
+    } else {
+      v.pause();
+      setIsPlaying(false);
+    }
+  }, []);
+
+  // quando não há <video> (timeline estrutural), o playhead anda sozinho
+  useEffect(() => {
+    if (!videoRef.current && isPlaying) {
+      let last = performance.now();
+      let cancel = false;
+      const step = (now: number) => {
+        if (cancel) return;
+        const dt = (now - last) / 1000;
+        last = now;
+        setCurrentTimeSec((t) => {
+          const nt = t + dt;
+          if (nt >= totalDurationSec) {
+            setIsPlaying(false);
+            return 0;
+          }
+          return nt;
+        });
+        requestAnimationFrame(step);
+      };
+      const id = requestAnimationFrame(step);
+      return () => {
+        cancel = true;
+        cancelAnimationFrame(id);
+      };
+    }
+  }, [isPlaying, totalDurationSec]);
+
+  // espaço = play/pause (atalho universal de editor)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        togglePlay();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [togglePlay]);
+
   // Contexto real de ferramentas para o agente diretor
   const toolContext: Omit<ToolExecutionContext, 'runSubAgent'> = useMemo(
     () => ({
@@ -141,13 +255,21 @@ export function AgentHarnessWorkspace({
       openExport: () => setIsExportOpen(true),
       setRemotionCode: (code: string) =>
         setRemotionCode((prev) => ({ code, version: prev.version + 1 })),
+      getMediaLibrary: () => mediaItems,
+      addMedia: (items) => setMediaItems((prev) => [...prev, ...items]),
+      seekTo,
+      getActiveMediaInfo: () => ({
+        currentTimeSec,
+        isPlaying,
+        activeClipId: activeVideoClip?.id ?? null,
+      }),
     }),
-    [timelineClips, appendTerminal]
+    [timelineClips, appendTerminal, mediaItems, seekTo, currentTimeSec, isPlaying, activeVideoClip]
   );
 
   const environmentNote = desktop
-    ? 'App desktop (Electron) com ponte IPC disponível.'
-    : 'Navegador/web — processamento local de mídia e comandos de sistema indisponíveis; o agente planeja e edita a estrutura da timeline.';
+    ? 'App desktop (Electron) com ponte IPC disponível (comandos do sistema e importação de arquivos via agente).'
+    : 'Navegador/web — comandos de sistema indisponíveis; análise de áudio funciona com mídia importada na sessão.';
 
   return (
     <div className="flex flex-col h-screen w-screen bg-[var(--s0)] text-[var(--t1)] font-sans select-none overflow-hidden">
@@ -236,36 +358,66 @@ export function AgentHarnessWorkspace({
                           ? '4 / 5'
                           : '21 / 9',
                     }}
-                    className="max-h-full max-w-full rounded-xl border border-[var(--b2)] bg-[#2a2b2f] flex flex-col items-center justify-center relative overflow-hidden shadow-[0_4px_16px_rgba(20,30,70,0.10)]"
+                    className="max-h-full max-w-full rounded-xl border border-[var(--b2)] bg-[#1c1d21] flex flex-col items-center justify-center relative overflow-hidden shadow-[0_4px_16px_rgba(20,30,70,0.10)]"
                   >
-                    <div className="text-center p-4 space-y-1.5 select-none">
-                      <span className="text-xs font-mono font-medium text-[#d4d4d4] block">
-                        Composição Principal [{aspectRatio}]
-                      </span>
-                      <p className="text-[11px] text-[#9b9ea7] font-mono">
-                        {timelineClips.length > 0
-                          ? `${timelineClips.length} clipes mapeados`
-                          : 'Aguardando render da IA ou mídia importada'}
-                      </p>
-                    </div>
+                    {activeVideoClip?.mediaUrl ? (
+                      <video
+                        ref={videoRef}
+                        key={activeVideoClip.mediaUrl}
+                        src={activeVideoClip.mediaUrl}
+                        muted={muted}
+                        playsInline
+                        controls={false}
+                        className="w-full h-full object-contain bg-black"
+                        onEnded={() => setIsPlaying(false)}
+                        onPause={() => setIsPlaying(false)}
+                        onPlay={() => setIsPlaying(true)}
+                        onClick={togglePlay}
+                        style={{ display: 'block' }}
+                      />
+                    ) : (
+                      <>
+                        <div className="text-center p-4 space-y-1.5 select-none">
+                          <span className="text-xs font-mono font-medium text-[#d4d4d4] block">
+                            Composição Principal [{aspectRatio}]
+                          </span>
+                          <p className="text-[11px] text-[#9b9ea7] font-mono">
+                            {timelineClips.length > 0
+                              ? `${timelineClips.length} clipes mapeados — sem preview de vídeo (mídia estrutural)`
+                              : 'Aguardando render da IA ou mídia importada'}
+                          </p>
+                        </div>
+
+                        {/* Playhead fantasma quando não há vídeo real */}
+                        <div className="absolute inset-0 pointer-events-none" />
+                      </>
+                    )}
 
                     {/* Integrated Mini Control HUD */}
-                    <div className="absolute bottom-0 inset-x-0 p-2.5 bg-gradient-to-t from-black/80 via-black/50 to-transparent flex items-center justify-between text-xs font-mono">
+                    <div className="absolute bottom-0 inset-x-0 p-2 bg-gradient-to-t from-black/70 via-black/35 to-transparent flex items-center justify-between text-[11px] font-mono">
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
-                          onClick={() => setIsPlaying(!isPlaying)}
-                          className="w-7 h-7 rounded-full bg-white/95 hover:bg-[var(--s0)] text-[var(--t1)] flex items-center justify-center transition-colors btn-tactile shadow-sm"
-                          title="Reproduzir / Pausar (Barra de Espaço)"
+                          onClick={togglePlay}
+                          className="w-7 h-7 rounded-full bg-white/95 hover:bg-white text-[#1c1d21] flex items-center justify-center transition-colors btn-tactile shadow-sm"
+                          title="Reproduzir / Pausar (Espaço)"
                         >
                           {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
                         </button>
-                        <span className="text-[11px] font-mono font-medium text-white">
+                        <span className="text-[11px] font-mono font-medium text-white tabular-nums">
                           {formatTimecode(currentTimeSec)} / {formatTimecode(totalDurationSec)}
                         </span>
                       </div>
 
                       <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => seekTo(0)}
+                          className="text-white/80 hover:text-white transition-colors"
+                          title="Voltar ao início"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                        </button>
                         <button
                           type="button"
                           onClick={() => setMuted(!muted)}
@@ -317,7 +469,9 @@ export function AgentHarnessWorkspace({
                     <TimelineCodeView
                       clips={timelineClips}
                       currentTime={currentTimeSec}
-                      onSeek={setCurrentTimeSec}
+                      onSeek={seekTo}
+                      isPlaying={isPlaying}
+                      onTogglePlay={togglePlay}
                       onUpdateClip={(updated) => {
                         setTimelineClips((prev) =>
                           prev.map((c) => (c.id === updated.id ? updated : c))
@@ -378,7 +532,9 @@ export function AgentHarnessWorkspace({
             <TimelineCodeView
               clips={timelineClips}
               currentTime={currentTimeSec}
-              onSeek={setCurrentTimeSec}
+              onSeek={seekTo}
+              isPlaying={isPlaying}
+              onTogglePlay={togglePlay}
               onUpdateClip={(updated) => {
                 setTimelineClips((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
               }}

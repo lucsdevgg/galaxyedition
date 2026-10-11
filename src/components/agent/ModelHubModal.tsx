@@ -21,7 +21,7 @@ import {
   SubAgentAPIConfig,
   SubAgentRole,
 } from '@/lib/agent/types';
-import { X, Check, Search, Users, Package, Brain, Cpu, RefreshCw, Loader2, HardDrive, Server } from 'lucide-react';
+import { X, Check, Search, Users, Package, Brain, Cpu, RefreshCw, Loader2, HardDrive, Server, Download } from 'lucide-react';
 
 interface ModelHubModalProps {
   isOpen: boolean;
@@ -321,6 +321,7 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig }: 
   );
   const [checkingOllama, setCheckingOllama] = useState(false);
   const [ollamaNote, setOllamaNote] = useState<string>('');
+  const [pullingModel, setPullingModel] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'director' | 'subagents' | 'local_models' | 'thinking'>('director');
   const [savedSuccess, setSavedSuccess] = useState(false);
 
@@ -386,19 +387,51 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig }: 
         : 'Ollama conectado, mas nenhum modelo instalado. Use "ollama pull <modelo>" no terminal.'
     );
 
+    const installedList = res.models.map((x) => x.id);
     setLocalModels((prev) =>
       prev.map((m) => {
-        if (m.id !== 'ollama_local_llm') return m;
-        const installed = res.models.map((x) => x.id).join(', ').slice(0, 160);
-        return {
-          ...m,
-          downloaded: res.models.length > 0,
-          active: res.models.length > 0,
-          detected: true,
-          description: installed ? `Instalados: ${installed}` : 'Nenhum modelo LLM local instalado ainda.',
-        };
+        if (m.id === 'ollama_local_llm') {
+          const installed = installedList.join(', ').slice(0, 160);
+          return {
+            ...m,
+            downloaded: installedList.length > 0,
+            active: installedList.length > 0,
+            detected: true,
+            description: installed ? `Instalados: ${installed}` : 'Nenhum modelo LLM local instalado ainda.',
+          };
+        }
+        if (m.ollamaTag) {
+          // marca baixado quando a tag dele de fato existe no servidor local
+          const isInstalled = installedList.some((tag) => tag === m.ollamaTag || tag.startsWith(m.ollamaTag + ':') || m.ollamaTag!.startsWith(tag.split(':')[0]));
+          return { ...m, downloaded: isInstalled, detected: true };
+        }
+        return m;
       })
     );
+  };
+
+  /** Baixa um modelo local — de verdade no app desktop (ollama pull via IPC). */
+  const pullModel = async (modelTag: string) => {
+    const bridge = (window as any).galaxyDesktop;
+    if (!bridge?.isDesktop || typeof bridge.runCommand !== 'function') {
+      setOllamaNote(
+        'O download só roda no app desktop. No navegador: instale o Ollama (ollama.com), rode "ollama pull ' + modelTag + '" no terminal e clique em Verificar.'
+      );
+      return;
+    }
+    setPullingModel(modelTag);
+    setOllamaNote(`Baixando ${modelTag}… isso pode levar alguns minutos (o modelo completo é grande).`);
+    try {
+      const res = await bridge.runCommand('ollama', ['pull', modelTag], { timeoutMs: 15 * 60 * 1000 });
+      if (res.code === 0) {
+        setOllamaNote(`Modelo ${modelTag} baixado. Verificando instalação…`);
+        await checkOllama();
+      } else {
+        setOllamaNote(`Falha ao baixar ${modelTag}: ${(res.stderr || res.error || 'erro desconhecido').slice(0, 200)}`);
+      }
+    } finally {
+      setPullingModel(null);
+    }
   };
 
   return (
@@ -676,8 +709,18 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig }: 
               </button>
 
               {ollamaNote && (
-                <div className={`p-2.5 rounded-lg text-xs ${localModels.find((m) => m.id === 'ollama_local_llm')?.detected ? 'text-[var(--ok-text)] bg-[var(--ok-soft)]' : 'text-[var(--err)] bg-[var(--err-soft)]'}`}>
+                <div className={`p-2.5 rounded-lg text-xs leading-relaxed whitespace-pre-line ${localModels.find((m) => m.id === 'ollama_local_llm')?.detected ? 'text-[var(--ok-text)] bg-[var(--ok-soft)]' : 'text-[var(--err)] bg-[var(--err-soft)]'}`}>
                   {ollamaNote}
+                  {!localModels.find((m) => m.id === 'ollama_local_llm')?.detected && (
+                    <div className="mt-2 pt-2 border-t border-[var(--err)]/20 text-[var(--t2)]">
+                      <p className="font-medium text-[var(--t1)]">Como liberar o Ollama para este app:</p>
+                      <p>1. Instale em ollama.com e inicie o servidor.</p>
+                      <p>2. No terminal, rode o servidor liberando a origem do app:</p>
+                      <code className="block my-1 p-1.5 rounded bg-[var(--s2)] font-mono text-[11px]">OLLAMA_ORIGINS=* ollama serve</code>
+                      <p>3. Clique em "Verificar modelos instalados" de novo.</p>
+                      <p className="mt-1">No app desktop a conexão não depende de CORS — baixe e use por lá se preferir.</p>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -700,6 +743,20 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig }: 
                           {m.sizeFormatted} · {m.ramRequirement}
                         </div>
                       </div>
+                      {m.ollamaTag && !m.downloaded && (
+                        <button
+                          type="button"
+                          onClick={() => pullModel(m.ollamaTag!)}
+                          disabled={pullingModel !== null}
+                          className="shrink-0 px-3 py-1.5 rounded-lg bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] disabled:opacity-60 text-white text-xs font-medium transition-colors flex items-center gap-1.5"
+                        >
+                          {pullingModel === m.ollamaTag ? (
+                            <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Baixando…</>
+                          ) : (
+                            <><Download className="w-3.5 h-3.5" /> Baixar</>
+                          )}
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))}

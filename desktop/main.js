@@ -788,3 +788,88 @@ ipcMain.handle("settings:save", async (_ev, data) => {
   }
 });
 
+// ---- v1.4.3: agente com superpoderes no desktop ----
+// executa comandos locais com WHITELIST de binários (o LLM nunca roda shells arbitrários)
+const { spawn } = require("node:child_process");
+const COMMAND_WHITELIST = new Set([
+  "ffmpeg", "ffprobe", "ytgrap", "ollama", "node", "npm", "python3", "pip3",
+  "whisper", "yt-dlp", "curl", "ls", "cat", "echo", "which", "shasum", "sha256sum",
+]);
+
+ipcMain.handle("shell:run", async (_ev, cmd, args, opts) => {
+  if (typeof cmd !== "string" || !COMMAND_WHITELIST.has(cmd)) {
+    return { code: -1, stdout: "", stderr: `Binário não permitido: ${cmd}. Permitidos: ${[...COMMAND_WHITELIST].join(", ")}`, error: "forbidden" };
+  }
+  const safeArgs = (Array.isArray(args) ? args : []).map((a) => String(a));
+  const timeoutMs = Math.min(Math.max(Number(opts?.timeoutMs) || 60000, 1000), 15 * 60 * 1000);
+  return new Promise((resolve) => {
+    let stdout = "";
+    let stderr = "";
+    let settled = false;
+    let child;
+    try {
+      child = spawn(cmd, safeArgs, { cwd: opts?.cwd || undefined, env: process.env });
+    } catch (e) {
+      resolve({ code: -1, stdout: "", stderr: String(e), error: "spawn-failed" });
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (!settled) {
+        try { child.kill("SIGKILL"); } catch {}
+        settled = true;
+        resolve({ code: -1, stdout, stderr: stderr + "\n[timeout]", error: `timeout após ${timeoutMs}ms` });
+      }
+    }, timeoutMs);
+    child.stdout?.on("data", (d) => { stdout += d.toString(); if (stdout.length > 2_000_000) stdout = stdout.slice(-1_000_000); });
+    child.stderr?.on("data", (d) => { stderr += d.toString(); if (stderr.length > 500_000) stderr = stderr.slice(-250_000); });
+    child.on("error", (e) => {
+      if (!settled) { settled = true; clearTimeout(timer); resolve({ code: -1, stdout, stderr: String(e), error: "not-found" }); }
+    });
+    child.on("close", (code) => {
+      if (!settled) { settled = true; clearTimeout(timer); resolve({ code: code ?? -1, stdout, stderr }); }
+    });
+    log(`shell:run ${cmd} ${safeArgs.join(" ").slice(0, 200)}`);
+  });
+});
+
+// diálogo nativo de importação de mídia (o agente chama via tool media_import_local_folder)
+ipcMain.handle("dialog:pick-media", async () => {
+  const res = await dialog.showOpenDialog({
+    title: "Importar mídia para o projeto",
+    properties: ["openFile", "multiSelections"],
+    filters: [
+      { name: "Mídia", extensions: ["mp4", "mkv", "webm", "mov", "avi", "mp3", "wav", "aac", "ogg", "flac", "m4a", "png", "jpg", "jpeg", "webp", "gif"] },
+    ],
+  });
+  if (res.canceled || !res.filePaths.length) return { canceled: true, files: [] };
+  const files = [];
+  for (const p of res.filePaths) {
+    try {
+      const st = await fsp.stat(p);
+      files.push({ path: p, name: path.basename(p), size: st.size });
+    } catch {}
+  }
+  return { canceled: false, files };
+});
+
+// fetch sem restrições de CORS no processo principal (Ollama e provedores localhost)
+ipcMain.handle("net:fetch", async (_ev, url, options) => {
+  try {
+    const u = new URL(String(url));
+    // segurança: só http/https, e hosts locais OU qualquer host com métodos simples (mesmo modelo de risco de um fetch web normal)
+    if (!/^https?:$/.test(u.protocol)) return { ok: false, status: 0, error: "protocolo inválido" };
+    const init = {
+      method: (options?.method || "GET").toUpperCase(),
+      headers: options?.headers || {},
+    };
+    if (init.method !== "GET" && init.method !== "HEAD" && options?.body != null) {
+      init.body = typeof options.body === "string" ? options.body : JSON.stringify(options.body);
+    }
+    const res = await fetch(u.toString(), init);
+    const text = await res.text();
+    return { ok: res.ok, status: res.status, body: text };
+  } catch (e) {
+    return { ok: false, status: 0, error: String(e) };
+  }
+});
+

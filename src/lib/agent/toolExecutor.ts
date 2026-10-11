@@ -1,16 +1,29 @@
 /**
- * GalaxyCut AI — Executor de ferramentas REAL.
+ * GalaxyCut AI — Executor de ferramentas REAL (v1.4.3).
  *
  * Mapeia cada tool do registry para uma implementação de verdade:
  * mutações na timeline, worklogs, snapshots, delegação, clarificação.
- * Ferramentas que dependem de decodificação de mídia indisponível no
- * ambiente retornam erro HONESTO (o agente nunca mente para o usuário).
+ *
+ * Novo na v1.4.3:
+ * - timeline_remove_silences REAL (WebAudio decodeAudioData + janelas RMS)
+ * - pacing curve por segmentos (não é mais speed global às cegas)
+ * - CONFIRMAÇÃO obrigatória para mutações destrutivas abrangentes
+ *   (acelerar TODOS os clipes, cortar >20% da duração) — o agente pede
+ *   session_ask_clarification primeiro e reexecuta com confirmed:true
+ * - system_run_command e media_import executam de verdade no app desktop
+ *   (ponte IPC com whitelist de binários)
  */
 
 import { worklogManager } from './worklogManager';
 import { GALAXYCUT_AI_TOOLS } from './toolsRegistry';
 import { subAgentRouter } from './subAgentRouter';
 import { SubAgentRole } from './types';
+import {
+  LauncherMediaItem,
+  analyzeSilences,
+  getRegisteredFile,
+  AudioSegment,
+} from './mediaFile';
 
 /* ------------------------------------------------------------------ */
 /* Tipos                                                               */
@@ -26,6 +39,7 @@ export interface TimelineClipLite {
   zoomPct?: number;
   tsxCode?: string;
   notes?: string;
+  mediaUrl?: string;
   [k: string]: any;
 }
 
@@ -41,6 +55,8 @@ export interface ToolExecutionContext {
     question: string;
     options: { label: string; value: string }[];
     allowCustom: boolean;
+    /** quando presente, resposta SIM do usuário aprova o gate correspondente */
+    gateKey?: string;
   }) => void;
   /** Abre o hub de exportação. */
   openExport: () => void;
@@ -48,6 +64,14 @@ export interface ToolExecutionContext {
   setRemotionCode: (code: string) => void;
   /** Executa um sub-agente (injetado pelo agentRuntime). */
   runSubAgent?: (role: SubAgentRole, task: string, context: string) => Promise<string>;
+  /** Biblioteca de mídia do projeto (v1.4.3). */
+  getMediaLibrary?: () => LauncherMediaItem[];
+  /** Adiciona mídias à biblioteca do projeto (v1.4.3). */
+  addMedia?: (items: LauncherMediaItem[]) => void;
+  /** Move o playhead (v1.4.3). */
+  seekTo?: (sec: number) => void;
+  /** Estado do playback (v1.4.3). */
+  getActiveMediaInfo?: () => { currentTimeSec: number; isPlaying: boolean; activeClipId: string | null };
 }
 
 export interface ToolExecutionResult {
@@ -57,6 +81,91 @@ export interface ToolExecutionResult {
 }
 
 export type ToolExecutor = (toolName: string, params: Record<string, any>) => Promise<ToolExecutionResult>;
+
+/* ------------------------------------------------------------------ */
+/* Aprovações de gate por sessão (o usuário respondeu SIM num card)     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Registro de gates aprovados pelo usuário via card de confirmação.
+ * Chave = ferramenta + essência dos parâmetros; TTL de 5 minutos —
+ * se o usuário aprovou "remover silêncios (26%)", a reexecução
+ * seguinte da MESMA operação passa sem nova pergunta.
+ */
+const GATE_TTL_MS = 5 * 60 * 1000;
+const gateApprovals = new Map<string, number>();
+/** gates que bloquearam recentemente (tool geral) — para aprovação contextual. */
+const recentGates: { tool: string; at: number }[] = [];
+
+export function approveGate(key: string): void {
+  gateApprovals.set(key, Date.now());
+}
+
+/**
+ * Aprova TODOS os gates que bloquearam recentemente (por OPERAÇÃO, não por
+ * parâmetros exatos — o LLM pode reexecutar com threshold ligeiramente
+ * diferente e isso não deve trancar o usuário em loop de confirmação).
+ */
+export function approveRecentGates(): void {
+  const now = Date.now();
+  for (const g of recentGates) {
+    if (now - g.at <= GATE_TTL_MS) gateApprovals.set('op:' + g.tool, now);
+  }
+  recentGates.length = 0;
+}
+
+function rememberGate(tool: string): void {
+  recentGates.push({ tool, at: Date.now() });
+  if (recentGates.length > 6) recentGates.shift();
+}
+
+export function isGateApproved(key: string, tool?: string): boolean {
+  const now = Date.now();
+  // aprovação por operação (ex.: "remover silêncios" aprovado pelo usuário)
+  if (tool) {
+    const tOp = gateApprovals.get('op:' + tool);
+    if (tOp && now - tOp <= GATE_TTL_MS) return true;
+  }
+  const t = gateApprovals.get(key);
+  if (!t) return false;
+  if (now - t > GATE_TTL_MS) {
+    gateApprovals.delete(key);
+    return false;
+  }
+  return true;
+}
+
+/** chave estável de uma operação de gate (ferramenta + parâmetros essenciais). */
+function gateKeyOf(tool: string, params: Record<string, any>): string {
+  const essence: Record<string, any> = {};
+  for (const k of ['threshold_db', 'min_silence_duration', 'padding_ms', 'speed', 'segments']) {
+    if (params[k] !== undefined) essence[k] = params[k];
+  }
+  return tool + ':' + JSON.stringify(essence);
+}
+
+/** Resposta do usuário parece uma aprovação? (label/texto positivo) */
+export function looksLikeApproval(text: string): boolean {
+  const t = (text || '').toLowerCase().trim();
+  return /^(sim|yes|ok|confirm|aprov|pode prosseg|prosseg|aceler|aplicar|vai|beleza|manda|com certeza|claro)/.test(t) || /^sim[,.\s]/.test(t);
+}
+
+/* ------------------------------------------------------------------ */
+/* Ponte desktop (Electron) — comandos e diálogos                      */
+/* ------------------------------------------------------------------ */
+
+interface DesktopBridge {
+  isDesktop: boolean;
+  runCommand?: (cmd: string, args: string[], opts?: { cwd?: string; timeoutMs?: number }) => Promise<{ code: number; stdout: string; stderr: string; error?: string }>;
+  pickMediaFiles?: () => Promise<{ canceled: boolean; files: { path: string; name: string; size: number }[] }>;
+  readFileAsBase64?: (path: string) => Promise<string>;
+}
+
+function desktopBridge(): DesktopBridge | null {
+  if (typeof window === 'undefined') return null;
+  const b = (window as any).galaxyDesktop;
+  return b && b.isDesktop ? (b as DesktopBridge) : null;
+}
 
 /* ------------------------------------------------------------------ */
 /* Fábrica                                                             */
@@ -79,15 +188,13 @@ export function createToolExecutor(ctx: ToolExecutionContext): ToolExecutor {
         case 'timeline_reorder_clips':
           return reorderClips(ctx, params);
         case 'timeline_remove_silences':
-          return mediaAnalysisRequired(
-            'análise de silêncio (decodificação de áudio)',
-            'O usuário pode cortar manualmente via timeline_split_clip com os timestamps certos.'
-          );
+          return removeSilences(ctx, params);
         case 'timeline_remove_fillers':
-          return mediaAnalysisRequired(
-            'remoção de fillers (transcrição + análise de áudio)',
-            'Solicite os timestamps exatos ao usuário ou use timeline_split_clip manualmente.'
-          );
+          return {
+            ok: false,
+            summary:
+              'Remoção de fillers depende de transcrição palavra por palavra. Rode subtitle_generate_word_sync primeiro; com o alinhamento em mãos, aplique timeline_split_clip nos trechos de filler.',
+          };
         case 'timeline_apply_pacing_curve':
         case 'timeline_apply_speed_ramping':
           return applySpeed(ctx, params);
@@ -96,11 +203,7 @@ export function createToolExecutor(ctx: ToolExecutionContext): ToolExecutor {
         case 'subagent_delegate_task':
           return delegateTask(ctx, params);
         case 'system_run_command':
-          return {
-            ok: false,
-            summary:
-              'Execução de comandos do sistema não está disponível neste ambiente (browser). No app desktop com Electron, use o Terminal CLI integrado.',
-          };
+          return runSystemCommand(ctx, params);
 
         /* ---------------- Animação em código ---------------- */
         case 'code_generate_motion_graphic':
@@ -130,7 +233,7 @@ export function createToolExecutor(ctx: ToolExecutionContext): ToolExecutor {
         case 'visual_add_overlay_sticker':
           return mediaAnalysisRequired(
             'análise visual dos frames (decodificação de vídeo)',
-            'A pré-visualização manual está disponível no palco de preview.'
+            'O preview do stage reproduz a mídia real: posicione o playhead no ponto desejado (seekTo) e inspecione manualmente.'
           );
         case 'visual_apply_punch_in':
           return applyPunchIn(ctx, params);
@@ -145,18 +248,13 @@ export function createToolExecutor(ctx: ToolExecutionContext): ToolExecutor {
         case 'audio_normalize_loudness':
         case 'audio_match_beat_to_cuts':
           return mediaAnalysisRequired(
-            'processamento de áudio (decodificação e análise do sinal)',
-            'As faixas A1/A2 da timeline aceitam anotações manuais de ducking/SFX.'
+            'processamento/render de áudio (mixagem real)',
+            'As faixas A1/A2 da timeline aceitam anotações de ducking/SFX; a mixagem final acontece no export do app desktop.'
           );
 
         /* ---------------- Legendas ---------------- */
         case 'subtitle_generate_word_sync':
-          return delegateTask(ctx, {
-            role: 'audio_transcriber',
-            task: `Gerar alinhamento palavra por palavra do áudio do projeto. Retorne JSON {words:[{w,start,end}]}. Se não houver mídia/transcrição disponível, informe honestamente.`,
-            context: JSON.stringify({ clips: summarizeClips(ctx) }),
-            expected_output_format: 'json',
-          });
+          return generateWordSync(ctx, params);
         case 'subtitle_apply_preset':
         case 'subtitle_highlight_keywords':
         case 'subtitle_insert_retention_emojis':
@@ -176,12 +274,9 @@ export function createToolExecutor(ctx: ToolExecutionContext): ToolExecutor {
         /* ---------------- Mídia ---------------- */
         case 'media_download_from_url':
         case 'media_search_stock_assets':
+          return mediaDownloadOrStock(ctx, toolName);
         case 'media_import_local_folder':
-          return {
-            ok: false,
-            summary:
-              'Download/importação de mídia não está disponível nesta sessão do harness web. Importe os arquivos pelo launcher do projeto (Nova Edição) ou pelo app desktop.',
-          };
+          return importLocalMedia(ctx, params);
 
         /* ---------------- Memória ---------------- */
         case 'memory_write_worklog':
@@ -214,6 +309,7 @@ export function createToolExecutor(ctx: ToolExecutionContext): ToolExecutor {
                 )
               : [],
             allowCustom: params.allow_custom_text !== false,
+            gateKey: typeof params.gate_key === 'string' ? params.gate_key : undefined,
           });
           return { ok: true, summary: 'Pergunta enviada ao usuário. Aguarde a resposta.' };
         case 'session_request_human_review':
@@ -250,7 +346,13 @@ function summarizeClips(ctx: ToolExecutionContext) {
     track: c.trackIndex,
     startSec: c.startSec,
     durationSec: c.durationSec,
+    speed: c.speed,
   }));
+}
+
+/** Resumo da duração total atual da timeline. */
+function totalTimelineDuration(ctx: ToolExecutionContext): number {
+  return ctx.getClips().reduce((acc, c) => Math.max(acc, c.startSec + c.durationSec), 0);
 }
 
 function splitClip(ctx: ToolExecutionContext, params: Record<string, any>): ToolExecutionResult {
@@ -291,17 +393,10 @@ function reorderClips(ctx: ToolExecutionContext, params: Record<string, any>): T
   const clips = [...ctx.getClips()];
   const byId = new Map(clips.map((c) => [c.id, c]));
 
-  // re-arruma track 0 (ou todos os clipes mencionados) sequencialmente
-  let cursor = 0;
-  for (const c of clips) {
-    if (!order.includes(c.id)) continue;
-    cursor = Math.max(cursor, c.startSec);
-  }
-  cursor = clips
-    .filter((c) => order.includes(c.id))
-    .reduce((acc, c) => Math.max(acc, c.startSec), 0);
-  // simplificação: reordena no bloco dos clipes mencionados
   const mentioned = order.map((id) => byId.get(id)).filter(Boolean) as TimelineClipLite[];
+  if (mentioned.length !== order.length) {
+    return { ok: false, summary: 'Um ou mais ids de clipe não existem na timeline.' };
+  }
   let start = Math.min(...mentioned.map((c) => c.startSec));
   const others = clips.filter((c) => !order.includes(c.id));
 
@@ -317,20 +412,183 @@ function reorderClips(ctx: ToolExecutionContext, params: Record<string, any>): T
   return { ok: true, summary: `Ordem aplicada: ${order.join(' → ')}.` };
 }
 
+/**
+ * Remoção de silêncios REAL: decodifica o áudio do arquivo original
+ * (WebAudio) e reconstrói o clipe mantendo apenas os segmentos de fala.
+ */
+async function removeSilences(ctx: ToolExecutionContext, params: Record<string, any>): Promise<ToolExecutionResult> {
+  const clips = ctx.getClips();
+  const target =
+    (params.clip_id && clips.find((c) => c.id === params.clip_id)) ||
+    clips.find((c) => c.trackIndex === 0 && c.mediaUrl) ||
+    clips.find((c) => c.trackIndex === 0);
+
+  if (!target) {
+    return { ok: false, summary: 'Nenhum clipe de vídeo na timeline para analisar. Importe mídia primeiro (aba Mídia ou launcher).' };
+  }
+  if (!target.mediaUrl) {
+    return {
+      ok: false,
+      summary:
+        'O clipe não tem arquivo de mídia associado nesta sessão (timeline estrutural). Importe o arquivo pela aba Mídia para eu poder decodificar o áudio.',
+    };
+  }
+
+  const file = getRegisteredFile(target.mediaUrl);
+  if (!file) {
+    return {
+      ok: false,
+      summary: 'O arquivo original desta mídia não está mais em memória (sessão recarregada). Reimporte pela aba Mídia.',
+    };
+  }
+
+  ctx.log(`decodificando áudio de "${file.name}" (${(file.size / 1024 / 1024).toFixed(1)} MB)…`);
+  const analysis = await analyzeSilences(file, {
+    thresholdDb: Number(params.threshold_db ?? -32),
+    minSilenceSec: Number(params.min_silence_duration ?? 0.35),
+    paddingSec: Number(params.padding_ms ?? 80) / 1000,
+  });
+
+  if (!analysis.ok) {
+    return { ok: false, summary: `Análise de áudio falhou: ${analysis.error}` };
+  }
+
+  const speechSegments = analysis.segments.filter((s: AudioSegment) => s.speech);
+  if (speechSegments.length === 0) {
+    return { ok: false, summary: 'Nenhuma fala detectada no arquivo (tudo é silêncio abaixo do threshold). Nada foi alterado.' };
+  }
+
+  const removedSec = analysis.durationSec - speechSegments.reduce((a, s) => a + (s.end - s.start), 0);
+  const removedPct = (removedSec / analysis.durationSec) * 100;
+
+  // mutação destrutiva abrangente exige confirmação explícita
+  if (removedPct > 20 && params.confirmed !== true) {
+    const gk = gateKeyOf('timeline_remove_silences', params);
+    if (isGateApproved(gk, 'timeline_remove_silences')) {
+      ctx.log('confirmação prévia do usuário aplicada (gate)');
+    } else {
+      rememberGate('timeline_remove_silences');
+      return {
+        ok: false,
+        summary: `A remoção de silêncios descartaria ${removedPct.toFixed(0)}% da duração total (${removedSec.toFixed(1)}s de ${analysis.durationSec.toFixed(1)}s). Pergunte ao usuário com session_ask_clarification (inclua gate_key: "${gk}") e, quando ele responder SIM, reexecute esta MESMA ferramenta com os MESMOS parâmetros + confirmed: true.`,
+      };
+    }
+  }
+
+  // aplica: clipe alvo vira uma sequência de clipes (um por segmento de fala)
+  const others = clips.filter((c) => c.id !== target.id);
+  let cursor = target.startSec;
+  const newClips: TimelineClipLite[] = speechSegments.map((seg, i) => {
+    const dur = seg.end - seg.start;
+    const nc: TimelineClipLite = {
+      ...target,
+      id: `${target.id}_s${i}_${Date.now().toString(36).slice(-4)}`,
+      name: `${target.name} · fala ${i + 1}`,
+      startSec: cursor,
+      durationSec: dur,
+      notes: `keep ${seg.start.toFixed(2)}s–${seg.end.toFixed(2)}s do original`,
+    };
+    cursor += dur;
+    return nc;
+  });
+
+  ctx.setClips([...others, ...newClips]);
+  worklogManager.logDecision(
+    'timeline_remove_silences',
+    `${speechSegments.length} segmentos de fala mantidos; ${removedSec.toFixed(1)}s de silêncio removidos (${removedPct.toFixed(0)}%)`
+  );
+
+  return {
+    ok: true,
+    summary: `Silêncios removidos: ${speechSegments.length} segmentos de fala mantidos, ${removedSec.toFixed(1)}s cortados (${removedPct.toFixed(0)}% de ${analysis.durationSec.toFixed(1)}s). Duração da fala: ${speechSegments.reduce((a, s) => a + (s.end - s.start), 0).toFixed(1)}s.`,
+    data: {
+      segments: speechSegments.map((s) => ({ start: Number(s.start.toFixed(3)), end: Number(s.end.toFixed(3)) })),
+      removedSec: Number(removedSec.toFixed(2)),
+      originalDurationSec: Number(analysis.durationSec.toFixed(2)),
+    },
+  };
+}
+
 function applySpeed(ctx: ToolExecutionContext, params: Record<string, any>): ToolExecutionResult {
   const clips = [...ctx.getClips()];
+
+  // pacing curve por SEGMENTOS: [{start_sec, end_sec, speed}] sobre a track V1
+  const segments: { start: number; end: number; speed: number }[] = params.segments || [];
+  if (Array.isArray(segments) && segments.length > 0 && !params.clip_id) {
+    const v1 = clips.filter((c) => c.trackIndex === 0).sort((a, b) => a.startSec - b.startSec);
+    const out: TimelineClipLite[] = clips.filter((c) => c.trackIndex !== 0);
+
+    for (const clip of v1) {
+      const clipEnd = clip.startSec + clip.durationSec;
+      // fatia o clipe nos pontos onde a curva muda
+      const bounds = new Set<number>([clip.startSec, clipEnd]);
+      for (const seg of segments) {
+        if (seg.start > clip.startSec && seg.start < clipEnd) bounds.add(seg.start);
+        if (seg.end > clip.startSec && seg.end < clipEnd) bounds.add(seg.end);
+      }
+      const points = [...bounds].sort((a, b) => a - b);
+      for (let i = 0; i < points.length - 1; i++) {
+        const s = points[i];
+        const e = points[i + 1];
+        const mid = (s + e) / 2;
+        const seg = segments.find((sg) => mid >= sg.start && mid < sg.end);
+        const speed = seg ? Number(seg.speed) : clip.speed || 1;
+        const rawDur = (e - s) * (clip.speed || 1); // duração no material original
+        out.push({
+          ...clip,
+          id: `${clip.id}_p${i}_${Date.now().toString(36).slice(-4)}`,
+          startSec: s,
+          durationSec: rawDur / speed,
+          speed,
+          notes: speed !== 1 ? `pacing ${speed}x` : clip.notes,
+        });
+      }
+    }
+
+    out.sort((a, b) => a.startSec - b.startSec);
+    ctx.setClips(out);
+    worklogManager.logDecision('timeline_apply_pacing_curve', `Curva de cadência em ${segments.length} segmentos`);
+    return {
+      ok: true,
+      summary: `Curva de cadência aplicada em ${segments.length} segmentos da track V1.`,
+    };
+  }
+
+  // speed único: alvo específico OU track inteira (esta exige confirmação)
   const target = params.clip_id ? clips.filter((c) => c.id === params.clip_id) : clips.filter((c) => c.trackIndex === 0);
   if (target.length === 0) return { ok: false, summary: 'Nenhum clipe alvo encontrado.' };
 
   const speed = Number(params.speed || params.speed_factor || 1.5);
+  // sem clip_id = intenção explícita de acelerar a TRACK INTEIRA — sempre abrangente,
+  // mesmo que exista um único clipe (1 clipe que cobre a timeline é o vídeo todo)
+  const isWholeTrack = !params.clip_id;
+
+  if (isWholeTrack && params.confirmed !== true) {
+    const gk = gateKeyOf('timeline_apply_speed_ramping', { speed });
+    if (isGateApproved(gk, 'timeline_apply_speed_ramping')) {
+      ctx.log('confirmação prévia do usuário aplicada (gate)');
+    } else {
+      rememberGate('timeline_apply_speed_ramping');
+      return {
+        ok: false,
+        summary: `Você está prestes a aplicar ${speed}x em TODOS os ${target.length} clipe(s) da track principal — isso acelera o vídeo inteiro, inclusive os melhores momentos. Pergunte ao usuário com session_ask_clarification (inclua gate_key: "${gk}") e, quando ele responder SIM, reexecute com confirmed: true. Alternativa: use segments:[{start_sec,end_sec,speed}] para uma curva de cadência seletiva.`,
+      };
+    }
+  }
+
+  const durBefore = totalTimelineDuration(ctx);
   for (const c of target) {
     c.speed = speed;
     c.durationSec = c.durationSec / speed;
   }
   ctx.setClips([...clips]);
-  worklogManager.logDecision('timeline_apply_speed_ramping', `Speed ${speed}x em ${target.length} clipe(s)`);
+  worklogManager.logDecision('timeline_apply_speed_ramping', `Speed ${speed}x em ${target.length} clipe(s)${isWholeTrack ? ' (confirmado pelo usuário)' : ''}`);
 
-  return { ok: true, summary: `Velocidade ${speed}x aplicada em ${target.length} clipe(s).` };
+  const durAfter = totalTimelineDuration(ctx);
+  return {
+    ok: true,
+    summary: `Velocidade ${speed}x aplicada em ${target.length} clipe(s). Duração total: ${durBefore.toFixed(1)}s → ${durAfter.toFixed(1)}s.`,
+  };
 }
 
 function applyPunchIn(ctx: ToolExecutionContext, params: Record<string, any>): ToolExecutionResult {
@@ -428,6 +686,120 @@ async function delegateTask(ctx: ToolExecutionContext, params: Record<string, an
   } catch (e: any) {
     return { ok: false, summary: `Falha ao delegar para ${role}: ${e?.message || e}` };
   }
+}
+
+/** Executa comandos LOCAIS de verdade — apenas no app desktop (ponte IPC com whitelist). */
+async function runSystemCommand(ctx: ToolExecutionContext, params: Record<string, any>): Promise<ToolExecutionResult> {
+  const bridge = desktopBridge();
+  const raw: string = String(params.command || '').trim();
+  if (!raw) return { ok: false, summary: 'Informe o comando em params.command.' };
+
+  if (!bridge?.runCommand) {
+    return {
+      ok: false,
+      summary:
+        'Comandos do sistema só rodam no app desktop (Electron). No navegador, sem shell disponível — exporte/execut o equivalante pela UI. FFmpeg/ytgrap/ollama ficam disponíveis no desktop.',
+    };
+  }
+
+  const parts = raw.split(/\s+/);
+  const cmd = parts[0];
+  const args = parts.slice(1);
+  ctx.log(`$ ${raw}`);
+  const res = await bridge.runCommand(cmd, args, { timeoutMs: Number(params.timeout_ms ?? 60000) });
+
+  if (res.error) {
+    return { ok: false, summary: `Falha ao executar: ${res.error}` };
+  }
+  const out = `${res.stdout || ''}${res.stderr ? `\n[stderr]\n${res.stderr}` : ''}`.trim();
+  return {
+    ok: res.code === 0,
+    summary: res.code === 0 ? `Comando concluído (exit 0).` : `Comando saiu com código ${res.code}.`,
+    data: { code: res.code, output: out.slice(0, 8000) },
+  };
+}
+
+/** Importa mídia da máquina do usuário — desktop com diálogo nativo; web orienta. */
+async function importLocalMedia(ctx: ToolExecutionContext, params: Record<string, any>): Promise<ToolExecutionResult> {
+  const bridge = desktopBridge();
+
+  if (bridge?.pickMediaFiles) {
+    const res = await bridge.pickMediaFiles();
+    if (res.canceled || !res.files?.length) {
+      return { ok: false, summary: 'Importação cancelada pelo usuário (nenhum arquivo escolhido).' };
+    }
+    if (!ctx.addMedia) {
+      return { ok: false, summary: 'Biblioteca de mídia não disponível nesta sessão.' };
+    }
+    const items: LauncherMediaItem[] = res.files.map((f) => ({
+      name: f.name,
+      size: f.size,
+      type: 'local-file',
+      kind: 'video',
+      localPath: f.path,
+    }));
+    ctx.addMedia(items);
+    worklogManager.logDecision('media_import_local_folder', `${items.length} arquivo(s) importado(s) via diálogo nativo`);
+    return {
+      ok: true,
+      summary: `${items.length} arquivo(s) importado(s) para a biblioteca de mídia do projeto.`,
+      data: { files: items.map((i) => i.name) },
+    };
+  }
+
+  return {
+    ok: false,
+    summary:
+      'Na versão web, o agente não acessa o sistema de arquivos. Importe pela aba Mídia (botão "Adicionar mídias") — os arquivos entram na mesma biblioteca que eu vejo.',
+  };
+}
+
+async function mediaDownloadOrStock(ctx: ToolExecutionContext, toolName: string): Promise<ToolExecutionResult> {
+  const bridge = desktopBridge();
+  if (bridge?.runCommand) {
+    // desktop: ytgrap e wget/curl podem estar disponíveis
+    return {
+      ok: false,
+      summary: `Para downloads no desktop, prefiro system_run_command com o binário instalado (ex.: ytgrap). Forneça a URL e eu monto o comando.`,
+    };
+  }
+  return {
+    ok: false,
+    summary: `Download de mídia não está disponível nesta sessão do harness web. Importe pela aba Mídia ou pelo launcher.`,
+  };
+}
+
+/** Alinhamento palavra por palavra — real quando há áudio decodificável, senão sub-agente com contexto. */
+async function generateWordSync(ctx: ToolExecutionContext, params: Record<string, any>): Promise<ToolExecutionResult> {
+  const clips = ctx.getClips();
+  const target = clips.find((c) => c.trackIndex === 0 && c.mediaUrl);
+  const file = target ? getRegisteredFile(target.mediaUrl!) : undefined;
+
+  if (!file) {
+    // sem áudio em memória: delega para o sub-agente com contexto honesto
+    return delegateTask(ctx, {
+      role: 'audio_transcriber',
+      task: 'Gerar alinhamento palavra por palavra do áudio do projeto. Retorne JSON {words:[{w,start,end}]}. Se não houver mídia/transcrição disponível, informe honestamente.',
+      context: JSON.stringify({ clips: summarizeClips(ctx) }),
+      expected_output_format: 'json',
+    });
+  }
+
+  // com áudio em memória: extraímos os segmentos de fala reais (limitação honesta:
+  // sem modelo de ASR local, entregamos os limites de fala; o texto vem do sub-agente)
+  ctx.log(`analisando fala de "${file.name}"…`);
+  const analysis = await analyzeSilences(file, { thresholdDb: -35, minSilenceSec: 0.25, paddingSec: 0.05 });
+  if (!analysis.ok) {
+    return { ok: false, summary: `Não consegui decodificar o áudio: ${analysis.error}` };
+  }
+  const speech = analysis.segments.filter((s) => s.speech);
+  return {
+    ok: true,
+    summary: `Detecção de fala concluída: ${speech.length} blocos de fala em ${analysis.durationSec.toFixed(1)}s. IMPORTANTE: transcrição palavra por palavra exige ASR — no app desktop rode Whisper via system_run_command; aqui entreguei os limites reais de cada bloco.`,
+    data: {
+      speechBlocks: speech.map((s) => ({ start: Number(s.start.toFixed(2)), end: Number(s.end.toFixed(2)) })),
+    },
+  };
 }
 
 function subtitleNotImplemented(toolName: string): ToolExecutionResult {
