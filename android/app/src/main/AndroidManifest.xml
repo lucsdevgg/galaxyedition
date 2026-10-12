@@ -34,5 +34,12 @@
             </intent-filter>
         </activity>
 
+        <!-- v1.6.0: relatório de erros visível — o app nunca fecha sem explicar -->
+        <activity
+            android:name=".CrashActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.GalaxyCut" />
+
     </application>
 </manifest>

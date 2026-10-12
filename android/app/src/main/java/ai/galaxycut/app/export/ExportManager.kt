@@ -75,8 +75,12 @@ object ExportManager {
             } catch (e: NativeExport.CancelledException) {
                 statusText = ctx.getString(R.string.export_cancelled)
                 out.delete()
-            } catch (e: Exception) {
-                lastError = e.message ?: e.toString()
+            } catch (e: Throwable) {
+                // v1.6.0: captura Throwable (inclui OutOfMemoryError) — export
+                // com memória cheia mostra mensagem em vez de fechar o app
+                lastError = if (e is OutOfMemoryError)
+                    "memória insuficiente para esta resolução — tente 720p"
+                else e.message ?: e.toString()
                 statusText = ctx.getString(R.string.export_error, lastError)
                 out.delete()
             } finally {

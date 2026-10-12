@@ -155,6 +155,107 @@ object AudioPipeline {
         return Pcm(out)
     }
 
+    /**
+     * v1.6.0 — codificador AAC em streaming: recebe janelas de PCM
+     * (memória constante ~30 s) em vez de um master gigante. Vídeos longos
+     * não estouram mais memória (causa de OutOfMemoryError no export).
+     */
+    class AacStreamWriter(private val outFile: File) {
+        private val codec: MediaCodec
+        private val muxer: MediaMuxer
+        private val info = MediaCodec.BufferInfo()
+        private var trackIdx = -1
+        private var started = false
+        private var ptsUs = 0L
+        private var closed = false
+
+        init {
+            val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, TARGET_SR, TARGET_CH).apply {
+                setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
+                setInteger(MediaFormat.KEY_BIT_RATE, 128_000)
+                setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 65536)
+            }
+            codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
+            codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            codec.start()
+            muxer = MediaMuxer(outFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        }
+
+        /** Envia uma janela de PCM 48k estéreo intercalado. */
+        fun feed(pcm: FloatArray) {
+            if (closed || pcm.isEmpty()) return
+            var inPos = 0
+            val samplesPerChunk = 4096
+            while (inPos < pcm.size) {
+                val inIdx = codec.dequeueInputBuffer(10_000)
+                if (inIdx < 0) { drain(endOfStream = false); continue }
+                val buf = codec.getInputBuffer(inIdx) ?: continue
+                buf.clear()
+                val nCh = minOf(samplesPerChunk * 2, pcm.size - inPos)
+                val sb = buf.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+                val shorts = ShortArray(nCh)
+                for (i in 0 until nCh) {
+                    val v = (pcm[inPos + i] * 32767f).toInt().coerceIn(-32768, 32767)
+                    shorts[i] = v.toShort()
+                }
+                sb.put(shorts)
+                codec.queueInputBuffer(inIdx, 0, nCh * 2, ptsUs, 0)
+                ptsUs += (nCh / 2 * 1_000_000L) / TARGET_SR
+                inPos += nCh
+                drain(endOfStream = false)
+            }
+        }
+
+        /** Fecha: EOS + drain + muxer.stop(). Devolve true se o arquivo é válido. */
+        fun close(): Boolean {
+            if (closed) return false
+            closed = true
+            return try {
+                val inIdx = codec.dequeueInputBuffer(10_000)
+                if (inIdx >= 0) codec.queueInputBuffer(inIdx, 0, 0, ptsUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                drain(endOfStream = true)
+                runCatching { codec.stop() }
+                muxer.stop()
+                outFile.exists() && outFile.length() > 0
+            } catch (e: Exception) {
+                runCatching { outFile.delete() }
+                false
+            } finally {
+                runCatching { codec.release() }
+                runCatching { muxer.release() }
+            }
+        }
+
+        fun abort() {
+            if (closed) return
+            closed = true
+            runCatching { outFile.delete() }
+            runCatching { codec.stop(); codec.release() }
+            runCatching { muxer.stop(); muxer.release() }
+        }
+
+        private fun drain(endOfStream: Boolean) {
+            while (true) {
+                val outIdx = codec.dequeueOutputBuffer(info, if (endOfStream) 50_000 else 0)
+                when {
+                    outIdx >= 0 -> {
+                        val chunk = codec.getOutputBuffer(outIdx) ?: continue
+                        if (info.size > 0 && trackIdx >= 0 && started) {
+                            muxer.writeSampleData(trackIdx, chunk, info)
+                        }
+                        codec.releaseOutputBuffer(outIdx, false)
+                        if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return
+                    }
+                    outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                        trackIdx = muxer.addTrack(codec.outputFormat)
+                        muxer.start(); started = true
+                    }
+                    else -> if (!endOfStream) return
+                }
+            }
+        }
+    }
+
     /** Codifica PCM 48k estéreo → AAC num arquivo .m4a. Devolve null se falhar. */
     fun encodeAac(pcm: FloatArray, outFile: File): File? {
         if (pcm.isEmpty()) return null

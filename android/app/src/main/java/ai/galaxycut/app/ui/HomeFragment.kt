@@ -1,10 +1,13 @@
 package ai.galaxycut.app.ui
 
+import ai.galaxycut.app.BuildConfig
 import ai.galaxycut.app.MainActivity
 import ai.galaxycut.app.R
 import ai.galaxycut.app.databinding.ItemCardBinding
 import ai.galaxycut.app.editor.Project
 import ai.galaxycut.app.editor.ProjectStore
+import ai.galaxycut.app.util.Safe
+import ai.galaxycut.app.util.safeClick
 import android.app.AlertDialog
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -33,19 +36,26 @@ class HomeFragment : Fragment() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        b.btnNewProject.setOnClickListener { askNewProject() }
-        b.projectsList.layoutManager = LinearLayoutManager(requireContext())
-        refresh()
+        // v1.6.0: setup protegido — erro aqui não derruba o app
+        Safe.run("home-setup") {
+            b.txtHomeVersion.text = getString(R.string.home_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
+            b.btnNewProject.safeClick { askNewProject() }
+            b.projectsList.layoutManager = LinearLayoutManager(requireContext())
+            refresh()
+        }
     }
 
     fun refresh() {
-        val projects = ProjectStore.listProjects()
-        b.emptyProjects.visibility = if (projects.isEmpty()) View.VISIBLE else View.GONE
-        b.projectsList.adapter = ProjectsAdapter(projects)
+        val projects = Safe.run("list-projects") { ProjectStore.listProjects() } ?: emptyList()
+        if (_b == null) return
+        Safe.run("home-refresh") {
+            b.emptyProjects.visibility = if (projects.isEmpty()) View.VISIBLE else View.GONE
+            b.projectsList.adapter = ProjectsAdapter(projects)
+        }
     }
 
     private fun askNewProject() {
-        val ctx = requireContext()
+        val ctx = context ?: return
         val input = EditText(ctx).apply { hint = getString(R.string.project_name_hint) }
         val pad = (16 * resources.displayMetrics.density).toInt()
         val wrap = FrameLayout(ctx).apply { setPadding(pad, pad, pad, 0); addView(input) }
@@ -53,17 +63,23 @@ class HomeFragment : Fragment() {
             .setTitle(R.string.new_project)
             .setView(wrap)
             .setPositiveButton(R.string.ok) { _, _ ->
-                val name = input.text.toString().ifBlank { "Projeto ${SimpleDateFormat("yyyyMMdd-HHmm", Locale.getDefault()).format(Date())}" }
-                val p = ProjectStore.create(name)
-                EditorState.current = p
-                (activity as? MainActivity)?.openTab(R.id.nav_editor)
+                // v1.6.0: criação + navegação protegidas — era o caminho que
+                // o usuário relatava crashar ao abrir um novo projeto
+                Safe.run("new-project") {
+                    val name = input.text.toString().ifBlank {
+                        "Projeto ${SimpleDateFormat("yyyyMMdd-HHmm", Locale.getDefault()).format(Date())}"
+                    }
+                    val p = ProjectStore.create(name)
+                    EditorState.current = p
+                    (activity as? MainActivity)?.openTab(R.id.nav_editor)
+                }
             }
             .setNegativeButton(R.string.cancel, null)
             .show()
     }
 
     private fun rename(p: Project) {
-        val ctx = requireContext()
+        val ctx = context ?: return
         val input = EditText(ctx).apply { setText(p.name) }
         val pad = (16 * resources.displayMetrics.density).toInt()
         val wrap = FrameLayout(ctx).apply { setPadding(pad, pad, pad, 0); addView(input) }
@@ -71,9 +87,11 @@ class HomeFragment : Fragment() {
             .setTitle(R.string.rename)
             .setView(wrap)
             .setPositiveButton(R.string.ok) { _, _ ->
-                p.name = input.text.toString().ifBlank { p.name }
-                ProjectStore.save(p)
-                refresh()
+                Safe.run("rename") {
+                    p.name = input.text.toString().ifBlank { p.name }
+                    ProjectStore.save(p)
+                    refresh()
+                }
             }
             .setNegativeButton(R.string.cancel, null)
             .show()
@@ -91,30 +109,34 @@ class HomeFragment : Fragment() {
 
         override fun onBindViewHolder(h: VH, pos: Int) {
             val p = items[pos]
-            h.vb.itemTitle.text = p.name
-            h.vb.itemSubtitle.text = "${dateFormat.format(Date(p.createdAt))} · ${p.clips.size} clipes · ${p.durationMs() / 1000}s"
-            h.vb.itemMeta.text = if (p.width >= p.height) "${p.width}×${p.height}" else "${p.width}×${p.height} · ${p.fps}fps"
-            h.vb.itemAction.text = getString(R.string.open)
-            h.vb.itemAction.setOnClickListener {
-                EditorState.current = p
-                (activity as? MainActivity)?.openTab(R.id.nav_editor)
-            }
-            h.vb.root.setOnLongClickListener {
-                val options = arrayOf(getString(R.string.rename), getString(R.string.delete))
-                AlertDialog.Builder(requireContext(), com.google.android.material.R.style.ThemeOverlay_Material3_Dialog_Alert)
-                    .setTitle(p.name)
-                    .setItems(options) { _, which ->
-                        if (which == 0) rename(p) else {
-                            AlertDialog.Builder(requireContext(), com.google.android.material.R.style.ThemeOverlay_Material3_Dialog_Alert)
-                                .setTitle(getString(R.string.delete))
-                                .setMessage(p.name)
-                                .setPositiveButton(R.string.ok) { _, _ -> ProjectStore.delete(p); refresh() }
-                                .setNegativeButton(R.string.cancel, null)
-                                .show()
+            Safe.run("bind-project") {
+                h.vb.itemTitle.text = p.name
+                h.vb.itemSubtitle.text = "${dateFormat.format(Date(p.createdAt))} · ${p.clips.size} clipes · ${p.durationMs() / 1000}s"
+                h.vb.itemMeta.text = if (p.width >= p.height) "${p.width}×${p.height}" else "${p.width}×${p.height} · ${p.fps}fps"
+                h.vb.itemAction.text = getString(R.string.open)
+                h.vb.itemAction.safeClick {
+                    EditorState.current = p
+                    (activity as? MainActivity)?.openTab(R.id.nav_editor)
+                }
+                h.vb.root.setOnLongClickListener {
+                    val options = arrayOf(getString(R.string.rename), getString(R.string.delete))
+                    AlertDialog.Builder(requireContext(), com.google.android.material.R.style.ThemeOverlay_Material3_Dialog_Alert)
+                        .setTitle(p.name)
+                        .setItems(options) { _, which ->
+                            if (which == 0) rename(p) else {
+                                AlertDialog.Builder(requireContext(), com.google.android.material.R.style.ThemeOverlay_Material3_Dialog_Alert)
+                                    .setTitle(getString(R.string.delete))
+                                    .setMessage(p.name)
+                                    .setPositiveButton(R.string.ok) { _, _ ->
+                                        Safe.run("delete-project") { ProjectStore.delete(p); refresh() }
+                                    }
+                                    .setNegativeButton(R.string.cancel, null)
+                                    .show()
+                            }
                         }
-                    }
-                    .show()
-                true
+                        .show()
+                    true
+                }
             }
         }
     }

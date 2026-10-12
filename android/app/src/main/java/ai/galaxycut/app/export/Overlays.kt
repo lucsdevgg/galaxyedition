@@ -28,7 +28,10 @@ object Overlays {
         for (c in project.overlayClips()) {
             if (tMs < c.startMs || tMs >= c.endMs) continue
             val local = tMs - c.startMs
-            val alpha = (255 * minOf(local / 300f, c.durationMs.toFloat() - local / 300f).coerceIn(0f, 1f)).toInt()
+            // fade 300ms entrada/saída (mesma fórmula do OverlayLayer do preview)
+            val fadeIn = local / 300f
+            val fadeOut = (c.durationMs - local) / 300f
+            val alpha = (255 * minOf(fadeIn, fadeOut).coerceIn(0f, 1f)).toInt()
             if (alpha <= 0) continue
             val (nx, ny) = normalizedPos(c, project, local)
             when (c.kind) {

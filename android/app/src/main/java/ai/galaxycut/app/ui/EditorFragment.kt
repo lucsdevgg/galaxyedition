@@ -1,8 +1,11 @@
 package ai.galaxycut.app.ui
 
+import ai.galaxycut.app.GalaxyCutApp
 import ai.galaxycut.app.MainActivity
 import ai.galaxycut.app.R
 import ai.galaxycut.app.databinding.FragmentEditorBinding
+import ai.galaxycut.app.util.Safe
+import ai.galaxycut.app.util.safeClick
 import ai.galaxycut.app.editor.Clip
 import ai.galaxycut.app.editor.ClipKind
 import ai.galaxycut.app.editor.MediaLibrary
@@ -102,6 +105,7 @@ class EditorFragment : Fragment() {
         override fun run() {
             val p = project ?: return
             val pv = preview ?: return
+            if (_b == null) return  // v1.6.0: view destruída — para o loop
             if (pv.playing) {
                 val t = pv.tick(playheadMs)
                 if (t != null && t > playheadMs) setPlayhead(min(t, p.durationMs()))
@@ -121,7 +125,8 @@ class EditorFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         project = EditorState.current
-        setupUi()
+        // v1.6.0: qualquer erro aqui vira tela de erro, não crash
+        Safe.run("editor-setup") { setupUi() }
         main.post(tick)
     }
 
@@ -166,12 +171,12 @@ class EditorFragment : Fragment() {
             }
         }
 
-        b.btnPlay.setOnClickListener { togglePlay() }
-        b.btnAddMedia.setOnClickListener { pickMedia() }
-        b.btnExport.setOnClickListener { askExport() }
-        b.btnSplit.setOnClickListener { splitSelected() }
-        b.btnDelete.setOnClickListener { deleteSelected() }
-        b.btnUndo.setOnClickListener { toast("Desfazer: histórico simplificado — use apagar/ajustar") }
+        b.btnPlay.safeClick { togglePlay() }
+        b.btnAddMedia.safeClick { pickMedia() }
+        b.btnExport.safeClick { askExport() }
+        b.btnSplit.safeClick { splitSelected() }
+        b.btnDelete.safeClick { deleteSelected() }
+        b.btnUndo.safeClick { toast("Desfazer: histórico simplificado — use apagar/ajustar") }
 
         buildToolsRow()
         buildMediaStrip()
@@ -180,14 +185,16 @@ class EditorFragment : Fragment() {
     private fun refreshProjectUi() {
         val p = project
         if (p == null) return
-        if (b.editorBody.visibility == View.GONE) {
-            setupUi()
+        Safe.run("editor-refresh") {
+            if (b.editorBody.visibility == View.GONE) {
+                setupUi()
+            }
+            b.editorTitle.text = p.name
+            b.timeline.project = p
+            preview?.setProject(p)
+            buildMediaStrip()
+            b.timeline.invalidate()
         }
-        b.editorTitle.text = p.name
-        b.timeline.project = p
-        preview?.setProject(p)
-        buildMediaStrip()
-        b.timeline.invalidate()
     }
 
     private fun buildToolsRow() {
@@ -218,7 +225,7 @@ class EditorFragment : Fragment() {
                 background = ContextCompat.getDrawable(requireContext(), R.drawable.ic_nav_settings) // placeholder bg
                 background = null
                 setColorFilter(Color.argb(255, 200, 210, 255))
-                setOnClickListener { action() }
+                setOnClickListener { Safe.run("tool") { action() } }
                 layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
             }
             val tv = TextView(requireContext()).apply {
@@ -251,16 +258,35 @@ class EditorFragment : Fragment() {
                 layoutParams = LinearLayout.LayoutParams(dp(64), dp(64)).apply { marginEnd = dp(8) }
                 setBackgroundColor(Color.argb(255, 30, 33, 48))
             }
-            val bmp = if (asset.kind == ClipKind.AUDIO) null else MediaLibrary.thumbnail(asset, 1000, 128)
             val iv = ImageButton(requireContext()).apply {
-                if (bmp != null) setImageBitmap(bmp) else setImageResource(R.drawable.ic_movie)
-                setColorFilter(if (bmp == null) Color.WHITE else Color.TRANSPARENT)
+                if (asset.kind == ClipKind.AUDIO) {
+                    setImageResource(R.drawable.ic_movie)
+                    setColorFilter(Color.WHITE)
+                } else {
+                    setImageResource(R.drawable.ic_movie)
+                    setColorFilter(Color.argb(120, 255, 255, 255))
+                }
                 scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
-                setOnClickListener { addAssetToTimeline(asset) }
+                setOnClickListener { Safe.run("add-asset") { addAssetToTimeline(asset) } }
                 layoutParams = FrameLayout.LayoutParams(dp(64), dp(64))
             }
             frame.addView(iv)
             strip.addView(frame)
+            // v1.6.0: miniatura gerada em background — MediaMetadataRetriever
+            // na main thread congelava a UI (ANR = "app travou/fechou")
+            if (asset.kind != ClipKind.AUDIO) {
+                Thread {
+                    val bmp = runCatching { MediaLibrary.thumbnail(asset, 1000, 128) }.getOrNull()
+                    if (bmp != null) main.post {
+                        if (_b != null && p.assets.contains(asset)) {
+                            runCatching {
+                                iv.setImageBitmap(bmp)
+                                iv.setColorFilter(Color.TRANSPARENT)
+                            }
+                        }
+                    }
+                }.start()
+            }
         }
     }
 
@@ -271,11 +297,32 @@ class EditorFragment : Fragment() {
 
     private fun importUri(uri: Uri) {
         val p = project ?: return
-        val asset = MediaLibrary.import(requireContext(), p, uri)
-        if (asset == null) toast("Formato não suportado") else {
-            addAssetToTimeline(asset)
-            buildMediaStrip()
+        val ctx = context ?: return
+        // v1.6.0: importação em background com progresso — a cópia do vídeo
+        // inteiro na main thread congelava o app (ANR) em vídeos grandes
+        val cancelled = arrayOf(false)
+        val wait = Safe.run("import-dialog") {
+            AlertDialog.Builder(ctx, com.google.android.material.R.style.ThemeOverlay_Material3_Dialog_Alert)
+                .setTitle(getString(R.string.add_media))
+                .setMessage(getString(R.string.importing_media))
+                .setOnCancelListener { cancelled[0] = true }
+                .setCancelable(true)
+                .show()
         }
+        Thread {
+            val asset = runCatching { MediaLibrary.import(ctx, p, uri) }.getOrNull()
+            main.post {
+                runCatching { wait?.dismiss() }
+                if (_b == null || !isAdded) return@post
+                if (cancelled[0]) return@post
+                if (asset == null) {
+                    toast(getString(R.string.media_unsupported))
+                } else {
+                    addAssetToTimeline(asset)
+                    buildMediaStrip()
+                }
+            }
+        }.start()
     }
 
     private fun addAssetToTimeline(asset: ai.galaxycut.app.editor.MediaAsset) {
@@ -310,7 +357,10 @@ class EditorFragment : Fragment() {
 
     private fun importSubtitle(uri: Uri) {
         val p = project ?: return
-        val text = requireContext().contentResolver.openInputStream(uri)?.bufferedReader()?.readText()
+        val ctx = context ?: return
+        val text = Safe.run("sub-read") {
+            ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.readText()
+        }
         if (text.isNullOrBlank()) return
         // feature 4: TXT, SRT e VTT — detecção automática
         val cues: List<ai.galaxycut.app.subtitle.Cue> = if (SubtitleTxt.looksLikeTxt(text)) {
@@ -332,7 +382,7 @@ class EditorFragment : Fragment() {
         }
         save()
         toast(getString(R.string.subtitle_imported, cues.size))
-        showSubtitleActions(cues)
+        Safe.run("sub-actions") { showSubtitleActions(cues) }
     }
 
     /** Feature 11 — ações de legenda: corrigir, traduzir, exportar. */
@@ -366,7 +416,7 @@ class EditorFragment : Fragment() {
                 startMs = cue.startMs, durationMs = (cue.endMs - cue.startMs).coerceAtLeast(300), text = cue.text))
         }
         save()
-        b.overlayLayer.invalidate()
+        _b?.overlayLayer?.invalidate()
         toast("Legendas corrigidas (${fixed.size})")
     }
 
@@ -397,6 +447,7 @@ class EditorFragment : Fragment() {
         lifecycleScope.launch(Dispatchers.IO) {
             val res = Translation.translateCues(cues, from, to)
             withContext(Dispatchers.Main) {
+                if (_b == null || !isAdded) return@withContext  // v1.6.0: fragment saiu da tela
                 runCatching { wait.dismiss() }
                 when (res) {
                     is Translation.Result.Ok -> {
@@ -406,7 +457,7 @@ class EditorFragment : Fragment() {
                                 startMs = cue.startMs, durationMs = (cue.endMs - cue.startMs).coerceAtLeast(300), text = cue.text))
                         }
                         save()
-                        b.overlayLayer.invalidate()
+                        _b?.overlayLayer?.invalidate()
                         toast("Traduzido para ${to.code} (${res.cues.size})")
                     }
                     is Translation.Result.Fail -> toast("Tradução falhou: ${res.message}")
@@ -422,26 +473,34 @@ class EditorFragment : Fragment() {
         val cues = subs.map { ai.galaxycut.app.subtitle.Cue(it.startMs, it.endMs, it.text) }
         lifecycleScope.launch(Dispatchers.IO) {
             val srt = SubtitleTxt.toSrt(cues)
-            val saved = try {
-                val resolver = requireContext().contentResolver
-                val values = android.content.ContentValues().apply {
-                    put(android.provider.MediaStore.Downloads.DISPLAY_NAME, "galaxycut_legendas_${System.currentTimeMillis()}.srt")
-                    put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/x-subrip")
-                    put(android.provider.MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS)
-                    if (android.os.Build.VERSION.SDK_INT >= 30) put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
-                }
-                val uri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                if (uri != null) {
-                    resolver.openOutputStream(uri)?.use { it.write(srt.toByteArray(Charsets.UTF_8)) }
-                    if (android.os.Build.VERSION.SDK_INT >= 30) {
+            // v1.6.0: MediaStore.Downloads só existe no Android 10+ — em
+            // Android 7/8/9 acessar a classe crashava (NoClassDefFoundError)
+            val savedPath = Safe.run("srt-export") {
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    val resolver = ctx.contentResolver
+                    val values = android.content.ContentValues().apply {
+                        put(android.provider.MediaStore.Downloads.DISPLAY_NAME, "galaxycut_legendas_${System.currentTimeMillis()}.srt")
+                        put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/x-subrip")
+                        put(android.provider.MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS)
+                        put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
+                    }
+                    val uri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    if (uri != null) {
+                        resolver.openOutputStream(uri)?.use { it.write(srt.toByteArray(Charsets.UTF_8)) }
                         values.clear(); values.put(android.provider.MediaStore.Downloads.IS_PENDING, 0)
                         resolver.update(uri, values, null, null)
-                    }
+                        "Downloads/galaxycut_legendas.srt"
+                    } else null
+                } else {
+                    val dir = ctx.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: ctx.filesDir
+                    val f = java.io.File(dir, "galaxycut_legendas_${System.currentTimeMillis()}.srt")
+                    f.writeText(srt)
+                    f.absolutePath
                 }
-                uri != null
-            } catch (e: Exception) { false }
+            }
             withContext(Dispatchers.Main) {
-                toast(if (saved) "SRT salvo em Downloads ✓" else "Falha ao salvar SRT")
+                if (!isAdded) return@withContext
+                toast(if (savedPath != null) "SRT salvo ✓ ($savedPath)" else "Falha ao salvar SRT")
             }
         }
     }
@@ -461,11 +520,12 @@ class EditorFragment : Fragment() {
 
     private fun setPlayhead(ms: Long) {
         playheadMs = ms
-        b.timecode.text = Timecode.mmssMs(ms)
-        b.timeline.playheadMs = ms
-        b.overlayLayer.project = project
-        b.overlayLayer.playheadMs = ms
-        b.overlayLayer.invalidate()
+        val bb = _b ?: return  // v1.6.0: view pode ter sido destruída
+        bb.timecode.text = Timecode.mmssMs(ms)
+        bb.timeline.playheadMs = ms
+        bb.overlayLayer.project = project
+        bb.overlayLayer.playheadMs = ms
+        bb.overlayLayer.invalidate()
         preview?.applySpeedAt(ms)
     }
 
@@ -499,13 +559,19 @@ class EditorFragment : Fragment() {
     }
 
     private fun save() {
-        project?.let { ProjectStore.save(it) }
-        b.timeline.invalidate()
-        b.overlayLayer.project = project
+        val p = project ?: return
+        Safe.run("project-save") { ProjectStore.save(p) }
+        _b?.let {
+            runCatching { it.timeline.invalidate() }
+            it.overlayLayer.project = project
+        }
     }
 
     private fun newId() = "c" + UUID.randomUUID().toString().take(8)
-    private fun toast(msg: String) = Toast.makeText(requireContext(), msg, Toast.LENGTH_SHORT).show()
+    private fun toast(msg: String) {
+        val ctx = context ?: return
+        Safe.toast(ctx, msg)
+    }
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     // ============ SHEETS (features) ============
@@ -772,23 +838,25 @@ class EditorFragment : Fragment() {
             .setView(ll)
             .setSingleChoiceItems(fxNames.toTypedArray(), 0) { _, w -> fx = fxs[w] }
             .setPositiveButton(R.string.voice_add_to_timeline) { _, _ ->
-                runCatching { recorder?.stop(); recorder?.release() }
-                recorder = null
-                selectedClip?.denoise = denoiseCb.isChecked
-                val f = recordingFile ?: return@setPositiveButton
-                if (f.exists()) {
-                    val asset = MediaLibrary.probe(p, f, ClipKind.AUDIO)
-                    if (asset != null) {
-                        p.clips.add(
-                            Clip(
-                                id = newId(), kind = ClipKind.AUDIO, assetId = asset.id,
-                                startMs = playheadMs, durationMs = asset.durationMs,
-                                sourceInMs = 0, sourceOutMs = asset.durationMs,
-                                voiceFx = fx
+                Safe.run("voice-add") {
+                    runCatching { recorder?.stop(); recorder?.release() }
+                    recorder = null
+                    selectedClip?.denoise = denoiseCb.isChecked
+                    val f = recordingFile ?: return@run
+                    if (f.exists()) {
+                        val asset = MediaLibrary.probe(p, f, ClipKind.AUDIO)
+                        if (asset != null) {
+                            p.clips.add(
+                                Clip(
+                                    id = newId(), kind = ClipKind.AUDIO, assetId = asset.id,
+                                    startMs = playheadMs, durationMs = asset.durationMs,
+                                    sourceInMs = 0, sourceOutMs = asset.durationMs,
+                                    voiceFx = fx
+                                )
                             )
-                        )
-                        save()
-                        toast("Narração adicionada com efeito ${fx.name.lowercase()}")
+                            save()
+                            toast("Narração adicionada com efeito ${fx.name.lowercase()}")
+                        }
                     }
                 }
             }
@@ -826,21 +894,24 @@ class EditorFragment : Fragment() {
                 val h = hIn.text.toString().toFloatOrNull() ?: 0.2f
                 status.text = "Rastreando…"
                 Thread {
-                    val asset = p.findAsset(c.assetId) ?: return@Thread
-                    val frames = sampleFrames(asset.path, c.sourceInMs, c.sourceOutMs, 12)
-                    val result = ObjectTracker.track(frames, cx - w / 2, cy - h / 2, w, h) { done, total ->
-                        main.post { status.text = "$done/$total" }
-                    }
-                    val path = TrackPath(
-                        id = "t" + UUID.randomUUID().toString().take(6),
-                        clipId = c.id,
-                        points = result.points,
-                        boxW = result.boxW, boxH = result.boxH
-                    )
-                    p.trackPaths.add(path)
-                    main.post {
-                        save()
-                        toast(getString(R.string.track_done, path.points.size))
+                    // v1.6.0: corpo protegido — erro aqui nunca mais fecha o app
+                    Safe.run("tracking") {
+                        val asset = p.findAsset(c.assetId) ?: return@run
+                        val frames = sampleFrames(asset.path, c.sourceInMs, c.sourceOutMs, 12)
+                        val result = ObjectTracker.track(frames, cx - w / 2, cy - h / 2, w, h) { done, total ->
+                            main.post { runCatching { status.text = "$done/$total" } }
+                        }
+                        val path = TrackPath(
+                            id = "t" + UUID.randomUUID().toString().take(6),
+                            clipId = c.id,
+                            points = result.points,
+                            boxW = result.boxW, boxH = result.boxH
+                        )
+                        p.trackPaths.add(path)
+                        main.post {
+                            save()
+                            toast(getString(R.string.track_done, path.points.size))
+                        }
                     }
                 }.start()
             }
@@ -883,13 +954,16 @@ class EditorFragment : Fragment() {
             .setPositiveButton(R.string.stab_run) { _, _ ->
                 status.text = getString(R.string.stab_progress)
                 Thread {
-                    val asset = p.findAsset(c.assetId) ?: return@Thread
-                    val pts = Stabilizer.analyze(asset.path, c.sourceOutMs - c.sourceInMs, 250) { d, t ->
-                        main.post { status.text = "${getString(R.string.stab_progress)} $d/$t" }
+                    // v1.6.0: corpo protegido — erro aqui nunca mais fecha o app
+                    Safe.run("stabilize") {
+                        val asset = p.findAsset(c.assetId) ?: return@run
+                        val pts = Stabilizer.analyze(asset.path, c.sourceOutMs - c.sourceInMs, 250) { d, t ->
+                            main.post { runCatching { status.text = "${getString(R.string.stab_progress)} $d/$t" } }
+                        }
+                        p.stabPoints[c.id] = pts.toMutableList()  // persistido no project.json
+                        c.stabilized = true
+                        main.post { save(); toast(getString(R.string.stab_done)) }
                     }
-                    p.stabPoints[c.id] = pts.toMutableList()  // persistido no project.json
-                    c.stabilized = true
-                    main.post { save(); toast(getString(R.string.stab_done)) }
                 }.start()
             }
             .show()
@@ -916,9 +990,9 @@ class EditorFragment : Fragment() {
     private var exportDialog: AlertDialog? = null
     private val exportPoll = object : Runnable {
         override fun run() {
-            if (exportDialog == null) return
+            if (exportDialog == null || _b == null) return  // v1.6.0: para se a tela saiu
             if (!ExportManager.running) {
-                exportDialog?.dismiss()
+                runCatching { exportDialog?.dismiss() }
                 exportDialog = null
                 val ctx = context ?: return
                 when {
@@ -931,7 +1005,7 @@ class EditorFragment : Fragment() {
                 }
                 return
             }
-            exportDialog?.setMessage(getString(R.string.export_running, ExportManager.percent))
+            runCatching { exportDialog?.setMessage(getString(R.string.export_running, ExportManager.percent)) }
             main.postDelayed(this, 250)
         }
     }
@@ -954,26 +1028,31 @@ class EditorFragment : Fragment() {
         val p = project ?: return
         val ctx = context ?: return
         val cancelled = arrayOf(false)
-        val wait = AlertDialog.Builder(ctx, com.google.android.material.R.style.ThemeOverlay_Material3_Dialog_Alert)
-            .setTitle(getString(R.string.tool_preview))
-            .setMessage("Renderizando trecho em 480p com todos os efeitos…")
-            .setOnCancelListener { cancelled[0] = true }
-            .setCancelable(true)
-            .show()
+        val wait = Safe.run("preview-dialog") {
+            AlertDialog.Builder(ctx, com.google.android.material.R.style.ThemeOverlay_Material3_Dialog_Alert)
+                .setTitle(getString(R.string.tool_preview))
+                .setMessage("Renderizando trecho em 480p com todos os efeitos…")
+                .setOnCancelListener { cancelled[0] = true }
+                .setCancelable(true)
+                .show()
+        }
         Thread {
-            try {
-                val dir = File(requireContext().cacheDir, "preview").apply { mkdirs() }
+            // v1.6.0: contexto capturado ANTES da thread + Throwable — antes,
+            // requireContext() dentro da thread crashava se o usuário saísse
+            Safe.run("preview-render") {
+                val dir = File(ctx.cacheDir, "preview").apply { mkdirs() }
                 val out = File(dir, "preview_${System.currentTimeMillis()}.mp4")
-                val file = NativeExport.export(requireContext(), p, 480, out, playheadMs, 3000,
-                    onProgress = { pct -> main.post { runCatching { wait.setMessage("Renderizando… $pct%") } } },
+                val file = NativeExport.export(ctx, p, 480, out, playheadMs, 3000,
+                    onProgress = { pct -> main.post { runCatching { wait?.setMessage("Renderizando… $pct%") } } },
                     isCancelled = { cancelled[0] })
-                main.post { runCatching { wait.dismiss() }; playPreview(file) }
-            } catch (e: Exception) {
                 main.post {
-                    runCatching { wait.dismiss() }
-                    val c = context ?: return@post
-                    Toast.makeText(c, "Prévia falhou: ${e.message ?: "erro"}", Toast.LENGTH_LONG).show()
+                    runCatching { wait?.dismiss() }
+                    if (!isAdded) return@post
+                    Safe.run("preview-play") { playPreview(file) }
                 }
+            } ?: main.post {
+                runCatching { wait?.dismiss() }
+                if (isAdded) toast("Prévia falhou — veja Config. › Registro de erros")
             }
         }.start()
     }
@@ -1085,15 +1164,25 @@ class EditorFragment : Fragment() {
                 status.text = "Gerando…"
                 ai.galaxycut.app.packages.ModelsCatalog.runTts(ctx, text) { f ->
                     main.post {
-                        if (f == null || !f.exists()) { status.text = "TTS indisponível neste aparelho"; return@post }
-                        val asset = MediaLibrary.probe(p, f, ClipKind.AUDIO)
-                        if (asset == null) { status.text = "Falha ao importar o áudio"; return@post }
-                        p.clips.add(Clip(id = newId(), kind = ClipKind.AUDIO, assetId = asset.id,
-                            startMs = playheadMs, durationMs = asset.durationMs.coerceAtLeast(200),
-                            sourceInMs = 0, sourceOutMs = asset.durationMs))
-                        save()
-                        status.text = "Narração adicionada na posição do playhead ✓"
-                        b.timeline.invalidate()
+                        if (f == null || !f.exists()) {
+                            runCatching { status.text = "TTS indisponível neste aparelho" }
+                            return@post
+                        }
+                        // v1.6.0: tudo protegido — a resposta do TTS pode chegar
+                        // depois de o usuário ter trocado de aba
+                        Safe.run("tts-done") {
+                            val asset = MediaLibrary.probe(p, f, ClipKind.AUDIO)
+                            if (asset == null) {
+                                status.text = "Falha ao importar o áudio"
+                                return@run
+                            }
+                            p.clips.add(Clip(id = newId(), kind = ClipKind.AUDIO, assetId = asset.id,
+                                startMs = playheadMs, durationMs = asset.durationMs.coerceAtLeast(200),
+                                sourceInMs = 0, sourceOutMs = asset.durationMs))
+                            save()
+                            status.text = "Narração adicionada na posição do playhead ✓"
+                            _b?.timeline?.invalidate()
+                        }
                     }
                 }
             }
@@ -1105,8 +1194,9 @@ class EditorFragment : Fragment() {
         super.onDestroyView()
         main.removeCallbacks(tick)
         main.removeCallbacks(exportPoll)
-        exportDialog?.dismiss()
-        preview?.release()
+        runCatching { exportDialog?.dismiss() }
+        exportDialog = null   // v1.6.0: zera a referência p/ o poll parar
+        runCatching { preview?.release() }
         preview = null
         _b = null
     }

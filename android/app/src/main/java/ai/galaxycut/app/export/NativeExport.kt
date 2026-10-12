@@ -179,8 +179,17 @@ object NativeExport {
                 break
             }
         }
-        val outH = heightTarget.coerceIn(240, 2160)
-        val outW = (outH * aspect).toInt() and 0x7FFFFFFE.coerceAtLeast(2) // par
+        // v1.6.0: limita a resolução pela RAM do aparelho — 4K em celular com
+        // pouca memória estoura o heap (OutOfMemoryError) e parecia "crash"
+        val heapMb = Runtime.getRuntime().maxMemory() / (1024 * 1024)
+        val maxH = when {
+            heapMb < 192 -> 720
+            heapMb < 256 -> 1080
+            heapMb < 512 -> 1440
+            else -> 2160
+        }
+        val outH = heightTarget.coerceIn(240, maxH)
+        val outW = (((outH * aspect).toInt() / 2) * 2).coerceAtLeast(2) // par
         val w = if (outW % 2 == 0) outW else outW - 1
 
         val bitrate = (w * outH * VideoPipeline.FPS * 0.15f).toInt()
@@ -337,7 +346,12 @@ object NativeExport {
 
     // ---------------- passada de áudio ----------------
 
-    /** Devolve duração do áudio gerado (ms) — 0 se sem faixa de áudio. */
+    /**
+     * v1.6.0 — mixagem em JANELAS de 30 s com AacStreamWriter: memória
+     * constante (não cresce com o vídeo), sem OutOfMemoryError em vídeos
+     * longos e com correção de clipe parcial por janela.
+     * Devolve duração do áudio gerado (ms) — 0 se sem faixa de áudio.
+     */
     private fun audioPass(
         project: Project,
         outFile: File,
@@ -347,62 +361,65 @@ object NativeExport {
         cb: (Int) -> Unit
     ): Long {
         val sr = AudioPipeline.TARGET_SR
-        val capMs = min(totalMs, 8 * 60 * 1000L)
-        val master = FloatArray((capMs * sr / 1000).toInt() * 2)
-        var anyAudio = false
-
-        val sources = mutableListOf<Triple<Clip, ai.galaxycut.app.editor.MediaAsset, Pair<Long, Long>>>()
+        val winMs = 30_000L
+        val sources = mutableListOf<Pair<Clip, ai.galaxycut.app.editor.MediaAsset>>()
         for (c in project.clips) {
             val asset = project.findAsset(c.assetId) ?: continue
             when (c.kind) {
-                ClipKind.VIDEO, ClipKind.AUDIO -> sources.add(Triple(c, asset, 0L to 0L))
+                ClipKind.VIDEO, ClipKind.AUDIO -> sources.add(c to asset)
                 else -> {}
             }
         }
+        if (sources.isEmpty()) return 0
 
-        var done = 0
-        for ((c, asset, _) in sources) {
-            // interseção do clipe com o range (tempo da timeline)
-            val cs = max(c.startMs, rangeStartMs)
-            val ce = min(c.endMs, rangeEndMs)
-            if (ce - cs < 80) { done++; continue }
-            val dur = (c.sourceOutMs - c.sourceInMs).coerceAtLeast(1)
-            val srcRate = dur.toDouble() / c.durationMs.coerceAtLeast(1)
-            val srcIn = (c.sourceInMs + (cs - c.startMs) * srcRate).toLong().coerceIn(0, dur)
-            val srcOut = (c.sourceInMs + (ce - c.startMs) * srcRate).toLong().coerceIn(srcIn + 50, dur)
+        val writer = try { AudioPipeline.AacStreamWriter(outFile) } catch (e: Exception) { return 0 }
+        var anyAudio = false
+        try {
+            var wStart = 0L
+            while (wStart < totalMs) {
+                val wEnd = min(wStart + winMs, totalMs)
+                val buf = FloatArray(((wEnd - wStart) * sr / 1000).toInt() * 2)
+                for ((c, asset) in sources) {
+                    // interseção do clipe com a janela (tempo da timeline)
+                    val cs = max(c.startMs, rangeStartMs + wStart)
+                    val ce = min(c.endMs, rangeStartMs + wEnd)
+                    if (ce - cs < 60) continue
+                    val dur = (c.sourceOutMs - c.sourceInMs).coerceAtLeast(1)
+                    val srcRate = dur.toDouble() / c.durationMs.coerceAtLeast(1)
+                    val srcIn = (c.sourceInMs + (cs - c.startMs) * srcRate).toLong().coerceIn(0, dur)
+                    val srcOut = (c.sourceInMs + (ce - c.startMs) * srcRate).toLong().coerceIn(srcIn + 40, dur)
 
-            val pcm = AudioPipeline.decodePcm(asset.path, srcIn, srcOut)
-            if (pcm == null || pcm.samples.isEmpty()) { done++; continue }
-            var s = pcm.samples
+                    val pcm = AudioPipeline.decodePcm(asset.path, srcIn, srcOut) ?: continue
+                    if (pcm.samples.isEmpty()) continue
+                    var s = pcm.samples
 
-            // velocidade (feature 8): estica com WSOLA e ajusta ao tamanho exato
-            if (c.kind == ClipKind.VIDEO && (c.speedCurve.isNotEmpty() || c.speed != 1f)) {
-                val sm = speedMapFor(c)
-                val smFull = speedMapFor(c) // mapa completo do trecho fonte original
-                val localStart = srcIn - c.sourceInMs
-                val targetLenMs = (sm.at(srcOut - c.sourceInMs) - sm.at(localStart)).coerceAtLeast(50)
-                s = Dsp.timeStretch(s) { posSec ->
-                    SpeedCurve.speedAt(c, localStart + (posSec * 1000).toLong())
+                    // velocidade (feature 8): estica a fatia com WSOLA p/ o tamanho da janela
+                    if (c.kind == ClipKind.VIDEO && (c.speedCurve.isNotEmpty() || c.speed != 1f)) {
+                        val localStart = srcIn - c.sourceInMs
+                        s = Dsp.timeStretch(s) { posSec ->
+                            SpeedCurve.speedAt(c, localStart + (posSec * 1000).toLong())
+                        }
+                        s = Dsp.resizeTo(s, 2, ((ce - cs) * sr / 1000).toInt())
+                    }
+
+                    Dsp.voiceFx(s, c.voiceFx)
+                    if (c.denoise) Dsp.denoise(s, 0.6f)
+                    Dsp.volume(s, c.volume)
+
+                    val offsetInWin = (cs - (rangeStartMs + wStart)).coerceAtLeast(0)
+                    AudioPipeline.mixInto(buf, s, offsetInWin)
+                    anyAudio = true
                 }
-                s = Dsp.resizeTo(s, 2, (targetLenMs * sr / 1000).toInt())
+                writer.feed(buf)
+                cb(((wEnd * 100) / totalMs).toInt().coerceIn(0, 100))
+                wStart = wEnd
             }
-
-            Dsp.voiceFx(s, c.voiceFx)
-            if (c.denoise) Dsp.denoise(s, 0.6f)
-            Dsp.volume(s, c.volume)
-
-            val placeMs = cs - rangeStartMs
-            if (placeMs < capMs) {
-                AudioPipeline.mixInto(master, s, placeMs)
-                anyAudio = true
-            }
-            done++
-            cb(done * 100 / (sources.size + 1))
+            val ok = writer.close()
+            return if (anyAudio && ok) totalMs else 0
+        } catch (e: Throwable) {
+            writer.abort()
+            throw e
         }
-
-        if (!anyAudio) return 0
-        val ok = AudioPipeline.encodeAac(master, outFile)
-        return if (ok != null) capMs else 0
     }
 
     // ---------------- remux (cópia de samples) ----------------

@@ -98,8 +98,11 @@ class SpeedCurveView(context: Context, private val clip: Clip) : View(context) {
                     // mantém ordem: limita entre vizinhos
                     val prevT = if (dragIndex > 0) sorted[dragIndex - 1].timeMs + 100 else 0L
                     val nextT = if (dragIndex < sorted.size - 1) sorted[dragIndex + 1].timeMs - 100 else clip.durationMs
-                    p.timeMs = newT.coerceIn(prevT, nextT)
-                    p.speed = yToSpeed(e.y)
+                    // fix v1.6.0: vizinhos muito próximos geravam range vazio
+                    // (IllegalArgumentException: Cannot coerce …) e crashavam o app
+                    p.timeMs = if (prevT <= nextT) newT.coerceIn(prevT, nextT)
+                               else newT.coerceIn(0L, clip.durationMs)
+                    p.speed = yToSpeed(e.y).coerceIn(0.25f, 4f)
                     invalidate()
                 }
             }

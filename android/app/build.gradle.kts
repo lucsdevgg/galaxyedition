@@ -11,8 +11,8 @@ android {
         applicationId = "ai.galaxycut.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 150
-        versionName = "1.5.0"
+        versionCode = 160
+        versionName = "1.6.0"
         ndk {
             abiFilters += listOf("armeabi-v7a", "arm64-v8a")
         }

@@ -21,6 +21,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import ai.galaxycut.app.databinding.FragmentModelsBinding
+import ai.galaxycut.app.util.Safe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -45,8 +46,11 @@ class ModelsFragment : Fragment() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        b.modelsList.layoutManager = LinearLayoutManager(requireContext())
-        b.modelsList.adapter = ModelAdapter(ModelsCatalog.ALL)
+        // v1.6.0: setup protegido
+        Safe.run("models-setup") {
+            b.modelsList.layoutManager = LinearLayoutManager(requireContext())
+            b.modelsList.adapter = ModelAdapter(ModelsCatalog.ALL)
+        }
     }
 
     private fun refresh() {

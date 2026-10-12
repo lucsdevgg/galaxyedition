@@ -1,9 +1,7 @@
 package ai.galaxycut.app
 
+import ai.galaxycut.app.util.Safe
 import android.app.Application
-import java.io.File
-import java.io.PrintWriter
-import java.io.StringWriter
 
 class GalaxyCutApp : Application() {
     companion object {
@@ -14,21 +12,18 @@ class GalaxyCutApp : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
-        installCrashLogger()
+        installCrashShield()
     }
 
-    /** Registra crashes em arquivo para diagnóstico — nunca engole o crash. */
-    private fun installCrashLogger() {
-        val default = Thread.getDefaultUncaughtExceptionHandler()
+    /**
+     * v1.6.0 — escudo de crash: QUALQUER exceção não tratada (inclusive em
+     * coroutines e threads) é registrada e exibida no CrashActivity com o
+     * stack completo. O app nunca mais fecha "do nada" sem mostrar o motivo.
+     */
+    private fun installCrashShield() {
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
-            try {
-                val sw = StringWriter()
-                e.printStackTrace(PrintWriter(sw))
-                File(filesDir, "crash_log.txt").appendText(
-                    "\n==== ${System.currentTimeMillis()} thread=${t.name} ====\n$sw"
-                )
-            } catch (_: Exception) {}
-            default?.uncaughtException(t, e)
+            Safe.run("shield") { Safe.log(e, "fatal@${t.name}") }
+            Safe.reportFatal(e)
         }
     }
 }

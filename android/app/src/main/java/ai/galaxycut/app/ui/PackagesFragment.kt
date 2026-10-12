@@ -12,14 +12,15 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.tabs.TabLayout
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ai.galaxycut.app.databinding.FragmentPackagesBinding
+import ai.galaxycut.app.util.Safe
 
 /**
  * Aba Pacotes (features 9 e 10): categorias em abas, instalar/desinstalar/
@@ -36,16 +37,19 @@ class PackagesFragment : Fragment() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        for (cat in PackagesRepository.CATEGORIES) {
-            b.tabsCategories.addTab(b.tabsCategories.newTab().setText(categoryLabel(cat)))
+        // v1.6.0: setup protegido
+        Safe.run("packages-setup") {
+            for (cat in PackagesRepository.CATEGORIES) {
+                b.tabsCategories.addTab(b.tabsCategories.newTab().setText(categoryLabel(cat)))
+            }
+            b.tabsCategories.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
+                override fun onTabSelected(tab: TabLayout.Tab) { Safe.run("pkg-tab") { refresh(tab.text.toString()) } }
+                override fun onTabUnselected(tab: TabLayout.Tab) {}
+                override fun onTabReselected(tab: TabLayout.Tab) {}
+            })
+            b.packagesList.layoutManager = LinearLayoutManager(requireContext())
+            refresh(categoryLabel(PackagesRepository.CATEGORIES.first()))
         }
-        b.tabsCategories.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
-            override fun onTabSelected(tab: TabLayout.Tab) { refresh(tab.text.toString()) }
-            override fun onTabUnselected(tab: TabLayout.Tab) {}
-            override fun onTabReselected(tab: TabLayout.Tab) {}
-        })
-        b.packagesList.layoutManager = LinearLayoutManager(requireContext())
-        refresh(categoryLabel(PackagesRepository.CATEGORIES.first()))
     }
 
     private fun categoryLabel(cat: String): String = when (cat) {
@@ -124,13 +128,22 @@ class PackagesFragment : Fragment() {
     }
 
     private fun doInstall(p: PackagesRepository.PackageInfo) {
-        val toast = Toast.makeText(requireContext(), "Instalando ${p.name}…", Toast.LENGTH_LONG)
-        toast.show()
-        CoroutineScope(Dispatchers.IO).launch {
-            val ok = PackagesRepository.install(requireContext(), p) { }
-            withContext(Dispatchers.Main) {
-                if (ok) Toast.makeText(requireContext(), "${p.name} instalado ✓", Toast.LENGTH_SHORT).show()
-                else Toast.makeText(requireContext(), "Falha ao instalar ${p.name}", Toast.LENGTH_LONG).show()
+        val ctx = context ?: return
+        val appCtx = ctx.applicationContext
+        Safe.toast(appCtx, "Instalando ${p.name}…")
+        // v1.6.0: install em lifecycleScope (cancela sozinho ao sair) + contexto
+        // da aplicação — antes, CoroutineScope solto + requireContext() dentro
+        // da coroutine crashava ao trocar de aba durante o download
+        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+            val ok = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                ai.galaxycut.app.util.Safe.run("pkg-install") {
+                    PackagesRepository.install(appCtx, p) { }
+                } ?: false
+            }
+            kotlinx.coroutines.withContext(Dispatchers.Main) {
+                if (_b == null || !isAdded) return@withContext
+                ai.galaxycut.app.util.Safe.toast(requireContext(),
+                    if (ok) "${p.name} instalado ✓" else "Falha ao instalar ${p.name}")
                 refresh(categoryLabel(p.category))
             }
         }

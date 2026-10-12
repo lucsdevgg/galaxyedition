@@ -1,6 +1,11 @@
 package ai.galaxycut.app
 
+import ai.galaxycut.app.util.Safe
+import ai.galaxycut.app.util.safeClick
 import android.os.Bundle
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.fragment.app.Fragment
 import ai.galaxycut.app.databinding.ActivityMainBinding
@@ -21,13 +26,15 @@ class MainActivity : AppCompatActivity() {
         setContentView(b.root)
 
         b.bottomNav.setOnItemSelectedListener { item ->
-            when (item.itemId) {
-                R.id.nav_home -> show(HomeFragment(), "home")
-                R.id.nav_editor -> show(EditorFragment(), "editor")
-                R.id.nav_packages -> show(PackagesFragment(), "packages")
-                R.id.nav_models -> show(ModelsFragment(), "models")
-                R.id.nav_settings -> show(SettingsFragment(), "settings")
+            val f = when (item.itemId) {
+                R.id.nav_home -> HomeFragment()
+                R.id.nav_editor -> EditorFragment()
+                R.id.nav_packages -> PackagesFragment()
+                R.id.nav_models -> ModelsFragment()
+                R.id.nav_settings -> SettingsFragment()
+                else -> return@setOnItemSelectedListener true
             }
+            show(f)
             true
         }
 
@@ -37,12 +44,25 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun openTab(id: Int) {
-        b.bottomNav.selectedItemId = id
+        Safe.run("openTab") { b.bottomNav.selectedItemId = id }
     }
 
-    private fun show(f: Fragment, tag: String) {
-        supportFragmentManager.beginTransaction()
-            .replace(R.id.fragment_container, f, tag)
-            .commitAllowingStateLoss()
+    /** Troca de aba protegida: se o fragment quebrar, mostra o erro na tela
+     *  em vez de fechar o app. */
+    private fun show(f: Fragment) {
+        val ok = Safe.run("show-tab") {
+            supportFragmentManager.beginTransaction()
+                .replace(R.id.fragment_container, f)
+                .commitAllowingStateLoss()
+        }
+        if (ok == null) {
+            // último recurso: erro visível dentro do container
+            val container = findViewById<ViewGroup>(R.id.fragment_container)
+            container.removeAllViews()
+            container.addView(
+                Safe.errorView(this, "Esta aba falhou ao abrir", null),
+                FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+            )
+        }
     }
 }

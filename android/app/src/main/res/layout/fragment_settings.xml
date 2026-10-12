@@ -59,4 +59,12 @@
                 android:textColor="@color/text_secondary" />
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_view_log"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:text="Registro de erros (suporte)"
+        style="@style/Widget.Galaxy.Tonal" />
 </LinearLayout>
