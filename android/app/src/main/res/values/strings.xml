@@ -39,6 +39,7 @@
     <string name="play">Tocar</string>
     <string name="pause">Pausar</string>
     <string name="no_project">Abra um projeto na aba Início para começar</string>
+    <string name="editor_load_failed">Não foi possível carregar o editor, mas o app continua aberto.\nToque em Início e tente de novo. O erro foi registrado em Registro de erros (Configurações).</string>
 
     <!-- Trim -->
     <string name="trim_title">Cortar mídia antes de adicionar</string>

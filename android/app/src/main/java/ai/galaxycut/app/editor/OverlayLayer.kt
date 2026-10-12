@@ -7,13 +7,20 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.util.AttributeSet
 import android.view.View
 
 /**
  * Camada de overlays sobre o preview: texto, stickers, legendas e elementos
  * presos a rastros de tracking (feature 3) — mesma lógica do export.
+ *
+ * IMPORTANTE: precisa do construtor (Context, AttributeSet) porque é inflado
+ * diretamente do fragment_editor.xml — sem ele o app crashava com
+ * InflateException/NoSuchMethodException ao abrir qualquer projeto (v1.6.0).
  */
-class OverlayLayer(context: Context) : View(context) {
+class OverlayLayer @JvmOverloads constructor(
+    context: Context, attrs: AttributeSet? = null
+) : View(context, attrs) {
 
     var project: Project? = null
     var playheadMs: Long = 0L

@@ -119,8 +119,20 @@ class EditorFragment : Fragment() {
     private var playheadMs: Long = 0L
 
     override fun onCreateView(i: LayoutInflater, c: ViewGroup?, s: Bundle?): View {
-        _b = FragmentEditorBinding.inflate(i, c, false)
-        return b.root
+        // v1.6.1: falha de inflação (ex.: view custom sem construtor de XML) NÃO pode derrubar o app.
+        // Tenta inflar; se der erro, devolve uma tela de erro navegável em vez de crashar.
+        try {
+            _b = FragmentEditorBinding.inflate(i, c, false)
+            return b.root
+        } catch (e: Throwable) {
+            Safe.log(e, "editor-inflate")
+            _b = null
+            val tv = TextView(requireContext())
+            tv.gravity = Gravity.CENTER
+            tv.setPadding(48, 48, 48, 48)
+            tv.text = getString(R.string.editor_load_failed)
+            return tv
+        }
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
