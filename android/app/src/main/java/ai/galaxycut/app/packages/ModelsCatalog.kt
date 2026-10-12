@@ -1,6 +1,5 @@
 package ai.galaxycut.app.packages
 
-import ai.galaxycut.app.export.VoiceFxProcessor
 import android.content.Context
 import android.speech.tts.TextToSpeech
 import java.io.File
@@ -46,6 +45,12 @@ object ModelsCatalog {
             "Separa vocais e música do áudio do projeto para remixar ou dublar."
         ),
         ModelInfo(
+            "vocals-midside", "Separação vocal (integrada)",
+            listOf(Capability.VOCALS_SEPARATION),
+            "qualquer áudio estéreo", "0 MB (embutido)", "Android 7.0+", null,
+            "Separa vocal e instrumental por processamento mid/side local — gera WAVs em Música/GalaxyCut AI."
+        ),
+        ModelInfo(
             "denoise-dsp", "Denoise DSP integrado",
             listOf(Capability.DENOISE, Capability.VOICE_FX),
             "qualquer áudio", "0 MB (embutido)", "Android 7.0+", null,
@@ -87,7 +92,7 @@ object ModelsCatalog {
 
     /** Execuções locais já disponíveis no app (feature 11 — o que roda sem nuvem). */
     fun canRunLocally(m: ModelInfo): Boolean =
-        m.id == "denoise-dsp" || m.id == "android-tts" || m.id == "silero-vad"
+        m.id == "denoise-dsp" || m.id == "android-tts" || m.id == "silero-vad" || m.id == "vocals-midside"
 
     fun runTts(ctx: Context, text: String, onDone: (File?) -> Unit) {
         try {

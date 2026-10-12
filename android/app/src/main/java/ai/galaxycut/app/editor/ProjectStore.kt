@@ -1,5 +1,6 @@
 package ai.galaxycut.app.editor
 
+import ai.galaxycut.app.track.StabPoint
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -13,6 +14,16 @@ import java.io.File
 enum class ClipKind { VIDEO, IMAGE, AUDIO, TEXT, STICKER, SUBTITLE }
 
 enum class VoiceFx { NONE, BASS, TREBLE, ROBOT, RADIO }
+
+/** Chroma key / remoção de fundo (feature 11) configurado por clipe. */
+data class ChromaCfg(
+    var enabled: Boolean = true,
+    var color: Int = 0xFF00FF00.toInt(),   // cor da chave
+    var tolerance: Float = 0.30f,          // 0..1
+    var feather: Float = 0.12f,            // suavidade da borda 0..1
+    var bgMode: String = "color",          // color | blur | black
+    var bgColor: Int = 0xFF000000.toInt()
+)
 
 data class SpeedPoint(var timeMs: Long, var speed: Float) // timeMs relativo ao clipe
 
@@ -47,6 +58,8 @@ data class Clip(
     var trackOffsetX: Float = 0f,       // offset normalizado sobre o rastro
     var trackOffsetY: Float = 0f,
     var stabilized: Boolean = false,    // estabilização pedida para o clipe (feature 2)
+    var chroma: ChromaCfg? = null,      // remoção de fundo por chave de cor (feature 11)
+    var denoise: Boolean = false,       // redução de ruído no áudio do clipe (feature 11)
     var zIndex: Int = 0
 ) {
     val endMs: Long get() = startMs + durationMs
@@ -72,7 +85,9 @@ data class Project(
     val assets: MutableList<MediaAsset> = mutableListOf(),
     val clips: MutableList<Clip> = mutableListOf(),
     val trackPaths: MutableList<TrackPath> = mutableListOf(),
-    val installedEffects: MutableList<String> = mutableListOf() // effectIds vindos de pacotes
+    val installedEffects: MutableList<String> = mutableListOf(), // effectIds vindos de pacotes
+    // pontos de estabilização por clipe, persistidos (feature 2 — sobrevive a fechar o app)
+    val stabPoints: MutableMap<String, MutableList<StabPoint>> = mutableMapOf()
 ) {
     fun durationMs(): Long = clips.maxOfOrNull { it.endMs } ?: 0L
 
@@ -91,6 +106,14 @@ data class Project(
         o.put("id", id); o.put("name", name); o.put("createdAt", createdAt)
         o.put("width", width); o.put("height", height); o.put("fps", fps)
         o.put("installedEffects", JSONArray(installedEffects))
+        // estabilização persistida (feature 2)
+        val jst = JSONObject()
+        for ((clipId, pts) in stabPoints) {
+            val arr = JSONArray()
+            for (p in pts) arr.put(JSONArray().apply { put(p.tMs); put(p.dx.toDouble()); put(p.dy.toDouble()) })
+            jst.put(clipId, arr)
+        }
+        o.put("stabPoints", jst)
         val ja = JSONArray()
         for (a in assets) {
             val ao = JSONObject()
@@ -146,6 +169,14 @@ data class Project(
             o.put("trackOffsetX", c.trackOffsetX.toDouble())
             o.put("trackOffsetY", c.trackOffsetY.toDouble())
             o.put("stabilized", c.stabilized)
+            c.chroma?.let { ch ->
+                o.put("chroma", JSONObject().apply {
+                    put("color", ch.color); put("tolerance", ch.tolerance.toDouble())
+                    put("feather", ch.feather.toDouble()); put("bgMode", ch.bgMode)
+                    put("bgColor", ch.bgColor)
+                })
+            }
+            o.put("denoise", c.denoise)
             o.put("zIndex", c.zIndex)
             return o
         }
@@ -197,6 +228,16 @@ data class Project(
                         trackOffsetX = c.getDouble("trackOffsetX").toFloat(),
                         trackOffsetY = c.getDouble("trackOffsetY").toFloat(),
                         stabilized = c.optBoolean("stabilized", false),
+                        chroma = c.optJSONObject("chroma")?.let { ch ->
+                            ChromaCfg(
+                                color = ch.optInt("color", 0xFF00FF00.toInt()),
+                                tolerance = ch.optDouble("tolerance", 0.30).toFloat(),
+                                feather = ch.optDouble("feather", 0.12).toFloat(),
+                                bgMode = ch.optString("bgMode", "color"),
+                                bgColor = ch.optInt("bgColor", 0xFF000000.toInt())
+                            )
+                        },
+                        denoise = c.optBoolean("denoise", false),
                         zIndex = c.optInt("zIndex", 0)
                     )
                 )
@@ -214,6 +255,20 @@ data class Project(
                     TrackPath(t.getString("id"), t.getString("clipId"), pts,
                         t.getDouble("boxW").toFloat(), t.getDouble("boxH").toFloat())
                 )
+            }
+            val st = o.optJSONObject("stabPoints")
+            if (st != null) {
+                val keys = st.keys()
+                while (keys.hasNext()) {
+                    val clipId = keys.next()
+                    val arr = st.optJSONArray(clipId) ?: continue
+                    val list = mutableListOf<StabPoint>()
+                    for (i in 0 until arr.length()) {
+                        val a = arr.optJSONArray(i) ?: continue
+                        if (a.length() >= 3) list.add(StabPoint(a.optLong(0), a.optDouble(1).toFloat(), a.optDouble(2).toFloat()))
+                    }
+                    if (list.isNotEmpty()) p.stabPoints[clipId] = list
+                }
             }
             return p
         }

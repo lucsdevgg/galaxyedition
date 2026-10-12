@@ -127,9 +127,20 @@
     <string name="export_resolution">Resolução</string>
     <string name="export_start">Exportar</string>
     <string name="export_running">Exportando… %1$d%%</string>
-    <string name="export_done">Vídeo salvo em Filmes/GalaxyCut AI</string>
+    <string name="export_done">Vídeo salvo em Filmes/GalaxyCut AI ✓</string>
     <string name="export_error">Falha no export: %1$s</string>
+    <string name="export_cancelled">Export cancelado</string>
+    <string name="export_saved">Salvo em Filmes/GalaxyCut AI ✓</string>
     <string name="export_notification_channel">Exportações</string>
+
+    <!-- v1.5.0 — novas ferramentas -->
+    <string name="tool_preview">Prévia</string>
+    <string name="tool_chroma">Fundo</string>
+    <string name="tool_tts">Narração IA</string>
+    <string name="preview_title">Prévia real — é isto que será exportado</string>
+    <string name="vocal_sep_title">Separação vocal</string>
+    <string name="vocal_sep_done">Vocal + instrumental salvos em Música/GalaxyCut AI ✓</string>
+    <string name="vocal_sep_mono">Áudio não é estéreo — separação precisa de 2 canais</string>
 
     <!-- Settings -->
     <string name="settings_title">Configurações</string>

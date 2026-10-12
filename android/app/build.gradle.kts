@@ -11,8 +11,8 @@ android {
         applicationId = "ai.galaxycut.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 143
-        versionName = "1.4.3"
+        versionCode = 150
+        versionName = "1.5.0"
         ndk {
             abiFilters += listOf("armeabi-v7a", "arm64-v8a")
         }
@@ -65,11 +65,12 @@ dependencies {
     implementation("androidx.recyclerview:recyclerview:1.3.2")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
 
-    // Player + export pipeline (Transformer) + efeitos GPU
+    // Player de preview (ExoPlayer é estável; o export usa MediaCodec puro)
     implementation("androidx.media3:media3-exoplayer:1.5.1")
-    implementation("androidx.media3:media3-transformer:1.5.1")
-    implementation("androidx.media3:media3-effect:1.5.1")
     implementation("androidx.media3:media3-common:1.5.1")
+
+    // Tradução de legendas no aparelho (modelos baixados via Play Services)
+    implementation("com.google.mlkit:translate:17.0.3")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 }

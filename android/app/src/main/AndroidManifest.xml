@@ -34,9 +34,5 @@
             </intent-filter>
         </activity>
 
-        <service
-            android:name=".export.ExportService"
-            android:exported="false"
-            android:foregroundServiceType="mediaProcessing" />
     </application>
 </manifest>

@@ -11,15 +11,18 @@ import ai.galaxycut.app.editor.Project
 import ai.galaxycut.app.editor.SpeedCurve
 import ai.galaxycut.app.editor.SpeedPoint
 import ai.galaxycut.app.editor.VoiceFx
-import ai.galaxycut.app.export.ExportService
 import ai.galaxycut.app.export.EffectCatalog
+import ai.galaxycut.app.export.ExportManager
+import ai.galaxycut.app.export.NativeExport
 import ai.galaxycut.app.editor.ProjectStore
 import ai.galaxycut.app.editor.TimelineView
 import ai.galaxycut.app.editor.TrackPath
 import ai.galaxycut.app.track.ObjectTracker
 import ai.galaxycut.app.track.StabPoint
 import ai.galaxycut.app.track.Stabilizer
+import ai.galaxycut.app.packages.Translation
 import ai.galaxycut.app.subtitle.SubtitleParser
+import ai.galaxycut.app.subtitle.SubtitleTxt
 import ai.galaxycut.app.util.Timecode
 import android.Manifest
 import android.app.Activity
@@ -43,7 +46,11 @@ import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.RadioButton
+import android.widget.RadioGroup
+import android.widget.VideoView
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageButton
@@ -53,6 +60,10 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.fragment.app.Fragment
 import androidx.media3.common.MediaItem
 import java.io.File
@@ -75,8 +86,7 @@ class EditorFragment : Fragment() {
     private var selectedClip: Clip? = null
     private val thumbCache = HashMap<String, Bitmap>()
 
-    // amostras de tracking/estabilização em memória (persistidas via JSON do projeto)
-    private val stabPoints = HashMap<String, List<StabPoint>>()
+    // amostras de tracking/estabilização ficam persistidas no project.stabPoints
 
     private val mediaPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { importUri(it) }
@@ -87,7 +97,6 @@ class EditorFragment : Fragment() {
     private val audioPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) showVoiceSheet() else toast(getString(R.string.record_audio_rationale))
     }
-    private val notifPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { startExport() }
 
     private val tick = object : Runnable {
         override fun run() {
@@ -193,7 +202,10 @@ class EditorFragment : Fragment() {
             Triple(R.string.tool_voice, R.drawable.ic_mic) { askVoicePermission() },
             Triple(R.string.tool_subtitle, R.drawable.ic_subtitle) { pickSubtitle() },
             Triple(R.string.tool_track, R.drawable.ic_track) { showTrackingSheet() },
-            Triple(R.string.tool_stabilize, R.drawable.ic_stabilize) { showStabilizeSheet() }
+            Triple(R.string.tool_stabilize, R.drawable.ic_stabilize) { showStabilizeSheet() },
+            Triple(R.string.tool_preview, R.drawable.ic_play) { showPreviewSheet() },
+            Triple(R.string.tool_chroma, R.drawable.ic_effects) { showChromaSheet() },
+            Triple(R.string.tool_tts, R.drawable.ic_movie) { showTtsSheet() }
         )
         for ((labelRes, iconRes, action) in tools) {
             val col = LinearLayout(requireContext()).apply {
@@ -300,8 +312,15 @@ class EditorFragment : Fragment() {
         val p = project ?: return
         val text = requireContext().contentResolver.openInputStream(uri)?.bufferedReader()?.readText()
         if (text.isNullOrBlank()) return
-        val cues = SubtitleParser.parse(text)
+        // feature 4: TXT, SRT e VTT — detecção automática
+        val cues: List<ai.galaxycut.app.subtitle.Cue> = if (SubtitleTxt.looksLikeTxt(text)) {
+            SubtitleTxt.parseTxt(text, p.durationMs())
+        } else {
+            SubtitleParser.parse(text)
+        }
         if (cues.isEmpty()) { toast("Nenhuma legenda encontrada no arquivo"); return }
+        // substitui legendas anteriores (evita duplicar ao reimportar)
+        p.clips.removeAll { it.kind == ClipKind.SUBTITLE }
         for (cue in cues) {
             p.clips.add(
                 Clip(
@@ -313,6 +332,118 @@ class EditorFragment : Fragment() {
         }
         save()
         toast(getString(R.string.subtitle_imported, cues.size))
+        showSubtitleActions(cues)
+    }
+
+    /** Feature 11 — ações de legenda: corrigir, traduzir, exportar. */
+    private fun showSubtitleActions(cues: List<ai.galaxycut.app.subtitle.Cue>) {
+        val ctx = context ?: return
+        val options = arrayOf("Corrigir legendas", "Traduzir legendas", "Exportar SRT")
+        AlertDialog.Builder(ctx, com.google.android.material.R.style.ThemeOverlay_Material3_Dialog_Alert)
+            .setTitle("Legendas")
+            .setItems(options) { _, w ->
+                when (w) {
+                    0 -> correctSubtitles()
+                    1 -> pickTranslationTarget()
+                    2 -> exportSrt()
+                }
+            }
+            .show()
+    }
+
+    private fun currentSubtitles(): List<Clip> =
+        project?.clips?.filter { it.kind == ClipKind.SUBTITLE }?.sortedBy { it.startMs } ?: emptyList()
+
+    private fun correctSubtitles() {
+        val p = project ?: return
+        val subs = currentSubtitles()
+        if (subs.isEmpty()) return toast("Nenhuma legenda no projeto")
+        val cues = subs.map { ai.galaxycut.app.subtitle.Cue(it.startMs, it.endMs, it.text) }
+        val fixed = SubtitleTxt.correct(cues)
+        p.clips.removeAll { it.kind == ClipKind.SUBTITLE }
+        for (cue in fixed) {
+            p.clips.add(Clip(id = newId(), kind = ClipKind.SUBTITLE,
+                startMs = cue.startMs, durationMs = (cue.endMs - cue.startMs).coerceAtLeast(300), text = cue.text))
+        }
+        save()
+        b.overlayLayer.invalidate()
+        toast("Legendas corrigidas (${fixed.size})")
+    }
+
+    private fun pickTranslationTarget() {
+        val ctx = context ?: return
+        if (currentSubtitles().isEmpty()) return toast("Nenhuma legenda no projeto")
+        val names = Translation.LANGS.map { it.code.uppercase() }.toTypedArray()
+        AlertDialog.Builder(ctx, com.google.android.material.R.style.ThemeOverlay_Material3_Dialog_Alert)
+            .setTitle("Traduzir de Português para…")
+            .setItems(names) { _, w ->
+                val target = Translation.LANGS[w]
+                runTranslation(Translation.LANGS[0], target) // origem fixa: pt
+            }
+            .show()
+    }
+
+    private fun runTranslation(from: Translation.Lang, to: Translation.Lang) {
+        val p = project ?: return
+        val subs = currentSubtitles()
+        if (subs.isEmpty()) return
+        val ctx = context ?: return
+        val wait = AlertDialog.Builder(ctx, com.google.android.material.R.style.ThemeOverlay_Material3_Dialog_Alert)
+            .setTitle("Traduzindo ${subs.size} legendas")
+            .setMessage("Baixando modelo de tradução (uma vez só)…")
+            .setCancelable(false)
+            .show()
+        val cues = subs.map { ai.galaxycut.app.subtitle.Cue(it.startMs, it.endMs, it.text) }
+        lifecycleScope.launch(Dispatchers.IO) {
+            val res = Translation.translateCues(cues, from, to)
+            withContext(Dispatchers.Main) {
+                runCatching { wait.dismiss() }
+                when (res) {
+                    is Translation.Result.Ok -> {
+                        p.clips.removeAll { it.kind == ClipKind.SUBTITLE }
+                        for (cue in res.cues) {
+                            p.clips.add(Clip(id = newId(), kind = ClipKind.SUBTITLE,
+                                startMs = cue.startMs, durationMs = (cue.endMs - cue.startMs).coerceAtLeast(300), text = cue.text))
+                        }
+                        save()
+                        b.overlayLayer.invalidate()
+                        toast("Traduzido para ${to.code} (${res.cues.size})")
+                    }
+                    is Translation.Result.Fail -> toast("Tradução falhou: ${res.message}")
+                }
+            }
+        }
+    }
+
+    private fun exportSrt() {
+        val ctx = context ?: return
+        val subs = currentSubtitles()
+        if (subs.isEmpty()) return toast("Nenhuma legenda no projeto")
+        val cues = subs.map { ai.galaxycut.app.subtitle.Cue(it.startMs, it.endMs, it.text) }
+        lifecycleScope.launch(Dispatchers.IO) {
+            val srt = SubtitleTxt.toSrt(cues)
+            val saved = try {
+                val resolver = requireContext().contentResolver
+                val values = android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.Downloads.DISPLAY_NAME, "galaxycut_legendas_${System.currentTimeMillis()}.srt")
+                    put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/x-subrip")
+                    put(android.provider.MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS)
+                    if (android.os.Build.VERSION.SDK_INT >= 30) put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
+                }
+                val uri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                if (uri != null) {
+                    resolver.openOutputStream(uri)?.use { it.write(srt.toByteArray(Charsets.UTF_8)) }
+                    if (android.os.Build.VERSION.SDK_INT >= 30) {
+                        values.clear(); values.put(android.provider.MediaStore.Downloads.IS_PENDING, 0)
+                        resolver.update(uri, values, null, null)
+                    }
+                }
+                uri != null
+            } catch (e: Exception) { false }
+            withContext(Dispatchers.Main) {
+                toast(if (saved) "SRT salvo em Downloads ✓" else "Falha ao salvar SRT")
+            }
+        }
     }
 
     // ---------- ações ----------
@@ -342,16 +473,19 @@ class EditorFragment : Fragment() {
         val c = selectedClip ?: return toast("Selecione um clipe")
         val p = project ?: return
         if (playheadMs <= c.startMs + 200 || playheadMs >= c.endMs - 200) return toast("Posicione o playhead dentro do clipe")
-        val left = c.durationMs - (c.endMs - playheadMs)
+        val left = playheadMs - c.startMs
+        // converte tempo da timeline → tempo da fonte respeitando velocidade (fix da v1.4.3)
+        val srcRate = if (c.durationMs > 0) (c.sourceOutMs - c.sourceInMs).toDouble() / c.durationMs else 1.0
+        val leftSrc = (left * srcRate).toLong()
         val right = c.copy(
             id = newId(),
             startMs = playheadMs,
             durationMs = c.endMs - playheadMs,
-            sourceInMs = c.sourceInMs + left,
+            sourceInMs = c.sourceInMs + leftSrc,
             text = c.text, speedCurve = c.speedCurve.map { it.copy() }
         )
         c.durationMs = left
-        if (c.sourceOutMs > 0) c.sourceOutMs = c.sourceInMs + left
+        if (c.sourceOutMs > 0) c.sourceOutMs = c.sourceInMs + leftSrc
         p.clips.add(right)
         save()
     }
@@ -539,27 +673,15 @@ class EditorFragment : Fragment() {
         } catch (e: Exception) { null } finally { runCatching { mmr.release() } }
     }
 
-    /** aplica o filtro num bitmap — a DEMONSTRAÇÃO (mesma matemática do export). */
+    /** aplica o filtro num bitmap — a DEMONSTRAÇÃO (mesma matriz do export). */
     private fun applyFxToBitmap(src: Bitmap, effectId: String): Bitmap {
         val out = src.copy(Bitmap.Config.ARGB_8888, true)
-        val canvas = Canvas(out)
+        val cm = EffectCatalog.byId(effectId)?.cm ?: return out
         val paint = Paint()
-        val cm = when (effectId) {
-            "warm" -> colorMatrix(floatArrayOf(1.12f, 0f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 0f, 0.88f, 0f, 0f, 0f, 0f, 0f, 1f, 0f))
-            "cool" -> colorMatrix(floatArrayOf(0.88f, 0f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 0f, 1.12f, 0f, 0f, 0f, 0f, 0f, 1f, 0f))
-            "noir", "sepia" -> colorMatrix(floatArrayOf(0.299f, 0.587f, 0.114f, 0f, 0f, 0.299f, 0.587f, 0.114f, 0f, 0f, 0.299f, 0.587f, 0.114f, 0f, 0f, 0f, 0f, 0f, 1f, 0f))
-            "invert" -> colorMatrix(floatArrayOf(-1f, 0f, 0f, 0f, 255f, 0f, -1f, 0f, 0f, 255f, 0f, 0f, -1f, 0f, 255f, 0f, 0f, 0f, 1f, 0f))
-            "drama" -> colorMatrix(floatArrayOf(1.35f, 0f, 0f, 0f, -69f, 0f, 1.35f, 0f, 0f, -69f, 0f, 0f, 1.35f, 0f, -69f, 0f, 0f, 0f, 1f, 0f))
-            else -> null
-        }
-        cm?.let {
-            paint.colorFilter = android.graphics.ColorMatrixColorFilter(it)
-            canvas.drawBitmap(out, 0f, 0f, paint)
-        }
+        paint.colorFilter = android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix(cm))
+        Canvas(out).drawBitmap(out, 0f, 0f, paint)
         return out
     }
-
-    private fun colorMatrix(v: FloatArray) = android.graphics.ColorMatrix(v)
 
     /** Feature 8 — velocidade personalizada por curva de pontos. */
     private fun showSpeedSheet(c: Clip) {
@@ -602,7 +724,12 @@ class EditorFragment : Fragment() {
         var fx = VoiceFx.NONE
         val btnRecord = com.google.android.material.button.MaterialButton(ctx).apply { text = getString(R.string.voice_record) }
         val status = TextView(ctx).apply { setTextColor(Color.LTGRAY); text = "—" }
-        ll.addView(btnRecord); ll.addView(status)
+        val denoiseCb = CheckBox(ctx).apply {
+            text = "Reduzir ruído (feature 11) — aplica no clipe selecionado"
+            setTextColor(Color.LTGRAY)
+            isChecked = selectedClip?.denoise == true
+        }
+        ll.addView(btnRecord); ll.addView(status); ll.addView(denoiseCb)
 
         val fxNames = listOf(
             getString(R.string.voice_effect_none), getString(R.string.voice_effect_bass),
@@ -647,6 +774,7 @@ class EditorFragment : Fragment() {
             .setPositiveButton(R.string.voice_add_to_timeline) { _, _ ->
                 runCatching { recorder?.stop(); recorder?.release() }
                 recorder = null
+                selectedClip?.denoise = denoiseCb.isChecked
                 val f = recordingFile ?: return@setPositiveButton
                 if (f.exists()) {
                     val asset = MediaLibrary.probe(p, f, ClipKind.AUDIO)
@@ -759,7 +887,7 @@ class EditorFragment : Fragment() {
                     val pts = Stabilizer.analyze(asset.path, c.sourceOutMs - c.sourceInMs, 250) { d, t ->
                         main.post { status.text = "${getString(R.string.stab_progress)} $d/$t" }
                     }
-                    stabPoints[c.id] = pts
+                    p.stabPoints[c.id] = pts.toMutableList()  // persistido no project.json
                     c.stabilized = true
                     main.post { save(); toast(getString(R.string.stab_done)) }
                 }.start()
@@ -767,39 +895,217 @@ class EditorFragment : Fragment() {
             .show()
     }
 
-    /** Export. */
+    /** Export — ExportManager sem FGS (causa dos crashes Android 14 da v1.4.3). */
     private fun askExport() {
         val ctx = requireContext()
-        val heights = intArrayOf(2160, 1440, 1080, 720, 480)
         val labels = arrayOf("4K (2160p)", "2K (1440p)", "1080p", "720p", "480p")
+        val heights = intArrayOf(2160, 1440, 1080, 720, 480)
         AlertDialog.Builder(ctx, com.google.android.material.R.style.ThemeOverlay_Material3_Dialog_Alert)
             .setTitle(R.string.export_title)
-            .setItems(labels) { _, w ->
-                val p = project ?: return@setItems
-                if (Build.VERSION.SDK_INT >= 33 &&
-                    ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                    pendingExportHeight = heights[w]
-                    notifPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                } else startExport(heights[w])
-            }
+            .setItems(labels) { _, w -> startExport(heights[w]) }
             .show()
     }
 
-    private var pendingExportHeight: Int = 1080
-
-    private fun startExport(height: Int = pendingExportHeight) {
+    private fun startExport(height: Int) {
         val p = project ?: return
-        val intent = Intent(requireContext(), ExportService::class.java).apply {
-            putExtra(ExportService.EXTRA_PROJECT_ID, p.id)
-            putExtra(ExportService.EXTRA_HEIGHT, height)
+        if (ExportManager.running) return toast("Já existe um export em andamento")
+        ExportManager.start(p, height)
+        showExportProgressDialog()
+    }
+
+    private var exportDialog: AlertDialog? = null
+    private val exportPoll = object : Runnable {
+        override fun run() {
+            if (exportDialog == null) return
+            if (!ExportManager.running) {
+                exportDialog?.dismiss()
+                exportDialog = null
+                val ctx = context ?: return
+                when {
+                    ExportManager.lastDonePath != null ->
+                        Toast.makeText(ctx, getString(R.string.export_saved), Toast.LENGTH_LONG).show()
+                    ExportManager.lastError != null ->
+                        Toast.makeText(ctx, getString(R.string.export_error, ExportManager.lastError), Toast.LENGTH_LONG).show()
+                    else ->
+                        Toast.makeText(ctx, getString(R.string.export_cancelled), Toast.LENGTH_SHORT).show()
+                }
+                return
+            }
+            exportDialog?.setMessage(getString(R.string.export_running, ExportManager.percent))
+            main.postDelayed(this, 250)
         }
-        ContextCompat.startForegroundService(requireContext(), intent)
-        toast(getString(R.string.export_running, 0))
+    }
+
+    private fun showExportProgressDialog() {
+        val ctx = context ?: return
+        exportDialog = AlertDialog.Builder(ctx, com.google.android.material.R.style.ThemeOverlay_Material3_Dialog_Alert)
+            .setTitle(R.string.export)
+            .setMessage(getString(R.string.export_running, 0))
+            .setNegativeButton(R.string.cancel) { _, _ -> ExportManager.cancel() }
+            .setCancelable(false)
+            .show()
+        main.post(exportPoll)
+    }
+
+    // ============ Prévia real (feature 5) ============
+
+    /** Renderiza 3s a partir do playhead com TODOS os efeitos e mostra o resultado. */
+    private fun showPreviewSheet() {
+        val p = project ?: return
+        val ctx = context ?: return
+        val cancelled = arrayOf(false)
+        val wait = AlertDialog.Builder(ctx, com.google.android.material.R.style.ThemeOverlay_Material3_Dialog_Alert)
+            .setTitle(getString(R.string.tool_preview))
+            .setMessage("Renderizando trecho em 480p com todos os efeitos…")
+            .setOnCancelListener { cancelled[0] = true }
+            .setCancelable(true)
+            .show()
+        Thread {
+            try {
+                val dir = File(requireContext().cacheDir, "preview").apply { mkdirs() }
+                val out = File(dir, "preview_${System.currentTimeMillis()}.mp4")
+                val file = NativeExport.export(requireContext(), p, 480, out, playheadMs, 3000,
+                    onProgress = { pct -> main.post { runCatching { wait.setMessage("Renderizando… $pct%") } } },
+                    isCancelled = { cancelled[0] })
+                main.post { runCatching { wait.dismiss() }; playPreview(file) }
+            } catch (e: Exception) {
+                main.post {
+                    runCatching { wait.dismiss() }
+                    val c = context ?: return@post
+                    Toast.makeText(c, "Prévia falhou: ${e.message ?: "erro"}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun playPreview(file: File) {
+        val ctx = context ?: return
+        val vv = VideoView(ctx)
+        val dlg = AlertDialog.Builder(ctx, com.google.android.material.R.style.ThemeOverlay_Material3_Dialog_Alert)
+            .setTitle(getString(R.string.preview_title))
+            .setView(vv)
+            .setPositiveButton(R.string.ok) { _, _ -> runCatching { vv.stopPlayback() } }
+            .setOnDismissListener { runCatching { vv.stopPlayback() } }
+            .show()
+        dlg.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, dp(340))
+        vv.setVideoPath(file.absolutePath)
+        vv.start()
+    }
+
+    // ============ Chroma key — remoção de fundo (feature 11) ============
+
+    private fun showChromaSheet() {
+        val c = selectedClip ?: return toast("Selecione um clipe de vídeo")
+        val p = project ?: return
+        if (c.kind != ClipKind.VIDEO) return toast("Fundo removível só em clipes de vídeo")
+        val ctx = requireContext()
+        val cfg = c.chroma ?: ai.galaxycut.app.editor.ChromaCfg()
+
+        val ll = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(12), dp(20), 0) }
+        val enable = CheckBox(ctx).apply { text = "Remover fundo (chroma key)"; isChecked = cfg.enabled; setTextColor(Color.WHITE) }
+        ll.addView(enable)
+
+        ll.addView(TextView(ctx).apply { setTextColor(Color.LTGRAY); text = "Cor da chave (fundo a remover):" })
+        val keyColors = intArrayOf(0xFF00FF00.toInt(), 0xFF0000FF.toInt(), 0xFFFF00FF.toInt())
+        val keyNames = arrayOf("Verde", "Azul", "Magenta")
+        var keyColor = cfg.color
+        val radioKeys = RadioGroup(ctx)
+        keyColors.forEachIndexed { i, col ->
+            val rb = RadioButton(ctx).apply { text = keyNames[i]; setTextColor(Color.LTGRAY); isChecked = cfg.color == col }
+            rb.setOnClickListener { keyColor = col }
+            radioKeys.addView(rb)
+        }
+        ll.addView(radioKeys)
+
+        val tolLabel = TextView(ctx).apply { setTextColor(Color.LTGRAY); text = "Tolerância: ${(cfg.tolerance * 100).toInt()}%" }
+        val tol = SeekBar(ctx).apply { max = 90; progress = (cfg.tolerance * 100).toInt() }
+        tol.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, v: Int, u: Boolean) { tolLabel.text = "Tolerância: $v%" }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
+        ll.addView(tolLabel); ll.addView(tol)
+
+        val fLabel = TextView(ctx).apply { setTextColor(Color.LTGRAY); text = "Suavidade da borda: ${(cfg.feather * 100).toInt()}%" }
+        val feather = SeekBar(ctx).apply { max = 60; progress = (cfg.feather * 100).toInt() }
+        feather.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, v: Int, u: Boolean) { fLabel.text = "Suavidade da borda: $v%" }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
+        ll.addView(fLabel); ll.addView(feather)
+
+        var bgMode = cfg.bgMode
+        val radioBg = RadioGroup(ctx)
+        val bgNames = arrayOf("Fundo preto", "Fundo desfocado")
+        val bgModes = arrayOf("color", "blur")
+        bgModes.forEachIndexed { i, m ->
+            val rb = RadioButton(ctx).apply { text = bgNames[i]; setTextColor(Color.LTGRAY); isChecked = cfg.bgMode == m }
+            rb.setOnClickListener { bgMode = m }
+            radioBg.addView(rb)
+        }
+        ll.addView(radioBg)
+
+        AlertDialog.Builder(ctx, com.google.android.material.R.style.ThemeOverlay_Material3_Dialog_Alert)
+            .setTitle(R.string.tool_chroma)
+            .setView(ll)
+            .setPositiveButton(R.string.ok) { _, _ ->
+                if (enable.isChecked) {
+                    c.chroma = ai.galaxycut.app.editor.ChromaCfg(
+                        true, keyColor, tol.progress / 100f, feather.progress / 100f, bgMode, Color.BLACK)
+                    toast("Chroma aplicado — confira na Prévia")
+                } else {
+                    c.chroma = null
+                    toast("Chroma key desativado")
+                }
+                save()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    // ============ Narração IA (TTS do aparelho) ============
+
+    private fun showTtsSheet() {
+        val p = project ?: return
+        val ctx = requireContext()
+        val ll = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(12), dp(20), 0) }
+        ll.addView(TextView(ctx).apply { setTextColor(Color.LTGRAY); text = "Texto da narração (usa a voz do aparelho):" })
+        val input = EditText(ctx).apply { minLines = 3; hint = "Ex.: Bem-vindo ao GalaxyCut AI!" }
+        ll.addView(input)
+        val status = TextView(ctx).apply { setTextColor(Color.CYAN) }
+        ll.addView(status)
+
+        AlertDialog.Builder(ctx, com.google.android.material.R.style.ThemeOverlay_Material3_Dialog_Alert)
+            .setTitle(R.string.tool_tts)
+            .setView(ll)
+            .setPositiveButton("Gerar narração") { _, _ ->
+                val text = input.text.toString().trim()
+                if (text.isEmpty()) return@setPositiveButton
+                status.text = "Gerando…"
+                ai.galaxycut.app.packages.ModelsCatalog.runTts(ctx, text) { f ->
+                    main.post {
+                        if (f == null || !f.exists()) { status.text = "TTS indisponível neste aparelho"; return@post }
+                        val asset = MediaLibrary.probe(p, f, ClipKind.AUDIO)
+                        if (asset == null) { status.text = "Falha ao importar o áudio"; return@post }
+                        p.clips.add(Clip(id = newId(), kind = ClipKind.AUDIO, assetId = asset.id,
+                            startMs = playheadMs, durationMs = asset.durationMs.coerceAtLeast(200),
+                            sourceInMs = 0, sourceOutMs = asset.durationMs))
+                        save()
+                        status.text = "Narração adicionada na posição do playhead ✓"
+                        b.timeline.invalidate()
+                    }
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     override fun onDestroyView() {
         super.onDestroyView()
         main.removeCallbacks(tick)
+        main.removeCallbacks(exportPoll)
+        exportDialog?.dismiss()
         preview?.release()
         preview = null
         _b = null
