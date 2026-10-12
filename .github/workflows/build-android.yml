@@ -1,11 +1,11 @@
 # GalaxyCut AI Android — build do APK nativo (Kotlin) e publicação na release.
 # Padrão TuneGrab: push em main compila o release; tag v* compila e publica.
+# (sem filtro paths: combinado com tags causava startup_failure no Actions)
 name: Build Android APK
 
 on:
   push:
     branches: [ main ]
-    paths: [ 'android/**', '.github/workflows/build-android.yml' ]
     tags: [ 'v*' ]
   workflow_dispatch:
 
