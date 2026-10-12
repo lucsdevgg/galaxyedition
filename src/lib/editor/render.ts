@@ -15,6 +15,7 @@ import {
 } from "./types";
 import { registry } from "./media";
 import { estimateWords } from "./subtitles";
+import { evaluateClipStateFull } from "./motion";
 import { useSettings } from "./settings";
 import { accentById } from "./theme";
 import { t } from "./i18n";
@@ -608,8 +609,8 @@ function drawMediaLayer(
     return;
   }
 
-  // Avaliação unificada de Keyframes, Animações e Efeitos
-  const st = evaluateClipState(c, t);
+  // Avaliação unificada de Keyframes, Animações, Efeitos, Rastreio e Estabilização
+  const st = evaluateClipStateFull(c, t);
   const fade = fadeEnvelope(c, t);
   const effAlpha = Math.max(0, Math.min(1, opts.alpha * st.opacity * st.extraAlpha * fade));
 
@@ -876,7 +877,7 @@ function tokensForKaraoke(tp: TextProps, tRel: number): WordToken[] {
 
 function drawTextLayer(ctx: CanvasRenderingContext2D, W: number, H: number, c: Clip, t: number, opts: LayerOpts) {
   const tp = c.text!;
-  const st = evaluateClipState(c, t);
+  const st = evaluateClipStateFull(c, t);
   const fade = fadeEnvelope(c, t);
   const effAlpha = Math.max(0, Math.min(1, opts.alpha * st.opacity * st.extraAlpha * fade));
 

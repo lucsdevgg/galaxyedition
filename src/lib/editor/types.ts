@@ -1,4 +1,10 @@
 // GaláxiaCut — tipos do projeto de edição
+import type { SpeedGraph } from "./speedGraph";
+import type { TrackPath } from "./tracker";
+import type { StabilizationData } from "./stabilizer";
+
+export type { SpeedGraph, TrackPath, StabilizationData };
+
 export type ClipKind = "video" | "image" | "audio" | "text";
 export type TrackKind = "video" | "audio" | "text";
 
@@ -365,6 +371,13 @@ export interface Clip {
   keyframes?: Keyframe[]; // CapCut Keyframes (losangos ◆)
   animation?: ClipAnimation; // Animações de Entrada / Saída / Combo
   effects?: ClipEffect[]; // Efeitos Visuais Contínuos (Shake, Glitch, VHS, RGB, etc.)
+  /** curva de velocidade personalizada (gráfico com pontos de controle) */
+  speedGraph?: SpeedGraph;
+  /** rastreio de elementos: caminho gravado que este clipe segue (texto, sticker,
+   *  imagem, vídeo...) — os tempos do caminho são relativos à MÍDIA de origem */
+  followPath?: TrackPath;
+  /** estabilização de vídeo: correção de tremor calculada pra este clipe */
+  stabilization?: StabilizationData;
 }
 
 export interface Track {
@@ -415,6 +428,11 @@ export interface MediaMeta {
   license?: string; // "cc0", "by", "by-nc", "pdm", "pexels", "unknown"...
   licenseLabel?: string; // texto curto p/ exibir
   creator?: string; // autor (pra dar crédito)
+  // ---- corte pré-timeline (recurso 8: cortar ANTES de adicionar) ----
+  /** início do corte na fonte (segundos) — default 0 */
+  trimStart?: number;
+  /** fim do corte na fonte (segundos) — default = duration */
+  trimEnd?: number;
 }
 
 /** Nível de risco de direito autoral → cor do selo. */

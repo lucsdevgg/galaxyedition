@@ -18,6 +18,7 @@ import { useProject, usePlayback, computeEffectiveDuration } from "./store";
 import { registry } from "./media";
 import { drawFrame } from "./render";
 import { Clip, clipEnd, fadeEnvelope } from "./types";
+import { srcTimeAt } from "./speedGraph";
 
 export interface OfflineProgressInfo {
   stage: "prepare" | "render" | "finish";
@@ -500,7 +501,7 @@ export async function exportOffline(opts: OfflineOptions): Promise<OfflineResult
         continue;
       }
       if (el instanceof HTMLVideoElement) {
-        const target = c.inPoint + (t - c.start) * (c.speed || 1);
+        const target = srcTimeAt(c, t); // curva de velocidade aplicada no export
         seeks.push(seekVideo(el, target));
       }
     }

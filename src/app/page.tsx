@@ -1,5 +1,8 @@
 'use client';
 
+// ponte Android (Capacitor) PRECISA avaliar antes de tudo: ela instala
+// window.galaxyDesktop, que o desktop.ts captura na avaliação do módulo.
+import '@/lib/editor/mobile';
 import React, { useState, useEffect, Component, ErrorInfo, ReactNode } from 'react';
 import { ModelProvisioningWizard } from '@/components/setup/ModelProvisioningWizard';
 import { ProjectLauncherHub, NewProjectFormData } from '@/components/setup/ProjectLauncherHub';

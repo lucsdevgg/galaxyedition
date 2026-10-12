@@ -21,6 +21,10 @@ import { KeyframeInspector } from "./KeyframeInspector";
 import { AnimationInspector } from "./AnimationInspector";
 import { EffectsInspector } from "./EffectsInspector";
 import { AudioFiltersDialog } from "./AudioFiltersDialog";
+import { SpeedGraphDialog } from "./SpeedGraphDialog";
+import { TrackingDialog } from "./TrackingDialog";
+import { StabilizeDialog } from "./StabilizeDialog";
+import { VoiceEffectsDialog } from "./VoiceEffectsDialog";
 
 export function Inspector() {
   const t = useT();
@@ -325,6 +329,10 @@ function CaptionPosRows({ clip, update }: { clip: Clip; update: (patch: Partial<
 function ClipInspector({ clip }: { clip: Clip }) {
   const t = useT();
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [speedGraphOpen, setSpeedGraphOpen] = useState(false);
+  const [trackingOpen, setTrackingOpen] = useState(false);
+  const [stabOpen, setStabOpen] = useState(false);
+  const [voiceOpen, setVoiceOpen] = useState(false);
   const update = (patch: Partial<Clip>, history = true) => {
     useProject.getState().updateClip(clip.id, patch, { history });
     engine.markDirty();
@@ -577,6 +585,40 @@ function ClipInspector({ clip }: { clip: Clip }) {
       </Section>
       )}
 
+      {/* ---------- MOVIMENTO & IA ---------- */}
+      {(clip.kind === "video" || clip.kind === "image" || clip.kind === "text") && (
+        <Section title="Movimento & IA">
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => setTrackingOpen(true)}
+              className={`flex items-center gap-1.5 rounded-md border px-2 py-1.5 text-[11px] transition-colors ${
+                clip.followPath
+                  ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-400"
+                  : "border-[#2a3546] text-zinc-300 hover:border-[#3a4657]"
+              }`}
+              title="O elemento segue o movimento de um objeto do vídeo"
+            >
+              🎯 {clip.followPath ? "Rastreio ativo" : "Rastrear elemento"}
+            </button>
+            {clip.kind === "video" && (
+              <button
+                type="button"
+                onClick={() => setStabOpen(true)}
+                className={`flex items-center gap-1.5 rounded-md border px-2 py-1.5 text-[11px] transition-colors ${
+                  clip.stabilization
+                    ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-400"
+                    : "border-[#2a3546] text-zinc-300 hover:border-[#3a4657]"
+                }`}
+                title="Reduz tremores e movimentos indesejados da câmera"
+              >
+                🛡️ {clip.stabilization ? "Estabilizado" : "Estabilizar vídeo"}
+              </button>
+            )}
+          </div>
+        </Section>
+      )}
+
       {/* ---------- TRANSFORMAR ---------- */}
       {(clip.kind === "video" || clip.kind === "image") && (
         <Section
@@ -656,6 +698,15 @@ function ClipInspector({ clip }: { clip: Clip }) {
             title="Filtros de Áudio do Clipe (Estilo OBS)"
             description="Personalize o processamento de áudio com as ferramentas clássicas do OBS Studio."
           />
+          <button
+            type="button"
+            onClick={() => setVoiceOpen(true)}
+            className="flex w-full items-center justify-between rounded-md border border-[#2a3546] px-2 py-1.5 text-[11px] text-zinc-300 transition-colors hover:border-[#3a4657]"
+            title="Modifica a voz: grave, aguda, robótica, rádio e mais"
+          >
+            <span>🎙️ Efeitos de voz</span>
+            <span className="text-[9px] text-zinc-500">10 efeitos</span>
+          </button>
         </Section>
       )}
 
@@ -671,6 +722,21 @@ function ClipInspector({ clip }: { clip: Clip }) {
             onChange={setSpeed}
             fmt={(v) => `${v.toFixed(2)}×`}
           />
+        )}
+        {isAV && (
+          <button
+            type="button"
+            onClick={() => setSpeedGraphOpen(true)}
+            className={`mb-1 flex w-full items-center justify-between rounded-md border px-2 py-1.5 text-[11px] transition-colors ${
+              clip.speedGraph?.enabled
+                ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-400"
+                : "border-[#2a3546] text-zinc-300 hover:border-[#3a4657]"
+            }`}
+            title="Controle a velocidade por gráfico: acelere e desacelere com pontos de controle"
+          >
+            <span>📈 Curva de velocidade {clip.speedGraph?.enabled ? "(ativa)" : ""}</span>
+            <span className="text-[9px] text-zinc-500">gráfico</span>
+          </button>
         )}
         <SliderRow label={t("ins.fadeIn")} value={clip.fadeIn} min={0} max={3} step={0.05} onChange={(v) => update({ fadeIn: v }, false)} fmt={(v) => `${v.toFixed(2)}s`} />
         <SliderRow label={t("ins.fadeOut")} value={clip.fadeOut} min={0} max={3} step={0.05} onChange={(v) => update({ fadeOut: v }, false)} fmt={(v) => `${v.toFixed(2)}s`} />
@@ -691,6 +757,12 @@ function ClipInspector({ clip }: { clip: Clip }) {
           />
         </div>
       </Section>
+
+      {/* ---------- diálogos dos novos recursos ---------- */}
+      {speedGraphOpen && <SpeedGraphDialog open={speedGraphOpen} onOpenChange={setSpeedGraphOpen} clip={clip} />}
+      {trackingOpen && <TrackingDialog open={trackingOpen} onOpenChange={setTrackingOpen} clip={clip} />}
+      {stabOpen && clip.kind === "video" && <StabilizeDialog open={stabOpen} onOpenChange={setStabOpen} clip={clip} />}
+      {voiceOpen && isAV && <VoiceEffectsDialog open={voiceOpen} onOpenChange={setVoiceOpen} clip={clip} />}
     </div>
   );
 }

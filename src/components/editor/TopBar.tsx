@@ -7,11 +7,13 @@ import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { Undo2, Redo2, Settings, Settings2, Download, FilePlus2, House, MessageSquareHeart, Sparkles } from "lucide-react";
+import { Undo2, Redo2, Settings, Settings2, Download, FilePlus2, House, MessageSquareHeart, Sparkles, Package, Brain } from "lucide-react";
 import { useProject } from "@/lib/editor/store";
 import { ASPECTS } from "@/lib/editor/types";
 import { exportFormatLabel } from "@/lib/editor/exporter";
 import { SettingsDialog } from "./SettingsDialog";
+import { PackageManagerDialog } from "./PackageManagerDialog";
+import { AIModelsDialog } from "./AIModelsDialog";
 import { FeedbackDialog } from "./FeedbackDialog";
 import { BrandLogoAI } from "../agent/BrandLogoAI";
 import { useT } from "@/lib/editor/i18n";
@@ -34,6 +36,8 @@ export function TopBar({
   const canRedo = useProject((s) => s.future.length > 0);
   const [open, setOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [packagesOpen, setPackagesOpen] = useState(false);
+  const [modelsOpen, setModelsOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const t = useT();
 
@@ -192,6 +196,28 @@ export function TopBar({
           variant="ghost"
           size="icon"
           className="h-8 w-8 text-zinc-400 hover:text-zinc-200"
+          onClick={() => setPackagesOpen(true)}
+          aria-label="Pacotes complementares"
+          title="Pacotes complementares — instale só o que precisa"
+        >
+          <Package className="h-4 w-4" />
+        </Button>
+
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-8 w-8 text-zinc-400 hover:text-zinc-200"
+          onClick={() => setModelsOpen(true)}
+          aria-label="Modelos de IA"
+          title="Modelos de IA: funções, idiomas, tamanho, requisitos e capacidades"
+        >
+          <Brain className="h-4 w-4" />
+        </Button>
+
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-8 w-8 text-zinc-400 hover:text-zinc-200"
           onClick={() => setSettingsOpen(true)}
           aria-label={t("tb.settings")}
           title={t("tb.settings")}
@@ -212,6 +238,8 @@ export function TopBar({
       </div>
       <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
       <FeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} />
+      <PackageManagerDialog open={packagesOpen} onOpenChange={setPackagesOpen} />
+      <AIModelsDialog open={modelsOpen} onOpenChange={setModelsOpen} />
     </header>
   );
 }

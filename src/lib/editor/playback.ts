@@ -9,6 +9,7 @@ import { registry } from "./media";
 import { audioEngine } from "./audio";
 import { drawFrame, MediaStatus } from "./render";
 import { Clip, clipEnd, fadeEnvelope } from "./types";
+import { srcTimeAt, speedAt, hasActiveGraph } from "./speedGraph";
 import type { PlayheadMode } from "./settings";
 import { toast } from "sonner";
 import { t } from "./i18n";
@@ -90,7 +91,7 @@ class PlaybackEngine {
           if (clip.kind !== "video" && clip.kind !== "audio") continue;
           const key = this.bindings.get(clip.id);
           const el = key ? this.elements.get(key) : undefined;
-          if (el instanceof HTMLMediaElement && !el.paused && !el.seeking) {
+          if (el instanceof HTMLMediaElement && !el.paused && !el.seeking && !hasActiveGraph(clip)) {
             const elT = clip.start + (el.currentTime - clip.inPoint) / (clip.speed || 1);
             if (isFinite(elT) && Math.abs(elT - pb.playhead) < 0.5) {
               leaderTime = elT;
@@ -458,8 +459,8 @@ class PlaybackEngine {
       }
       const clip = clips.find((c) => c.id === ownerId);
       if (!clip) continue;
-      const expected = clip.inPoint + (t - clip.start) * (clip.speed || 1);
-      const targetSpeed = Math.max(0.0625, Math.min(16, clip.speed || 1));
+      const expected = srcTimeAt(clip, t);
+      const targetSpeed = speedAt(clip, Math.max(0, Math.min(clip.duration, t - clip.start)));
       if (playing) {
         if (el.paused) {
           if (Math.abs(el.currentTime - expected) > 0.03) {
@@ -548,7 +549,7 @@ class PlaybackEngine {
         lvl = Math.max(lvl, 0.008); // tem som, mas sem picos calculados
         continue;
       }
-      const srcT = c.inPoint + (t - c.start) * c.speed;
+      const srcT = srcTimeAt(c, t);
       const idx = Math.min(m.peaks.length - 1, Math.max(0, Math.floor((srcT / m.duration) * m.peaks.length)));
       lvl = Math.max(lvl, m.peaks[idx] * c.volume * fadeEnvelope(c, t));
     }
@@ -624,9 +625,9 @@ class PlaybackEngine {
       const el = this.elements.get(key);
       if (el instanceof HTMLMediaElement) {
         try {
-          el.currentTime = clip.inPoint + (from - clip.start) * (clip.speed || 1);
+          el.currentTime = srcTimeAt(clip, from);
         } catch {}
-        el.playbackRate = Math.max(0.0625, Math.min(16, clip.speed || 1));
+        el.playbackRate = Math.max(0.0625, Math.min(16, speedAt(clip, Math.max(0, Math.min(clip.duration, from - clip.start)))));
         void el.play().catch(() => undefined);
       }
     }
@@ -690,7 +691,7 @@ class PlaybackEngine {
       const el = this.elements.get(key);
       if (el instanceof HTMLMediaElement) {
         try {
-          el.currentTime = clip.inPoint + (target - clip.start) * (clip.speed || 1);
+          el.currentTime = srcTimeAt(clip, target);
         } catch {}
       }
     }

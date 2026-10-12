@@ -1,7 +1,53 @@
 {
   "name": "GalaxyCut AI",
-  "version": "1.4.3",
+  "version": "1.5.0",
   "changelog": [
+    {
+      "version": "1.5.0",
+      "date": "2026-10-13",
+      "items": [
+        "ANDROID APP IS REAL: the whole editor ships as a native Android app (Capacitor 7 + WebView, minSdk 26 / Android 8+) — projects, settings and exports persist through the same DesktopApi bridge, now backed by the Filesystem plugin; exports land in GalaxyCut/exports and open the Android share sheet",
+        "MEDIA TRIMMING BEFORE THE TIMELINE: trim any video/audio in the media area with a live preview — every clip created from that media starts pre-cut (store respects trimStart/trimEnd in addClipFromMedia and dropMediaAt)",
+        "VIDEO STABILIZER: shot-by-shot global motion estimation (downsampled grayscale SAD) + smoothed camera path — the clip receives a counter-movement with inner crop zoom in preview AND export",
+        "ELEMENT TRACKING: select any object/region on the preview, the tracker follows it frame by frame (template matching) and text/legends/images/stickers/videos follow the path — manual fine-tune by re-tracking",
+        "TEXT IMPORT: .srt, .vtt and .txt (scripts) become caption boxes on the text track with karaoke word timing estimated for scripts",
+        "EFFECT DEMOS: every visual effect has a live demonstration rendered by the REAL drawFrame pipeline on a test card before you commit to it",
+        "AI MODEL HUB: catalog of available models (Whisper, Demucs, Silero, U2Net, Piper, NLLB) with functions, languages, size, requirements and which features each model can run",
+        "VOICE EFFECTS: 10 offline voice transformations (deep, chipmunk, robot, radio, alien, echo, phone, cave, chorus, megaphone) rendered via OfflineAudioContext into a new audio clip — the original never changes",
+        "CUSTOM SPEED GRAPH: speed control by graph with draggable control points (0.1x to 8x, log scale) — acceleration and slowdown ramps flow through playback, preview and the offline exporter (srcTimeAt integrates the curve)",
+        "COMPLEMENTARY PACKAGE SYSTEM: install/uninstall resources separately with tabs by category (Effects, Stickers, Audio, AI Models, Text, Other), showing size, version, compatibility, dependencies and updates",
+        "PACKAGE CATEGORIES CONTENT: effect recipes (Cinema, Retro 90s, Impact), emoji stickers, locally synthesized SFX (pop/ding/whoosh/riser/impact/click/drum/sparkle), extra caption styles and AI model bundles",
+        "AI EXPANSION: capability registry beyond transcription — stem separation, noise reduction, voice synthesis/transformation, background removal, subtitle translation and correction mapped to models and surfaced in the hub"
+      ],
+      "items_pt": [
+        "APP ANDROID DE VERDADE: o editor inteiro vira app nativo Android (Capacitor 7 + WebView, minSdk 26 / Android 8+) — projetos, settings e exports persistem pela mesma ponte DesktopApi, agora via plugin Filesystem; exports caem em GalaxyCut/exports e abrem a folha de compartilhar do Android",
+        "CORTE DE MÍDIA ANTES DA TIMELINE: corte qualquer vídeo/áudio na área de mídia com prévia ao vivo — todo clipe criado a partir dessa mídia já nasce cortado",
+        "ESTABILIZADOR DE VÍDEO: estima o movimento global da câmera quadro a quadro e suaviza a trajetória — o clipe recebe um contra-movimento com zoom interno na reprodução E no export",
+        "RASTREAMENTO DE ELEMENTOS: selecione o objeto/região no preview, o rastreio segue quadro a quadro e textos, legendas, imagens, stickers e vídeos acompanham o caminho",
+        "IMPORTAÇÃO DE TEXTO: .srt, .vtt e .txt (roteiros) viram caixinhas de legenda na faixa de texto com karaokê estimado para roteiros",
+        "EFEITOS COM DEMONSTRAÇÃO: todo efeito visual tem demonstração ao vivo renderizada pela MESMA pipeline do editor antes de aplicar",
+        "HUB DE MODELOS DE IA: catálogo dos modelos disponíveis com funções, idiomas, tamanho, requisitos e quais recursos cada um executa",
+        "EFEITOS DE VOZ: 10 transformações offline (grave, aguda, robótica, rádio, alien, eco, telefone, caverna, coro, megafone) que geram um clipe de áudio novo — o original fica intacto",
+        "CURVA DE VELOCIDADE PERSONALIZADA: velocidade por gráfico com pontos de controle arrastáveis (0,1× a 8×) — acelerações e desacelerações valem no preview e no vídeo final",
+        "SISTEMA DE PACOTES COMPLEMENTARES: instale e desinstale recursos separadamente, com abas por categoria (Efeitos, Stickers, Áudios, Modelos de IA, Texto, Outros), tamanho, versão, compatibilidade, dependências e atualizações",
+        "CONTEÚDO DAS CATEGORIAS: receitas de efeitos (Cinema, Retrô 90s, Impacto), stickers de emoji, SFX sintetizados localmente, estilos de legenda extras e pacotes de modelos de IA",
+        "EXPANSÃO DAS FUNÇÕES DE IA: registro de capacidades além da transcrição — separação de voz/música, redução de ruído, síntese/transformação de voz, remoção de fundo, tradução e correção de legendas"
+      ],
+      "items_es": [
+        "APP ANDROID REAL: el editor completo ahora es una app nativa de Android (Capacitor 7 + WebView) — proyectos, ajustes y exportaciones persisten por el mismo puente DesktopApi vía plugin Filesystem",
+        "RECORT DE MEDIOS ANTES DE LA LÍNEA DE TIEMPO: recorta vídeo/audio en el área de medios con vista previa en vivo — los clips nacen ya recortados",
+        "ESTABILIZADOR DE VÍDEO: estima el movimiento global de cámara y suaviza la trayectoria con contra-movimiento en reproducción y exportación",
+        "SEGUIMIENTO DE ELEMENTOS: selecciona el objeto y textos/pegatinas/vídeos siguen su movimiento fotograma a fotograma",
+        "IMPORTACIÓN DE TEXTO: .srt, .vtt y .txt se convierten en subtítulos con karaoké",
+        "EFECTOS CON DEMOSTRACIÓN: demo en vivo renderizada por el mismo motor del editor antes de aplicar",
+        "HUB DE MODELOS DE IA: funciones, idiomas, tamaño, requisitos y capacidades de cada modelo",
+        "EFECTOS DE VOZ: 10 transformaciones offline que generan un clip de audio nuevo",
+        "CURVA DE VELOCIDAD: gráfico con puntos de control arrastrables (0,1× a 8×) válido en exportación",
+        "SISTEMA DE PAQUETES: instala/desinstala recursos por categorías con tamaño, versión y dependencias",
+        "CONTENIDO DE PAQUETES: recetas de efectos, pegatinas, SFX sintetizados y estilos de subtítulos extra",
+        "EXPANSIÓN DE IA: separación de stems, reducción de ruido, TTS, eliminación de fondo, traducción y corrección de subtítulos"
+      ]
+    },
     {
       "version": "1.4.3",
       "date": "2026-10-11",
@@ -245,5 +291,5 @@
       ]
     }
   ],
-  "date": "2026-10-11T00:05:56.695Z"
+  "date": "2026-10-12T17:05:54.192Z"
 }

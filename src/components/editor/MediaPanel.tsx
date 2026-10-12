@@ -39,17 +39,20 @@ import {
 } from "@/lib/editor/types";
 import { gcDrag } from "@/lib/editor/dnd";
 import { useLibPlayer } from "@/lib/editor/libPlayer";
+import { parseSubtitleFile } from "@/lib/editor/textImport";
+import { installedSfx, installedStickers, renderSfx, SfxKind } from "@/lib/editor/packages";
 import { toast } from "sonner";
 import {
   Upload, FolderOpen, FolderPlus, Folder, ChevronRight, ArrowLeft, Trash2, Plus, Type, Sparkles,
   Search, Film, ImageIcon, Music2, FileWarning, Loader2, PlusCircle, Mic, Play as PlayIcon,
-  Scissors, Copy, ClipboardPaste, MoreVertical, Pencil, Check, X, Wand2, Star,
+  Scissors, Copy, ClipboardPaste, MoreVertical, Pencil, Check, X, Wand2, Star, FileText,
 } from "lucide-react";
 import { SubtitleDialog } from "./SubtitleDialog";
 import { StockSearch } from "./StockSearch";
 import { LibraryPlayerBar } from "./LibraryPlayerBar";
 import { RecordDialog } from "./RecordDialog";
 import { ConvertMediaDialog } from "./ConvertMediaDialog";
+import { TrimDialog } from "./TrimDialog";
 import { FloatMenu, MenuItem } from "./ClipMenu";
 import { useT, t as tr } from "@/lib/editor/i18n";
 import { PresetPreview } from "./PresetPreview";
@@ -80,6 +83,110 @@ export function MediaPanel() {
   const addMedia = useProject((s) => s.addMedia);
   const removeMedia = useProject((s) => s.removeMedia);
   const relinkMedia = useProject((s) => s.relinkMedia);
+  // corte pré-timeline (recurso 1 do roadmap)
+  const [trimMedia, setTrimMedia] = useState<MediaMeta | null>(null);
+  // importação de texto (recurso 4)
+  const textImportInputRef = useRef<HTMLInputElement>(null);
+
+  /** Importa .txt/.srt/.vtt como caixinhas de legenda na faixa de texto. */
+  const handleTextImport = async (files: FileList | null) => {
+    if (!files?.length) return;
+    const st = useProject.getState();
+    const track = st.tracks.find((x) => x.kind === "text") ?? st.tracks[0];
+    const base = defaultTextProps();
+    const timelineDur = st.clips.reduce((acc, c) => Math.max(acc, c.start + c.duration), 0);
+    let created = 0;
+    for (const file of Array.from(files)) {
+      try {
+        const content = await file.text();
+        const subs = parseSubtitleFile(file.name, content, timelineDur);
+        if (!subs.length) {
+          toast.warning(`"${file.name}" não teve blocos reconhecidos`);
+          continue;
+        }
+        st.pushHistory();
+        for (const s of subs) {
+          st.addClip(
+            makeClip({
+              kind: "text",
+              trackId: track.id,
+              start: Math.max(0, s.start),
+              duration: Math.max(0.3, s.end - s.start),
+              inPoint: 0,
+              outPoint: Math.max(0.3, s.end - s.start),
+              isCaption: true,
+              text: {
+                ...base,
+                content: s.text,
+                size: 64,
+                bg: "#00000099",
+                bgPad: 18,
+                bold: true,
+                words: s.words,
+              },
+            }),
+          );
+          created++;
+        }
+      } catch {
+        toast.error(`Não consegui ler "${file.name}"`);
+      }
+    }
+    if (created) {
+      engine.markDirty();
+      toast.success(`${created} bloco(s) de texto importado(s) para a faixa de legendas`);
+    }
+  };
+
+  /** Gera o SFX do pacote (síntese local) e joga na faixa de áudio. */
+  const [sfxBusy, setSfxBusy] = useState<string | null>(null);
+  const addSfxToTimeline = async (kind: SfxKind, name: string) => {
+    setSfxBusy(kind);
+    try {
+      const blob = await renderSfx(kind);
+      const newId = crypto.randomUUID();
+      registry.put(newId, blob);
+      const st = useProject.getState();
+      st.addMedia({ id: newId, name: `SFX · ${name}`, kind: "audio", duration: 0, width: 0, height: 0, source: "local" });
+      const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const tmp = new AC();
+      const buf = await tmp.decodeAudioData(await blob.arrayBuffer());
+      void tmp.close();
+      st.updateMedia(newId, { duration: buf.duration });
+      const track = st.tracks.find((x) => x.kind === "audio") ?? st.tracks[st.tracks.length - 1];
+      const start = st.clips.filter((c) => c.trackId === track.id).reduce((acc, c) => Math.max(acc, c.start + c.duration), 0);
+      st.pushHistory();
+      st.addClip(makeClip({ kind: "audio", mediaId: newId, trackId: track.id, start, duration: buf.duration, inPoint: 0, outPoint: buf.duration }));
+      engine.markDirty();
+      toast.success(`SFX "${name}" adicionado à timeline`);
+    } catch {
+      toast.error(`Não consegui gerar o SFX "${name}"`);
+    } finally {
+      setSfxBusy(null);
+    }
+  };
+
+  /** Sticker do pacote vira um clipe de texto grande com o emoji. */
+  const addStickerClip = (emoji: string) => {
+    const st = useProject.getState();
+    const track = st.tracks.find((x) => x.kind === "text") ?? st.tracks[0];
+    const pb = usePlayback.getState().playhead;
+    const base = defaultTextProps();
+    st.pushHistory();
+    st.addClip(
+      makeClip({
+        kind: "text",
+        trackId: track.id,
+        start: pb,
+        duration: 2.5,
+        inPoint: 0,
+        outPoint: 2.5,
+        text: { ...base, content: emoji, size: 220, strokeW: 0, shadow: true },
+      }),
+    );
+    engine.markDirty();
+    toast.success("Sticker adicionado no playhead");
+  };
   const addClipFromMedia = useProject((s) => s.addClipFromMedia);
   const addTextClip = useProject((s) => s.addTextClip);
   const createFolder = useProject((s) => s.createFolder);
@@ -576,6 +683,28 @@ export function MediaPanel() {
                 e.target.value = "";
               }}
             />
+
+            {/* SFX dos pacotes complementares instalados (recurso 9) */}
+            {installedSfx().length > 0 && (
+              <div className="mt-2">
+                <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                  Efeitos sonoros (pacotes):
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {installedSfx().map((s) => (
+                    <button
+                      key={s.kind}
+                      type="button"
+                      disabled={sfxBusy === s.kind}
+                      onClick={() => void addSfxToTimeline(s.kind, s.name)}
+                      className="flex items-center gap-1 rounded-full border border-[#2a3546] bg-[#0e1320] px-2 py-1 text-[10px] text-zinc-300 transition hover:border-[var(--gc-accent)] hover:text-[var(--gc-accent)] disabled:opacity-50"
+                    >
+                      {sfxBusy === s.kind ? <Loader2 className="h-3 w-3 animate-spin" /> : <Music2 className="h-3 w-3" />} {s.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             <input
               ref={folderRef}
               type="file"
@@ -821,6 +950,18 @@ export function MediaPanel() {
                             <Sparkles className="h-3 w-3" />
                           </button>
                         )}
+                        {(m.kind === "video" || m.kind === "audio") && (
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setTrimMedia(m);
+                            }}
+                            className="text-zinc-500 transition hover:text-[var(--gc-accent)]"
+                            title="Cortar trecho antes de adicionar à timeline"
+                          >
+                            <Scissors className="h-3 w-3" />
+                          </button>
+                        )}
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
@@ -941,10 +1082,51 @@ export function MediaPanel() {
             {/* Adicionar Texto Manual */}
             <Button
               onClick={() => addTextClip("Seu Texto Aqui")}
-              className="w-full gap-2 bg-[#1c2430] hover:bg-[#283446] text-zinc-200 text-xs font-semibold mb-3"
+              className="w-full gap-2 bg-[#1c2430] hover:bg-[#283446] text-zinc-200 text-xs font-semibold mb-2"
             >
               <Plus className="h-3.5 w-3.5" /> Adicionar Texto Simples
             </Button>
+
+            {/* Importar texto (.txt / .srt / .vtt) — recurso 4 do roadmap */}
+            <input
+              ref={textImportInputRef}
+              type="file"
+              accept=".txt,.srt,.vtt,text/plain"
+              multiple
+              className="hidden"
+              onChange={(e) => {
+                void handleTextImport(e.target.files);
+                e.target.value = "";
+              }}
+            />
+            <Button
+              onClick={() => textImportInputRef.current?.click()}
+              className="mb-3 w-full gap-2 bg-[#1c2430] hover:bg-[#283446] text-zinc-200 text-xs font-semibold"
+            >
+              <FileText className="h-3.5 w-3.5" /> Importar texto (TXT · SRT · VTT)
+            </Button>
+
+            {/* Stickers dos pacotes complementares instalados (recurso 9) */}
+            {installedStickers().length > 0 && (
+              <div className="mb-3">
+                <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                  Stickers (pacotes):
+                </span>
+                <div className="flex flex-wrap gap-1">
+                  {installedStickers().map((s) => (
+                    <button
+                      key={s.emoji}
+                      type="button"
+                      onClick={() => addStickerClip(s.emoji)}
+                      title={`Adicionar "${s.name}" no playhead`}
+                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#2a3546] bg-[#0e1320] text-lg transition hover:scale-110 hover:border-[var(--gc-accent)]"
+                    >
+                      {s.emoji}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider mb-2 block">
               Presets de Texto:
@@ -1076,6 +1258,9 @@ export function MediaPanel() {
         onOpenChange={setConvertDialogOpen}
         mediaList={convertMediaList}
       />
+
+      {/* Corte de mídia ANTES de adicionar à timeline (recurso 1) */}
+      <TrimDialog media={trimMedia} open={!!trimMedia} onOpenChange={(v) => (!v ? setTrimMedia(null) : undefined)} />
     </div>
   );
 }

@@ -406,15 +406,18 @@ export const useProject = create<ProjectState>((set, get) => ({
         : "V1";
     const trackClips = s.clips.filter((c) => c.trackId === trackId);
     const start = trackClips.reduce((acc, c) => Math.max(acc, clipEnd(c)), 0);
-    const duration = meta.kind === "image" ? 4.8 : meta.duration;
+    // corte pré-timeline (recurso 8 do roadmap): respeita o trim da MÍDIA
+    const trimS = meta.kind === "image" ? 0 : (meta.trimStart ?? 0);
+    const trimE = meta.kind === "image" ? 4.8 : (meta.trimEnd ?? meta.duration);
+    const duration = meta.kind === "image" ? 4.8 : Math.max(0.1, trimE - trimS);
     const clip = makeClip({
       kind: meta.kind,
       mediaId,
       trackId,
       start,
       duration,
-      inPoint: 0,
-      outPoint: meta.kind === "image" ? duration : meta.duration,
+      inPoint: trimS,
+      outPoint: meta.kind === "image" ? duration : trimE,
     });
     get().pushHistory();
     set((st) => ({ clips: [...st.clips, clip], selectedId: clip.id, selectedIds: [clip.id] }));
@@ -431,7 +434,10 @@ export const useProject = create<ProjectState>((set, get) => ({
       (track.kind === "video" && (meta.kind === "video" || meta.kind === "image")) ||
       (track.kind === "audio" && meta.kind === "audio");
     if (!ok) return null;
-    const duration = meta.kind === "image" ? 4.8 : meta.duration;
+    // corte pré-timeline: o trim da mídia define o trecho que entra na timeline
+    const trimS = meta.kind === "image" ? 0 : (meta.trimStart ?? 0);
+    const trimE = meta.kind === "image" ? 4.8 : (meta.trimEnd ?? meta.duration);
+    const duration = meta.kind === "image" ? 4.8 : Math.max(0.1, trimE - trimS);
     // NÃO EMPILHA: se o ponto pedido tá ocupado, vai pro espaço livre mais
     // próximo (mesma faixa: antes/depois/entre clipes — nunca em cima de ninguém)
     const want = Math.max(0, start);
@@ -442,8 +448,8 @@ export const useProject = create<ProjectState>((set, get) => ({
       trackId,
       start: slot.start,
       duration,
-      inPoint: 0,
-      outPoint: meta.kind === "image" ? duration : meta.duration,
+      inPoint: trimS,
+      outPoint: meta.kind === "image" ? duration : trimE,
     });
     get().pushHistory();
     set((st) => ({ clips: [...st.clips, clip], selectedId: clip.id, selectedIds: [clip.id] }));

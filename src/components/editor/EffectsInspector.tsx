@@ -1,4 +1,6 @@
 // GalaxyCut — Inspetor de Efeitos Visuais Contínuos (Shake, Glitch, VHS, RGB, etc.)
+// + demonstração visual antes de aplicar (recurso 5) e receitas dos pacotes
+// complementares instalados (recurso 9).
 "use client";
 
 import { useState } from "react";
@@ -17,14 +19,18 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { engine } from "@/lib/editor/playback";
-import { Sparkles, Plus, Trash2, Sliders, Check, Eye, EyeOff, Clock } from "lucide-react";
+import { Sparkles, Plus, Trash2, Sliders, Check, Eye, EyeOff, Clock, Package } from "lucide-react";
 import { toast } from "sonner";
+import { EffectDemoModal } from "./EffectDemoModal";
+import { installedEffectRecipes, recipeToClipEffects } from "@/lib/editor/packages";
 
 export function EffectsInspector({ clip }: { clip: Clip }) {
   const addClipEffect = useProject((s) => s.addClipEffect);
   const updateClipEffect = useProject((s) => s.updateClipEffect);
   const removeClipEffect = useProject((s) => s.removeClipEffect);
   const updateClip = useProject((s) => s.updateClip);
+  // demonstração do efeito antes de aplicar (recurso 5)
+  const [demoMeta, setDemoMeta] = useState<EffectMeta | null>(null);
 
   const effects = clip.effects || [];
 
@@ -98,6 +104,13 @@ export function EffectsInspector({ clip }: { clip: Clip }) {
                         <span className="font-medium text-zinc-200">{item.name}</span>
                         <span className="text-[9px] text-zinc-500 truncate">{item.description}</span>
                       </div>
+                      <Eye
+                        className="h-3.5 w-3.5 shrink-0 text-zinc-500 hover:text-emerald-400"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setDemoMeta(item); // demonstração antes de aplicar
+                        }}
+                      />
                     </DropdownMenuItem>
                   ))}
                   <DropdownMenuSeparator className="bg-[#1c2430]" />
@@ -281,6 +294,45 @@ export function EffectsInspector({ clip }: { clip: Clip }) {
           </div>
         </div>
       )}
+
+      {/* receitas dos pacotes complementares instalados (recurso 9) */}
+      {(() => {
+        const recipes = installedEffectRecipes();
+        if (!recipes.length) return null;
+        return (
+          <div className="rounded-md border border-[#232d3d] bg-[#121722]/60 p-2">
+            <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+              <Package className="h-3 w-3" /> Receitas de pacotes
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {recipes.map(({ pack, recipe }) => (
+                <button
+                  key={pack.id + recipe.name}
+                  type="button"
+                  onClick={() => {
+                    useProject.getState().pushHistory();
+                    for (const fx of recipeToClipEffects(recipe.chain)) addClipEffect(clip.id, fx);
+                    engine.markDirty();
+                    toast.success(`Receita "${recipe.name}" (${pack.name}) aplicada`);
+                  }}
+                  className="rounded-md border border-[#2a3546] bg-[#0a0e15] px-2 py-1 text-[10px] text-zinc-300 transition hover:border-emerald-500/50 hover:text-emerald-400"
+                  title={`${pack.name}: ${recipe.chain.map((c) => c.type).join(" + ")}`}
+                >
+                  {recipe.icon} {recipe.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* demonstração do efeito antes de aplicar (recurso 5) */}
+      <EffectDemoModal
+        open={!!demoMeta}
+        onOpenChange={(v) => (!v ? setDemoMeta(null) : undefined)}
+        meta={demoMeta}
+        onApply={() => demoMeta && addEffect(demoMeta)}
+      />
     </div>
   );
 }

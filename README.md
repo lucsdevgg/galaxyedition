@@ -79,6 +79,43 @@ npm run build
 
 ---
 
+## 📱 Versão Android (v1.5.0)
+
+O GalaxyCut AI roda como app nativo Android: o mesmo export estático do Next.js
+empacotado com **Capacitor 7** (WebView Chromium), com a ponte `window.galaxyDesktop`
+implementada pelo plugin Filesystem — projetos, ajustes e exports persistem como no
+desktop Linux (em `GalaxyCut/projects`, `GalaxyCut/settings.json` e `GalaxyCut/exports`).
+
+### Requisitos
+
+- JDK 17+ (usado: OpenJDK 21)
+- Android SDK: platform 35 + build-tools 35.0.0 (`ANDROID_HOME` configurado)
+- Node 18+
+
+### Build do APK
+
+```bash
+# 1. build web estático (pasta out/)
+npm run build
+
+# 2. sincroniza no projeto Android
+npx cap sync android
+
+# 3. gera o APK de debug
+cd android && ./gradlew assembleDebug
+# APK: android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+Para release assinado: `./gradlew assembleRelease` com seu `keystore.properties`.
+
+### Configuração
+
+- `capacitor.config.ts` — appId `ai.galaxycut.app`, WebView 94+ (WebCodecs do motor de mídia)
+- `android/variables.gradle` — minSdk 26 (Android 8.0+), target/compile 35
+- Permissões de mídia (READ_MEDIA_*) e microfone já declaradas no manifest
+
+---
+
 ## 🔒 License & Repository
 
 - **Repository**: Private (`lucasgabrieldevgg/galaxycut-ai`)
