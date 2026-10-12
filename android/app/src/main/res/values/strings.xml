@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">GalaxyCut AI</string>
+
+    <!-- Navegação -->
+    <string name="tab_home">Início</string>
+    <string name="tab_editor">Editor</string>
+    <string name="tab_packages">Pacotes</string>
+    <string name="tab_models">Modelos IA</string>
+    <string name="tab_settings">Config.</string>
+
+    <!-- Home -->
+    <string name="home_title">Meus projetos</string>
+    <string name="new_project">Novo projeto</string>
+    <string name="project_name_hint">Nome do projeto</string>
+    <string name="empty_projects">Nenhum projeto ainda.\nToque em “Novo projeto” e comece a editar!</string>
+    <string name="open">Abrir</string>
+    <string name="delete">Excluir</string>
+    <string name="rename">Renomear</string>
+    <string name="cancel">Cancelar</string>
+    <string name="ok">OK</string>
+
+    <!-- Editor -->
+    <string name="editor_media">Mídia</string>
+    <string name="add_media">Adicionar mídia</string>
+    <string name="tool_trim">Cortar</string>
+    <string name="tool_text">Texto</string>
+    <string name="tool_effects">Efeitos</string>
+    <string name="tool_speed">Velocidade</string>
+    <string name="tool_voice">Voz</string>
+    <string name="tool_subtitle">Legendas</string>
+    <string name="tool_track">Rastrear</string>
+    <string name="tool_stabilize">Estabilizar</string>
+    <string name="tool_sticker">Sticker</string>
+    <string name="split">Dividir</string>
+    <string name="delete_clip">Apagar clipe</string>
+    <string name="undo">Desfazer</string>
+    <string name="export">Exportar</string>
+    <string name="play">Tocar</string>
+    <string name="pause">Pausar</string>
+    <string name="no_project">Abra um projeto na aba Início para começar</string>
+
+    <!-- Trim -->
+    <string name="trim_title">Cortar mídia antes de adicionar</string>
+    <string name="trim_add_selection">Adicionar trecho selecionado</string>
+    <string name="trim_add_full">Adicionar completo</string>
+
+    <!-- Velocidade -->
+    <string name="speed_title">Velocidade personalizada</string>
+    <string name="speed_curve_hint">Toque para adicionar pontos de controle. Arraste para ajustar. Toque longo para remover.</string>
+    <string name="speed_apply">Aplicar curva ao clipe</string>
+    <string name="speed_reset">Limpar pontos</string>
+
+    <!-- Efeitos -->
+    <string name="effects_title">Efeitos (com demonstração)</string>
+    <string name="effects_apply">Aplicar</string>
+    <string name="effects_demo_generating">Gerando demonstração…</string>
+
+    <!-- Voz -->
+    <string name="voice_title">Narração e efeitos de voz</string>
+    <string name="voice_record">Gravar narração</string>
+    <string name="voice_stop">Parar</string>
+    <string name="voice_effect_none">Original</string>
+    <string name="voice_effect_bass">Grave</string>
+    <string name="voice_effect_treble">Agudo</string>
+    <string name="voice_effect_robot">Robô</string>
+    <string name="voice_effect_radio">Rádio</string>
+    <string name="voice_add_to_timeline">Adicionar ao projeto</string>
+    <string name="record_audio_rationale">Conceda permissão de microfone para gravar a narração.</string>
+
+    <!-- Legendas -->
+    <string name="subtitle_title">Importar legendas</string>
+    <string name="subtitle_pick">Escolher arquivo SRT/VTT</string>
+    <string name="subtitle_imported">%1$d legendas importadas para a faixa de texto</string>
+
+    <!-- Tracking -->
+    <string name="track_title">Rastrear elemento na tela</string>
+    <string name="track_hint">Ajuste a caixa sobre o alvo e toque em Rastrear</string>
+    <string name="track_run">Rastrear</string>
+    <string name="track_done">Rastreamento concluído: %1$d pontos</string>
+    <string name="track_bind_hint">Elementos de texto/sticker podem seguir este rastro</string>
+
+    <!-- Estabilizador -->
+    <string name="stab_title">Estabilizador de vídeo</string>
+    <string name="stab_run">Analisar e estabilizar</string>
+    <string name="stab_done">Análise concluída — o export aplicará a suavização (redução de tremido)</string>
+    <string name="stab_progress">Analisando movimento…</string>
+
+    <!-- Pacotes -->
+    <string name="packages_title">Pacotes complementares</string>
+    <string name="packages_installed">Instalados</string>
+    <string name="packages_available">Disponíveis</string>
+    <string name="packages_install">Instalar</string>
+    <string name="packages_uninstall">Desinstalar</string>
+    <string name="packages_update">Atualizar</string>
+    <string name="pkg_cat_effects">Efeitos</string>
+    <string name="pkg_cat_stickers">Stickers</string>
+    <string name="pkg_cat_audio">Áudio</string>
+    <string name="pkg_cat_ai">Modelos IA</string>
+    <string name="pkg_cat_text">Texto</string>
+    <string name="pkg_cat_other">Outros</string>
+    <string name="pkg_size">Tamanho: %1$s</string>
+    <string name="pkg_version">Versão: %1$s</string>
+    <string name="pkg_compat">Compatibilidade: Android %1$s+</string>
+    <string name="pkg_deps">Depende de: %1$s</string>
+    <string name="pkg_no_deps">Sem dependências</string>
+
+    <!-- Modelos IA -->
+    <string name="models_title">Hub de Modelos IA</string>
+    <string name="models_hint">Cada modelo lista o que sabe fazer, idiomas, tamanho e requisitos</string>
+    <string name="models_download">Baixar</string>
+    <string name="models_downloaded">Baixado</string>
+    <string name="models_run">Executar</string>
+    <string name="model_cap_transcription">Transcrição</string>
+    <string name="model_cap_vocals">Separação de vocais</string>
+    <string name="model_cap_denoise">Redução de ruído</string>
+    <string name="model_cap_tts">Síntese de voz</string>
+    <string name="model_cap_voicefx">Modificação de voz</string>
+    <string name="model_cap_bgremove">Remoção de fundo</string>
+    <string name="model_cap_translation">Tradução de legendas</string>
+    <string name="model_cap_correction">Correção de legendas</string>
+    <string name="model_langs">Idiomas: %1$s</string>
+    <string name="model_req">Requisitos: %1$s</string>
+
+    <!-- Export -->
+    <string name="export_title">Exportar vídeo</string>
+    <string name="export_resolution">Resolução</string>
+    <string name="export_start">Exportar</string>
+    <string name="export_running">Exportando… %1$d%%</string>
+    <string name="export_done">Vídeo salvo em Filmes/GalaxyCut AI</string>
+    <string name="export_error">Falha no export: %1$s</string>
+    <string name="export_notification_channel">Exportações</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Configurações</string>
+    <string name="settings_about">GalaxyCut AI para Android — a versão nativa do editor de vídeo com agentes de IA. Mesma linha de produto do GalaxyCut AI para Linux/Web.</string>
+    <string name="settings_version">Versão %1$s</string>
+    <string name="settings_storage">Uso de armazenamento: %1$s</string>
+</resources>

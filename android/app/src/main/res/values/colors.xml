@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Paleta GalaxyCut AI (do galaxycut-ai web) -->
+    <color name="galaxy_blue">#4D6BFE</color>
+    <color name="galaxy_blue_deep">#1D2F9E</color>
+    <color name="galaxy_blue_soft">#C7D6FE</color>
+    <color name="galaxy_red">#E5484D</color>
+    <color name="bg">#0D0E14</color>
+    <color name="surface">#161822</color>
+    <color name="surface_high">#1E2130</color>
+    <color name="stroke">#2A2E42</color>
+    <color name="text_primary">#FFFFFF</color>
+    <color name="text_secondary">#8A8F99</color>
+    <color name="green_ok">#16A34A</color>
+    <color name="amber_warn">#D97706</color>
+    <color name="track_video">#1D2F9E</color>
+    <color name="track_overlay">#4D6BFE</color>
+    <color name="track_audio">#16A34A</color>
+    <color name="ic_launcher_background">#0B0B14</color>
+</resources>

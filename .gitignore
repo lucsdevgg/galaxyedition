@@ -56,3 +56,12 @@ next-env.d.ts
 # ids internos do vercel link (regenerados localmente)
 .gc-org-id
 .gc-project-id
+
+# android (app nativo Kotlin): build e locais gerados ficam fora
+android/.gradle/
+android/app/build/
+android/build/
+android/local.properties
+android/.idea/
+android/captures/
+*.iml

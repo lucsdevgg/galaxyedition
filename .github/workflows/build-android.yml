@@ -1,0 +1,90 @@
+# GalaxyCut AI Android — build do APK nativo (Kotlin) e publicação na release.
+# Padrão TuneGrab: push em main compila o release; tag v* compila e publica.
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main ]
+    paths: [ 'android/**', '.github/workflows/build-android.yml' ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build & Publish APK
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle (com cache)
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build APKs
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            ./gradlew assembleRelease assembleDebug --stacktrace
+          else
+            ./gradlew assembleRelease --stacktrace
+          fi
+
+      - name: Rename APK (versão)
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          cp app/build/outputs/apk/release/app-release.apk "GalaxyCut-AI-${VERSION}-android.apk"
+
+      - name: Upload artifact (release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: GalaxyCut-AI-APK
+          path: android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+
+      - name: Publica na release (só em tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          APK="GalaxyCut-AI-${VERSION}-android.apk"
+          gh release upload "$GITHUB_REF_NAME" "$APK" --clobber --repo "$GITHUB_REPOSITORY"
+          # garante linha Android na tabela de downloads do release
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json body -q .body > body.md || true
+          if ! grep -q "Android (APK)" body.md; then
+            python3 - "$APK" << 'PYEOF'
+import sys
+apk = sys.argv[1]
+try:
+    lines = open("body.md").read().split("\n")
+except FileNotFoundError:
+    lines = []
+row = f"| Android (APK) | `{apk}` | sideload — instale o APK direto |"
+for i, ln in enumerate(lines):
+    if ln.strip().startswith("| Linux") or ln.strip().startswith("| Windows"):
+        lines.insert(i + 1, row)
+        break
+else:
+    lines += ["", "### Downloads (Android)", "", row]
+open("body.md", "w").write("\n".join(lines))
+PYEOF
+            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --notes-file body.md
+          fi

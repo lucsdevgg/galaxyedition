@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@color/bg">
+
+    <TextView
+        android:id="@+id/editor_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:padding="12dp"
+        android:text="@string/tab_editor"
+        android:textAppearance="@style/Text.Galaxy"
+        android:textSize="18sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/no_project"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:text="@string/no_project"
+        android:textColor="@color/text_secondary"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:id="@+id/editor_body"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <!-- Palco de preview -->
+        <FrameLayout
+            android:id="@+id/preview_frame"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1.1"
+            android:background="#000000">
+
+            <TextureView
+                android:id="@+id/texture_view"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:layout_gravity="center" />
+
+            <ai.galaxycut.app.editor.OverlayLayer
+                android:id="@+id/overlay_layer"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="6dp"
+                android:background="#66000000">
+
+                <TextView
+                    android:id="@+id/timecode"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="00:00.000"
+                    android:textColor="@color/text_primary"
+                    android:fontFamily="monospace" />
+
+                <ImageButton
+                    android:id="@+id/btn_play"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/play"
+                    android:src="@drawable/ic_play"
+                    app:tint="@color/text_primary"
+                    xmlns:app="http://schemas.android.com/apk/res-auto" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <!-- Faixa de mídia do projeto -->
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/media_strip"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:padding="8dp" />
+        </HorizontalScrollView>
+
+        <!-- Linha do tempo -->
+        <ai.galaxycut.app.editor.TimelineView
+            android:id="@+id/timeline"
+            android:layout_width="match_parent"
+            android:layout_height="300dp" />
+
+        <!-- Ações rápidas -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center"
+            android:padding="4dp">
+
+            <ImageButton android:id="@+id/btn_split" style="@style/EditorAction"
+                android:src="@drawable/ic_split" android:contentDescription="@string/split" />
+            <ImageButton android:id="@+id/btn_delete" style="@style/EditorAction"
+                android:src="@drawable/ic_delete" android:contentDescription="@string/delete_clip" />
+            <ImageButton android:id="@+id/btn_undo" style="@style/EditorAction"
+                android:src="@drawable/ic_undo" android:contentDescription="@string/undo" />
+            <ImageButton android:id="@+id/btn_add_media" style="@style/EditorAction"
+                android:src="@drawable/ic_plus" android:contentDescription="@string/add_media" />
+            <ImageButton android:id="@+id/btn_export" style="@style/EditorAction"
+                android:src="@drawable/ic_export" android:contentDescription="@string/export" />
+        </LinearLayout>
+
+        <!-- Ferramentas (features) -->
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/tools_row"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:paddingHorizontal="8dp"
+                android:paddingBottom="10dp" />
+        </HorizontalScrollView>
+    </LinearLayout>
+</LinearLayout>
