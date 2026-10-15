@@ -132,8 +132,8 @@ object VideoPipeline {
         }
     }
 
-    /** Escrita H264: addBitmap com pts; finaliza com stop() → MP4 válido. */
-    class H264Writer(outFile: File, width: Int, height: Int, bitrateBps: Int) {
+    /** Escrita H264: addBitmap com pts; finaliza com stop() → MP4 válido. v1.7.0: fps configurável. */
+    class H264Writer(outFile: File, width: Int, height: Int, bitrateBps: Int, fps: Int = FPS) {
         private val muxer = MediaMuxer(outFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         private val codec: MediaCodec
         private val info = MediaCodec.BufferInfo()
@@ -144,7 +144,7 @@ object VideoPipeline {
             val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
                 setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
                 setInteger(MediaFormat.KEY_BIT_RATE, bitrateBps)
-                setInteger(MediaFormat.KEY_FRAME_RATE, FPS)
+                setInteger(MediaFormat.KEY_FRAME_RATE, fps.coerceIn(15, 120))
                 setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
             }
             codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)

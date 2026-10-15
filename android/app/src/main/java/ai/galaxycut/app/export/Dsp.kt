@@ -30,6 +30,10 @@ object Dsp {
         val lp = FloatArray(8)
         val lp2 = FloatArray(8)
         val hp = FloatArray(8)
+        // ECHO: delay de 250 ms com feedback (buffer circular estéreo)
+        val echoDelay = sr / 4
+        val echoBuf = if (fx == VoiceFx.ECHO) FloatArray(echoDelay * 2) else null
+        var echoPos = 0
         for (i in pcm.indices) {
             val ch = i % 2
             val s = pcm[i]
@@ -53,8 +57,15 @@ object Dsp {
                     lp2[ch] += 0.72f * (lp[ch] - lp2[ch])
                     softClip((lp[ch] - lp2[ch]) * 1.6f)
                 }
+                VoiceFx.ECHO -> {
+                    val eb = echoBuf!!
+                    val delayed = eb[echoPos]
+                    eb[echoPos] = (s + delayed * 0.35f).coerceIn(-1f, 1f)
+                    softClip((s + delayed * 0.45f).coerceIn(-1f, 1f))
+                }
                 VoiceFx.NONE -> s
             }
+            if (fx == VoiceFx.ECHO) { echoPos++; if (echoPos >= echoDelay * 2) echoPos = 0 }
         }
         return pcm
     }

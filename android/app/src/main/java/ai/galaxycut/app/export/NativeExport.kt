@@ -1,8 +1,11 @@
 package ai.galaxycut.app.export
 
+import ai.galaxycut.app.ai.Cutout
 import ai.galaxycut.app.editor.ChromaCfg
 import ai.galaxycut.app.editor.Clip
 import ai.galaxycut.app.editor.ClipKind
+import ai.galaxycut.app.editor.ColorAdj
+import ai.galaxycut.app.editor.KeyframeEval
 import ai.galaxycut.app.editor.Project
 import ai.galaxycut.app.editor.SpeedCurve
 import ai.galaxycut.app.editor.SpeedPoint
@@ -15,6 +18,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.RectF
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
@@ -29,16 +33,16 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Motor de export NATIVO (substitui o Media3 Transformer da v1.4.3):
+ * Motor de export NATIVO (MediaCodec puro — decodificação e codificação por
+ * hardware do aparelho):
  *
  *   1. passada de áudio  → PCM mixado na timeline → AAC (.m4a)
  *   2. passada de vídeo  → frames decodificados → transformados → H.264 (.mp4)
  *   3. remux             → junta as faixas por cópia de samples (rápido e seguro)
  *
- * Suporta: trim, curva de velocidade (2), estabilizador (2), tracking com
- * overlays (3), filtros com prévia (5), efeitos de voz (7), chroma key (11),
- * denoise (11) e mixagem de narração. Sem OpenGL, sem Transformer: previsível
- * em qualquer aparelho.
+ * v1.7.0: fps 24/30/60/120, bitrate manual, 480p–4K, camadas PIP ilimitadas
+ * (zIndex), transições, reverse, slow-mo com blending de quadros, keyframes,
+ * máscaras, LUT .cube, cutout IA, restauração, mirror/rotate/crop e GIF.
  */
 object NativeExport {
 
@@ -108,7 +112,7 @@ object NativeExport {
         if (isCancelled()) throw CancelledException()
 
         // ---------- passada 2: vídeo ----------
-        val videoEndMs = videoPass(project, out, heightTarget, rangeStartMs, rangeEndMs, audioLenMs) { p ->
+        val videoEndMs = videoPass(context, project, out, heightTarget, rangeStartMs, rangeEndMs, audioLenMs) { p ->
             onProgress(20 + p * 68 / 100)
             if (isCancelled()) throw CancelledException()
         }
@@ -147,6 +151,7 @@ object NativeExport {
     )
 
     private fun videoPass(
+        context: Context,
         project: Project,
         out: File,
         heightTarget: Int,
@@ -155,23 +160,26 @@ object NativeExport {
         audioLenMs: Long,
         cb: (Int) -> Unit
     ): Long {
-        val frameDurUs = VideoPipeline.FRAME_DUR_US
+        val fps = project.exportFps.coerceIn(20, 120)
+        val frameDurUs = 1_000_000L / fps
 
-        // recorta clipes de vídeo/imagem para o range
-        val ranges = mutableListOf<VideoClipRange>()
+        val allRanges = mutableListOf<VideoClipRange>()
         for (c in project.videoClips()) {
             val asset = project.findAsset(c.assetId) ?: continue
             val cs = max(c.startMs, rangeStartMs)
             val ce = min(c.endMs, rangeEndMs)
             if (ce - cs < 100) continue
             val dur = (c.sourceOutMs - c.sourceInMs).coerceAtLeast(1)
-            val srcRate = dur.toDouble() / c.durationMs.coerceAtLeast(1) // ms fonte por ms timeline (aprox linear)
+            val srcRate = dur.toDouble() / c.durationMs.coerceAtLeast(1)
             val srcIn = (c.sourceInMs + (cs - c.startMs) * srcRate).toLong().coerceIn(0, dur)
             val srcOut = (c.sourceInMs + (ce - c.startMs) * srcRate).toLong().coerceIn(srcIn + 100, dur)
-            ranges.add(VideoClipRange(c, asset, cs - rangeStartMs, ce - rangeStartMs, srcIn, srcOut))
+            allRanges.add(VideoClipRange(c, asset, cs - rangeStartMs, ce - rangeStartMs, srcIn, srcOut))
         }
+        // camada base (zIndex 0) e camadas PIP (zIndex > 0) — camadas ilimitadas
+        val ranges = allRanges.filter { it.clip.zIndex <= 0 }.sortedBy { it.tlStartMs }
+        val pips = allRanges.filter { it.clip.zIndex > 0 }.sortedBy { it.tlStartMs }
 
-        // dimensões do canvas: 1º clipe com dimensões conhecidas
+        // dimensões do canvas
         var aspect = 16f / 9f
         for (r in ranges) {
             if (r.asset.width > 0 && r.asset.height > 0) {
@@ -189,62 +197,229 @@ object NativeExport {
             else -> 2160
         }
         val outH = heightTarget.coerceIn(240, maxH)
-        val outW = (((outH * aspect).toInt() / 2) * 2).coerceAtLeast(2) // par
+        val outW = (((outH * aspect).toInt() / 2) * 2).coerceAtLeast(2)
         val w = if (outW % 2 == 0) outW else outW - 1
 
-        val bitrate = (w * outH * VideoPipeline.FPS * 0.15f).toInt()
-            .coerceIn(1_500_000, 14_000_000)
+        val bitrate = project.exportBitrateMbps.takeIf { it > 0 }?.let { it * 1_000_000 }
+            ?: (w * outH * fps * 0.15f).toInt().coerceIn(1_500_000, 40_000_000)
 
-        val writer = VideoPipeline.H264Writer(out, w, outH, bitrate)
+        val writer = VideoPipeline.H264Writer(out, w, outH, bitrate, fps)
         var lastPtsUs = -frameDurUs
-        var totalFrames = 1
         var doneFrames = 0
+        val blending = outH <= 1080 // blending guarda uma cópia do frame anterior
 
         try {
             val canvasBmp = Bitmap.createBitmap(w, outH, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(canvasBmp)
             val blackBmp = Bitmap.createBitmap(w, outH, Bitmap.Config.ARGB_8888)
             val fitPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-            var fxPaint: Paint? = null
+            var lastFrameCopy: Bitmap? = null
 
-            fun drawFit(bmp: Bitmap, stab: List<StabPoint>?, chroma: ChromaCfg?, cm: FloatArray?, tAbsMs: Long): Bitmap {
-                var src = bmp
-                if (chroma != null) {
-                    val keyed = ChromaKey.apply(src, chroma)
-                    if (keyed !== src) src = keyed
+            /** Transforma e desenha o frame do clipe no canvas (tudo do v1.7.0). */
+            fun prepareFrame(src0: Bitmap, r: VideoClipRange, tAbsMs: Long, tlMs: Long, w: Int, outH: Int): Bitmap {
+                var src = src0
+                val c = r.clip
+                try {
+                    // restauração/clareza IA
+                    if (c.restored) FrameFx.restore(src)
+                    // chroma key
+                    if (c.chroma != null) {
+                        val keyed = ChromaKey.apply(src, c.chroma!!)
+                        if (keyed !== src) src = keyed
+                    }
+                    // cutout IA (fundo transparente → recebe fundo de chroma ou preto)
+                    if (c.cutout) {
+                        val bgBlurBmp: Bitmap? = if (c.chroma?.bgMode == "blur") {
+                            val b = src.copy(Bitmap.Config.ARGB_8888, false)
+                            FrameFx.blur(b, 10); b
+                        } else null
+                        val cut = src.copy(Bitmap.Config.ARGB_8888, true)
+                        if (Cutout.applyInPlace(context, cut)) {
+                            src = cut
+                            if (bgBlurBmp != null) {
+                                // fundo desfocado por baixo
+                                val composed = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
+                                val cc = Canvas(composed)
+                                cc.drawBitmap(bgBlurBmp, 0f, 0f, null)
+                                cc.drawBitmap(src, 0f, 0f, null)
+                                bgBlurBmp.recycle()
+                                src = composed
+                            }
+                        } else cut.recycle()
+                    }
+                    // espelho/rotação
+                    if (c.mirrorX || c.mirrorY || c.rotation != 0f) {
+                        val m = Matrix()
+                        m.postScale(if (c.mirrorX) -1f else 1f, if (c.mirrorY) -1f else 1f,
+                            src.width / 2f, src.height / 2f)
+                        m.postRotate(c.rotation, src.width / 2f, src.height / 2f)
+                        val rotated = Bitmap.createBitmap(src, 0, 0, src.width, src.height, m, true)
+                        if (rotated !== src) src = rotated
+                    }
+                    // LUT .cube
+                    c.lutPath?.let { Lut3D.apply(it, src) }
+                    // efeitos especiais da galeria (VHS/glitch/retro/grain/blur)
+                    when (c.effectId) {
+                        "fx_vhs" -> FrameFx.vhs(src, tAbsMs)
+                        "fx_glitch" -> FrameFx.glitch(src, tAbsMs)
+                        "fx_retro" -> FrameFx.retro(src, tAbsMs)
+                        "fx_grain" -> FrameFx.grain(src, tAbsMs)
+                        "fx_blur" -> FrameFx.blur(src, 6)
+                    }
+                    // máscara com feather (fundo = preto para camada base; PIP recorta por cima)
+                    if (c.mask != null) {
+                        src = FrameFx.applyMask(src, c.mask!!, null)
+                    }
+                    return src
+                } catch (e: Exception) {
+                    return src
                 }
+            }
+
+            fun drawFitPrepared(src: Bitmap, r: VideoClipRange, tAbsMs: Long, tlMs: Long, keyScale: Float, keyAlpha: Int) {
+                val c = r.clip
                 canvas.drawColor(Color.BLACK)
                 canvas.save()
+                // estabilização
+                val stab = if (c.stabilized) project.stabPoints[c.id] else null
                 if (stab != null && stab.isNotEmpty()) {
                     val d = stabAt(stab, tAbsMs)
                     val zoom = 1.08f
                     canvas.scale(zoom, zoom)
                     canvas.translate(-d.first * w, -d.second * outH)
                 }
-                // fit-center
-                val sc = min(w.toFloat() / src.width, outH.toFloat() / src.height)
-                val dw = src.width * sc
-                val dh = src.height * sc
-                val dx = (w - dw) / 2f
-                val dy = (outH - dh) / 2f
+                // crop/proporção
+                val crop = c.crop
+                var sx = 0f; var sy = 0f; var sw = src.width.toFloat(); var sh = src.height.toFloat()
+                val targetAspect = crop?.ratio() ?: 0f
+                if (crop != null && targetAspect > 0f) {
+                    val srcAspect = src.width.toFloat() / src.height
+                    if (srcAspect > targetAspect) {
+                        // fonte mais larga → corta laterais
+                        val nw = src.height * targetAspect
+                        val maxOff = src.width - nw
+                        sx = maxOff * crop.offsetX.coerceIn(0f, 1f)
+                        sw = nw
+                    } else {
+                        val nh = src.width / targetAspect
+                        val maxOff = src.height - nh
+                        sy = maxOff * crop.offsetY.coerceIn(0f, 1f)
+                        sh = nh
+                    }
+                    // zoom adicional
+                    val z = crop.zoom.coerceAtLeast(1f)
+                    val dzW = sw - sw / z; val dzH = sh - sh / z
+                    sx += dzW * 0.5f; sy += dzH * 0.5f
+                    sw -= dzW; sh -= dzH
+                }
+                // keyframes de vídeo: transform dentro do canvas
+                val localClip = (tlMs - r.tlStartMs) // ms no clipe (aprox p/ kf)
+                val kf = KeyframeEval.eval(c.keyframes, localClip)
+                val kx = kf?.x ?: 0.5f
+                val ky = kf?.y ?: 0.5f
+                val kScale = (kf?.scale ?: 1f) * keyScale
+                val kRot = kf?.rot ?: 0f
+                val kAlpha = ((kf?.alpha ?: 1f) * keyAlpha).toInt().coerceIn(0, 255)
+
+                val sc = min(w.toFloat() / sw, outH.toFloat() / sh) * kScale
+                val dw = sw * sc; val dh = sh * sc
+                val dx = w * kx - dw / 2f
+                val dy = outH * ky - dh / 2f
+                canvas.translate(dx + dw / 2f, dy + dh / 2f)
+                if (kRot != 0f) canvas.rotate(kRot)
+                canvas.translate(-dw / 2f, -dh / 2f)
+
+                val paint = if (kAlpha < 255) Paint(fitPaint).apply { alpha = kAlpha } else fitPaint
+                // matriz de cor combinada (colorAdj + efeito de catálogo)
+                val adj: ColorAdj? = c.colorAdj
+                val fx = EffectCatalog.byId(c.effectId)
+                val m1 = adj?.let { FrameFx.colorMatrix(it) }
+                val cm = when {
+                    m1 != null && fx?.cm != null -> FrameFx.mul(m1, fx.cm)
+                    m1 != null -> m1
+                    else -> fx?.cm
+                }
                 if (cm != null) {
-                    if (fxPaint == null) fxPaint = Paint(fitPaint)
-                    fxPaint!!.colorFilter = android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix(cm))
-                    canvas.drawBitmap(src, null, android.graphics.RectF(dx, dy, dx + dw, dy + dh), fxPaint)
+                    val p2 = if (paint === fitPaint) Paint(paint) else paint
+                    p2.colorFilter = android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix(cm))
+                    canvas.drawBitmap(src, null, android.graphics.RectF(0f, 0f, dw, dh), p2)
                 } else {
-                    canvas.drawBitmap(src, null, android.graphics.RectF(dx, dy, dx + dw, dy + dh), fitPaint)
+                    canvas.drawBitmap(src, null, android.graphics.RectF(0f, 0f, dw, dh), paint)
                 }
                 canvas.restore()
-                Overlays.drawAll(canvas, project, tAbsMs, w, outH)
-                return canvasBmp
+                // vinheta + nitidez do color grading
+                if (adj != null) {
+                    if (adj.vignette > 0f) FrameFx.vignette(canvasBmp, adj.vignette)
+                    if (adj.sharpness > 0f) FrameFx.sharpen(canvasBmp, adj.sharpness)
+                }
+            }
+
+            fun compositePips(tAbsMs: Long) {
+                if (pips.isEmpty()) return
+                for (pip in pips) {
+                    val c = pip.clip
+                    if (tAbsMs < pip.tlStartMs || tAbsMs >= pip.tlEndMs) continue
+                    val localTl = tAbsMs - pip.tlStartMs
+                    val bmp: Bitmap? = if (pip.asset.kind == ClipKind.IMAGE) {
+                        BitmapFactory.decodeFile(pip.asset.path)?.let { VideoPipeline.MediaLibraryLite.scaleDown(it, 1080) }
+                    } else {
+                        pipFrameAt(pip, localTl, max(w, outH))
+                    }
+                    if (bmp != null) {
+                        val prepared = prepareFrame(bmp, pip, tAbsMs, tAbsMs, w, outH)
+                        // rect do PIP (keyframes movem)
+                        val kf = KeyframeEval.eval(c.keyframes, localTl)
+                        val kx = kf?.x ?: 0.82f
+                        val ky = kf?.y ?: 0.16f
+                        val kScale = kf?.scale ?: 1f
+                        val kRot = kf?.rot ?: 0f
+                        val kAlpha = ((kf?.alpha ?: 1f) * 255).toInt()
+                        val pw = w * 0.35f * kScale
+                        val ph = pw * prepared.height / prepared.width.coerceAtLeast(1)
+                        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                            alpha = kAlpha.coerceIn(0, 255)
+                        }
+                        canvas.save()
+                        canvas.translate(w * kx, outH * ky)
+                        if (kRot != 0f) canvas.rotate(kRot)
+                        // borda sutil
+                        canvas.drawBitmap(prepared, null, RectF(-pw / 2, -ph / 2, pw / 2, ph / 2), paint)
+                        canvas.drawRoundRect(RectF(-pw / 2, -ph / 2, pw / 2, ph / 2), 8f, 8f,
+                            Paint().apply { style = Paint.Style.STROKE; strokeWidth = 3f; color = 0x66FFFFFF.toInt() })
+                        canvas.restore()
+                        if (prepared !== bmp) prepared.recycle()
+                        if (pip.asset.kind == ClipKind.IMAGE) bmp.recycle()
+                    }
+                }
+            }
+
+            /** desenha o frame do PRÓXIMO clipe sobre a cauda deste (transição). */
+            fun applyTransition(r: VideoClipRange, tlMs: Long) {
+                val tr = r.clip.transition ?: return
+                if (tr.kind == "none" || tr.durMs <= 60) return
+                val idx = ranges.indexOf(r)
+                if (idx < 0 || idx + 1 >= ranges.size) return
+                val next = ranges[idx + 1]
+                val transStart = r.tlEndMs - tr.durMs
+                if (tlMs < transStart) return
+                val progress = ((tlMs - transStart).toFloat() / tr.durMs).coerceIn(0f, 1f)
+                val nextLocalTl = (tlMs - next.tlStartMs).coerceAtLeast(0L)
+                val nextBmp = pipFrameAt(next, nextLocalTl, max(w, outH)) ?: return
+                val prepared = prepareFrame(nextBmp, next, rangeStartMs + tlMs, tlMs, w, outH)
+                val a = canvasBmp.copy(Bitmap.Config.ARGB_8888, false)
+                val composed = FrameFx.transition(a, prepared, progress, tr.kind, w, outH)
+                a.recycle()
+                canvas.drawColor(Color.BLACK)
+                canvas.drawBitmap(composed, 0f, 0f, null)
+                composed.recycle()
+                if (prepared !== nextBmp) prepared.recycle()
+                if (next.asset.kind != ClipKind.IMAGE) nextBmp.recycle()
             }
 
             fun encode(bmp: Bitmap, ptsUs: Long) {
                 if (ptsUs <= lastPtsUs) return
                 var guard = 0
-                while (!writer.write(bmp, ptsUs) && guard++ < 30) {
-                    // encoder cheio: drena reescrevendo; tenta novamente
-                }
+                while (!writer.write(bmp, ptsUs) && guard++ < 30) { }
                 lastPtsUs = ptsUs
                 doneFrames++
             }
@@ -252,29 +427,102 @@ object NativeExport {
             fun fillBlack(fromUs: Long, toUs: Long) {
                 var t = fromUs
                 while (t < toUs) {
-                    encode(blackBmp, t)
+                    canvas.drawColor(Color.BLACK)
+                    compositePips(t / 1000 + rangeStartMs)
+                    Overlays.drawAll(canvas, project, t / 1000 + rangeStartMs, w, outH)
+                    encode(canvasBmp, t)
                     t += frameDurUs
                 }
             }
 
+            fun drawAndEncode(r: VideoClipRange, frameBmp: Bitmap, tlMs: Long) {
+                val prepared = prepareFrame(frameBmp, r, rangeStartMs + tlMs, tlMs, w, outH)
+                drawFitPrepared(prepared, r, rangeStartMs + tlMs, tlMs, 1f, 255)
+                if (prepared !== frameBmp) prepared.recycle()
+                // slow-mo: blending entre o frame anterior e este (interpolação visual)
+                val pts = tlMs * 1000
+                if (blending && lastPtsUs > 0 && pts - lastPtsUs > 2 * frameDurUs) {
+                    if (lastFrameCopy == null && canvasBmp.isMutable) {
+                        lastFrameCopy = canvasBmp.copy(Bitmap.Config.ARGB_8888, false)
+                    }
+                }
+                compositePips(rangeStartMs + tlMs)
+                Overlays.drawAll(canvas, project, rangeStartMs + tlMs, w, outH)
+                // transição para o próximo clipe
+                applyTransition(r, tlMs)
+                if (blending && lastFrameCopy != null && lastPtsUs > 0 && pts - lastPtsUs > 2 * frameDurUs) {
+                    val gap = ((pts - lastPtsUs) / frameDurUs).toInt()
+                    val steps = gap.coerceIn(2, 6)
+                    val blend = Bitmap.createBitmap(w, outH, Bitmap.Config.ARGB_8888)
+                    val bc = Canvas(blend)
+                    for (s in 1 until steps) {
+                        val f = s.toFloat() / steps
+                        val bpts = lastPtsUs + (pts - lastPtsUs) * s / steps
+                        if (bpts <= lastPtsUs || bpts >= pts) continue
+                        bc.drawBitmap(lastFrameCopy!!, 0f, 0f, null)
+                        val ap = Paint().apply { alpha = (255 * f).toInt() }
+                        bc.drawBitmap(canvasBmp, 0f, 0f, ap)
+                        encode(blend, bpts)
+                    }
+                    blend.recycle()
+                }
+                encode(canvasBmp, pts)
+                if (blending) {
+                    lastFrameCopy?.recycle()
+                    lastFrameCopy = canvasBmp.copy(Bitmap.Config.ARGB_8888, false)
+                }
+                if (doneFrames % 15 == 0) cb((doneFrames * 100 / (doneFrames + 300)).coerceIn(0, 99))
+            }
+
             var cursorMs = 0L
             for (r in ranges) {
-                // buraco na timeline → quadros pretos
                 if (r.tlStartMs > cursorMs + frameDurUs / 1000) {
                     fillBlack(cursorMs * 1000, r.tlStartMs * 1000)
                 }
                 val sm = speedMapFor(r.clip)
-                val stab = if (r.clip.stabilized) project.stabPoints[r.clip.id] else null
+
+                if (r.clip.reverse && r.asset.kind == ClipKind.VIDEO) {
+                    // ---------- reverse (v1.7.0) ----------
+                    val cacheDir = File(out.parentFile, "rev_${r.clip.id}")
+                    val rev = ReverseCache.extract(r.clip, r.asset.path, cacheDir, max(w, outH),
+                        fps = 24, onProgress = { }, isCancelled = { false })
+                    if (rev != null && rev.files.isNotEmpty()) {
+                        val files = rev.files
+                        val rate = (r.tlEndMs - r.tlStartMs).toFloat() / files.size
+                        var tl = r.tlStartMs
+                        var idx = files.size - 1
+                        while (tl < r.tlEndMs && idx >= 0) {
+                            val bmp = BitmapFactory.decodeFile(files[idx].absolutePath)
+                            if (bmp != null) {
+                                drawAndEncode(r, bmp, tl)
+                                bmp.recycle()
+                            }
+                            idx--
+                            tl += rate.toLong().coerceAtLeast(20)
+                        }
+                        // limpa cache
+                        cacheDir.deleteRecursively()
+                        cursorMs = max(cursorMs, r.tlEndMs)
+                        continue
+                    }
+                    cacheDir.deleteRecursively()
+                    // se falhou, cai no caminho normal
+                }
 
                 if (r.asset.kind == ClipKind.IMAGE) {
-                    val bmp = BitmapFactory.decodeFile(r.asset.path) ?: continue
+                    val bmp0 = BitmapFactory.decodeFile(r.asset.path)
+                    if (bmp0 == null) {
+                        cursorMs = max(cursorMs, r.tlEndMs)
+                        continue
+                    }
+                    val bmp = bmp0
                     val scaled = VideoPipeline.MediaLibraryLite.scaleDown(bmp, max(w, outH))
                     val lenMs = r.tlEndMs - r.tlStartMs
                     var t = 0L
                     while (t < lenMs) {
                         val pts = (r.tlStartMs + t) * 1000
-                        val frame = drawFit(scaled, stab, r.clip.chroma, EffectCatalog.byId(r.clip.effectId)?.cm, rangeStartMs + r.tlStartMs + t)
-                        encode(frame, pts)
+                        if (pts <= lastPtsUs) { t += frameDurUs / 1000; continue }
+                        drawAndEncode(r, scaled, r.tlStartMs + t)
                         t += frameDurUs / 1000
                     }
                     if (scaled !== bmp) scaled.recycle()
@@ -292,18 +540,8 @@ object NativeExport {
                             val tlMs = r.tlStartMs + sm.at(localSrc)
                             val pts = tlMs * 1000
                             if (pts <= lastPtsUs) { f.bitmap.recycle(); continue }
-                            // duplica para slow-motion (gap > 2 frames)
-                            while (lastPtsUs > 0 && pts - lastPtsUs > 2 * frameDurUs) {
-                                val dupPts = lastPtsUs + frameDurUs
-                                if (dupPts >= pts) break
-                                // reusa o último frame desenhado? simplificação: pinta o frame atual
-                                encode(canvasBmp, dupPts)
-                                lastPtsUs = dupPts
-                            }
-                            val frame = drawFit(f.bitmap, stab, r.clip.chroma, EffectCatalog.byId(r.clip.effectId)?.cm, rangeStartMs + tlMs)
-                            encode(frame, pts)
+                            drawAndEncode(r, f.bitmap, tlMs)
                             f.bitmap.recycle()
-                            if (doneFrames % 15 == 0) cb((doneFrames * 100 / (doneFrames + 300)).coerceIn(0, 99))
                         }
                     } finally {
                         reader.close()
@@ -316,16 +554,57 @@ object NativeExport {
             val audioEnd = min(audioLenMs, rangeEndMs - rangeStartMs)
             if (audioEnd > cursorMs + 50) fillBlack(cursorMs * 1000, audioEnd * 1000)
 
-            totalFrames = doneFrames
             val ok = writer.finish()
+            lastFrameCopy?.recycle()
             canvasBmp.recycle()
             blackBmp.recycle()
-            if (!ok || totalFrames == 0) throw IllegalStateException("Falha ao codificar vídeo (codec)")
+            pipCache.values.forEach { runCatching { it.close() } }
+            pipCache.clear()
+            if (!ok || doneFrames == 0) throw IllegalStateException("Falha ao codificar vídeo (codec)")
         } catch (e: Exception) {
             writer.abort()
+            pipCache.values.forEach { runCatching { it.close() } }
+            pipCache.clear()
             throw e
         }
         return max(lastPtsUs / 1000, 0)
+    }
+
+    // ---- leitores de PIP / transição (um por clipe, reusados entre frames) ----
+
+    private class PipReader(val range: VideoClipRange, val reader: VideoPipeline.VideoFrameReader) {
+        var lastBmp: Bitmap? = null
+        var lastLocalSrcMs = Long.MIN_VALUE
+        fun close() { runCatching { reader.close() }; lastBmp?.recycle(); lastBmp = null }
+    }
+
+    private val pipCache = HashMap<String, PipReader>()
+
+    /** Frame do clipe em localTl (ms na timeline do clipe) — avança o leitor incrementalmente. */
+    private fun pipFrameAt(range: VideoClipRange, localTl: Long, maxDim: Int): Bitmap? {
+        if (range.asset.kind == ClipKind.IMAGE) return BitmapFactory.decodeFile(range.asset.path)
+            ?.let { VideoPipeline.MediaLibraryLite.scaleDown(it, maxDim) }
+        val dur = (range.clip.sourceOutMs - range.clip.sourceInMs).coerceAtLeast(1)
+        val srcRate = dur.toDouble() / range.clip.durationMs.coerceAtLeast(1)
+        val targetSrcMs = (range.srcInMs + localTl * srcRate).toLong()
+        val st = pipCache.getOrPut(range.clip.id) {
+            val reader = VideoPipeline.VideoFrameReader(range.asset.path,
+                range.srcInMs * 1000, range.srcOutMs * 1000, maxDim)
+            PipReader(range, reader)
+        }
+        try {
+            if (st.lastBmp != null && targetSrcMs <= st.lastLocalSrcMs) return st.lastBmp
+            while (st.reader.hasNext()) {
+                val f = st.reader.next()
+                st.lastBmp?.recycle()
+                st.lastBmp = f.bitmap
+                st.lastLocalSrcMs = f.ptsUs / 1000
+                if (f.ptsUs / 1000 >= targetSrcMs) break
+            }
+            return st.lastBmp
+        } catch (e: Exception) {
+            return st.lastBmp
+        }
     }
 
     private fun stabAt(pts: List<StabPoint>, tMs: Long): Pair<Float, Float> {
@@ -344,12 +623,127 @@ object NativeExport {
         return 0f to 0f
     }
 
+    // ---------------- GIF ----------------
+
+    /** Exporta trecho como GIF animado (paleta median-cut, LZW, streaming). */
+    fun exportGif(
+        project: Project,
+        out: File,
+        rangeStartMs: Long,
+        rangeDurMs: Long,
+        gifWidth: Int = 480,
+        gifFps: Int = 12,
+        onProgress: (Int) -> Unit = {},
+        isCancelled: () -> Boolean = { false }
+    ): File {
+        val rangeEndMs = min(rangeStartMs + rangeDurMs, max(project.durationMs(), 1))
+        val frameDurMs = 1000L / gifFps.coerceIn(5, 20)
+        val baseRanges = mutableListOf<VideoClipRange>()
+        for (c in project.videoClips()) {
+            if (c.zIndex > 0) continue
+            val asset = project.findAsset(c.assetId) ?: continue
+            val cs = max(c.startMs, rangeStartMs)
+            val ce = min(c.endMs, rangeEndMs)
+            if (ce - cs < 100) continue
+            val dur = (c.sourceOutMs - c.sourceInMs).coerceAtLeast(1)
+            val srcRate = dur.toDouble() / c.durationMs.coerceAtLeast(1)
+            val srcIn = (c.sourceInMs + (cs - c.startMs) * srcRate).toLong().coerceIn(0, dur)
+            val srcOut = (c.sourceInMs + (ce - c.startMs) * srcRate).toLong().coerceIn(srcIn + 100, dur)
+            baseRanges.add(VideoClipRange(c, asset, cs - rangeStartMs, ce - rangeStartMs, srcIn, srcOut))
+        }
+        if (baseRanges.isEmpty()) throw IllegalStateException("Nada para exportar (sem vídeo)")
+
+        // amostra aspect do primeiro clipe
+        var aspect = 16f / 9f
+        for (r in baseRanges) if (r.asset.height > 0) { aspect = r.asset.width.toFloat() / r.asset.height; break }
+        val h = (gifWidth / aspect).toInt().coerceAtLeast(120)
+
+        val frameAt: (Long) -> Bitmap? = { tlMs ->
+            val r = baseRanges.firstOrNull { tlMs in it.tlStartMs until it.tlEndMs }
+            if (r == null) {
+                null
+            } else {
+                val localTl = tlMs - r.tlStartMs
+                val decoded: Bitmap? = if (r.asset.kind == ClipKind.IMAGE) {
+                    BitmapFactory.decodeFile(r.asset.path)
+                } else {
+                    val sm = speedMapFor(r.clip)
+                    val localSrc = inverseSpeed(sm, localTl, r.tlEndMs - r.tlStartMs)
+                    var got: Bitmap? = null
+                    val reader = VideoPipeline.VideoFrameReader(r.asset.path,
+                        (r.srcInMs + localSrc) * 1000 - 500_000L, (r.srcInMs + localSrc) * 1000 + 500_000L, gifWidth)
+                    try { if (reader.hasNext()) got = reader.next().bitmap } finally { reader.close() }
+                    got
+                }
+                if (decoded == null) null
+                else {
+                    val scaled = VideoPipeline.MediaLibraryLite.scaleDown(decoded, maxOf(gifWidth, h))
+                    if (scaled !== decoded) decoded.recycle()
+                    scaled
+                }
+            }
+        }
+
+        // 1) amostras para a paleta
+        val samples = mutableListOf<Bitmap>()
+        val totalFrames = ((rangeEndMs - rangeStartMs) / frameDurMs).toInt()
+        val sampleStep = max(1, totalFrames / 10)
+        var fi = 0
+        var t = rangeStartMs
+        while (t < rangeEndMs) {
+            if (fi % sampleStep == 0) {
+                frameAt(t)?.let {
+                    samples.add(Bitmap.createScaledBitmap(it, gifWidth, h, true))
+                    if (it !== samples.last()) it.recycle()
+                }
+                if (samples.size >= 10) break
+            }
+            fi++; t += frameDurMs
+        }
+        if (samples.isEmpty()) samples.add(Bitmap.createBitmap(gifWidth, h, Bitmap.Config.ARGB_8888))
+
+        // 2) streaming
+        val gif = GifEncoder.StreamingGif(out, gifWidth, h, samples)
+        samples.forEach { it.recycle() }
+        try {
+            var n = 0
+            t = rangeStartMs
+            while (t < rangeEndMs) {
+                if (isCancelled()) throw CancelledException()
+                val bmp = frameAt(t)
+                if (bmp != null) {
+                    gif.addFrame(bmp)
+                    bmp.recycle()
+                } else {
+                    val black = Bitmap.createBitmap(gifWidth, h, Bitmap.Config.ARGB_8888)
+                    gif.addFrame(black)
+                    black.recycle()
+                }
+                n++
+                onProgress((n * 100 / max(1, totalFrames)).coerceIn(0, 100))
+                t += frameDurMs
+            }
+        } finally {
+            gif.finish()
+        }
+        return out
+    }
+
+    /** inverso aproximado do speed map: tlLocal → localSrc (busca binária). */
+    private fun inverseSpeed(sm: SpeedMap, tlLocalMs: Long, spanMs: Long): Long {
+        var lo = 0L; var hi = spanMs * 8
+        while (lo < hi) {
+            val mid = (lo + hi) / 2
+            if (sm.at(mid) < tlLocalMs) lo = mid + 1 else hi = mid
+        }
+        return lo
+    }
+
     // ---------------- passada de áudio ----------------
 
     /**
      * v1.6.0 — mixagem em JANELAS de 30 s com AacStreamWriter: memória
-     * constante (não cresce com o vídeo), sem OutOfMemoryError em vídeos
-     * longos e com correção de clipe parcial por janela.
+     * constante. v1.7.0 — gain, fade in/out e eco por clipe.
      * Devolve duração do áudio gerado (ms) — 0 se sem faixa de áudio.
      */
     private fun audioPass(
@@ -380,7 +774,6 @@ object NativeExport {
                 val wEnd = min(wStart + winMs, totalMs)
                 val buf = FloatArray(((wEnd - wStart) * sr / 1000).toInt() * 2)
                 for ((c, asset) in sources) {
-                    // interseção do clipe com a janela (tempo da timeline)
                     val cs = max(c.startMs, rangeStartMs + wStart)
                     val ce = min(c.endMs, rangeStartMs + wEnd)
                     if (ce - cs < 60) continue
@@ -393,7 +786,7 @@ object NativeExport {
                     if (pcm.samples.isEmpty()) continue
                     var s = pcm.samples
 
-                    // velocidade (feature 8): estica a fatia com WSOLA p/ o tamanho da janela
+                    // velocidade (feature 8): estica a fatia com WSOLA
                     if (c.kind == ClipKind.VIDEO && (c.speedCurve.isNotEmpty() || c.speed != 1f)) {
                         val localStart = srcIn - c.sourceInMs
                         s = Dsp.timeStretch(s) { posSec ->
@@ -404,7 +797,25 @@ object NativeExport {
 
                     Dsp.voiceFx(s, c.voiceFx)
                     if (c.denoise) Dsp.denoise(s, 0.6f)
-                    Dsp.volume(s, c.volume)
+                    Dsp.volume(s, c.volume * c.gain)
+
+                    // fade in/out por clipe (v1.7.0)
+                    val clipLocalStartMs = cs - c.startMs
+                    val frames = s.size / 2
+                    val fi = c.fadeInMs
+                    val fo = c.fadeOutMs
+                    if (fi > 0 || fo > 0) {
+                        for (i in 0 until frames) {
+                            val t = clipLocalStartMs + (i * 1000L / sr)
+                            var mult = 1f
+                            if (fi > 0 && t < fi) mult *= t.toFloat() / fi
+                            if (fo > 0) {
+                                val fromEnd = c.durationMs - t
+                                if (fromEnd < fo) mult *= (fromEnd.coerceAtLeast(0)).toFloat() / fo
+                            }
+                            s[i * 2] *= mult; s[i * 2 + 1] *= mult
+                        }
+                    }
 
                     val offsetInWin = (cs - (rangeStartMs + wStart)).coerceAtLeast(0)
                     AudioPipeline.mixInto(buf, s, offsetInWin)
@@ -501,6 +912,35 @@ object NativeExport {
                 uri.toString()
             } else {
                 val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "GalaxyCut AI").apply { mkdirs() }
+                val dest = File(dir, name)
+                file.copyTo(dest, overwrite = true)
+                dest.absolutePath
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** Salva GIF na galeria (Imagens). */
+    fun saveGifToGallery(context: Context, file: File, baseName: String): String? {
+        return try {
+            val name = "GalaxyCutAI_${baseName.replace(Regex("\\W"), "_").take(20)}_${System.currentTimeMillis()}.gif"
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, name)
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/gif")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/GalaxyCut AI")
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                }
+                val resolver = context.contentResolver
+                val uri: Uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
+                resolver.openOutputStream(uri)?.use { o -> file.inputStream().use { it.copyTo(o) } }
+                values.clear()
+                values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+                uri.toString()
+            } else {
+                val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "GalaxyCut AI").apply { mkdirs() }
                 val dest = File(dir, name)
                 file.copyTo(dest, overwrite = true)
                 dest.absolutePath

@@ -26,7 +26,13 @@ object EffectCatalog {
             0f, -1f, 0f, 0f, 255f,
             0f, 0f, -1f, 0f, 255f,
             0f, 0f, 0f, 1f, 0f)),
-        VideoFx("dreamy", "Sonhador", mul(sat(0.75f), mat(r = 1.04f, g = 1.0f, b = 1.08f, add = 10f)))
+        VideoFx("dreamy", "Sonhador", mul(sat(0.75f), mat(r = 1.04f, g = 1.0f, b = 1.08f, add = 10f))),
+        // v1.7.0 — galeria de efeitos processados por pixel (FrameFx)
+        VideoFx("fx_vhs", "VHS Retrô", mat(r = 1.06f, g = 0.98f, b = 1.04f, add = 6f)),
+        VideoFx("fx_glitch", "Glitch", mat(r = 1.12f, g = 0.94f, b = 1.12f)),
+        VideoFx("fx_retro", "Retro 8-bit", contrast(1.1f)),
+        VideoFx("fx_grain", "Grain de filme", contrast(1.05f)),
+        VideoFx("fx_blur", "Desfoque", null)
     )
 
     fun byId(id: String?): VideoFx? = ALL.firstOrNull { it.id == id }

@@ -11,8 +11,8 @@ android {
         applicationId = "ai.galaxycut.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 161
-        versionName = "1.6.1"
+        versionCode = 170
+        versionName = "1.7.0"
         ndk {
             abiFilters += listOf("armeabi-v7a", "arm64-v8a")
         }
@@ -71,6 +71,9 @@ dependencies {
 
     // Tradução de legendas no aparelho (modelos baixados via Play Services)
     implementation("com.google.mlkit:translate:17.0.3")
+
+    // v1.7.0 — recorte de fundo IA (segmentação selfie, modelo no aparelho)
+    implementation("com.google.mlkit:segmentation-selfie:16.0.0-beta6")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 }

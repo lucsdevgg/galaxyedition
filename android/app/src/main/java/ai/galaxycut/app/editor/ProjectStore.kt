@@ -13,7 +13,7 @@ import java.io.File
 
 enum class ClipKind { VIDEO, IMAGE, AUDIO, TEXT, STICKER, SUBTITLE }
 
-enum class VoiceFx { NONE, BASS, TREBLE, ROBOT, RADIO }
+enum class VoiceFx { NONE, BASS, TREBLE, ROBOT, RADIO, ECHO }
 
 /** Chroma key / remoção de fundo (feature 11) configurado por clipe. */
 data class ChromaCfg(
@@ -60,9 +60,27 @@ data class Clip(
     var stabilized: Boolean = false,    // estabilização pedida para o clipe (feature 2)
     var chroma: ChromaCfg? = null,      // remoção de fundo por chave de cor (feature 11)
     var denoise: Boolean = false,       // redução de ruído no áudio do clipe (feature 11)
-    var zIndex: Int = 0
+    var zIndex: Int = 0                 // camada (lane) — permite camadas ilimitadas (v1.7.0)
 ) {
     val endMs: Long get() = startMs + durationMs
+
+    // ---- v1.7.0: suíte de estúdio (definidos em ExModel.kt / ClipV17) ----
+    var mirrorX: Boolean = false
+    var mirrorY: Boolean = false
+    var rotation: Float = 0f
+    var crop: CropCfg? = null
+    var keyframes: MutableList<KF> = mutableListOf()
+    var mask: MaskCfg? = null
+    var textStyle: TextStyleCfg? = null
+    var colorAdj: ColorAdj? = null
+    var transition: TransitionCfg? = null
+    var lutPath: String? = null
+    var cutout: Boolean = false      // recorte de fundo por IA
+    var restored: Boolean = false    // restauração/clareza IA
+    var gain: Float = 1f
+    var fadeInMs: Long = 0L
+    var fadeOutMs: Long = 0L
+    var reverse: Boolean = false
 }
 
 data class TrackPath(
@@ -89,6 +107,12 @@ data class Project(
     // pontos de estabilização por clipe, persistidos (feature 2 — sobrevive a fechar o app)
     val stabPoints: MutableMap<String, MutableList<StabPoint>> = mutableMapOf()
 ) {
+    // ---- v1.7.0: exportação configurável + rascunhos + batidas ----
+    var exportRes: Int = 1080          // altura alvo (480..2160)
+    var exportFps: Int = 30            // 24/30/60/120
+    var exportBitrateMbps: Int = 0     // 0 = automático
+    var beats: MutableList<Long> = mutableListOf()  // marcadores de batida na timeline
+    var lastSavedAt: Long = 0L
     fun durationMs(): Long = clips.maxOfOrNull { it.endMs } ?: 0L
 
     fun findAsset(id: String?): MediaAsset? = assets.firstOrNull { it.id == id }
@@ -114,6 +138,7 @@ data class Project(
             jst.put(clipId, arr)
         }
         o.put("stabPoints", jst)
+        ProjectV17.write(this, o)
         val ja = JSONArray()
         for (a in assets) {
             val ao = JSONObject()
@@ -178,6 +203,7 @@ data class Project(
             }
             o.put("denoise", c.denoise)
             o.put("zIndex", c.zIndex)
+            ClipV17.write(c, o)
             return o
         }
 
@@ -241,6 +267,7 @@ data class Project(
                         zIndex = c.optInt("zIndex", 0)
                     )
                 )
+                ClipV17.read(p.clips.last(), c)
             }
             val jt = o.optJSONArray("trackPaths")
             if (jt != null) for (i in 0 until jt.length()) {
@@ -270,6 +297,7 @@ data class Project(
                     if (list.isNotEmpty()) p.stabPoints[clipId] = list
                 }
             }
+            ProjectV17.read(p, o)
             return p
         }
     }

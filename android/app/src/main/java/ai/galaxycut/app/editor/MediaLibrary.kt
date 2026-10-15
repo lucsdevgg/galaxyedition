@@ -45,6 +45,26 @@ object MediaLibrary {
         }
     }
 
+    /** v1.7.0 — importa um ARQUIVO local (estoque, extração, SFX gerado). */
+    fun importFile(ctx: Context, project: Project, src: File, kindHint: ClipKind? = null): MediaAsset? {
+        return try {
+            val kind = kindHint ?: when {
+                src.extension.lowercase() in setOf("mp4", "mov", "webm", "mkv", "avi", "3gp") -> ClipKind.VIDEO
+                src.extension.lowercase() in setOf("m4a", "mp3", "wav", "ogg", "opus", "flac", "aac") -> ClipKind.AUDIO
+                else -> ClipKind.IMAGE
+            }
+            val dir = File(ProjectStore.dirOf(project), "media").apply { mkdirs() }
+            val dest = File(dir, "m_${UUID.randomUUID().toString(8)}.${src.extension.lowercase().ifEmpty { "dat" }}")
+            src.copyTo(dest, overwrite = true)
+            probe(project, dest, kind)
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** v1.7.0 — registra um arquivo já dentro do projeto sem copiar. */
+    fun registerExisting(project: Project, file: File, kind: ClipKind): MediaAsset? = probe(project, file, kind)
+
     /** Probe com MediaMetadataRetriever — duração/frames reais (paridade com v1.4.3 desktop). */
     fun probe(project: Project, file: File, kind: ClipKind): MediaAsset? {
         val mmr = MediaMetadataRetriever()
