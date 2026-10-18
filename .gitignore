@@ -40,6 +40,7 @@ next-env.d.ts
 # scripts auxiliares: só os do app entram
 /scripts/*
 !/scripts/sync-version.mjs
+!/scripts/sync-www.mjs
 !/scripts/gen-icons.mjs
 
 # desktop: binários e build ficam fora (CI gera)
