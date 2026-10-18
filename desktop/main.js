@@ -314,17 +314,9 @@ function wireAutoUpdater() {
     if (win && !win.isDestroyed()) {
       win.webContents.send("update-ready", { version: info?.version });
     }
-    // fluxo da inicialização: reinicia o app sozinho depois de baixar
-    // (o renderer mostra "Reiniciando..." nesse intervalo)
-    if (startupFlow) {
-      setTimeout(() => {
-        try {
-          autoUpdater.quitAndInstall(false, true);
-        } catch (e) {
-          log("quitAndInstall:", String(e));
-        }
-      }, 2000);
-    }
+    // [t6/P0-a] Instalação NUNCA automática: só via invoke explícito "update:install"
+    // (o quitAndInstall automático do startupFlow foi removido — sem consentimento,
+    // sem instalação; mata D1/D5 do diagnóstico t2)
   });
   autoUpdater.on("error", (e) => {
     // Log silencioso e elegante: não assusta o usuário se estiver offline ou privado
@@ -350,18 +342,15 @@ async function startupAutoUpdate() {
   try {
     const u = await checkUpdates();
     if (!u?.hasUpdate || !win || win.isDestroyed()) return;
-    startupFlow = true;
-    log(`[startup] atualização v${u.version} encontrada — baixando e instalando sozinho`);
-    // o renderer abre o overlay de progresso (ele pega o % via update-progress)
-    win.webContents.send("startup-update", { version: u.version, notes: u.notes, url: u.url });
-    await autoUpdater.downloadUpdate();
-    // quando terminar, o evento update-downloaded reinicia o app
+    // [t6/P0-a] "Perguntar antes de baixar" (mata D1 do diagnóstico t2):
+    // o boot NÃO baixa nem instala mais — só AVISA que existe versão nova.
+    // Download/instalação só quando a UI invocar "update:download"/"update:install".
+    // (Canal aditivo: renderer que ainda não trate "update-available" apenas
+    // ignora — nada muda para quem não pediu.)
+    log(`[startup] atualização v${u.version} disponível — aguardando decisão do usuário`);
+    win.webContents.send("update-available", u);
   } catch (e) {
-    log("[startup] atualização automática falhou:", e?.message || String(e));
-    if (startupFlow) {
-      startupFlow = false;
-      if (win && !win.isDestroyed()) win.webContents.send("startup-update-failed", {});
-    }
+    log("[startup] checagem de atualização falhou:", e?.message || String(e));
   }
 }
 
@@ -739,6 +728,10 @@ ipcMain.handle("update:install", () => {
     return { ok: true };
   } catch (e) {
     log("update:install:", String(e));
+    // [t6/P0-c] falha de instalação PROPAGADA ao renderer (mata D3 do diagnóstico t2:
+    // overlay nunca mais fica preso em "Reiniciando..." quando o quitAndInstall falha)
+    startupFlow = false;
+    if (win && !win.isDestroyed()) win.webContents.send("startup-update-failed", {});
     return { ok: false };
   }
 });
@@ -864,6 +857,14 @@ ipcMain.handle("net:fetch", async (_ev, url, options) => {
     };
     if (init.method !== "GET" && init.method !== "HEAD" && options?.body != null) {
       init.body = typeof options.body === "string" ? options.body : JSON.stringify(options.body);
+    }
+    // [t6/P0-b] timeout OPT-IN por chamada (mata o hang do bug 2 no lado main):
+    // quem pede (llmClient/providers, na fase de execução) passa options.timeoutMs —
+    // ex.: cloud 120000, Ollama frio 300000 (defaults por provedor do t5).
+    // Sem timeoutMs o comportamento fica como hoje (pulls de modelo via shell:run intactos).
+    const tms = Number(options?.timeoutMs) > 0 ? Number(options.timeoutMs) : 0;
+    if (tms > 0 && typeof AbortSignal?.timeout === "function") {
+      init.signal = AbortSignal.timeout(tms);
     }
     const res = await fetch(u.toString(), init);
     const text = await res.text();
