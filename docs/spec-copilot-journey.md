@@ -20,9 +20,9 @@ aprovo, vejo executar passo a passo na timeline de verdade, e reverto o que não
 |---|---|---|---|---|
 | M1 | **Chegada** | App abre limpo; importa mídias; timeline vazia honesta; aba Memória vazia de verdade | boot t18, project:*, context builder vazio honesto | ✔ feito (F0) |
 | M2 | **Pedido** | Escreve pedido curto em linguagem natural num ÚNICO chat ("corta os silêncios e aplica cadência dinâmica") | AgentRuntime real em toda conversa; zero coreografia | t22 ✔ |
-| M3 | **Raciiocínio** | Espaço de pensamento com conteúdo real streamado; o agente responde perguntas sobre o PROJETO com dados que batem | thinking real (t21) + project context builder por turno (t23 ✔) | t23 ✔, t21 |
+| M3 | **Raciocínio** | Espaço de pensamento com conteúdo real streamado; o agente responde perguntas sobre o PROJETO com dados que batem | thinking real (t21) + project context builder por turno (t23 ✔) | t23 ✔, t21 |
 | M4 | **Plano** | Card de PLANO numerado: passos + ferramenta + alvo + critério de pronto observável; botões Aprovar / Editar / Rejeitar | plan mode: read-only no toolExecutor, roughPlan do worklog vira plano vivo | t24 (coração) |
-| M5 | **Execução** | Cada passo executa com progresso REAL; a timeline muda na frente dele; pausa entre passos; desvio aparece com justificativa | execução passo a passo contra o plano; 42 tools reais; logDecision por passo | t24 |
+| M5 | **Execução** | Cada passo executa com progresso REAL; a timeline muda na frente dele; pausa entre passos; desvio aparece com justificativa | execução passo a passo contra o plano; 46 tools reais; logDecision por passo | t24 |
 | M6 | **Reversão** | "Reverter turno" restaura o estado pré-turno; reverter PARCIAL desfaz só os passos escolhidos | auto-snapshot por turno + rollback real (já existem, falta o wire) | t25 |
 | M7 | **Fechamento** | Exporta; vê a conta de tokens/custo da sessão; worklog da sessão narra tudo que aconteceu | export real; usage por protocolo (t20); worklogManager | t20 |
 

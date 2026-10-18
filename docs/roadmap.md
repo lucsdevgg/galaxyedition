@@ -196,7 +196,7 @@ O que não pode esperar a fase média mas não pode atrapalhar o t24: **t19 ✔ 
 | R6 — Monetização prematura | Freemium generoso até provar D30 |
 | R7 — Bus factor | Mapa técnico t1 no repo (docs/), CI de build:desktop (✔ F0.4/t9), testes com fixtures herdados do original, worklog auditável por unidade |
 | R8 — Dupla personalidade de UI (harness vs editor clássico) | ✔ t22 demoliciu o teatro; a UI de execução do t24 unifica: um motor, uma timeline, dois níveis de interface (assistir o plano / clicar na timeline) |
-| R9 — Segurança do modo ponte (agente externo) | Spec t30 define o modelo (edição+mídia SIM; arquivo/comando do sistema NÃO); escalada física como no ponte-local; gate do líder em qualquer dependência |
+| R9 — Segurança do modo ponte (agente externo) | Spec t30 ✔ define o modelo (edição+mídia SIM; arquivo/comando do sistema NÃO); escalada física como no ponte-local; gate do líder em qualquer dependência · spec viva: `docs/spec-modo-ponte.md` (cenários P0–P15, 6 camadas de segurança) |
 
 ---
 
