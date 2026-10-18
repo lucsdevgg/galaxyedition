@@ -20,11 +20,13 @@ import { PreviewStage } from "./PreviewStage";
 import { Inspector } from "./Inspector";
 import { Timeline } from "./Timeline";
 import { ExportDialog } from "./ExportDialog";
-import { GalaxyCopilotDrawer } from "../agent/GalaxyCopilotDrawer";
-import { TakeoverControls } from "../agent/TakeoverControls";
+// [t22] GalaxyCopilotDrawer (encenado: setTimeout 600/800/700) e a montagem do
+// TakeoverControls (step hardcoded + pause/resume de agente inexistente) foram
+// DEMOLIDOS — diretriz do líder 18/10. A superfície de conversa real é o
+// AgentCommandCenter (AgentHarnessWorkspace). Órfãs registradas: TakeoverControls,
+// briefingEngine, ytgrapDownloader, ThinkingBox.
 import { ModelHubModal } from "../agent/ModelHubModal";
 import { ExportHubModal } from "../agent/ExportHubModal";
-import { AgentStatus } from "@/lib/agent/types";
 
 export function EditorShell({ onExit }: { onExit: () => void }) {
   const t = useT();
@@ -32,8 +34,6 @@ export function EditorShell({ onExit }: { onExit: () => void }) {
   const [exportOpen, setExportOpen] = useState(false);
   const [exportHubOpen, setExportHubOpen] = useState(false);
   const [modelHubOpen, setModelHubOpen] = useState(false);
-  const [copilotOpen, setCopilotOpen] = useState(false);
-  const [agentStatus, setAgentStatus] = useState<AgentStatus>('idle');
   const isMobile = useIsMobile();
 
   // autosave com debounce (navegador/IndexedDB)
@@ -247,32 +247,10 @@ export function EditorShell({ onExit }: { onExit: () => void }) {
       <TopBar
         onExport={() => setExportHubOpen(true)}
         onExit={onExit}
-        onOpenCopilot={() => setCopilotOpen(true)}
       />
       <main className="min-h-0 flex-1">{editor}</main>
 
-      {/* Floating Takeover Controls */}
-      <TakeoverControls
-        status={agentStatus}
-        currentStepDescription="Ajustando cortes de silêncio e punch-ins..."
-        onTakeover={() => {
-          setAgentStatus('paused');
-          toast.info("Controle manual assumido. A IA pausou a edição.");
-        }}
-        onResumeAgent={() => {
-          setAgentStatus('executing');
-          toast.success("Retomando edição autônoma com o GalaxyCopilot...");
-        }}
-        onCancelAgent={() => setAgentStatus('idle')}
-      />
-
-      {/* GalaxyCopilot AI Drawer */}
-      <GalaxyCopilotDrawer
-        isOpen={copilotOpen}
-        onClose={() => setCopilotOpen(false)}
-        onOpenModelHub={() => setModelHubOpen(true)}
-        onOpenExportHub={() => setExportHubOpen(true)}
-      />
+      {/* [t22] TakeoverControls e GalaxyCopilotDrawer removidos — encenação demolida (diretriz do líder 18/10) */}
 
       {/* Central de Modelos & APIs */}
       <ModelHubModal
