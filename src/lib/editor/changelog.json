@@ -1,6 +1,28 @@
 {
-  "version": "1.4.3",
+  "version": "1.4.4",
   "entries": [
+    {
+      "version": "1.4.4",
+      "date": "2026-10-18",
+      "items": [
+        "UPDATES ASK FIRST: on startup the app only ANNOUNCES a new version — downloading and installing now happen exclusively with your explicit consent, and a failed install is reported instead of leaving a stuck gray overlay",
+        "NO MORE ETERNAL 'ANALYZING…': every AI call now has hard timeouts (120s cloud / 300s local) and multi-layer watchdogs — a hung model no longer freezes the chat, the Stop button really stops, and an interrupted turn ends with an honest message instead of silence",
+        "MEMORY TAB SHOWS ONLY REAL DATA: plan, execution log and snapshots now come from the session's real worklog — no more fabricated 'Restaurado' states; when there is nothing yet, you get an honest empty state",
+        "ONE-COMMAND REPRODUCIBLE DESKTOP BUILD: the packaged app is now assembled by a single verified chain (site export → version-checked sync → electron-builder), closing the class of bugs where a broken www/ folder shipped inside the binary"
+      ],
+      "items_pt": [
+        "ATUALIZAÇÕES PERGUNTAM ANTES: na inicialização o app apenas AVISA que há versão nova — baixar e instalar agora só acontece com o teu consentimento explícito, e falha de instalação é reportada em vez de deixar o overlay cinza travado",
+        "FIM DO 'ANALISANDO…' ETERNO: toda chamada de IA ganhou timeout hard (120s nuvem / 300s local) e watchdogs em várias camadas — modelo travado não congela mais o chat, o botão Parar para de verdade, e turno interrompido termina com mensagem honesta em vez de silêncio",
+        "ABA MEMÓRIA SÓ COM DADOS REAIS: plano, log de execução e snapshots agora vêm do worklog real da sessão — sem estados 'Restaurado' forjados; quando ainda não há nada, você vê um vazio honesto",
+        "BUILD DESKTOP REPRODUZÍVEL EM UM COMANDO: o app empacotado agora sai de uma cadeia única verificada (export do site → sync com checagem de versão → electron-builder), fechando a classe de bugs em que um www/ quebrado vinha dentro do binário"
+      ],
+      "items_es": [
+        "ACTUALIZACIONES PREGUNTAN ANTES: al iniciar, la app solo AVISA que hay una versión nueva — descargar e instalar ahora ocurre únicamente con tu consentimiento explícito, y una instalación fallida se informa en lugar de dejar una superposición gris atascada",
+        "FIN DEL 'ANALIZANDO…' ETERNO: cada llamada de IA tiene timeout duro (120s nube / 300s local) y vigilantes multicapa — un modelo colgado ya no congela el chat, el botón Parar detiene de verdad, y un turno interrumpido termina con un mensaje honesto en lugar de silencio",
+        "PESTAÑA MEMORIA SOLO CON DATOS REALES: plan, registro de ejecución y snapshots provienen del worklog real de la sesión — sin estados 'Restaurado' falsificados; cuando aún no hay nada, ves un vacío honesto",
+        "BUILD DE ESCRITORIO REPRODUCIBLE EN UN COMANDO: la app empaquetada sale de una cadena única verificada (export del sitio → sync con verificación de versión → electron-builder), cerrando la clase de bugs donde un www/ roto viajaba dentro del binario"
+      ]
+    },
     {
       "version": "1.4.3",
       "date": "2026-10-11",
