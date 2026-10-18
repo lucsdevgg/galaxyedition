@@ -11,6 +11,10 @@ export interface MotionGraphicTemplate {
   durationSec: number;
 }
 
+/**
+ * BIBLIOTECA (curadoria): pontos de partida prontos, escritos à mão.
+ * NÃO são produção da sessão — ficam separados e rotulados como tal.
+ */
 export const DEFAULT_MOTION_TEMPLATES: MotionGraphicTemplate[] = [
   {
     id: 'neon_lower_third',
@@ -82,36 +86,100 @@ export function KineticWord({ word = "INACREDITÁVEL!" }) {
   },
 ];
 
+/**
+ * PRODUÇÃO DA SESSÃO (só o real): cada item é código que o agente de fato
+ * gerou nesta sessão — via ferramenta (remotion_inject) ou via prompt deste
+ * estúdio. Nada aqui é plantado: sem geração real, a lista fica vazia.
+ */
+export interface SessionRemotionProduction {
+  id: string;
+  code: string;
+  origin: 'agent-tool' | 'studio-prompt';
+  /** Prompt que originou (quando veio pelo prompt do estúdio). */
+  prompt?: string;
+  at: number;
+}
+
+/** Proveniência do que está no editor agora. */
+type EditorSourceKind = 'library' | 'session' | 'manual';
+
 interface RemotionCodeStudioProps {
-  onInsertToTimeline?: (componentName: string, durationSec: number) => void;
+  onInsertToTimeline?: (
+    componentName: string,
+    durationSec: number,
+    origin: EditorSourceKind,
+    code?: string
+  ) => void;
   defaultCode?: string;
   /** Código injetado pelo agente (quando version muda, substitui o editor). */
   externalCode?: { code: string; version: number };
   /** Geração real por sub-agente: recebe o prompt, devolve o código TSX. */
   onGenerateCode?: (prompt: string) => Promise<string>;
+  /** Histórico real de gerações da sessão (alimentado pelo workspace). */
+  sessionProductions?: SessionRemotionProduction[];
+  /** Registra geração bem-sucedida feita pelo prompt deste estúdio. */
+  onSessionProduction?: (entry: { code: string; prompt: string }) => void;
 }
 
-export function RemotionCodeStudio({ onInsertToTimeline, defaultCode, externalCode, onGenerateCode }: RemotionCodeStudioProps) {
-  const [templates, setTemplates] = useState(DEFAULT_MOTION_TEMPLATES);
+/** Nome real extraído do código gerado (export function X) — sem inventar. */
+function productionName(code: string): string {
+  const m = code.match(/export\s+(?:default\s+)?function\s+([A-Z]\w+)/);
+  return m ? m[1] : 'Componente do agente';
+}
+
+function timeAgo(at: number): string {
+  const s = Math.max(1, Math.round((Date.now() - at) / 1000));
+  if (s < 60) return `${s}s atrás`;
+  if (s < 3600) return `${Math.round(s / 60)}min atrás`;
+  return `${Math.round(s / 3600)}h atrás`;
+}
+
+export function RemotionCodeStudio({
+  onInsertToTimeline,
+  defaultCode,
+  externalCode,
+  onGenerateCode,
+  sessionProductions = [],
+  onSessionProduction,
+}: RemotionCodeStudioProps) {
+  const [templates] = useState(DEFAULT_MOTION_TEMPLATES);
   const [selectedTemplate, setSelectedTemplate] = useState(DEFAULT_MOTION_TEMPLATES[0]);
+  const [selectedProductionId, setSelectedProductionId] = useState<string | null>(null);
+  const [sourceKind, setSourceKind] = useState<EditorSourceKind>('library');
   const [currentCode, setCurrentCode] = useState(defaultCode || DEFAULT_MOTION_TEMPLATES[0].code);
   const [aiPrompt, setAiPrompt] = useState('');
   const [isGenerating, setIsGenerating] = useState(false);
   const [genError, setGenError] = useState<string | null>(null);
   const [insertSuccess, setInsertSuccess] = useState(false);
 
-  // código vindo do agente substitui o editor
+  // código vindo do agente substitui o editor — e é produção da sessão
   const lastExternalVersion = useRef(0);
   useEffect(() => {
     if (externalCode && externalCode.version > lastExternalVersion.current) {
       lastExternalVersion.current = externalCode.version;
       setCurrentCode(externalCode.code);
+      setSourceKind('session');
+      setSelectedProductionId(null); // é o mais recente da lista
     }
   }, [externalCode]);
 
   const handleSelectTemplate = (tmpl: MotionGraphicTemplate) => {
     setSelectedTemplate(tmpl);
+    setSelectedProductionId(null);
     setCurrentCode(tmpl.code);
+    setSourceKind('library');
+  };
+
+  const handleSelectProduction = (prod: SessionRemotionProduction) => {
+    setSelectedProductionId(prod.id);
+    setCurrentCode(prod.code);
+    setSourceKind('session');
+  };
+
+  const handleEditorChange = (value: string) => {
+    setCurrentCode(value);
+    // qualquer edição manual muda a proveniência — honestidade primeiro
+    if (sourceKind !== 'manual') setSourceKind('manual');
   };
 
   const handleGenerateAiCode = async () => {
@@ -126,7 +194,12 @@ export function RemotionCodeStudio({ onInsertToTimeline, defaultCode, externalCo
       const code = await onGenerateCode(aiPrompt.trim());
       // aceita código puro ou cercado por ```tsx ... ```
       const match = code.match(/```(?:tsx|jsx|ts|js)?\n?([\s\S]*?)```/);
-      setCurrentCode(match ? match[1].trim() : code.trim());
+      const clean = match ? match[1].trim() : code.trim();
+      setCurrentCode(clean);
+      setSourceKind('session');
+      setSelectedProductionId(null);
+      // registra na produção da sessão SÓ após sucesso real
+      onSessionProduction?.({ code: clean, prompt: aiPrompt.trim() });
     } catch (e: any) {
       setGenError(e?.message || 'Falha ao gerar código.');
     } finally {
@@ -135,10 +208,31 @@ export function RemotionCodeStudio({ onInsertToTimeline, defaultCode, externalCo
   };
 
   const handleInsert = () => {
-    onInsertToTimeline?.(selectedTemplate.name, selectedTemplate.durationSec);
+    if (!onInsertToTimeline) return; // sem handler, sem botão — nunca "inserido" falso
+    let name: string;
+    let duration: number;
+    if (sourceKind === 'library') {
+      name = selectedTemplate.name;
+      duration = selectedTemplate.durationSec;
+    } else if (sourceKind === 'session') {
+      const prod = sessionProductions.find((p) => p.id === selectedProductionId);
+      name = prod ? productionName(prod.code) : productionName(currentCode);
+      duration = 3; // mesmo default da ferramenta remotion_inject do agente
+    } else {
+      name = productionName(currentCode);
+      duration = 3;
+    }
+    onInsertToTimeline(name, duration, sourceKind, currentCode);
     setInsertSuccess(true);
     setTimeout(() => setInsertSuccess(false), 2000);
   };
+
+  const sourceBadge =
+    sourceKind === 'session'
+      ? { label: 'FONTE: produção da sessão · agente', cls: 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/30' }
+      : sourceKind === 'library'
+        ? { label: 'FONTE: biblioteca · curadoria (não é desta sessão)', cls: 'text-amber-600 dark:text-amber-400 bg-amber-500/10 border-amber-500/30' }
+        : { label: 'FONTE: editado por você (não verificado pelo agente)', cls: 'text-zinc-500 bg-zinc-500/10 border-zinc-500/30' };
 
   return (
     <div className="h-full flex flex-col bg-[var(--s0)] overflow-hidden">
@@ -161,20 +255,28 @@ export function RemotionCodeStudio({ onInsertToTimeline, defaultCode, externalCo
           </div>
         </div>
 
-        <button
-          onClick={handleInsert}
-          className="px-4 py-2 rounded-lg bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] text-white text-xs font-medium transition-colors flex items-center gap-2"
-        >
-          {insertSuccess ? (
-            <span className="flex items-center gap-1.5"><Check className="w-3.5 h-3.5" /> Inserido na timeline</span>
-          ) : (
-            <>
-              <Download className="w-3.5 h-3.5" />
-              <span>Inserir na faixa de motion</span>
-              <span className="text-[10px] opacity-75 font-mono">({selectedTemplate.durationSec}s)</span>
-            </>
-          )}
-        </button>
+        {onInsertToTimeline && (
+          <button
+            onClick={handleInsert}
+            className="px-4 py-2 rounded-lg bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] text-white text-xs font-medium transition-colors flex items-center gap-2"
+          >
+            {insertSuccess ? (
+              <span className="flex items-center gap-1.5">
+                <Check className="w-3.5 h-3.5" /> Inserido ({sourceKind === 'library' ? 'rotulado: biblioteca' : sourceKind === 'session' ? 'produção da sessão' : 'manual'})
+              </span>
+            ) : (
+              <>
+                <Download className="w-3.5 h-3.5" />
+                <span>
+                  {sourceKind === 'library' ? 'Inserir da biblioteca (rotulado)' : sourceKind === 'session' ? 'Inserir produção da sessão' : 'Inserir código editado'}
+                </span>
+                <span className="text-[10px] opacity-75 font-mono">
+                  ({sourceKind === 'library' ? `${selectedTemplate.durationSec}s` : '3s'})
+                </span>
+              </>
+            )}
+          </button>
+        )}
       </div>
 
       {/* AI Prompt Input Bar */}
@@ -205,28 +307,78 @@ export function RemotionCodeStudio({ onInsertToTimeline, defaultCode, externalCo
 
       {/* Main Workspace: Template Picker + Code Editor + Live Visual Preview */}
       <div className="flex-1 grid grid-cols-12 overflow-hidden">
-        {/* Templates Sidebar (3 cols) */}
-        <div className="col-span-3 border-r border-[var(--b1)] bg-[var(--s1)] p-3 overflow-y-auto space-y-1.5 timeline-scroll">
-          <span className="text-xs text-[var(--t2)] block mb-1.5">
-            Componentes prontos
-          </span>
-          {templates.map((tmpl) => (
-            <div
-              key={tmpl.id}
-              onClick={() => handleSelectTemplate(tmpl)}
-              className={`p-3 rounded-xl border cursor-pointer transition-all ${
-                selectedTemplate.id === tmpl.id
-                  ? 'bg-[var(--s0)] border-[#4d6bfe] shadow-[0_1px_3px_rgba(20,30,70,0.06)]'
-                  : 'bg-[var(--s0)] border-[var(--b1)] hover:border-[var(--acc-border)]'
-              }`}
-            >
-              <div className="font-medium text-xs truncate text-[var(--t1)]">{tmpl.name}</div>
-              <div className="flex items-center justify-between text-[10px] text-[var(--t2)] mt-1">
-                <span className="capitalize">{tmpl.category.replace('_', ' ')}</span>
-                <span className="font-mono">{tmpl.durationSec}s</span>
-              </div>
+        {/* Sidebar: PRODUÇÃO DA SESSÃO (só o real) + BIBLIOTECA (curadoria) */}
+        <div className="col-span-3 border-r border-[var(--b1)] bg-[var(--s1)] p-3 overflow-y-auto timeline-scroll">
+          {/* ——— Produção da Sessão ——— */}
+          <div className="flex items-center justify-between mb-1.5">
+            <span className="text-xs font-semibold text-[var(--t1)]">Produção da sessão</span>
+            <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400">
+              só o real
+            </span>
+          </div>
+
+          {sessionProductions.length === 0 ? (
+            <div className="p-3 rounded-xl border border-dashed border-[var(--b2)] bg-[var(--s0)] text-[11px] text-[var(--t3)] leading-relaxed">
+              Nada gerado pelo agente nesta sessão. Aqui só entra código que o agente
+              escreveu de verdade — nada plantado.
             </div>
-          ))}
+          ) : (
+            <div className="space-y-1.5 mb-4">
+              {sessionProductions
+                .slice()
+                .reverse()
+                .map((prod) => (
+                  <div
+                    key={prod.id}
+                    onClick={() => handleSelectProduction(prod)}
+                    className={`p-3 rounded-xl border cursor-pointer transition-all ${
+                      selectedProductionId === prod.id && sourceKind === 'session'
+                        ? 'bg-[var(--s0)] border-emerald-500/60 shadow-[0_1px_3px_rgba(20,30,70,0.06)]'
+                        : 'bg-[var(--s0)] border-[var(--b1)] hover:border-emerald-500/40'
+                    }`}
+                  >
+                    <div className="font-medium text-xs truncate text-[var(--t1)]">{productionName(prod.code)}</div>
+                    <div className="flex items-center justify-between text-[10px] text-[var(--t2)] mt-1">
+                      <span className="text-emerald-600 dark:text-emerald-400">
+                        {prod.origin === 'agent-tool' ? 'agente · ferramenta' : 'agente · teu prompt'}
+                      </span>
+                      <span className="font-mono">{timeAgo(prod.at)}</span>
+                    </div>
+                  </div>
+                ))}
+            </div>
+          )}
+
+          {/* ——— Biblioteca de Templates ——— */}
+          <div className="flex items-center justify-between mb-1.5 mt-3">
+            <span className="text-xs font-semibold text-[var(--t1)]">Biblioteca de templates</span>
+            <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-400">
+              curadoria
+            </span>
+          </div>
+          <div className="space-y-1.5">
+            {templates.map((tmpl) => (
+              <div
+                key={tmpl.id}
+                onClick={() => handleSelectTemplate(tmpl)}
+                className={`p-3 rounded-xl border cursor-pointer transition-all ${
+                  selectedTemplate.id === tmpl.id && sourceKind === 'library'
+                    ? 'bg-[var(--s0)] border-[#4d6bfe] shadow-[0_1px_3px_rgba(20,30,70,0.06)]'
+                    : 'bg-[var(--s0)] border-[var(--b1)] hover:border-[var(--acc-border)]'
+                }`}
+              >
+                <div className="font-medium text-xs truncate text-[var(--t1)]">{tmpl.name}</div>
+                <div className="flex items-center justify-between text-[10px] text-[var(--t2)] mt-1">
+                  <span className="capitalize">{tmpl.category.replace('_', ' ')}</span>
+                  <span className="font-mono">{tmpl.durationSec}s</span>
+                </div>
+              </div>
+            ))}
+          </div>
+          <p className="text-[10px] text-[var(--t3)] leading-relaxed mt-2 px-1">
+            Pontos de partida prontos, feitos à mão — não são produção desta sessão.
+            Inseridos na timeline com rótulo de biblioteca.
+          </p>
         </div>
 
         {/* Code View (5 cols) */}
@@ -235,9 +387,14 @@ export function RemotionCodeStudio({ onInsertToTimeline, defaultCode, externalCo
             <span>Editor React / TSX</span>
             <span className="text-[#4d6bfe]">Remotion 4.0</span>
           </div>
+          <div className="px-4 py-1 border-b border-[var(--b1)] bg-[var(--s2)]">
+            <span className={`text-[10px] px-2 py-0.5 rounded-full border font-medium ${sourceBadge.cls}`}>
+              {sourceBadge.label}
+            </span>
+          </div>
           <textarea
             value={currentCode}
-            onChange={(e) => setCurrentCode(e.target.value)}
+            onChange={(e) => handleEditorChange(e.target.value)}
             className="flex-1 w-full p-4 bg-transparent text-[var(--t1)] font-mono text-[11px] leading-relaxed resize-none outline-none overflow-y-auto timeline-scroll"
             spellCheck={false}
           />
@@ -246,12 +403,13 @@ export function RemotionCodeStudio({ onInsertToTimeline, defaultCode, externalCo
         {/* Live Visual Canvas Preview (4 cols) */}
         <div className="col-span-4 bg-[var(--s2)] flex flex-col p-5 items-center justify-center relative overflow-hidden">
           <div className="text-[11px] text-[var(--t2)] font-mono absolute top-3 left-5">
-            PREVIEW DE RENDERIZAÇÃO
+            PRÉVIA ILUSTRATIVA — não é o render real
           </div>
 
           <div className="w-full aspect-video rounded-xl bg-[#1e1f20] border border-[var(--b1)] flex items-center justify-center relative shadow-[0_4px_16px_rgba(20,30,70,0.10)] overflow-hidden">
-            {/* Dynamic Simulated Render */}
-            {selectedTemplate.id === 'neon_lower_third' && (
+            {/* A prévia ilustrativa só existe para os 4 templates curados —
+                para código do agente ela seria mentira, então não desenhamos. */}
+            {sourceKind === 'library' && selectedTemplate.id === 'neon_lower_third' && (
               <div className="absolute bottom-4 left-4 flex items-center gap-2 bg-black/80 border border-purple-500/50 p-2.5 rounded-xl shadow-lg">
                 <div className="w-1.5 h-7 bg-cyan-400 rounded-full" />
                 <div>
@@ -261,14 +419,14 @@ export function RemotionCodeStudio({ onInsertToTimeline, defaultCode, externalCo
               </div>
             )}
 
-            {selectedTemplate.id === 'subscriber_cta_pop' && (
+            {sourceKind === 'library' && selectedTemplate.id === 'subscriber_cta_pop' && (
               <div className="absolute bottom-4 right-4 flex items-center gap-1.5 bg-zinc-950 border border-red-500/60 px-3 py-1.5 rounded-full shadow-lg">
                 <span className="text-red-500 text-xs">🔔</span>
                 <span className="text-[10px] text-white font-bold">INSCREVER-SE</span>
               </div>
             )}
 
-            {selectedTemplate.id === 'growth_metric_chart' && (
+            {sourceKind === 'library' && selectedTemplate.id === 'growth_metric_chart' && (
               <div className="absolute top-4 right-4 bg-black/90 border border-emerald-500/40 p-2.5 rounded-xl">
                 <div className="text-[8px] text-zinc-400 font-mono">+340% RETENÇÃO</div>
                 <div className="w-24 h-1.5 bg-zinc-800 rounded-full mt-1 overflow-hidden">
@@ -277,9 +435,21 @@ export function RemotionCodeStudio({ onInsertToTimeline, defaultCode, externalCo
               </div>
             )}
 
-            {selectedTemplate.id === 'kinetic_punch_word' && (
+            {sourceKind === 'library' && selectedTemplate.id === 'kinetic_punch_word' && (
               <div className="text-2xl font-black italic text-transparent bg-clip-text bg-gradient-to-r from-yellow-300 via-red-500 to-purple-500">
                 INACREDITÁVEL!
+              </div>
+            )}
+
+            {sourceKind !== 'library' && (
+              <div className="px-6 text-center">
+                <div className="text-[11px] text-[var(--t2)] leading-relaxed">
+                  Sem prévia ilustrativa para código{' '}
+                  {sourceKind === 'session' ? 'do agente' : 'editado por você'}.
+                </div>
+                <div className="text-[10px] text-[var(--t3)] leading-relaxed mt-1">
+                  O render real acontece na track de motion da timeline.
+                </div>
               </div>
             )}
           </div>
