@@ -17,6 +17,8 @@ import { selectSkillsForTask, skillInstructionsForPrompt } from './skills';
 import { GALAXYCUT_AI_TOOLS } from './toolsRegistry';
 import { subAgentRouter } from './subAgentRouter';
 import { SubAgentRole, AgentChatMessage } from './types';
+// [t23/P0] estado real estruturado por turno (timeline, mídia, worklog, playhead)
+import { buildProjectContext, estimateTokens } from './projectContextBuilder';
 
 /* ------------------------------------------------------------------ */
 /* Prompts de papel dos sub-agentes                                    */
@@ -149,17 +151,32 @@ export class AgentRuntime {
       const skillIds = selectSkillsForTask(userText);
       const skillBlock = skillInstructionsForPrompt(skillIds);
 
+      // [t23/P0] PROJECT CONTEXT BUILDER — estado REAL estruturado montado
+      // a CADA turno (timeline, mídia, worklog, playhead) com orçamento e
+      // honestidade t12/t13. Antes: o modelo via apenas um clipsCount.
+      // Os getters são ref-frescos (AgentCommandCenter delega via ref) —
+      // nada stale entra no turno.
+      const projectContext = buildProjectContext({ ctx: this.ctx });
+      this.ctx.log(
+        `[contexto do turno] timeline ${projectContext.stats.sections.timeline.clips} clipes · mídia ${projectContext.stats.sections.media.items} itens · worklog ${
+          projectContext.stats.sections.worklog.active
+            ? `ativo (${projectContext.stats.sections.worklog.decisions} decisões)`
+            : 'inativo'
+        } · bloco ~${projectContext.stats.estimatedTokens} tokens (teto ${estimateTokens(projectContext.stats.budgetChars)})`
+      );
+
       const systemPrompt = buildSystemPrompt({
         projectName: this.project.projectName,
         aspectRatio: this.project.aspectRatio,
         fps: this.project.fps,
-        clipsCount: this.ctx.getClips().length,
         environmentNote: this.project.environmentNote,
       });
 
-      const fullSystem = skillBlock
+      const withSkills = skillBlock
         ? `${systemPrompt}\n\n## Skills ativadas para esta tarefa (siga rigorosamente)\n${skillBlock}`
         : systemPrompt;
+      // [t23] contexto por ÚLTIMO: recência máxima no fim do system prompt
+      const fullSystem = `${withSkills}\n\n${projectContext.block}`;
 
       const tools: ChatToolDef[] = GALAXYCUT_AI_TOOLS.map((t) => ({
         name: t.name,

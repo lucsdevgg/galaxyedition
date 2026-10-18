@@ -37,11 +37,12 @@ next-env.d.ts
 /worklog.md
 /Caddyfile
 
-# scripts auxiliares: só os do app entram
+# scripts auxiliares: só os do app e os de verificação (prova) entram
 /scripts/*
 !/scripts/sync-version.mjs
 !/scripts/sync-www.mjs
 !/scripts/gen-icons.mjs
+!/scripts/verify-context-builder.mjs
 
 # desktop: binários e build ficam fora (CI gera)
 /desktop/node_modules/

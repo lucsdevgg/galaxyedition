@@ -103,14 +103,20 @@ sem perdas. Registre TAMBÉM as edições manuais que o usuário fizer durante t
 - Mensagens longas demais viram ruído: prefira listas curtas e números concretos.`;
 
 /**
- * Monta o system prompt completo com catálogo de skills e contexto do projeto.
+ * Monta o system prompt completo com catálogo de skills e contexto ESTÁTICO
+ * do projeto (nome, proporção, fps, ambiente).
+ *
+ * [t23] O estado DINÂMICO por turno (timeline estruturada, mídia, worklog,
+ * playhead) vive em projectContextBuilder.ts e é anexado ao fim do system
+ * prompt pelo agentRuntime. Os parâmetros dinâmicos antigos
+ * (clipsCount/mediaNames) MORRERAM aqui: depois que o builder virou o dono
+ * do estado real, nenhum caller os passava — parâmetro que ninguém passa é
+ * API mentirosa (mesma família t12).
  */
 export function buildSystemPrompt(opts: {
   projectName?: string;
   aspectRatio?: string;
   fps?: number;
-  clipsCount?: number;
-  mediaNames?: string[];
   environmentNote?: string;
 }): string {
   const ctx: string[] = [];
@@ -118,10 +124,6 @@ export function buildSystemPrompt(opts: {
   if (opts.projectName) ctx.push(`- Projeto: ${opts.projectName}`);
   if (opts.aspectRatio) ctx.push(`- Proporção: ${opts.aspectRatio}`);
   if (opts.fps) ctx.push(`- FPS: ${opts.fps}`);
-  if (typeof opts.clipsCount === 'number') ctx.push(`- Clipes na timeline: ${opts.clipsCount}`);
-  if (opts.mediaNames && opts.mediaNames.length > 0) {
-    ctx.push(`- Mídia importada: ${opts.mediaNames.slice(0, 10).join(', ')}${opts.mediaNames.length > 10 ? ` (+${opts.mediaNames.length - 10})` : ''}`);
-  }
   if (opts.environmentNote) ctx.push(`- Ambiente: ${opts.environmentNote}`);
 
   const contextBlock = ctx.length
