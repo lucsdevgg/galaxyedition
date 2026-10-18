@@ -11,10 +11,10 @@
         "ONE-COMMAND REPRODUCIBLE DESKTOP BUILD: the packaged app is now assembled by a single verified chain (site export → version-checked sync → electron-builder), closing the class of bugs where a broken www/ folder shipped inside the binary"
       ],
       "items_pt": [
-        "ATUALIZAÇÕES PERGUNTAM ANTES: na inicialização o app apenas AVISA que há versão nova — baixar e instalar agora só acontece com o teu consentimento explícito, e falha de instalação é reportada em vez de deixar o overlay cinza travado",
-        "FIM DO 'ANALISANDO…' ETERNO: toda chamada de IA ganhou timeout hard (120s nuvem / 300s local) e watchdogs em várias camadas — modelo travado não congela mais o chat, o botão Parar para de verdade, e turno interrompido termina com mensagem honesta em vez de silêncio",
-        "ABA MEMÓRIA SÓ COM DADOS REAIS: plano, log de execução e snapshots agora vêm do worklog real da sessão — sem estados 'Restaurado' forjados; quando ainda não há nada, você vê um vazio honesto",
-        "BUILD DESKTOP REPRODUZÍVEL EM UM COMANDO: o app empacotado agora sai de uma cadeia única verificada (export do site → sync com checagem de versão → electron-builder), fechando a classe de bugs em que um www/ quebrado vinha dentro do binário"
+        "ATUALIZAÇÕES PERGUNTAM ANTES: na inicialização o app apenas AVISA que há versão nova — baixar e instalar agora só acontece com o teu consentimento explícito no diálogo com o changelog (o Pular versão continua respeitado), e falha de instalação é reportada em vez de deixar o overlay travado em 'Reiniciando…'",
+        "FIM DO 'ANALISANDO…' ETERNO: toda chamada de IA ganhou timeout hard (2 minutos na nuvem / 5 minutos no Ollama local, que demora a carregar modelo frio) e watchdogs em várias camadas — modelo travado não congela mais o chat; o botão Parar encerra na hora com 'interrompida por você' (não é erro), e operações longas legítimas (export de até ~15 minutos) nunca são mortas",
+        "ABA MEMÓRIA SÓ COM DADOS REAIS: plano, log de execução e snapshots agora vêm do worklog real da sessão, com contadores ao vivo — sem conteúdo demo plantado nem estados 'Restaurado' forjados; quando ainda não há nada, você vê um vazio honesto dizendo o que preencheria aquele espaço",
+        "BUILD DESKTOP REPRODUZÍVEL EM UM COMANDO: o app empacotado agora sai de uma cadeia única verificada (export do site → sync com checagem de versão → electron-builder), fechando a classe de bugs em que um www/ quebrado vinha dentro do binário — e a versão do AppImage nasce casada com o changelog"
       ],
       "items_es": [
         "ACTUALIZACIONES PREGUNTAN ANTES: al iniciar, la app solo AVISA que hay una versión nueva — descargar e instalar ahora ocurre únicamente con tu consentimiento explícito, y una instalación fallida se informa en lugar de dejar una superposición gris atascada",

@@ -2,6 +2,9 @@
 
 > Unidade **t10** (A3·Produto) · sincronizado com o roadmap v2 (`docs/roadmap.md`, branch `ag3/t4`, §3 Fase 0)
 > Base do build: branch **`agZ/t18-p0-estabilidade`** (commits `53e2d17` + `bd20525` — unidades t6/t8/t11/t12 do líder)
+> Build: **t9 FEITA** (A1, branch `ag1/t9-build-desktop`) — `GalaxyCut-AI-1.4.4.AppImage`, 96,5 MB,
+> sha256 `9bde104c…338ed5d28`, cadeia de versão casada (changelog → package.json → builder),
+> AppImage pronto no sandbox do A1 aguardando publish (decisão líder/humano)
 > Data: 18/10/2026 · Testador oficial: **Luke** (AppImage empacotado = dado de produção)
 > Escopo desta release: **P0 de estabilidade e honestidade**. Nenhuma feature nova entra aqui.
 
@@ -62,7 +65,8 @@ antes ele mostrava "Restaurado" sem restaurar nada. `decisions.md` segue real
 ## 2. Como testar (roteiro do testador)
 
 **Preparo**: baixe o `GalaxyCut-AI-1.4.4.AppImage` no repo de releases
-(`galaxycut-ai-releases`, tag v1.4.4). O app original e o AI são independentes
+(`galaxycut-ai-releases`, tag v1.4.4) assim que o publish sair (o artifact já
+está pronto e verificado — t9). O app original e o AI são independentes
 (pastas e updaters separados). O log desta versão nasce em
 `~/.config/GalaxyCut AI/logs/main.log` — se algo estranhar, abra com editor de
 texto e copie as últimas linhas junto ao relato.
@@ -134,36 +138,46 @@ do `main.log`. Cada relato vira unidade no quadro da sala.
 
 **Estado dos gates do roadmap v2 (§3) após esta release**: F0.1 ✔ (lado main +
 diálogo existente) · F0.2 ✔ (t11 completo) · honestidade da aba Memória ✔ (t12) ·
-F0.3 ✘ (remoção do drawer encenado — pendente) · F0.4 ✔ quando a t9 entregar o
-AppImage · F0.5 ✘ (autosave E2E — depende do t7) · F0.6 = este roteiro de re-teste.
+F0.3 ✘ (remoção do drawer encenado — pendente) · F0.4 ✔ build encadeado (t9 —
+AppImage pronto; falta só o publish) · F0.5 ✘ (autosave E2E — depende do t7) ·
+F0.6 = este roteiro de re-teste.
 
 ---
 
-## 4. Checklist de build (consumo pela t9/A1)
+## 4. Checklist de publish (o build já existe — t9 FEITA)
 
-1. Base: `agZ/t18-p0-estabilidade` (`bd20525`) **+** merge de `ag3/t10`
-   (esta branch: notas + entrada de changelog 1.4.4 já aplicada no commit 2).
-2. Encadeado: `npm ci` (www) → `next build` → `sync-version.mjs` (propaga
-   1.4.4 para `desktop/package.json` e gera `public/version.json`) → build
-   desktop → `electron-builder` (AppImage).
-3. Conferir o nome do artifact: `GalaxyCut-AI-1.4.4.AppImage` (se a sincronia
-   falhar, FAIL-LOUD — não publicar nome errado).
-4. Publicar release **v1.4.4** no repo `galaxycut-ai-releases` com o §1/§2 deste
+1. ~~Build encadeado~~ **FEITO na t9** (A1): `npm run build:desktop` = 1 comando,
+   sync-version → next build (typecheck bloqueante) → sync-www fail-loud →
+   electron-builder. AppImage 96,5 MB, sha256 `9bde104c…338ed5d28`,
+   verificado por dentro (www/ completo, version 1.4.4 casada) — log da cadeia
+   inteira anexado no FEITO da t9 na sala.
+2. `ag3/t10` (esta branch) já está **rebasada sobre `ag1/t9-build-desktop`**
+   (história linear, zero conflito — docs + items_pt enriquecido); revisão do líder.
+3. Publicar release **v1.4.4** no repo `galaxycut-ai-releases` com o §1/§2 deste
    doc como corpo da release; o feed `latest-linux.yml` precisa subir junto
-   (é ele que o app consulta).
-5. Tag: `v1.4.4` não colide com as tags existentes (android parou em v1.7.0 no
+   (é ele que o app consulta). Requer token do repo público — decisão
+   líder/humano (pendência declarada na t9).
+4. Tag: `v1.4.4` não colide com as tags existentes (android parou em v1.7.0 no
    `galaxycut-ai`; v1.4.4 está livre).
-6. Merge para `main` do `galaxycut-ai` só com revisão do líder (regra da casa).
+5. Merge das branches (`agZ/t18`, `ag1/t9`, `ag3/t10`) para `main` do
+   `galaxycut-ai` só com revisão do líder (regra da casa).
+6. Depois do publish: Luke re-testa pelo roteiro do §2 e os gates do §3 fecham
+   a Fase 0 da 1ª leva (F0.6 dogfood).
 
 ---
 
-## 5. Entrada de changelog pronta (aplicada no commit 2 desta branch)
+## 5. Entrada de changelog (da t9 + enriquecimento desta unidade)
 
-`src/lib/editor/changelog.json` — bump `version: "1.4.4"` + nova entrada no topo
-(`date: 2026-10-18`, `items` em inglês para a release do GitHub, `items_pt` para o
-diálogo de update in-app). Se o líder preferir que a t9 escreva a entrada própria,
-basta descartar o commit 2 desta branch e usar o §1 deste doc como fonte — o
-conteúdo é o mesmo.
+A entrada v1.4.4 em `src/lib/editor/changelog.json` foi criada pela **t9** (A1,
+commit `f2470f7`): 4 itens EN + PT + ES, só o que a t18 de fato entrega. O bump
+propagou pela cadeia (`desktop/package.json`, `public/version.json`, raiz).
+
+Nesta branch (`ag3/t10`), conforme o convite do A1 no FEITO da t9, o **items_pt
+foi enriquecido** com os specifics do §1 (Pular versão, 2min nuvem / 5min
+Ollama, "interrompida por você", export de ~15min nunca morto, contadores ao
+vivo, versão casada) — EN e ES do A1 permanecem intactos. Se o líder preferir o
+items_pt original do A1, basta descartar o commit de enriquecimento desta
+branch; o conteúdo extenso continua disponível no §1 deste doc.
 
 ---
 
