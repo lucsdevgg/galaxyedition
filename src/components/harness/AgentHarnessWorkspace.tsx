@@ -7,7 +7,7 @@ import { TimelineCodeView, TimelineClipItem } from './TimelineCodeView';
 import { SessionWorklogViewer } from './SessionWorklogViewer';
 import { TerminalConsole } from './TerminalConsole';
 import { MediaLibraryPanel, MediaItem } from './MediaLibraryPanel';
-import { RemotionCodeStudio } from '@/components/agent/RemotionCodeStudio';
+import { RemotionCodeStudio, SessionRemotionProduction } from '@/components/agent/RemotionCodeStudio';
 import { StyleDnaPanel } from './StyleDnaPanel';
 import { StyleDnaStudioModal } from '@/components/agent/StyleDnaStudioModal';
 import { ModelHubModal } from '@/components/agent/ModelHubModal';
@@ -15,6 +15,7 @@ import { ExportHubModal } from '@/components/agent/ExportHubModal';
 import { subAgentRouter } from '@/lib/agent/subAgentRouter';
 import { runSubAgentOnce } from '@/lib/agent/agentRuntime';
 import { ToolExecutionContext } from '@/lib/agent/toolExecutor';
+import { worklogManager } from '@/lib/agent/worklogManager';
 import { desktop } from '@/lib/editor/desktop';
 import { NewProjectFormData } from '@/components/setup/ProjectLauncherHub';
 import {
@@ -56,8 +57,14 @@ export function AgentHarnessWorkspace({
     setTerminalLines((prev) => [...prev.slice(-200), `[agente ${new Date().toLocaleTimeString('pt-BR')}] ${line}`]);
   }, []);
 
-  // Código Remotion vindo do agente
+  // Código Remotion vindo do agente + histórico REAL de produções da sessão
+  // (t13: alimentado pela ferramenta remotion_inject do agente e pelo prompt do estúdio)
   const [remotionCode, setRemotionCode] = useState<{ code: string; version: number }>({ code: '', version: 0 });
+  const [remotionProductions, setRemotionProductions] = useState<SessionRemotionProduction[]>([]);
+
+  const registerRemotionProduction = useCallback((entry: SessionRemotionProduction) => {
+    setRemotionProductions((prev) => [...prev, entry]);
+  }, []);
 
   // Modals
   const [isModelHubOpen, setIsModelHubOpen] = useState(false);
@@ -122,6 +129,44 @@ export function AgentHarnessWorkspace({
         ];
       });
       appendTerminal(`mídia "${item.name}" inserida na timeline`);
+    },
+    [appendTerminal]
+  );
+
+  // t13: inserção REAL a partir do Remotion Studio — espelha a ferramenta
+  // remotion_inject do agente (mesma track, mesmo cálculo de lastEnd), mas
+  // rotula a origem no nome do clipe: biblioteca × produção da sessão × manual.
+  const insertRemotionToTimeline = useCallback(
+    (name: string, durationSec: number, origin: 'library' | 'session' | 'manual', code?: string) => {
+      const track = 1; // mesma convenção do injectCode (V2 = Remotion)
+      setTimelineClips((prev) => {
+        const lastEnd = prev
+          .filter((c) => c.trackIndex === track)
+          .reduce((acc, c) => Math.max(acc, c.startSec + c.durationSec), 0);
+        const label =
+          origin === 'library' ? `[Biblioteca] ${name}` : origin === 'session' ? `[Sessão] ${name}` : `[Manual] ${name}`;
+        return [
+          ...prev,
+          {
+            id: `mg_${Date.now().toString(36).slice(-5)}`,
+            name: label,
+            trackIndex: track,
+            startSec: lastEnd,
+            durationSec,
+            tsxCode: code,
+            color: 'bg-[#ede9fe] border-[#c4b5fd] text-[#5b21b6]',
+          } as TimelineClipItem,
+        ];
+      });
+      appendTerminal(
+        origin === 'library'
+          ? `"${name}" (template da BIBLIOTECA — curadoria) inserido na track 1 (${durationSec}s)`
+          : `"${name}" (${origin === 'session' ? 'produção da sessão' : 'código editado'}) inserido na track 1 (${durationSec}s)`
+      );
+      worklogManager.logDecision(
+        'remotion_studio_insert',
+        `${origin}: ${name} (${durationSec}s) → track 1${origin === 'library' ? ' — rotulado como curadoria' : ''}`
+      );
     },
     [appendTerminal]
   );
@@ -253,8 +298,14 @@ export function AgentHarnessWorkspace({
         /* interceptado pelo AgentCommandCenter */
       },
       openExport: () => setIsExportOpen(true),
-      setRemotionCode: (code: string) =>
-        setRemotionCode((prev) => ({ code, version: prev.version + 1 })),
+      setRemotionCode: (code: string) => {
+        setRemotionCode((prev) => ({ code, version: prev.version + 1 }));
+        // toda geração real da ferramenta entra no histórico da sessão (t13)
+        setRemotionProductions((prev) => [
+          ...prev,
+          { id: `prod_${Date.now().toString(36)}_${prev.length}`, code, origin: 'agent-tool', at: Date.now() },
+        ]);
+      },
       getMediaLibrary: () => mediaItems,
       addMedia: (items) => setMediaItems((prev) => [...prev, ...items]),
       seekTo,
@@ -486,6 +537,17 @@ export function AgentHarnessWorkspace({
                   {rightInspectorTab === 'remotion' && (
                     <RemotionCodeStudio
                       externalCode={remotionCode}
+                      sessionProductions={remotionProductions}
+                      onSessionProduction={({ code, prompt }) =>
+                        registerRemotionProduction({
+                          id: `prod_${Date.now().toString(36)}_sp${remotionProductions.length}`,
+                          code,
+                          origin: 'studio-prompt',
+                          prompt,
+                          at: Date.now(),
+                        })
+                      }
+                      onInsertToTimeline={insertRemotionToTimeline}
                       onGenerateCode={async (prompt) =>
                         runSubAgentOnce(
                           'motion_graphics_coder',
@@ -545,6 +607,17 @@ export function AgentHarnessWorkspace({
         <div className={activeView === 'remotion' ? 'h-full bg-[var(--s0)]' : 'hidden'}>
             <RemotionCodeStudio
               externalCode={remotionCode}
+              sessionProductions={remotionProductions}
+              onSessionProduction={({ code, prompt }) =>
+                registerRemotionProduction({
+                  id: `prod_${Date.now().toString(36)}_sp${remotionProductions.length}`,
+                  code,
+                  origin: 'studio-prompt',
+                  prompt,
+                  at: Date.now(),
+                })
+              }
+              onInsertToTimeline={insertRemotionToTimeline}
               onGenerateCode={async (prompt) =>
                 runSubAgentOnce(
                   'motion_graphics_coder',
