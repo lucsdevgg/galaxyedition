@@ -79,6 +79,29 @@ npm run build
 
 ---
 
+## 🖥️ Desktop (Electron) — build encadeado
+
+```bash
+# Uma vez por clone (web + desktop):
+npm install
+npm --prefix desktop install
+
+# AppImage testável (Linux) — 1 comando, cadeia inteira:
+npm run build:desktop        # sync-version → next build → sync-www → electron-builder
+
+# Outras plataformas:
+npm run build:desktop:win    # NSIS installer
+npm run build:desktop:mac    # DMG
+```
+
+A cadeia é **fail-loud por projeto**: `scripts/sync-www.mjs` aborta o build (antes
+de empacotar) se o export do site estiver vazio, se `version.json` não existir, ou
+se a versão do site divergir da versão de `desktop/package.json` — as duas causas
+raiz conhecidas da *tela cinza* e do *loop de "update disponível" a cada boot*.
+O resultado sai em `desktop/release/` (AppImage + `latest-linux.yml`).
+
+---
+
 ## 🔒 License & Repository
 
 - **Repository**: Private (`lucasgabrieldevgg/galaxycut-ai`)
