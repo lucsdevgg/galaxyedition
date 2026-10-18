@@ -12,6 +12,10 @@ import {
   ProviderModelCatalogItem,
 } from './types';
 
+// [t19/P1] fetch único do app — default 30s com signal/race em dupla camada
+// (mata a classe D7 nas listagens: spinner eterno com provedor engasgado).
+import { netFetch } from './netFetch';
+
 /* ------------------------------------------------------------------ */
 /* Endpoints base por provedor                                         */
 /* ------------------------------------------------------------------ */
@@ -103,30 +107,6 @@ export function findCustomProvider(id: string | undefined): CustomProviderDefini
 
 
 /* ------------------------------------------------------------------ */
-/* Fetch que funciona no desktop (sem CORS) e no browser               */
-/* ------------------------------------------------------------------ */
-
-/**
- * fetch normal no browser; no app desktop usa a ponte IPC (net:fetch),
- * que não sofre restrição de CORS — resolve Ollama e hosts locais.
- */
-async function fetchAnywhere(url: string, init?: RequestInit): Promise<Response> {
-  const bridge = typeof window !== 'undefined' ? (window as any).galaxyDesktop : null;
-  if (bridge?.isDesktop && typeof bridge.netFetch === 'function') {
-    const res = await bridge.netFetch(url, {
-      method: init?.method || 'GET',
-      headers: (init?.headers as Record<string, string>) || {},
-      body: typeof init?.body === 'string' ? init.body : init?.body ? String(init.body) : undefined,
-    });
-    return new Response(res.body || '', {
-      status: res.status > 0 ? res.status : 502,
-      headers: { 'Content-Type': 'application/json' },
-    });
-  }
-  return fetch(url, init);
-}
-
-/* ------------------------------------------------------------------ */
 /* Listagem REAL de modelos                                            */
 /* ------------------------------------------------------------------ */
 
@@ -156,7 +136,7 @@ export async function fetchProviderModels(opts: {
 
   try {
     if (protocol === 'ollama') {
-      const res = await fetchAnywhere(`${base}/api/tags`);
+      const res = await netFetch(`${base}/api/tags`);
       if (!res.ok) return { ok: false, models: [], error: `Ollama respondeu ${res.status}` };
       const json = await res.json();
       return {
@@ -170,7 +150,7 @@ export async function fetchProviderModels(opts: {
     }
 
     if (protocol === 'anthropic') {
-      const res = await fetchAnywhere(`${base}/models`, {
+      const res = await netFetch(`${base}/models`, {
         headers: {
           'x-api-key': key,
           'anthropic-version': '2023-06-01',
@@ -188,7 +168,7 @@ export async function fetchProviderModels(opts: {
     }
 
     if (protocol === 'gemini') {
-      const res = await fetchAnywhere(`${base}/models?key=${encodeURIComponent(key)}`);
+      const res = await netFetch(`${base}/models?key=${encodeURIComponent(key)}`);
       if (!res.ok) {
         const err = await res.text().catch(() => '');
         return { ok: false, models: [], error: `Gemini ${res.status}: ${sliceErr(err)}` };
@@ -206,7 +186,7 @@ export async function fetchProviderModels(opts: {
     }
 
     // OpenAI-compatible: OpenAI, DeepSeek, Groq, Mistral, OpenRouter, custom
-    const res = await fetchAnywhere(`${base}/models`, {
+    const res = await netFetch(`${base}/models`, {
       headers: key ? { Authorization: `Bearer ${key}` } : {},
     });
     if (!res.ok) {
