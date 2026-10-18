@@ -54,13 +54,26 @@ export interface ChatResult {
   toolCalls: ChatToolCall[];
   finishReason: 'stop' | 'tool_calls' | 'length' | 'error';
   raw?: unknown;
+  /** [t11] true quando a chamada foi interrompida pelo USUÁRIO (Parar) — não é erro. */
+  aborted?: boolean;
 }
 
 export interface ChatRequestOptions {
   temperature?: number;
   maxTokens?: number;
   signal?: AbortSignal;
+  /** [t11/P0] timeout hard da chamada em ms. Default: 120s (cloud) / 300s (Ollama). */
+  timeoutMs?: number;
 }
+
+/**
+ * [t11/P0] Timeouts default (defaults por provedor do plano t5):
+ * Ollama local pode estar frio (modelo carregando) → 300s;
+ * provedores cloud respondem ou falham rápido → 120s.
+ * Quem chama pode sobrescrever via opts.timeoutMs.
+ */
+const DEFAULT_TIMEOUT_CLOUD_MS = 120_000;
+const DEFAULT_TIMEOUT_OLLAMA_MS = 300_000;
 
 /* ------------------------------------------------------------------ */
 /* Resolução de credenciais                                            */
@@ -112,24 +125,101 @@ function resolveEndpoint(cfg: SubAgentAPIConfig): ResolvedEndpoint {
 /**
  * fetch normal no browser; no app desktop usa a ponte IPC (net:fetch) sem CORS
  * — necessário para conversar com Ollama e provedores localhost.
+ *
+ * [t11/P0] TIMEOUT OBRIGATÓRIO em ambos os caminhos (relato R1 do testador:
+ * chat travado para sempre em "Pensando…" quando o provedor não responde):
+ * - caminho bridge: repassa signal E timeoutMs ao main (net:fetch com
+ *   AbortSignal.timeout — patch t6/t8 já aplicado no desktop/main.js);
+ * - caminho browser: combina o signal do caller com o timeout default
+ *   via AbortSignal.any quando disponível.
  */
-async function fetchAnywhere(url: string, init: RequestInit): Promise<Response> {
+async function fetchAnywhere(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number
+): Promise<Response> {
   const bridge = typeof window !== 'undefined' ? (window as any).galaxyDesktop : null;
   if (bridge?.isDesktop && typeof bridge.netFetch === 'function') {
     const headers: Record<string, string> = {};
     const h = init.headers as Record<string, string> | undefined;
     if (h) for (const k of Object.keys(h)) headers[k] = String(h[k]);
-    const res = await bridge.netFetch(url, {
+
+    // [t11] AbortSignal NÃO é serializável via IPC — nunca mandar o objeto.
+    // Em vez disso: corrida no renderer entre a bridge e (a) o abort do
+    // caller (botão Parar) e (b) um timeout LOCAL de dupla camada — se o
+    // timeout do main (options.timeoutMs) falhar/regredir, este dispara.
+    const bridgePromise: Promise<any> = bridge.netFetch(url, {
       method: init.method || 'POST',
       headers,
       body: typeof init.body === 'string' ? init.body : undefined,
+      timeoutMs,
     });
+    const res = await raceAbortTimeout(bridgePromise, init.signal, timeoutMs);
     return new Response(res.body || '', {
       status: res.status > 0 ? res.status : 502,
       headers: { 'Content-Type': 'application/json' },
     });
   }
-  return fetch(url, init);
+
+  // caminho browser: fetch nativo + timeout combinado com o signal do caller
+  const signal = combineSignals(init.signal, timeoutMs);
+  return fetch(url, { ...init, signal });
+}
+
+/**
+ * [t11/P0] Corrida: promise × abort do caller × timeout local.
+ * Garante que o caller NUNCA fica pendurado esperando a bridge — o Parar
+ * desbloqueia na hora e o timeout é aplicado em dupla camada (main + renderer).
+ */
+function raceAbortTimeout<T>(p: Promise<T>, signal: AbortSignal | undefined | null, timeoutMs: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    let settled = false;
+    const done = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      fn();
+    };
+    const onAbort = () =>
+      done(() => {
+        const e = new Error('Requisição interrompida.');
+        e.name = 'AbortError';
+        reject(e);
+      });
+    const timer =
+      timeoutMs > 0
+        ? setTimeout(
+            () =>
+              done(() => {
+                const e = new Error(`Tempo esgotado (${Math.round(timeoutMs / 1000)}s) sem resposta do provedor.`);
+                e.name = 'TimeoutError';
+                reject(e);
+              }),
+            timeoutMs
+          )
+        : null;
+    const cleanup = () => {
+      if (timer) clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+    };
+    if (signal?.aborted) return onAbort();
+    signal?.addEventListener('abort', onAbort);
+    p.then((v) => done(() => resolve(v))).catch((err) => done(() => reject(err)));
+  });
+}
+
+/** Combina o signal do caller com um timeout hard; degrada com graça em runtimes antigos. */
+function combineSignals(callerSignal: AbortSignal | undefined | null, timeoutMs: number): AbortSignal | undefined {
+  if (timeoutMs <= 0) return callerSignal || undefined;
+  const timeoutSignal: AbortSignal | undefined =
+    typeof AbortSignal !== 'undefined' && typeof (AbortSignal as any).timeout === 'function'
+      ? (AbortSignal as any).timeout(timeoutMs)
+      : undefined;
+  if (!timeoutSignal) return callerSignal || undefined;
+  if (callerSignal && typeof (AbortSignal as any).any === 'function') {
+    return (AbortSignal as any).any([callerSignal, timeoutSignal]);
+  }
+  return timeoutSignal;
 }
 
 export async function chatWithTools(
@@ -147,16 +237,39 @@ export async function chatWithTools(
   }
 
   try {
-    if (ep.protocol === 'anthropic') return await callAnthropic(ep, messages, tools, opts);
-    if (ep.protocol === 'gemini') return await callGemini(ep, messages, tools, opts);
-    if (ep.protocol === 'ollama') return await callOllama(ep, messages, tools, opts);
-    return await callOpenAICompatible(ep, messages, tools, opts);
+    // [t11/P0] timeout hard obrigatório — sem isto o ThinkingCard gira para
+    // sempre (relato R1). Default por protocolo, sobrescrevível via opts.timeoutMs.
+    const timeoutMs =
+      opts.timeoutMs && opts.timeoutMs > 0
+        ? opts.timeoutMs
+        : ep.protocol === 'ollama'
+          ? DEFAULT_TIMEOUT_OLLAMA_MS
+          : DEFAULT_TIMEOUT_CLOUD_MS;
+
+    if (ep.protocol === 'anthropic') return await callAnthropic(ep, messages, tools, opts, timeoutMs);
+    if (ep.protocol === 'gemini') return await callGemini(ep, messages, tools, opts, timeoutMs);
+    if (ep.protocol === 'ollama') return await callOllama(ep, messages, tools, opts, timeoutMs);
+    return await callOpenAICompatible(ep, messages, tools, opts, timeoutMs);
   } catch (e: any) {
+    // [t11] distinguir INTERRUPÇÃO DO USUÁRIO (Parar) de timeout/falha:
+    // abort não é erro — o runtime trata como fim de turno honesto.
+    if (e?.name === 'AbortError') {
+      return {
+        text: '',
+        toolCalls: [],
+        finishReason: 'error',
+        raw: 'Interrompido por você.',
+        aborted: true,
+      };
+    }
+    const isTimeout = e?.name === 'TimeoutError';
     return {
       text: '',
       toolCalls: [],
       finishReason: 'error',
-      raw: e?.message || String(e),
+      raw: isTimeout
+        ? 'Tempo esgotado sem resposta do provedor. Verifique a conexão ou troque de modelo em Modelos & APIs.'
+        : e?.message || String(e),
     };
   }
 }
@@ -191,7 +304,8 @@ async function callOpenAICompatible(
   ep: ResolvedEndpoint,
   messages: ChatMessageIn[],
   tools: ChatToolDef[],
-  opts: ChatRequestOptions
+  opts: ChatRequestOptions,
+  timeoutMs: number
 ): Promise<ChatResult> {
   const body: Record<string, unknown> = {
     model: ep.model,
@@ -219,7 +333,7 @@ async function callOpenAICompatible(
     },
     body: JSON.stringify(body),
     signal: opts.signal,
-  });
+  }, timeoutMs);
 
   if (!res.ok) {
     const err = await res.text().catch(() => '');
@@ -269,7 +383,8 @@ async function callOllama(
   ep: ResolvedEndpoint,
   messages: ChatMessageIn[],
   tools: ChatToolDef[],
-  opts: ChatRequestOptions
+  opts: ChatRequestOptions,
+  timeoutMs: number
 ): Promise<ChatResult> {
   const body: Record<string, unknown> = {
     model: ep.model,
@@ -301,7 +416,7 @@ async function callOllama(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
     signal: opts.signal,
-  });
+  }, timeoutMs);
   if (!res.ok) {
     const err = await res.text().catch(() => '');
     throw new Error(`Ollama ${res.status}: ${err.slice(0, 300)}`);
@@ -331,7 +446,8 @@ async function callAnthropic(
   ep: ResolvedEndpoint,
   messages: ChatMessageIn[],
   tools: ChatToolDef[],
-  opts: ChatRequestOptions
+  opts: ChatRequestOptions,
+  timeoutMs: number
 ): Promise<ChatResult> {
   const system = messages
     .filter((m) => m.role === 'system')
@@ -394,7 +510,7 @@ async function callAnthropic(
     },
     body: JSON.stringify(body),
     signal: opts.signal,
-  });
+  }, timeoutMs);
   if (!res.ok) {
     const err = await res.text().catch(() => '');
     throw new Error(`Anthropic ${res.status}: ${err.slice(0, 300)}`);
@@ -423,7 +539,8 @@ async function callGemini(
   ep: ResolvedEndpoint,
   messages: ChatMessageIn[],
   tools: ChatToolDef[],
-  opts: ChatRequestOptions
+  opts: ChatRequestOptions,
+  timeoutMs: number
 ): Promise<ChatResult> {
   const system = messages
     .filter((m) => m.role === 'system')
@@ -488,7 +605,8 @@ async function callGemini(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
       signal: opts.signal,
-    }
+    },
+    timeoutMs
   );
   if (!res.ok) {
     const err = await res.text().catch(() => '');

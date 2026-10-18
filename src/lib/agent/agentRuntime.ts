@@ -65,9 +65,42 @@ export interface AgentRuntimeEvents {
 
 const MAX_TOOL_ITERATIONS = 10;
 
+/**
+ * [t11/P0] Watchdogs hard — 3ª camada contra o turno eterno (relato R1).
+ * LLM: folga sobre o timeout do llmClient (120s cloud / 300s ollama + 90s).
+ * Tool: generosa de propósito — export ffmpeg legítimo roda até ~15min
+ * (teto do shell:run); só mata tool REALMENTE travada (20min).
+ */
+const LLM_WATCHDOG_MS = 390_000;
+const TOOL_WATCHDOG_MS = 20 * 60_000;
+
+async function withHardWatchdog<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      p,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          const e = new Error(
+            `Watchdog: ${what} não respondeu em ${Math.round(ms / 1000)}s. Interrompi para não deixar você esperando sem fim — tente de novo ou troque de modelo.`
+          );
+          e.name = 'WatchdogError';
+          reject(e);
+        }, ms);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 export class AgentRuntime {
   private abortController: AbortController | null = null;
   private running = false;
+  /** [t11] true quando o USUÁRIO pediu parada — o turno precisa terminar com mensagem honesta. */
+  private userAborted = false;
+  /** [t11] true quando algum evento de fim de turno já foi emitido (evita duplicar). */
+  private turnConcluded = false;
 
   constructor(
     private ctx: ToolExecutionContext,
@@ -85,6 +118,7 @@ export class AgentRuntime {
   }
 
   public abort(): void {
+    if (this.running) this.userAborted = true; // [t11] registra INTENÇÃO do usuário
     this.abortController?.abort();
     this.running = false;
   }
@@ -96,6 +130,8 @@ export class AgentRuntime {
   public async run(userText: string, history: AgentChatMessage[] = []): Promise<void> {
     if (this.running) return;
     this.running = true;
+    this.userAborted = false;
+    this.turnConcluded = false;
     this.abortController = new AbortController();
 
     const directorConfig = subAgentRouter.getConfig().mainDirector;
@@ -103,7 +139,7 @@ export class AgentRuntime {
 
     try {
       if (!directorConfig.modelName) {
-        this.events.onError(
+        this.emitError(
           'Nenhum modelo configurado para o Diretor. Abra "Configurar Modelo" no topo ou Modelos & APIs e selecione um modelo.'
         );
         return;
@@ -166,11 +202,22 @@ export class AgentRuntime {
       for (let iteration = 0; iteration < MAX_TOOL_ITERATIONS; iteration++) {
         if (signal.aborted) return;
 
-        const res = await chatWithTools(directorConfig, messages, tools, { signal, temperature: 0.3 });
+        // [t11/P0] watchdog de chamada LLM: 3ª camada de defesa contra o
+        // pendurado eterno (relato R1). O timeout principal vive no llmClient
+        // (dupla camada main+renderer); aqui garantimos que mesmo que ele
+        // regrida, o turno TERMINA com mensagem honesta em vez de girar.
+        const res = await withHardWatchdog(
+          chatWithTools(directorConfig, messages, tools, { signal, temperature: 0.3 }),
+          LLM_WATCHDOG_MS,
+          `resposta do modelo (iteração ${iteration + 1})`
+        );
 
         if (res.finishReason === 'error') {
+          // [t11] interrupção do usuário NÃO é erro: sai em silêncio e o
+          // finally emite o fim honesto ("interrompida por você")
+          if ((res as any).aborted) return;
           const raw = String(res.raw || '');
-          this.events.onError(friendlyLlmError(raw, directorConfig.provider));
+          this.emitError(friendlyLlmError(raw, directorConfig.provider));
           return;
         }
 
@@ -179,7 +226,7 @@ export class AgentRuntime {
         }
 
         if (res.toolCalls.length === 0) {
-          this.events.onFinalMessage(res.text || '(sem resposta do modelo)');
+          this.emitFinal(res.text || '(sem resposta do modelo)');
           return;
         }
 
@@ -199,7 +246,14 @@ export class AgentRuntime {
           let resultText: string;
           let ok = false;
           try {
-            const result = await executor(call.name, call.arguments);
+            // [t11/P0] watchdog de tool: tools legítimas podem demorar (export
+            // ffmpeg até 15min), então o limite é generoso — só mata tool
+            // REALMENTE travada. Falha vira resultado de erro e o loop segue.
+            const result = await withHardWatchdog(
+              executor(call.name, call.arguments),
+              TOOL_WATCHDOG_MS,
+              `ferramenta ${call.name}`
+            );
             ok = result.ok;
             resultText = JSON.stringify({ ok: result.ok, summary: result.summary, data: result.data ?? null });
           } catch (e: any) {
@@ -221,15 +275,37 @@ export class AgentRuntime {
         this.events.onThinkingStep(`Ferramentas executadas (${iteration + 1}/${MAX_TOOL_ITERATIONS}). Avaliando próximos passos…`);
       }
 
-      this.events.onFinalMessage(
+      this.emitFinal(
         'Parei após ' + MAX_TOOL_ITERATIONS + ' rodadas de ferramentas por segurança. A edição parcial está aplicada — posso continuar a partir daqui se você quiser.'
       );
     } catch (e: any) {
       if (e?.name === 'AbortError') return;
-      this.events.onError(e?.message || String(e));
+      this.emitError(e?.message || String(e));
     } finally {
       this.running = false;
+      // [t11/P0] nenhum turno termina em silêncio: se o usuário abortou (ou
+      // o fluxo saiu sem mensagem final), emitimos um fim honesto para a UI
+      // destravar (finishTurn) — mata o ThinkingCard eterno (relato R1).
+      if (!this.turnConcluded) {
+        this.turnConcluded = true;
+        if (this.userAborted) {
+          this.events.onFinalMessage('Execução interrompida por você. O que já foi aplicado na timeline continua válido.');
+        } else {
+          this.events.onError('O turno terminou sem resposta do modelo. Tente de novo — se persistir, verifique o provedor em Modelos & APIs.');
+        }
+      }
     }
+  }
+
+  /** [t11] Emissores com flag: garantem que o finally não duplique fim de turno. */
+  private emitFinal(text: string): void {
+    this.turnConcluded = true;
+    this.events.onFinalMessage(text);
+  }
+
+  private emitError(text: string): void {
+    this.turnConcluded = true;
+    this.events.onError(text);
   }
 
   /** Executa um sub-agente: config dedicada se habilitada, senão o Diretor. */

@@ -2,12 +2,21 @@
 
 import React, { useState, useEffect } from 'react';
 import { worklogManager } from '@/lib/agent/worklogManager';
-import { FileText, RotateCcw, Check, Clock, Folder, FileCode, CheckCircle2 } from 'lucide-react';
+import { FileText, RotateCcw, Check, Clock, Folder, FileCode, CheckCircle2, Inbox } from 'lucide-react';
 
 interface SessionWorklogViewerProps {
   onRollback?: (snapshotId: string) => void;
 }
 
+/**
+ * [t12/P0] Memória da Sessão — SÓ DADOS REAIS.
+ *
+ * Regra de honestidade (relato R2 do testador, confirmado pelo líder):
+ * nenhuma linha desta tela pode ser plantada/demo. Sem dado real → estado
+ * vazio explícito dizendo O QUE preencheria aquele espaço. As fontes são
+ * exclusivamente `worklogManager` (decisions/logDecision, roughPlan,
+ * pendingTasks, snapshots) — gravadas pelo toolExecutor em tempo real.
+ */
 export function SessionWorklogViewer({ onRollback }: SessionWorklogViewerProps) {
   const [session, setSession] = useState(() => worklogManager.getCurrentSession());
   const [activeFileTab, setActiveFileTab] = useState<'plan' | 'log' | 'decisions' | 'snapshots'>('plan');
@@ -24,8 +33,9 @@ export function SessionWorklogViewer({ onRollback }: SessionWorklogViewerProps) 
   }, []);
 
   const handleRollbackClick = (snapId: string) => {
+    if (!onRollback) return; // sem handler real não há theatre de "Restaurado"
     setRollbackSuccess(snapId);
-    if (onRollback) onRollback(snapId);
+    onRollback(snapId);
     setTimeout(() => setRollbackSuccess(null), 2500);
   };
 
@@ -33,6 +43,16 @@ export function SessionWorklogViewer({ onRollback }: SessionWorklogViewerProps) 
   const goal = session?.goal || 'Aguardando definição de objetivo.';
   const decisions = session?.decisions || [];
   const snapshots = session?.snapshots || [];
+  const roughPlan = (session?.roughPlan || '').trim();
+  const tasks = session?.pendingTasks || [];
+
+  const fmtTime = (ts: number) => {
+    try {
+      return new Date(ts).toLocaleTimeString('pt-BR', { hour12: false });
+    } catch {
+      return '--:--:--';
+    }
+  };
 
   return (
     <div className="h-full flex flex-col bg-[var(--s0)] overflow-hidden select-none font-sans text-[var(--t1)]">
@@ -64,8 +84,8 @@ export function SessionWorklogViewer({ onRollback }: SessionWorklogViewerProps) 
             </span>
 
             {[
-              { id: 'plan', label: 'plan.md', desc: 'Roteiro e Sub-agentes' },
-              { id: 'log', label: 'execution.log', desc: 'Chamadas e Telemetria' },
+              { id: 'plan', label: 'plan.md', desc: 'Roteiro desta sessão' },
+              { id: 'log', label: 'execution.log', desc: `${decisions.length} eventos` },
               { id: 'decisions', label: 'decisions.md', desc: `${decisions.length} decisões` },
               { id: 'snapshots', label: 'timeline_snapshots/', desc: `${snapshots.length} versões` },
             ].map((f) => (
@@ -91,25 +111,55 @@ export function SessionWorklogViewer({ onRollback }: SessionWorklogViewerProps) 
           {activeFileTab === 'plan' && (
             <div className="space-y-2">
               <span className="text-[var(--t2)] text-xs block font-mono"># plan.md</span>
-              <pre className="p-4 rounded-xl bg-[var(--s2)] border border-[var(--b1)] text-[var(--t1)] font-mono text-xs leading-relaxed overflow-x-auto whitespace-pre-wrap">
-{session?.roughPlan || `1. [x] Inicializar projeto e ler metadados
-2. [x] Detectar limites de cena e corte de silêncio
-3. [ ] Aplicar estilo visual de DNA de ritmo
-4. [ ] Renderizar animação Remotion de sobreposição
-5. [ ] Exportar timeline final otimizada`}
-              </pre>
+              {roughPlan ? (
+                <pre className="p-4 rounded-xl bg-[var(--s2)] border border-[var(--b1)] text-[var(--t1)] font-mono text-xs leading-relaxed overflow-x-auto whitespace-pre-wrap">
+{roughPlan}
+                </pre>
+              ) : (
+                <EmptyState
+                  title="Nenhum plano registrado nesta sessão"
+                  hint="O plano aparece aqui quando um sub-agente Planejador gravar o roteiro de edição via worklog. Nada é simulado — sem registro real, este espaço fica vazio."
+                />
+              )}
+              {tasks.length > 0 && (
+                <div className="space-y-1.5">
+                  <span className="text-[var(--t2)] text-xs block font-mono"># tasks.md</span>
+                  <div className="p-4 rounded-xl bg-[var(--s2)] border border-[var(--b1)] space-y-2 text-xs font-mono">
+                    {tasks.map((t) => (
+                      <div key={t.id} className="flex items-center gap-2">
+                        <span className={t.completed ? 'text-[var(--ok)]' : 'text-[var(--t2)]'}>
+                          [{t.completed ? 'x' : ' '}]
+                        </span>
+                        <span className={t.completed ? 'text-[var(--t2)] line-through' : 'text-[var(--t1)]'}>
+                          {t.title}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
           {activeFileTab === 'log' && (
             <div className="space-y-2">
-              <span className="text-[var(--t2)] text-xs block font-mono"># execution.log</span>
-              <div className="p-4 rounded-xl bg-[var(--s2)] border border-[var(--b1)] space-y-1.5 text-xs font-mono text-[var(--t1)]">
-                <div className="text-[var(--t2)]">[00:00:01] agent_init → OK (0.2s)</div>
-                <div className="text-[var(--t2)]">[00:00:02] tool: video_inspect(src="input.mp4") → 1920x1080 60fps</div>
-                <div className="text-[var(--acc-text)]">[00:00:03] tool: shot_boundary_detect(threshold=27.5) → 6 cuts found</div>
-                <div className="text-[var(--ok)]">[00:00:04] timeline_commit(snap_id="snap_1") → snapshot created</div>
-              </div>
+              <span className="text-[var(--t2)] text-xs block font-mono"># execution.log — eventos reais da sessão</span>
+              {decisions.length === 0 ? (
+                <EmptyState
+                  title="Nenhuma ação executada ainda"
+                  hint="Cada ferramenta chamada pelo copiloto (corte, snapshot, importação…) é registrada aqui em tempo real, com carimbo de tempo. Execute uma ação para ver o log nascer."
+                />
+              ) : (
+                <div className="p-4 rounded-xl bg-[var(--s2)] border border-[var(--b1)] space-y-1.5 text-xs font-mono text-[var(--t1)] max-h-[420px] overflow-y-auto timeline-scroll">
+                  {[...decisions].reverse().map((d, i) => (
+                    <div key={`${d.timestamp}-${i}`} className="text-[var(--t2)]">
+                      <span className="text-[var(--t2)]">[{fmtTime(d.timestamp)}]</span>{' '}
+                      <span className="text-[var(--acc-text)]">{d.toolCalled}</span>
+                      {d.reason ? <span> → {d.reason}</span> : null}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
@@ -120,12 +170,16 @@ export function SessionWorklogViewer({ onRollback }: SessionWorklogViewerProps) 
                 {decisions.length === 0 ? (
                   <p className="text-sm text-[var(--t2)]">Nenhuma decisão registrada ainda nesta sessão.</p>
                 ) : (
-                  decisions.map((d, i) => (
-                    <div key={i} className="flex items-start gap-2.5 border-b border-[var(--b1)] pb-2.5 last:border-0 last:pb-0">
+                  [...decisions].reverse().map((d, i) => (
+                    <div key={`${d.timestamp}-${i}`} className="flex items-start gap-2.5 border-b border-[var(--b1)] pb-2.5 last:border-0 last:pb-0">
                       <CheckCircle2 className="w-4 h-4 text-[var(--ok)] shrink-0 mt-0.5" />
                       <div className="text-sm text-[var(--t1)]">
-                        <span className="text-[var(--t2)] text-xs font-mono">[{new Date(d.timestamp).toLocaleTimeString('pt-BR')}]</span>{' '}
-                        <span className="font-mono text-xs text-[var(--acc-text)]">{d.toolCalled}</span> — {d.reason}
+                        <span className="text-[var(--t2)] text-xs font-mono">[{fmtTime(d.timestamp)}]</span>{' '}
+                        <span className="font-mono text-xs text-[var(--acc-text)]">{d.toolCalled}</span>
+                        {d.reason ? <> — {d.reason}</> : null}
+                        {d.delegatedToRole ? (
+                          <span className="text-[var(--t2)] text-xs font-mono"> (delegado: {d.delegatedToRole})</span>
+                        ) : null}
                       </div>
                     </div>
                   ))
@@ -137,34 +191,58 @@ export function SessionWorklogViewer({ onRollback }: SessionWorklogViewerProps) 
           {activeFileTab === 'snapshots' && (
             <div className="space-y-2">
               <span className="text-[var(--t2)] text-xs block font-mono"># timeline_snapshots/ (rollback determinístico)</span>
-              <div className="space-y-2">
-                {[
-                  { id: 'snap_init', label: 'v1.0 — Estado Inicial', date: 'Há 5 minutos', clips: 1 },
-                  { id: 'snap_cuts', label: 'v1.1 — Cortes de Cena Aplicados', date: 'Há 2 minutos', clips: 6 },
-                ].map((snap) => (
-                  <div
-                    key={snap.id}
-                    className="p-4 rounded-xl bg-[var(--s0)] border border-[var(--b1)] flex items-center justify-between"
-                  >
-                    <div>
-                      <span className="text-sm font-medium text-[var(--t1)] block">{snap.label}</span>
-                      <span className="text-xs text-[var(--t2)]">{snap.date} · {snap.clips} clipes</span>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => handleRollbackClick(snap.id)}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--s0)] hover:bg-[var(--s2)] text-[var(--t1)] text-xs border border-[var(--b1)] transition-colors"
+              {snapshots.length === 0 ? (
+                <EmptyState
+                  title="Nenhum snapshot de timeline nesta sessão"
+                  hint="Snapshots são criados quando o copiloto chama a ferramenta de snapshot (ou pede para salvar um ponto de restauração). Cada versão real aparece aqui com dados reais."
+                />
+              ) : (
+                <div className="space-y-2">
+                  {[...snapshots].reverse().map((snap) => (
+                    <div
+                      key={snap.snapshotId}
+                      className="p-4 rounded-xl bg-[var(--s0)] border border-[var(--b1)] flex items-center justify-between"
                     >
-                      <RotateCcw className="w-3 h-3" />
-                      <span>{rollbackSuccess === snap.id ? 'Restaurado' : 'Restaurar'}</span>
-                    </button>
-                  </div>
-                ))}
-              </div>
+                      <div>
+                        <span className="text-sm font-medium text-[var(--t1)] block">{snap.stepName}</span>
+                        <span className="text-xs text-[var(--t2)] font-mono">
+                          {fmtTime(snap.timestamp)} · {snap.timelineDataHash}
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={!onRollback}
+                        onClick={() => handleRollbackClick(snap.snapshotId)}
+                        title={onRollback ? 'Restaurar a timeline deste snapshot' : 'Restauração ainda não conectada nesta tela'}
+                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs border transition-colors ${
+                          onRollback
+                            ? 'bg-[var(--s0)] hover:bg-[var(--s2)] text-[var(--t1)] border-[var(--b1)]'
+                            : 'bg-[var(--s2)] text-[var(--t2)] border-[var(--b1)] opacity-60 cursor-not-allowed'
+                        }`}
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>{rollbackSuccess === snap.snapshotId ? 'Restaurado' : 'Restaurar'}</span>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>
+      </div>
+    </div>
+  );
+}
+
+function EmptyState({ title, hint }: { title: string; hint: string }) {
+  return (
+    <div className="p-5 rounded-xl bg-[var(--s2)] border border-dashed border-[var(--b1)] flex items-start gap-3">
+      <Inbox className="w-4 h-4 text-[var(--t2)] shrink-0 mt-0.5" />
+      <div className="space-y-1">
+        <span className="text-sm text-[var(--t1)] block">{title}</span>
+        <span className="text-xs text-[var(--t2)] leading-relaxed block">{hint}</span>
       </div>
     </div>
   );
