@@ -2,7 +2,10 @@
  * GalaxyCut AI — Core Types and Schemas for Agentic Video Editing
  */
 
-export type ThinkingLevel = 'fast_action' | 'balanced_director' | 'deep_research';
+// [t21] ThinkingLevel real: Off/Low/High/Max — definição ÚNICA na lib
+// thinkingLevels (tabela §3 da spec t17 v2); os 3 nomes antigos eram
+// encenação e morreram (migração N6 cuida dos valores em localStorage).
+export type { ThinkingLevel } from './thinkingLevels';
 
 export type AgentStatus = 'idle' | 'briefing' | 'thinking' | 'executing' | 'waiting_user' | 'paused' | 'rendering' | 'error';
 
@@ -106,7 +109,9 @@ export interface AIAgentMasterConfig {
   mainDirector: SubAgentAPIConfig;
   delegatedSubAgents: SubAgentAPIConfig[];
   primaryLocalModelId?: string;
-  thinkingLevel: ThinkingLevel;
+  // [t21] campo thinkingLevel MORREU como fonte de verdade (decisão (c) da
+  // diretriz): a escolha vive por provider:model em galaxycut_thinking_pref_*;
+  // migração one-shot N6 leva o valor antigo pra pref e remove o campo.
   autoExportOnFinish: boolean;
   exportSettings: VideoExportPresetConfig;
   autoUpdateEnabled: boolean;

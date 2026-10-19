@@ -242,7 +242,8 @@ export const DEFAULT_AGENT_CONFIG: AIAgentMasterConfig = {
     modelName: '',
   },
   delegatedSubAgents: [],
-  thinkingLevel: 'balanced_director',
+  // [t21] thinkingLevel morreu como campo do master config (decisão (c)):
+  // a fonte de verdade é a pref por provider:model na thinkingLevels.
   autoExportOnFinish: false,
   exportSettings: {
     resolution: '1080p',

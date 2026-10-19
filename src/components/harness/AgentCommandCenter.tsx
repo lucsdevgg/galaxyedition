@@ -14,6 +14,13 @@ import { PlanCard } from '@/components/agent/PlanCard';
 // [t25/P0] REVERTER TURNO (J6-J7) — contagem REAL de mutações do turno
 // (eventos onToolEnd × MUTATING_TOOLS) e narração no worklog.
 import { worklogManager } from '@/lib/agent/worklogManager';
+// [t21/P1] ThinkingBox (ex-órfã da t22) = bloco do pensamento do MODELO no
+// ThinkingCard — dois blocos rotulados: atividade do agente × pensamento real.
+import { ThinkingBox } from '@/components/agent/ThinkingBox';
+// [t21/P1] thinking REAL: nível do turno + rótulo honesto — a lib é a fonte
+// única (pref por provider:model); o runtime lê a MESMA chave.
+import { getEffectiveThinkingLevel, ThinkingLevel, THINKING_LEVELS } from '@/lib/agent/thinkingLevels';
+import { subAgentRouter } from '@/lib/agent/subAgentRouter';
 import {
   ChevronRight,
   ChevronDown,
@@ -76,6 +83,12 @@ interface ChatTurn {
   userText: string;
   status: 'running' | 'done';
   thinkingSteps: string[];
+  /** [t21] pensamento REAL do modelo neste turno — só provenance measured
+   *  (c1): cada entrada é o que o provedor de fato devolveu, nunca sintético. */
+  modelThoughts: { text: string; tokens?: number }[];
+  /** [t21] nível de thinking ATIVO quando o turno começou (captura por
+   *  turno: trocar nível vale para a PRÓXIMA mensagem, spec §6). */
+  thinkingLevel: ThinkingLevel;
   thinkingTimeSec?: number;
   subagents: SubagentCard[];
   tools: ActiveToolCard[];
@@ -212,6 +225,10 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
 
     const events: AgentRuntimeEvents = {
       onThinkingStep: (step) => updateRunningTurn((t) => ({ ...t, thinkingSteps: [...t.thinkingSteps, step] })),
+      // [t21/c1] pensamento do modelo em bloco PRÓPRIO (separado da atividade
+      // do agente) — só o que de fato voltou no response.
+      onModelThought: ({ text, tokens }) =>
+        updateRunningTurn((t) => ({ ...t, modelThoughts: [...t.modelThoughts, { text, tokens }] })),
       onToolStart: ({ name, params }) => {
         onStatusChange?.('executing');
         updateRunningTurn((t) => ({
@@ -309,6 +326,9 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
           userText: textToRun,
           status: 'done',
           thinkingSteps: [],
+          // [t21] comando local: NENHUM modelo é chamado — nível 'off' honesto
+          modelThoughts: [],
+          thinkingLevel: 'off',
           subagents: [],
           tools: [],
           finalMessage: answer,
@@ -319,6 +339,10 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
 
     const turnId = `turn_${Date.now()}`;
     runningTurnIdRef.current = turnId;
+    // [t21] captura o nível no INSTANTE do turno (mesma fonte que o runtime
+    // lê — trocar nível depois só vale para a próxima mensagem, spec §6)
+    const dir = subAgentRouter.getConfig().mainDirector;
+    const turnLevel = getEffectiveThinkingLevel(dir.provider, dir.modelName, dir.customProviderId);
     setTurns((prev) => [
       ...prev,
       {
@@ -326,6 +350,8 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
         userText: textToRun,
         status: 'running',
         thinkingSteps: [],
+        modelThoughts: [],
+        thinkingLevel: turnLevel,
         subagents: [],
         tools: [],
       },
@@ -391,6 +417,9 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
     // turno sintético: chip de aprovação no chat + diretiva para o LLM
     const turnId = `turn_${Date.now()}`;
     runningTurnIdRef.current = turnId;
+    // [t21] nível do turno sintético = mesmo instante de captura do runtime
+    const dir = subAgentRouter.getConfig().mainDirector;
+    const turnLevel = getEffectiveThinkingLevel(dir.provider, dir.modelName, dir.customProviderId);
     setTurns((prev) => [
       ...prev,
       {
@@ -399,6 +428,8 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
         approvalChip: `Plano aprovado — ${n} passo${n > 1 ? 's' : ''}`,
         status: 'running',
         thinkingSteps: [],
+        modelThoughts: [],
+        thinkingLevel: turnLevel,
         subagents: [],
         tools: [],
       },
@@ -511,10 +542,13 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
                 </div>
               )}
 
-              {/* 2. raciocínio */}
+              {/* 2. raciocínio — atividade do AGENTE × pensamento do MODELO
+                  em blocos separados (spec t17 v2 §5) */}
               {turn.thinkingSteps.length > 0 && (
                 <ThinkingCard
                   steps={turn.thinkingSteps}
+                  modelThoughts={turn.modelThoughts}
+                  level={turn.thinkingLevel}
                   isOpen={isThinkingOpen}
                   onToggle={() => setIsThinkingOpen(!isThinkingOpen)}
                   isRunning={turn.status === 'running'}
@@ -814,17 +848,26 @@ function EmptyState({ onQuickAction }: { onQuickAction: (cmd: string) => void })
 
 function ThinkingCard({
   steps,
+  modelThoughts,
+  level,
   isOpen,
   onToggle,
   isRunning,
   seconds,
 }: {
   steps: string[];
+  /** [t21] pensamento REAL do modelo — cada entrada é provenance measured. */
+  modelThoughts: { text: string; tokens?: number }[];
+  level: ThinkingLevel;
   isOpen: boolean;
   onToggle: () => void;
   isRunning: boolean;
   seconds: number;
 }) {
+  const levelLabel = THINKING_LEVELS.find((l) => l.id === level)?.label || level;
+  // [t21/c1] spinner honesto: enquanto o modelo não devolveu raciocínio
+  // NENHUM, dizemos exatamente isso (nada de "Pensando…" sem provenance)
+  const awaitingModel = isRunning === true && modelThoughts.length === 0;
   return (
     <div className="rounded-xl border border-[var(--b1)] bg-[var(--s2)] overflow-hidden text-sm">
       <button
@@ -835,7 +878,9 @@ function ThinkingCard({
         <div className="flex items-center gap-2">
           {isOpen ? <ChevronDown className="w-3.5 h-3.5 text-[var(--t2)]" /> : <ChevronRight className="w-3.5 h-3.5 text-[var(--t2)]" />}
           <span className="text-[13px] font-medium text-[var(--t1)]">
-            {isRunning ? 'Pensando…' : `Processou por ${seconds}s`}
+            {/* [t21] bloco do AGENTE: rótulo honesto — o trabalho do agente,
+                não "Pensando…" do modelo (c2) */}
+            {isRunning ? 'Agente trabalhando…' : `Processou por ${seconds}s`}
           </span>
         </div>
         {isRunning ? (
@@ -852,6 +897,12 @@ function ThinkingCard({
 
       {isOpen && (
         <div className="p-4 space-y-2 text-[13px] text-[var(--t2)] border-t border-[var(--b1)] bg-[var(--s2)] leading-relaxed">
+          {awaitingModel === true && (
+            <div className="flex items-center gap-2 text-xs text-[var(--t2)]">
+              <Loader2 className="w-3 h-3 animate-spin" />
+              <span>aguardando o modelo… nível {levelLabel}</span>
+            </div>
+          )}
           {steps.slice(-8).map((step, idx) => (
             <div key={idx} className="flex items-start gap-2.5">
               <span className="text-[var(--t3)] select-none text-xs w-4 shrink-0 text-right font-mono pt-0.5">
@@ -864,6 +915,13 @@ function ThinkingCard({
           ))}
         </div>
       )}
+
+      {/* [t21/spec §5.1] bloco PRÓPRIO do pensamento do modelo via ThinkingBox
+          (órfã da t22 ganha consumidor real): só renderiza conteúdo REAL
+          (N4 — nunca placeholder, nunca animação fake) */}
+      <div className="px-4 pb-3">
+        <ThinkingBox thinkingLevel={level} modelThoughts={modelThoughts} isThinking={isRunning} />
+      </div>
     </div>
   );
 }
