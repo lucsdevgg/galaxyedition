@@ -5,7 +5,9 @@ import { worklogManager } from '@/lib/agent/worklogManager';
 import { FileText, RotateCcw, Check, Clock, Folder, FileCode, CheckCircle2, Inbox } from 'lucide-react';
 
 interface SessionWorklogViewerProps {
-  onRollback?: (snapshotId: string) => void;
+  /** [t25/F] restauro REAL da timeline pelo snapshot — retorna SUCESSO
+   *  (booleano): só sucesso vira "Restaurado", falha fica honesta. */
+  onRollback?: (snapshotId: string) => boolean;
 }
 
 /**
@@ -34,9 +36,11 @@ export function SessionWorklogViewer({ onRollback }: SessionWorklogViewerProps) 
 
   const handleRollbackClick = (snapId: string) => {
     if (!onRollback) return; // sem handler real não há theatre de "Restaurado"
-    setRollbackSuccess(snapId);
-    onRollback(snapId);
-    setTimeout(() => setRollbackSuccess(null), 2500);
+    // [t25/F] o rótulo reflete o RESULTADO REAL do restauro: só sucesso
+    // marca "Restaurado" (o label fica como "você está aqui" do último
+    // restauro — zero timer, zero coreografia); falha não marca nada.
+    const restored = onRollback(snapId);
+    if (restored === true) setRollbackSuccess(snapId);
   };
 
   const sessionId = session?.sessionId || 'session_current';

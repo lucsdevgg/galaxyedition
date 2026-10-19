@@ -9,8 +9,11 @@ import { skillsListingForChat } from '@/lib/agent/skills';
 import { approveGate, approveRecentGates, looksLikeApproval } from '@/lib/agent/toolExecutor';
 // [t24/P0] PLAN MODE — a UI reflete a MESMA máquina do executor: o card
 // Aprovar/Editar/Rejeitar nasce dentro do turno que propôs o plano.
-import { planMode, PlanView } from '@/lib/agent/planMode';
+import { planMode, PlanView, MUTATING_TOOLS } from '@/lib/agent/planMode';
 import { PlanCard } from '@/components/agent/PlanCard';
+// [t25/P0] REVERTER TURNO (J6-J7) — contagem REAL de mutações do turno
+// (eventos onToolEnd × MUTATING_TOOLS) e narração no worklog.
+import { worklogManager } from '@/lib/agent/worklogManager';
 import {
   ChevronRight,
   ChevronDown,
@@ -28,6 +31,8 @@ import {
   Zap,
   Command,
   HelpCircle,
+  RotateCcw,
+  X,
 } from 'lucide-react';
 
 /* ------------------------------------------------------------------ */
@@ -81,6 +86,17 @@ interface ChatTurn {
   planId?: string;
   /** [t24] chip de aprovação (turno sintético pós-botão Aprovar). */
   approvalChip?: string;
+  /** [t25/J6] snapshot pré-turno (evento onTurnSnapshot) — a âncora do botão. */
+  revertSnapshotId?: string;
+  /** [t25/c1] o turno mutou de VERDADE (mutação bem-sucedida contada em
+   *  onToolEnd × MUTATING_TOOLS) — gate do botão "Reverter turno". */
+  turnMutated?: boolean;
+  /** [t25/J6] quando o turno foi revertido pelo usuário. */
+  revertedAt?: number;
+  /** [t25/c2] narração da reversão (chip honesto, molde approvalChip). */
+  revertChip?: string;
+  /** [t25/EX3] falha honesta da reversão (sem restauração vazia). */
+  revertError?: string;
 }
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -98,6 +114,10 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
   const [isThinkingOpen, setIsThinkingOpen] = useState(true);
   const [clarificationAnswer, setClarificationAnswer] = useState('');
   const [slashIndex, setSlashIndex] = useState(0);
+  // [t25/EX2] confirmação em 2 cliques SEM timer e SEM setTimeout: o 1º clique
+  // arma ("confirmar reversão?"), o 2º executa; "cancelar" desarma. Clique
+  // acidental não destrói trabalho — e zero coreografia (família t22 morta).
+  const [confirmRevertId, setConfirmRevertId] = useState<string | null>(null);
 
   const runtimeRef = useRef<AgentRuntime | null>(null);
   const toolContextRef = useRef(toolContext);
@@ -209,7 +229,11 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
           const realIdx = t.tools.length - 1 - idx;
           const tools = [...t.tools];
           tools[realIdx] = { ...tools[realIdx], status: ok ? 'success' : 'failed', result, durationMs };
-          return { ...t, tools };
+          // [t25/c1] o gate do botão "Reverter turno" é a MUTAÇÃO REAL do
+          // turno: mutante bem-sucedida conta AQUI, no evento REAL da
+          // máquina — turno de conversa pura nunca ganha botão ativo.
+          const mutatedNow = ok === true && MUTATING_TOOLS.has(name);
+          return mutatedNow ? { ...t, tools, turnMutated: true } : { ...t, tools };
         });
       },
       onSubagentStart: (role, task) => {
@@ -239,6 +263,11 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
       onError: (message) => {
         updateRunningTurn((t) => ({ ...t, error: message, status: 'done' }));
         finishTurn();
+      },
+      // [t25/J6] o nascedouro do turno fotografa a timeline ANTES de qualquer
+      // tool (agentRuntime.run) — a UI ancora o id no turno vivo (d1).
+      onTurnSnapshot: (snapshotId) => {
+        updateRunningTurn((t) => ({ ...t, revertSnapshotId: snapshotId }));
       },
     };
 
@@ -393,6 +422,68 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
     planMode.applyUserEdit(steps);
   };
 
+  /* ---------------- [t25] REVERTER TURNO / PASSO (J6-J7) ---------------- */
+
+  /**
+   * J6 — Reverter o TURNO inteiro: a máquina valida, restaura via
+   * ctx.setClips (o mesmo caminho do rollbackSnapshot), marca os passos
+   * executados no turno e NARRA (chip + logDecision, c2). O turno id
+   * `turn_<Date.now()>` carrega o início dele — a âncora da marcação.
+   * Falha honesta: nada de restauração vazia (EX 3).
+   */
+  const handleRevertTurn = (turnId: string) => {
+    setConfirmRevertId(null);
+    const turn = turns.find((t) => t.id === turnId);
+    if (!turn || !turn.revertSnapshotId) return;
+    if (turn.revertedAt) return; // já revertido — nunca botão morto-enganador
+    const turnStartedAt = Number(String(turnId).replace(/^turn_/, '')) || 0;
+    const r = planMode.revertTurn(
+      turn.revertSnapshotId,
+      turnStartedAt,
+      (clips) => toolContextRef.current.setClips(clips as any[])
+    );
+    setTurns((prev) =>
+      prev.map((t) =>
+        t.id === turnId
+          ? r.ok === true
+            ? { ...t, revertedAt: Date.now(), revertChip: r.chip, revertError: undefined }
+            : { ...t, revertError: r.summary }
+          : t
+      )
+    );
+    if (r.ok !== true) {
+      // erro honesto na cara — NADA foi restaurado (EX 3)
+      worklogManager.logDecision('turno_revert_falhou', `tentativa de reversão falhou (snapshot ${turn.revertSnapshotId}): ${r.summary}`);
+    }
+  };
+
+  /**
+   * J7 — Reverter SÓ o passo (o "reverti o que não gostei"): a máquina faz
+   * validação → restauro → marcação em cascata → narração; o chip honesto
+   * ancora no turno que hospeda o PlanCard (c2 — narração nos dois níveis).
+   */
+  const handleRevertStep = (stepN: number) => {
+    const r = planMode.revertStepByUser(
+      stepN,
+      (clips) => toolContextRef.current.setClips(clips as any[]),
+      'desfazer pedido pelo usuário no card do plano'
+    );
+    const planId = planMode.getPlan()?.id;
+    setTurns((prev) =>
+      prev.map((t) => {
+        if (planId && t.planId === planId) {
+          return r.ok === true
+            ? { ...t, revertChip: r.chip, revertError: undefined }
+            : { ...t, revertError: r.summary };
+        }
+        return t;
+      })
+    );
+    if (r.ok !== true) {
+      worklogManager.logDecision('plan_step_revert_falhou', `tentativa de reversão do passo ${stepN} falhou: ${r.summary}`);
+    }
+  };
+
   /* ---------------- render ---------------- */
 
   return (
@@ -465,6 +556,72 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
                 </div>
               )}
 
+              {/* [t25/J6] REVERTER TURNO — no FIM do turno concluído (J8: o
+                  parcial de um turno abortado também é revertível). Nasce
+                  habilitado SÓ em turno que mutou de VERDADE (c1); turno de
+                  conversa pura = desabilitado com tooltip honesto. 2 cliques
+                  SEM timer (EX2): o 1º arma, o 2º executa, "cancelar" desarma. */}
+              {turn.status === 'done' && turn.revertSnapshotId && !turn.revertedAt && (
+                <div className="flex items-center justify-end gap-2 flex-wrap">
+                  {turn.revertError && (
+                    <span className="text-[11px] text-[var(--err)] max-w-[70%] text-right" title={turn.revertError}>
+                      {turn.revertError.slice(0, 140)}
+                      {turn.revertError.length > 140 ? '…' : ''}
+                    </span>
+                  )}
+                  {confirmRevertId === turn.id ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleRevertTurn(turn.id)}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs border border-red-500/50 bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>Confirmar reversão do turno?</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmRevertId(null)}
+                        className="flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs border border-[var(--b1)] bg-[var(--s0)] text-[var(--t2)] hover:bg-[var(--s2)] transition-colors"
+                      >
+                        <X className="w-3 h-3" />
+                        <span>cancelar</span>
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={turn.turnMutated !== true}
+                      title={
+                        turn.turnMutated === true
+                          ? 'Restaura a timeline ao estado exato de antes deste turno (clipes, velocidades, código de track) — passos posteriores voltam junto'
+                          : 'Nada mudou neste turno — não há o que reverter'
+                      }
+                      onClick={() => setConfirmRevertId(turn.id)}
+                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs border transition-colors ${
+                        turn.turnMutated === true
+                          ? 'bg-[var(--s0)] hover:bg-[var(--s2)] text-[var(--t1)] border-[var(--b1)]'
+                          : 'bg-[var(--s2)] text-[var(--t2)] border-[var(--b1)] opacity-60 cursor-not-allowed'
+                      }`}
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>Reverter turno</span>
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* [t25/c2] narração da reversão — chip honesto no fim do turno
+                  (molde approvalChip): a reversão também é real e narrada. */}
+              {turn.revertChip && (
+                <div className="flex justify-end">
+                  <div className="flex items-center gap-2 max-w-[85%] rounded-2xl rounded-br-md border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-sm text-amber-300">
+                    <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                    <span>{turn.revertChip}</span>
+                  </div>
+                </div>
+              )}
+
               {/* pergunta pendente: continua visível mesmo depois do turno fechar —
                   o agente pode terminar esperando a resposta do usuário */}
               {turn.clarification && (
@@ -478,7 +635,8 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
 
               {/* [t24] PLAN CARD — ancorado no turno que propôs o plano; os
                   estados de passo são reflexo dos eventos REAIS da máquina
-                  (zero coreografia — família t22 morta). */}
+                  (zero coreografia — família t22 morta). [t25/J7] cada passo
+                  executado carrega seu "Desfazer" com a cascata anunciada. */}
               {turn.planId && planView && planView.plan.id === turn.planId && (
                 <PlanCard
                   view={planView}
@@ -486,6 +644,7 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
                   onApprove={handlePlanApprove}
                   onReject={handlePlanReject}
                   onEdit={handlePlanEdit}
+                  onRevertStep={handleRevertStep}
                 />
               )}
             </div>
@@ -501,6 +660,7 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
               onApprove={handlePlanApprove}
               onReject={handlePlanReject}
               onEdit={handlePlanEdit}
+              onRevertStep={handleRevertStep}
             />
           )}
 
