@@ -20,7 +20,7 @@ pela **mesma superfície de edição** que o cérebro interno usa:
 > Cérebro externo: IA de chat da web, via relay, comandando o MESMO `toolExecutor`.
 
 A formulação é do líder (decisão 18/10) e é o invariante arquitetural desta spec: tudo que a
-ponte fizer passa pelo `toolExecutor` (as 46 tools do registry, a superfície unificada pela t22).
+ponte fizer passa pelo `toolExecutor` (as 47 tools do registry, a superfície unificada pela t22 + t24).
 Nada de caminho paralelo, nada de executor de mentira, nada de segunda máquina de estados — quem
 fez a t22 sabe exatamente o que isso evita.
 
@@ -103,7 +103,7 @@ cards de passo, gates e reversão do modo interno. (Cenários P4–P8.)
 | **Agente** (quem polla) | `agent.js` standalone no terminal do PC | **módulo ponte no Electron main** (mesmo runtime Node; esqueleto = t28-c do A1) |
 | **Relay** | Next.js hospedado pelo próprio operador | relay **da casa no Vercel** (default) · self-host documentado (§6) |
 | **Operador** (quem comanda) | IA + `ponte.py` na VM | **qualquer IA de chat da web**, via curl nativo dela (skill) |
-| **Ações** | 21 ações de ARQUIVO + `run_command` | **45 tools de edição** + 3 meta-ações `ponte_*` (§3) |
+| **Ações** | 21 ações de ARQUIVO + `run_command` | **46 tools de edição** + 3 meta-ações `ponte_*` (§3) |
 
 ```
 ┌─────────────────────────┐  poll 1,5 s (SAÍDA só)  ┌──────────────────┐  curl (skill)  ┌─────────────┐
@@ -111,7 +111,7 @@ cards de passo, gates e reversão do modo interno. (Cenários P4–P8.)
 │  Electron               │ ◄─────────────────────── │  Next.js/Vercel  │ ─────────────► │  (chat do   │
 │  main: poller da ponte  │   POST /result           │  /api/ponte/*    │  resultados    │   usuário)  │
 │  renderer:              │                          │  fila+lease+seq  │                └─────────────┘
-│   toolExecutor (46) ─◄──┼─ IPC 'ponte:command'     └──────────────────┘
+│   toolExecutor (47) ─◄──┼─ IPC 'ponte:command'     └──────────────────┘
 │   agentRuntime (BYOK)   │        (padrão t19 net:fetch — main↔renderer via canal)
 └─────────────────────────┘
 ```
@@ -154,14 +154,14 @@ traduz em 6 camadas — a primeira delas é estrutural e as demais são o colch�
 
 ### Camada 1 — A lista fixa (o protocolo SÓ conhece o editor)
 
-A ponte fala UMA linguagem: `{action, args}` com `action` ∈ **lista fixa** = 45 tools de edição +
+A ponte fala UMA linguagem: `{action, args}` com `action` ∈ **lista fixa** = 46 tools de edição +
 3 meta-ações:
 
 - **PODE (edição):** `timeline_*` (remove_silences, remove_fillers, pacing curve, speed ramping,
   split, reorder), `visual_*` (color grading, punch-in, smart blur, auto reframe, b-roll, overlay,
   inspect_frame), `audio_*` (ducking, normalize, stems, beat match, bg music, sfx),
   `subtitle_*` (generate word-sync, preset, highlight, emojis), `code_*` (generate TSX, inject,
-  inspect), `style_*` (DNA), `marketing_*` (thumbnail, metadata), `memory_*` (read/write worklog,
+  inspect), `style_*` (DNA), `marketing_*` (thumbnail, metadata), `plan_propose` (t24 — o turno externo planeja como o interno, P7), `memory_*` (read/write worklog,
   save/rollback snapshot), `subagent_delegate_task`, `session_ask_clarification`,
   `session_request_human_review`.
 - **PODE (mídia):** `media_import_local_folder` (import de pasta, read-only, escopo de import),
@@ -172,6 +172,8 @@ A ponte fala UMA linguagem: `{action, args}` com `action` ∈ **lista fixa** = 4
   NÃO foram portadas: sem `list`, `read_text`, `write_text`, `move`, `delete`, `organize`…);
   execução de shell; leitura de pastas arbitrárias; mudar o próprio modo (§3 camada 3);
   mudar de canal/token.
+
+**Nota do registry 47** [t24, registro na revisão do líder]: o registry ganhou a `plan_propose` como 47ª tool (plan mode) — ela É da lista PODE acima (o cérebro externo propõe planos, P7). O número desta spec é **fotografia da base 609c9a9**: a allowlist **DERIVA do registry** (`menos system_run_command`, sem drift por construção), então o contador acompanha o registry sozinho — 47 hoje, o que vier amanhã. A contagem por categoria do `ponte_get_context` usa a MESMA fonte (builder do t23).
 
 Ação fora da lista → recusa dura com a mensagem do original ("fora da lista fixa permitida"),
 logada, nada executado (Cenário P9). **Verificação de casa: `rg` no código da ponte não acha
@@ -530,7 +532,7 @@ pareamento declara o que transita (JSON de metadados, mídia nunca).
 - **Canal IPC:** `ponte:command` (main→renderer) / `ponte:result` (renderer→main) — família
   `net:fetch`/t28-a. O poller no main é transplantável quase linha a linha do `agent.js`
   original (Node puro → Electron main).
-- **Allowlist nasce do registry:** `GALAXYCUT_AI_TOOLS` menos `system_run_command` = 45 + as 3
+- **Allowlist nasce do registry:** `GALAXYCUT_AI_TOOLS` menos `system_run_command` = 46 + as 3
   `ponte_*`. A lista fixa é GERADA, não escrita à mão — deriva uma vez, sem drift.
 - **`ponte_get_context` chama `buildProjectContext()`** — nenhum segundo caminho de leitura.
 - **Multi-tenant do relay da casa:** token→channel (generalização do canal test do original);

@@ -147,7 +147,7 @@ O que não pode esperar a fase média mas não pode atrapalhar o t24: **t19 ✔ 
 
 **Objetivo:** editor vira plataforma — o custo de saída passa a incluir o ecossistema (skills, colaboração, canal).
 
-- **Modo Ponte (P0 da fase, spec t30 — fila A3 após t27):** edição por agente-externo SEM depender de API key — pareamento app ↔ qualquer IA de chat via relay (adaptação do ponte-local do MicaelSanPedro, MIT, crédito visível); o agente adaptado vive no Electron main e chama o MESMO toolExecutor (as 46 tools — uma superfície de edição, dois cérebros possíveis: API key interna OU ponte externa). "O usuário sem API key ganha Diretor do mesmo jeito." Nada entra antes do t24 (disciplina de fase).
+- **Modo Ponte (P0 da fase, spec t30 — fila A3 após t27):** edição por agente-externo SEM depender de API key — pareamento app ↔ qualquer IA de chat via relay (adaptação do ponte-local do MicaelSanPedro, MIT, crédito visível); o agente adaptado vive no Electron main e chama o MESMO toolExecutor (as 47 tools — uma superfície de edição, dois cérebros possíveis: API key interna OU ponte externa). "O usuário sem API key ganha Diretor do mesmo jeito." Nada entra antes do t24 (disciplina de fase).
 
 - **Roteiro → corte (P0 da fase):** colar script/transcrição e receber timeline rascunho marcada — destino natural do Copiloto v4 e a maior alavanca de fluxo para o YouTuber.
 - **Colaboração em nuvem (P0):** projetos compartilhados, comentário frame-accurate, links de review.
