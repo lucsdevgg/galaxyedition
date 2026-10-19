@@ -73,7 +73,7 @@ B: "a ponte já existe? opere sem hospedar" — qualquer IA com curl opera com U
 
 | Original | Nosso | Nota |
 |---|---|---|
-| 21 ações de ARQUIVO (list/read/write/move/delete/organize…) | **45 tools de edição + 3 `ponte_*`** (registry menos `system_run_command`) | a "lista fixa" continua fixa — só que a superfície é o EDITOR, não o PC. A lista é GERADA do registry (sem drift) |
+| 21 ações de ARQUIVO (list/read/write/move/delete/organize…) | **45→46 tools de edição + 3 `ponte_*`** (registry menos `system_run_command`; 45 na escrita, 46 pós-t24 — fotografia, deriva) | a "lista fixa" continua fixa — só que a superfície é o EDITOR, não o PC. A lista é GERADA do registry (sem drift) |
 | Agente standalone no terminal | **módulo no Electron main** (IPC `ponte:command`/`ponte:result` — família `net:fetch`/t28-a) | mesmo runtime Node; usuário não vê terminal nenhum |
 | Operador = IA + `ponte.py` na VM | **qualquer IA-web com curl** (Modo B da v2.4.0 — já é o caso de uso dele!) | a skill hospedada no NOSSO relay substitui o ponte.py |
 | Relay single-agent | **relay da casa multi-canal** (token→channel, generalização do canal test) | maior delta de implementação; fila/seq/resultados por canal |
@@ -114,7 +114,7 @@ B: "a ponte já existe? opere sem hospedar" — qualquer IA com curl opera com U
 | `write_text` / `write_binary` / `mkdir` / `move` / `rename` / `delete` / `restore` / `undo_last` | **DESCARTADAS** — o equivalente de EDITOR é o par `memory_save_timeline_snapshot`/`memory_rollback_to_snapshot` + reversão t25 |
 | `organize_plan` / `apply_plan` | **SUBSTITUÍDAS** pelo plan mode t24 (plano proposto, aprovado, executado passo a passo) — o original já fazia "propõe, não executa"; o t24 é a versão produto disso |
 | `run_command` | **DESCARTADA** (fronteira) |
-| — | **NOSSAS**: as 45 tools de edição (timeline_/visual_/audio_/subtitle_/code_/style_/marketing_/memory_/media_/session_*/subagent_) + `ponte_get_context` (t23) + `ponte_status` |
+| — | **NOSSAS**: as tools de edição (timeline_/visual_/audio_/subtitle_/code_/style_/marketing_/memory_/media_/session_*/subagent_/plan_) + `ponte_get_context` (t23) + `ponte_status` — 45 na escrita, 46 pós-t24 (fotografia, deriva do registry) |
 
 A tabela inteira cabe numa frase: **o original lê/escreve o DISCO; o nosso lê/escreve o
 PROJETO — pela mesma arquitetura de transporte.**
