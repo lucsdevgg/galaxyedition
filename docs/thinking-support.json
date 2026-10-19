@@ -1,0 +1,24 @@
+{
+  "_provenance": "GalaxyCut AI — override manual de suporte de thinking por modelo (spec t17 v2 §3, t21). Defaults vivem no código (src/lib/agent/thinkingLevels.ts, testados pelo verify); esta tabela ESTREITA ou CORRIGE por cima. Atualizar = commit novo, revisável — o app nunca baixa tabela remota. Valores conferidos nas docs públicas de cada provedor em 2026-10-19 (Anthropic extended thinking; OpenAI reasoning; Gemini 2.5 thinkingConfig; Ollama campo think).",
+  "_grammar": "Chave 'provider:model*' (wildcard de família no fim) ou 'provider' puro. Campos opcionais: mechanism (reasoning_effort|reasoning_effort_openrouter|thinking_budget|thinking_budget_gemini|think_ollama|model_only|none), levels (quais dos 4 níveis o usuário pode escolher), note (texto honesto da UI). Precedência: chave exata > wildcard > provider > default de código. Campos _* são metadados e são ignorados.",
+  "anthropic:claude-3-5*": {
+    "mechanism": "none",
+    "levels": { "off": true, "low": false, "high": false, "max": false },
+    "note": "A família claude-3-5 não expõe extended thinking."
+  },
+  "anthropic:claude-3-opus*": {
+    "mechanism": "none",
+    "levels": { "off": true, "low": false, "high": false, "max": false },
+    "note": "claude-3-opus não expõe extended thinking."
+  },
+  "anthropic:claude-3-haiku*": {
+    "mechanism": "none",
+    "levels": { "off": true, "low": false, "high": false, "max": false },
+    "note": "claude-3-haiku não expõe extended thinking."
+  },
+  "anthropic:claude-3-sonnet*": {
+    "mechanism": "none",
+    "levels": { "off": true, "low": false, "high": false, "max": false },
+    "note": "claude-3-sonnet (original) não expõe extended thinking."
+  }
+}
