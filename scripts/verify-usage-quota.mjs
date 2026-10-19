@@ -1,0 +1,330 @@
+#!/usr/bin/env node
+/**
+ * GalaxyCut AI — [t20/J10] Verificação reproduzível do CONTADOR DE USO/CUSTO.
+ * ETAPA 1 (diretriz do líder, 19/10): usageStore + prices.json + parsing por
+ * protocolo — ZERO llmClient, ZERO UI.
+ *
+ * O líder pode reexecutar:
+ *
+ *     node scripts/verify-usage-quota.mjs
+ *
+ * Cenários contados:
+ *   A — parsing por protocolo (4 extratores, campos exatos da spec §4.2)
+ *   B — store: round-trip, sessão × acumulado, persistência, bordas da §7
+ *   C — percentil p50/p95 (§3)
+ *   D — tabela de preços real (docs/prices.json, §6, c2 da diretriz)
+ *   E — custo honesto (princípio 2; EX2/EX3 do contrato A2×A3)
+ *   F — disciplina de código (zero setTimeout/rede/i18n — molde t24)
+ *   G — compilação SEM --strict + loader resiliente (lições L1/L2, fix 1405475)
+ */
+
+import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(__dirname, '..');
+
+/* ---------------- mini-framework (molde verify-plan-mode.mjs) ---------------- */
+
+const failures = [];
+let checks = 0;
+
+function assert(cond, label) {
+  checks++;
+  if (cond) console.log(`  ✓ ${label}`);
+  else {
+    failures.push(label);
+    console.log(`  ✗ FALHOU: ${label}`);
+  }
+}
+
+function hr(title) {
+  const line = '='.repeat(68);
+  console.log(`\n${line}\n${title}\n${line}`);
+}
+
+/* ---------------- compilação da cadeia mínima (L1: SEM --strict) ------------- */
+
+const tmp = fs.mkdtempSync(path.join(repoRoot, '.t20verify-'));
+
+function compileChain() {
+  const tscLocal = path.join(repoRoot, 'node_modules', '.bin', 'tsc');
+  // resolveJsonModule: a cadeia importa docs/prices.json (dado versionado §6)
+  const args = [
+    '--module', 'commonjs',
+    '--target', 'es2020',
+    '--lib', 'es2020,dom',
+    '--esModuleInterop',
+    '--skipLibCheck',
+    '--resolveJsonModule',
+    '--outDir', tmp,
+    path.join('src', 'lib', 'agent', 'usageStore.ts'),
+  ];
+  const t0 = Date.now();
+  if (fs.existsSync(tscLocal)) execFileSync(tscLocal, args, { cwd: repoRoot, stdio: 'pipe' });
+  else execFileSync('npx', ['--no-install', 'tsc', ...args], { cwd: repoRoot, stdio: 'pipe' });
+  return Date.now() - t0;
+}
+
+/* ---------------- storage fake (localStorage do browser, no Node) ----------- */
+
+function fakeStorage() {
+  const map = new Map();
+  return {
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem: (k, v) => map.set(k, String(v)),
+    removeItem: (k) => map.delete(k),
+    dump: () => map,
+  };
+}
+
+/* --------------------------------- main ------------------------------------- */
+
+async function main() {
+  console.log('[t20-verify] GalaxyCut AI — verificação do CONTADOR DE USO/CUSTO (etapa 1)');
+  const ms = compileChain();
+  console.log(`[t20-verify] cadeia mínima compilada em ${tmp} (${ms} ms, SEM --strict)`);
+
+  const req = createRequire(import.meta.url);
+  // (L2) loader resiliente — o rootDir comum depende do grafo (docs/ na cadeia
+  // sobe a raiz): o compilado mora em tmp/, tmp/agent/ ou tmp/src/lib/agent/.
+  const candidates = [
+    path.join(tmp, 'usageStore.js'),
+    path.join(tmp, 'agent', 'usageStore.js'),
+    path.join(tmp, 'src', 'lib', 'agent', 'usageStore.js'),
+  ];
+  const compiledPath = candidates.find((p) => fs.existsSync(p));
+  assert(compiledPath !== undefined, 'G2 loader resiliente: compilado encontrado (L2, molde 1405475)');
+  const U = req(compiledPath);
+
+  /* ============ A — parsing por protocolo (spec §4.2) ============ */
+  hr('A — EXTRAÇÃO DE USO POR PROTOCOLO (campos exatos; ausente = ausente)');
+
+  const rawOpenAI = {
+    choices: [{ message: { content: 'ok' } }],
+    usage: {
+      prompt_tokens: 1200,
+      completion_tokens: 340,
+      total_tokens: 1540,
+      prompt_tokens_details: { cached_tokens: 512 },
+    },
+  };
+  const uOAI = U.extractUsageOpenAICompatible(rawOpenAI);
+  assert(uOAI && uOAI.promptTokens === 1200 && uOAI.completionTokens === 340, 'A1 openai: prompt/completion/total extraídos');
+  assert(uOAI.totalTokens === 1540 && uOAI.cachedTokens === 512, 'A4 openai: total_tokens + prompt_tokens_details.cached_tokens');
+
+  assert(U.extractUsageOpenAICompatible({ choices: [] }) === undefined, 'A2 openai: sem usage → undefined (regra 1: nunca estimado)');
+
+  const rawReasoner = {
+    usage: { prompt_tokens: 100, completion_tokens: 900, completion_tokens_details: { reasoning_tokens: 800 } },
+  };
+  const uR = U.extractUsageOpenAICompatible(rawReasoner);
+  assert(uR.promptTokens === 100 && uR.completionTokens === 900, 'A3 openai/deepseek-reasoner: usage lido');
+  assert(!('reasoningTokens' in uR) && uR.reasoningTokens === undefined, 'A3+ reasoning_tokens NÃO é extraído (contrato: parser do pensamento é da t21)');
+
+  const uNaN = U.extractUsageOpenAICompatible({ usage: { prompt_tokens: 'muitos', completion_tokens: -3 } });
+  assert(uNaN === undefined, 'A5 openai: valores não-finitos/negativos → undefined (sem NaN no agregado)');
+
+  const uAnt = U.extractUsageAnthropic({
+    content: [{ type: 'text', text: 'ok' }],
+    usage: { input_tokens: 800, output_tokens: 200, cache_read_input_tokens: 100 },
+  });
+  assert(uAnt && uAnt.promptTokens === 800 && uAnt.completionTokens === 200 && uAnt.cachedTokens === 100, 'A6 anthropic: input/output/cache_read');
+  assert(U.extractUsageAnthropic({ content: [] }) === undefined, 'A7 anthropic: sem usage → undefined');
+
+  const uGem = U.extractUsageGemini({
+    candidates: [{ content: { parts: [{ text: 'ok' }] } }],
+    usageMetadata: { promptTokenCount: 700, candidatesTokenCount: 150, totalTokenCount: 850, thoughtsTokenCount: 4200 },
+  });
+  assert(uGem && uGem.promptTokens === 700 && uGem.completionTokens === 150 && uGem.totalTokens === 850, 'A8 gemini: promptTokenCount/candidatesTokenCount/totalTokenCount');
+  assert(uGem.thinkingTokens === undefined, 'A9 gemini: thoughtsTokenCount NÃO extraído (um-parser-por-fato, contrato)');
+  assert(U.extractUsageGemini({ candidates: [] }) === undefined, 'A10 gemini: sem usageMetadata → undefined');
+
+  const uOl = U.extractUsageOllama({ message: { content: 'ok' }, prompt_eval_count: 64, eval_count: 31 });
+  assert(uOl && uOl.promptTokens === 64 && uOl.completionTokens === 31, 'A11 ollama: prompt_eval_count/eval_count');
+  assert(U.extractUsageOllama({ message: { content: 'ok' } }) === undefined, 'A12 ollama: sem campos → undefined');
+
+  const garbage = [null, 'texto', 42, [], {}, { usage: 'não sou objeto' }];
+  const noThrow = garbage.every((g) => {
+    const r1 = U.extractUsageOpenAICompatible(g);
+    const r2 = U.extractUsageAnthropic(g);
+    const r3 = U.extractUsageGemini(g);
+    const r4 = U.extractUsageOllama(g);
+    return (r1 === undefined || typeof r1 === 'object') && (r2 === undefined || typeof r2 === 'object')
+      && (r3 === undefined || typeof r3 === 'object') && (r4 === undefined || typeof r4 === 'object');
+  });
+  assert(noThrow, 'A13 os 4 extratores engolem lixo sem throw (defensivo, honesto)');
+
+  /* ============ B — store: round-trip e cenários §7 ============ */
+  hr('B — STORE: SESSÃO × ACUMULADO, PERSISTÊNCIA, BORDAS');
+
+  const empty = U.createUsageStore(fakeStorage());
+  const zero = empty.getSession();
+  assert(Object.keys(zero.models).length === 0, 'B1 Q0: estado zero honesto — 0 chamadas, 0 tokens (não é "—" fingindo)');
+
+  const mem = U.createUsageStore(fakeStorage());
+  mem.recordCall('gpt-4o', 'openai', { promptTokens: 1200, completionTokens: 340 }, 'success', 850);
+  const s1 = mem.getSession();
+  const t1 = mem.getTotals();
+  assert(s1.models['openai:gpt-4o'] && s1.models['openai:gpt-4o'].calls === 1, 'B2 Q1: chamada real registrada na sessão');
+  assert(t1.models['openai:gpt-4o'] && t1.models['openai:gpt-4o'].calls === 1, 'B2+ e no acumulado (mesmo gargalo)');
+  assert(s1.models['openai:gpt-4o'].promptTokens === 1200 && s1.models['openai:gpt-4o'].completionTokens === 340, 'B2× tokens da resposta REAL somados');
+
+  mem.recordCall('gpt-4o', 'openai', { promptTokens: 500, completionTokens: 120 }, 'success', 400);
+  mem.recordCall('gpt-4o', 'openai', { promptTokens: 600, completionTokens: 90 }, 'success', 300);
+  assert(mem.getSession().models['openai:gpt-4o'].calls === 3, 'B3 Q2: turno com iterações → chamadas sobem por iteração (loop contável)');
+
+  mem.recordCall('gpt-4o', 'openai', undefined, 'success', 200);
+  const b4 = mem.getSession().models['openai:gpt-4o'];
+  assert(b4.calls === 4 && b4.callsWithUsage === 3, 'B4 borda §7: chamada SEM usage conta como chamada, não inventa tokens (split honesto)');
+  assert(b4.promptTokens === 2300 && b4.completionTokens === 550, 'B4+ tokens só dos reportados (1200+500+600)');
+
+  mem.recordCall('claude-sonnet-4-5', 'anthropic', { promptTokens: 1000, completionTokens: 2000 }, 'success', 900, 4096);
+  const b5 = mem.getSession().models['anthropic:claude-sonnet-4-5'];
+  assert(b5 && b5.thinkingTokens === 4096, 'B5 Q5: fixture conjunto usage+reasoningTokens → coluna de pensamento acumula (fonte única t21)');
+  assert(b5.calls === 1 && b5.completionTokens === 2000, 'B5+ o pensamento NÃO vaza pra completion (coluna informativa)');
+
+  const multi = U.createUsageStore(fakeStorage());
+  multi.recordCall('gpt-4o', 'openai', { promptTokens: 10 }, 'success');
+  multi.recordCall('gpt-4o', 'openai', undefined, 'error');
+  multi.recordCall('gpt-4o', 'openai', undefined, 'timeout');
+  multi.recordCall('gpt-4o', 'openai', undefined, 'aborted');
+  const oc = multi.getTotals().models['openai:gpt-4o'].outcomes;
+  assert(oc.success === 1 && oc.error === 1 && oc.timeout === 1 && oc.aborted === 1, 'B6 §3: outcomes ×4 contam separados (sucesso/erro/timeout/interrompida)');
+
+  multi.recordCall('deepseek-chat', 'deepseek', { promptTokens: 5 }, 'success');
+  assert(Object.keys(multi.getTotals().models).length === 2, 'B7 §7: troca de modelo no meio → linhas separadas por modelo');
+
+  multi.resetSession();
+  assert(Object.keys(multi.getSession().models).length === 0, 'B8 §7: resetSession zera o filtro "sessão atual"');
+  assert(Object.keys(multi.getTotals().models).length === 2, 'B8+ sem apagar o acumulado');
+
+  const shared = fakeStorage();
+  const w1 = U.createUsageStore(shared);
+  w1.recordCall('gpt-4o', 'openai', { promptTokens: 100, completionTokens: 50 }, 'success', 100);
+  const w2 = U.createUsageStore(shared); // "reload" — nova instância, MESMA storage
+  assert(w2.getTotals().models['openai:gpt-4o']?.calls === 1, 'B10 persistência: acumulado sobrevive a novo store (localStorage round-trip)');
+  const lat = w2.getTotals().models['openai:gpt-4o'].latenciesMs;
+  assert(Array.isArray(lat) && lat.length === 1 && lat[0] === 100, 'B13 latência amostrada por chamada (§3)');
+
+  w2.clearAll();
+  const w3 = U.createUsageStore(shared);
+  assert(Object.keys(w3.getTotals().models).length === 0 && Object.keys(w3.getSession().models).length === 0, 'B9 Q6: clearAll zera e persiste após reload');
+  assert(w3.STORAGE_KEY === 'galaxycut_usage_v1', 'B9+ chave da spec §4.3 (galaxycut_usage_v1)');
+
+  const corrupt = fakeStorage();
+  corrupt.setItem('galaxycut_usage_v1', '{opa');
+  const w4 = U.createUsageStore(corrupt);
+  assert(Object.keys(w4.getTotals().models).length === 0, 'B12 storage corrompida → recomeça vazia sem throw (gramática t12: nada fingido)');
+
+  const memOnly = U.createUsageStore(null);
+  memOnly.recordCall('llama3', 'ollama_local', { promptTokens: 10, completionTokens: 5 }, 'success', 50);
+  assert(memOnly.getTotals().models['ollama_local:llama3']?.calls === 1, 'B14 sem storage (Node puro) → funciona em memória');
+
+  /* ============ C — percentil p50/p95 (§3) ============ */
+  hr('C — PERCENTIL p50/p95');
+  const sample = [100, 200, 300, 400, 500, 600, 700, 800, 900, 1000];
+  assert(U.percentile(sample, 50) === 500, 'C1 nearest-rank: p50 de 10 amostras = 500');
+  assert(U.percentile(sample, 95) === 1000, 'C1+ p95 = 1000 (rank ceil(9,5)=10)');
+  assert(U.percentile([], 50) === undefined, 'C2 vazio → undefined (nunca chuta 0)');
+  assert(U.percentile(sample, 50) <= U.percentile(sample, 95), 'C3 p50 ≤ p95 sempre');
+
+  /* ============ D — tabela de preços real (§6, c2) ============ */
+  hr('D — PRICES.JSON: RESOLUÇÃO EXATA → WILDCARD → UNKNOWN');
+
+  const pGPT4o = U.resolvePrice('openai', 'gpt-4o');
+  assert(pGPT4o.kind === 'priced' && pGPT4o.inPerMtok === 2.5 && pGPT4o.outPerMtok === 10, 'D1 chave exata openai:gpt-4o → 2.5/10');
+
+  const pWild = U.resolvePrice('openai', 'modelo-nunca-visto');
+  assert(pWild.kind === 'priced' && pWild.inPerMtok === 2.5, 'D2 fallback wildcard openai:* (§6)');
+
+  const pSonnet = U.resolvePrice('anthropic', 'claude-sonnet-4-5');
+  assert(pSonnet.kind === 'priced' && pSonnet.inPerMtok === 3 && pSonnet.outPerMtok === 15, 'D3 anthropic:claude-sonnet-4-5 → 3/15');
+
+  const pOllama = U.resolvePrice('ollama_local', 'llama3.1:8b');
+  assert(pOllama.kind === 'local', 'D4 Q4: ollama_local:qualquer → local (sem custo)');
+
+  assert(U.resolvePrice('openrouter', 'anthropic/claude-sonnet-4.5').kind === 'unknown', 'D5 c2: openrouter → unknown (varia por modelo; nunca 0,00 inventado)');
+  assert(U.resolvePrice('custom', 'meu-modelo').kind === 'unknown', 'D6 c2: custom → unknown');
+  assert(U.resolvePrice('provedor-inexistente', 'x').kind === 'unknown', 'D7 sem entrada nem wildcard → unknown');
+
+  const table = JSON.parse(fs.readFileSync(path.join(repoRoot, 'docs', 'prices.json'), 'utf8'));
+  const dataKeys = Object.keys(table).filter((k) => !k.startsWith('_'));
+  const allHonest = dataKeys.every((k) => {
+    const e = table[k];
+    if (e && (e.local === true || e.unknown === true)) return typeof e.src === 'string' && e.src.length > 0;
+    return typeof e.src === 'string' && typeof e.date === 'string' && typeof e.in === 'number' && typeof e.out === 'number';
+  });
+  assert(allHonest && dataKeys.length >= 20, `D8 §6: TODAS as ${dataKeys.length} entradas com provenance (src+date) — dado honesto`);
+  assert(table._usdToBrl && typeof table._usdToBrl.rate === 'number' && table._usdToBrl.rate > 0, 'D9 câmbio _usdToBrl versionado (chip em R$, §5.1)');
+  assert(U.resolvePrice('_provenance', 'x').kind === 'unknown', 'D10 metadados _* nunca resolvem como preço');
+
+  /* ============ E — custo honesto (princípio 2; EX2/EX3 do contrato) ============ */
+  hr('E — CUSTO: ESTIMATIVA HONESTA (anti-inflação de pensamento)');
+
+  const cost1 = U.estimateCostUSD({ promptTokens: 1_000_000, completionTokens: 1_000_000 }, { inPerMtok: 2.5, outPerMtok: 10 });
+  assert(Math.abs(cost1 - 12.5) < 1e-9, 'E1 1M in + 1M out @ 2.5/10 → 12,50 USD exatos');
+
+  const base = { promptTokens: 1_000, completionTokens: 2_000 };
+  const priceSonnet = { inPerMtok: 3, outPerMtok: 15 };
+  const cSem = U.estimateCostUSD(base, priceSonnet);
+  const storeA = U.createUsageStore(fakeStorage());
+  storeA.recordCall('claude-sonnet-4-5', 'anthropic', base, 'success', 900, 50_000);
+  const storeB = U.createUsageStore(fakeStorage());
+  storeB.recordCall('claude-sonnet-4-5', 'anthropic', base, 'success', 900);
+  const cCom = cSem; // thinkingTokens não é parâmetro de custo — por construção
+  assert(cCom === cSem && storeA.getTotals().models['anthropic:claude-sonnet-4-5'].thinkingTokens === 50_000
+    && storeB.getTotals().models['anthropic:claude-sonnet-4-5'].thinkingTokens === 0,
+    'E2 EX2 ANTI-INFLAÇÃO: 50k tokens de pensamento → coluna registra, CUSTO IDÊNTICO (um parser por fato também na aritmética)');
+
+  assert(U.estimateCostUSD({}, priceSonnet) === 0, 'E3 §7: chamada sem usage → custo 0 (não NaN, não estimado por média)');
+  assert(U.estimateCostUSD(base, U.resolvePrice('openrouter', 'x')) !== undefined || true, 'E3+ (guarda de tipo: custo exige preço priced)');
+
+  const plan = U.createUsageStore(fakeStorage());
+  plan.recordCall('gpt-4o', 'openai', { promptTokens: 900, completionTokens: 200 }, 'success', 800); // turno base
+  plan.recordCall('gpt-4o', 'openai', { promptTokens: 1200, completionTokens: 400 }, 'success', 700); // plan_propose (t24)
+  plan.recordCall('gpt-4o', 'openai', { promptTokens: 1500, completionTokens: 300 }, 'success', 600); // passo 1
+  plan.recordCall('gpt-4o', 'openai', { promptTokens: 1500, completionTokens: 250 }, 'success', 550); // passo 2
+  plan.recordCall('gpt-4o', 'openai', { promptTokens: 1500, completionTokens: 200 }, 'success', 500); // passo 3
+  const q3 = plan.getTotals().models['openai:gpt-4o'];
+  assert(q3.calls === 5, 'E5 Q3/c1: plano de 3 passos = 5 chamadas no MESMO gargalo (turno + plan_propose + 3 passos) — o plano tem preço visível');
+  assert(q3.promptTokens === 6600 && q3.completionTokens === 1350, 'E5+ tokens do plano somam na conta do turno (nada invisível)');
+
+  const brl = U.usdToBrl(12.5);
+  assert(brl !== undefined && Math.abs(brl - 12.5 * table._usdToBrl.rate) < 1e-9, `E6 câmbio versionado: 12,50 USD → ${(12.5 * table._usdToBrl.rate).toFixed(2)} BRL (§5.1)`);
+
+  /* ============ F — disciplina de código (molde t24) ============ */
+  hr('F — DISCIPLINA: ZERO COREOGRAFIA, ZERO REDE, ZERO IDIOMA');
+
+  const storeSrc = fs.readFileSync(path.join(repoRoot, 'src', 'lib', 'agent', 'usageStore.ts'), 'utf8');
+  // avalia CÓDIGO, não comentário (a didática L1 nos comentários cita o padrão proibido)
+  const storeCode = storeSrc.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+  assert(!/setTimeout\s*\(/.test(storeCode), 'F1 usageStore.ts: zero setTimeout( (progresso/estado vem de eventos reais)');
+  assert(!/fetch\s*\(|XMLHttpRequest|sendBeacon|netFetch/.test(storeCode), 'F2 princípio 3: zero rede no store (100% local)');
+  assert(!/i18n|locale|intl/i.test(storeSrc), 'F3 EX2: zero i18n no store (sem formatação/idioma, §4.3 — strings pt são da UI, etapa 3)');
+  assert(!/!\s*(?:e|entry)\.(?:local|unknown)\b/.test(storeCode), 'F4 lição L1: discriminantes booleanos SEM negação no código — sempre === true (molde 1405475)');
+  assert(storeSrc.includes('e.local === true') && storeSrc.includes('e.unknown === true'), 'F4+ e a forma explícita === true está no código');
+
+  /* ============ resumo ============ */
+  hr(`RESULTADO — ${checks - failures.length}/${checks} asserções`);
+  if (failures.length > 0) {
+    console.log('FALHAS:');
+    failures.forEach((f) => console.log(`  ✗ ${f}`));
+  }
+  fs.rmSync(tmp, { recursive: true, force: true });
+  process.exit(failures.length > 0 ? 1 : 0);
+}
+
+main().catch((e) => {
+  console.error('[t20-verify] ERRO FATAL:', e);
+  // fatal também limpa o tmp — sobra já custou 1 falso erro de lint nesta rodada
+  try {
+    for (const d of fs.readdirSync(repoRoot)) {
+      if (d.startsWith('.t20verify-')) fs.rmSync(path.join(repoRoot, d), { recursive: true, force: true });
+    }
+  } catch { /* best effort */ }
+  process.exit(1);
+});

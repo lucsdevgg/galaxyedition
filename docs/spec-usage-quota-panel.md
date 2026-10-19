@@ -46,7 +46,7 @@ fonte (resposta real do provedor), com custo **estimado** (nunca apresentado com
 |---|---|---|
 | tokens de entrada (prompt) | campo de uso da resposta | inclui contexto de tool results das iterações e o bloco do builder t23 |
 | tokens de saída (completion) | idem | |
-| tokens de pensamento | quando o provedor separa (t17/t21: `thinkingTokens`) | exibir linha própria só se reportado — é o cross-link J9→J10 |
+| tokens de pensamento | `ChatResult.reasoningTokens` (t21 — contrato A2×A3 selado, um-parser-por-fato; aprovação do líder EX2) | exibir linha própria só se reportado — é o cross-link J9→J10 |
 | tokens em cache | quando reportado (ex.: OpenRouter/OpenAI cached) | informativo |
 | resultado da chamada | `ChatResult.finishReason` + `aborted` (t11/t18 ✔ já na base) | sucesso / erro / timeout / interrompida |
 | latência total | tempo de volta da chamada em `chatWithTools` | p50/p95 por modelo na agregação |
@@ -65,8 +65,10 @@ Verificado na base 609c9a9: `ChatResult` (llmClient.ts:55-62) hoje tem
 extensão está livre, sem conflito com o que já entrou).
 
 1. **Estender `ChatResult`** com `usage?: { promptTokens?: number; completionTokens?: number;
-   totalTokens?: number; cachedTokens?: number; thinkingTokens?: number }` — campo
-   opcional: se o provedor não reportar, fica `undefined` (regra 1).
+   totalTokens?: number; cachedTokens?: number }` — campo opcional: se o provedor
+   não reportar, fica `undefined` (regra 1). **[contrato A2×A3, aprovado pelo líder
+   EX2]** `thinkingTokens` NÃO mora aqui: pensamento vem do campo DISJUNTO
+   `reasoningTokens` (t21) — um-parser-por-fato.
 2. **Parsing por protocolo** (campos exatos da resposta):
 
    | Protocolo | Campo na resposta |
@@ -76,9 +78,14 @@ extensão está livre, sem conflito com o que já entrou).
    | `gemini` | `usageMetadata: { promptTokenCount, candidatesTokenCount, totalTokenCount, thoughtsTokenCount? }` |
    | `ollama` (nativo) | `prompt_eval_count`, `eval_count` |
 
+   Campos de PENSAMENTO (`usage.reasoning_tokens`, `thoughtsTokenCount`, blocos
+   `type:'thinking'`) ficam FORA do parsing de usage — fato único do parser da t21
+   (contrato: o painel CONSUME `reasoningTokens`, não reparsa o raw).
 3. **Store novo** `src/lib/agent/usageStore.ts` (nome da t20): contador em memória +
    persistência `localStorage` (`galaxycut_usage_v1`), APIs: `recordCall(model, provider,
-   usage, outcome, latencyMs)`, `getSession()`, `getTotals()`, `clearAll()`, `resetSession()`.
+   usage, outcome, latencyMs, thinkingTokens?)` (o 6º parâmetro consome
+   `ChatResult.reasoningTokens` da t21 — coluna informativa, nunca multiplicador de
+   custo), `getSession()`, `getTotals()`, `clearAll()`, `resetSession()`.
    Sem formatação/idioma — UI resolve.
 
 ## 5. Onde mostrar (UI)
@@ -206,7 +213,14 @@ separação → linha OCULTA (nunca zero chutado). Fecha o ciclo custo×raciocí
   distintas; A2 aterra primeiro; a t20 rebasa cedo (diretriz do líder 18/10).
 - **Não** instrumentar `providers.ts` (listagem/teste de modelo) na 1ª versão — só
   conversas do runtime; listing de catálogo é outra unidade se valer a pena.
-- i18n: strings em `i18n.ts` (en/pt/es) seguindo o padrão dos componentes existentes.
+- i18n: **[EX2 da diretriz t20, 19/10]** SEM mecanismo de i18n novo — strings **pt fixas**
+  na UI, como a superfície viva da casa hoje (decisão igual à da t21/A2);
+  internacionalizar nasce tarefa própria quando a casa quiser. (A nota anterior citava
+  `i18n.ts` en/pt/es — sobrevivência da v1, sobrescrita pela diretriz.)
+- Entrega em 3 etapas (diretriz t20): **etapa 1** = `usageStore.ts` + `docs/prices.json` +
+  `scripts/verify-usage-quota.mjs` (zero llmClient, zero UI); **etapa 2** = parsing nos
+  4 callX + `usage` em `ChatResult` (só após FEITO t21 — zona compartilhada);
+  **etapa 3** = chip + painel 5º tab + strings pt.
 - Rótulo de provenance no painel ("medido na resposta do provedor") — mesma gramática do
   protocolo experiment-suite (`measured`) indicado pelo líder para t12/t13.
 - Prova de unidade no padrão da casa: script verify re-executável (nó puro, asserções

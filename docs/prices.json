@@ -1,0 +1,36 @@
+{
+  "_provenance": "t20/J10 — tabela local de preços versionada (spec t16 v2 §6). USD por 1M tokens (entrada/saída). Custo é ESTIMATIVA: a fatura real é do provedor (princípio 2). Atualizar = commit novo, revisável — o app NUNCA baixa tabela remota.",
+  "_updated": "2026-10-20",
+  "_usdToBrl": { "rate": 5.06, "src": "tradingeconomics.com/brazil/currency (USDBRL 5,0629 em 2026-10-16)", "date": "2026-10-20" },
+
+  "openai:gpt-4o": { "in": 2.5, "out": 10, "src": "developers.openai.com/api/docs/pricing (cross-check pricepertoken.com)", "date": "2026-10-20" },
+  "openai:gpt-4o-mini": { "in": 0.15, "out": 0.6, "src": "developers.openai.com/api/docs/pricing (cross-check openrouter.ai)", "date": "2026-10-20" },
+  "openai:*": { "in": 2.5, "out": 10, "src": "fallback wildcard do provedor (estimativa na taxa flagship)", "date": "2026-10-20" },
+
+  "anthropic:claude-sonnet-5-5": { "in": 2, "out": 10, "src": "anthropic.com/claude/sonnet (Sonnet 5.5, 28/09/2026; cross-check sentra.app 2026-10-06)", "date": "2026-10-20" },
+  "anthropic:claude-sonnet-4-5": { "in": 3, "out": 15, "src": "claude.com/pricing (Sonnet 4.6/4.5; cross-check sentra.app 2026-10-06)", "date": "2026-10-20" },
+  "anthropic:claude-haiku-4-5": { "in": 1, "out": 5, "src": "claude.com/pricing (cross-check sentra.app 2026-10-06)", "date": "2026-10-20" },
+  "anthropic:claude-3-5-haiku-20241022": { "in": 0.8, "out": 4, "src": "claude.com/pricing (Haiku 3.5 legado; cross-check sentra.app)", "date": "2026-10-20" },
+  "anthropic:claude-*": { "in": 3, "out": 15, "src": "fallback wildcard do provedor (estimativa na taxa Sonnet corrente)", "date": "2026-10-20" },
+
+  "gemini:gemini-2.5-pro": { "in": 1.25, "out": 10, "src": "ai.google.dev/gemini-api/docs/pricing (tabela padrão 2.5 Pro ≤200k)", "date": "2026-10-20" },
+  "gemini:gemini-2.5-flash": { "in": 0.3, "out": 2.5, "src": "ai.google.dev/gemini-api/docs/pricing (cross-check metacto.com 2026-05)", "date": "2026-10-20" },
+  "gemini:gemini-2.0-flash": { "in": 0.1, "out": 0.4, "src": "ai.google.dev (modelo deprecado: desligado em 2026-06; preço histórico p/ referência)", "date": "2026-10-20" },
+  "gemini:*": { "in": 0.3, "out": 2.5, "src": "fallback wildcard do provedor (estimativa na taxa Flash)", "date": "2026-10-20" },
+
+  "deepseek:deepseek-chat": { "in": 0.15, "out": 0.6, "src": "api-docs.deepseek.com/quick_start/pricing (nome legado → V4.1-Flash-1017; off-peak cache-miss)", "date": "2026-10-20" },
+  "deepseek:deepseek-reasoner": { "in": 0.15, "out": 0.6, "src": "api-docs.deepseek.com (nome legado → V4.1-Flash thinking; mesma tabela do Flash)", "date": "2026-10-20" },
+  "deepseek:deepseek-flash": { "in": 0.15, "out": 0.6, "src": "api-docs.deepseek.com/quick_start/pricing (off-peak cache-miss; peak = 2×)", "date": "2026-10-20" },
+  "deepseek:deepseek-v4-pro": { "in": 0.66, "out": 1.98, "src": "api-docs.deepseek.com/quick_start/pricing (off-peak cache-miss; peak = 2×)", "date": "2026-10-20" },
+  "deepseek:*": { "in": 0.15, "out": 0.6, "src": "fallback wildcard do provedor (estimativa na taxa Flash)", "date": "2026-10-20" },
+
+  "groq:llama-3.3-70b-versatile": { "in": 0.59, "out": 0.79, "src": "console.groq.com/docs/model/llama-3.3-70b-versatile (cross-check aipricing.guru 2026-10-15)", "date": "2026-10-20" },
+  "groq:*": { "in": 0.59, "out": 0.79, "src": "fallback wildcard do provedor (estimativa na taxa 70B)", "date": "2026-10-20" },
+
+  "mistral:mistral-large-latest": { "in": 0.5, "out": 1.5, "src": "docs.mistral.ai/inference/pricing (taxa Large 3; cross-check benchlm.ai + cloudzero.com 2026-05)", "date": "2026-10-20" },
+  "mistral:*": { "in": 0.5, "out": 1.5, "src": "fallback wildcard do provedor (estimativa na taxa Large)", "date": "2026-10-20" },
+
+  "openrouter:*": { "unknown": true, "src": "passthrough: preço varia POR MODELO no openrouter.ai — sem wildcard honesto", "date": "2026-10-20" },
+  "custom:*": { "unknown": true, "src": "provedor custom BYOK: preço desconhecido — colunas de custo mostram '—'", "date": "2026-10-20" },
+  "ollama_local:*": { "local": true, "src": "executa no dispositivo do usuário (spec t16 §2.4: tokens contam, custo é 'local')", "date": "2026-10-20" }
+}
