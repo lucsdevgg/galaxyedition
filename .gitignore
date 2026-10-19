@@ -43,6 +43,7 @@ next-env.d.ts
 !/scripts/sync-www.mjs
 !/scripts/gen-icons.mjs
 !/scripts/verify-context-builder.mjs
+!/scripts/verify-plan-mode.mjs
 
 # desktop: binários e build ficam fora (CI gera)
 /desktop/node_modules/
