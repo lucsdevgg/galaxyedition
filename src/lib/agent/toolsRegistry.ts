@@ -2,6 +2,14 @@
  * GalaxyCut AI — Tools & Skills Registry (46 Official MCP Tools with General Subagents & System Execution)
  */
 
+// [t32/P1] schema honesto: enums DERIVADOS do exportPresetMap (fonte única do t29) —
+// zero 120fps/h265/prores/generate_thumbnail no catálogo do LLM.
+import { SUPPORTED_FPS, mapExportPreset, type ExportPresetCodec } from '../editor/exportPresetMap';
+
+const REAL_CODEC_ENUM: ExportPresetCodec[] = (['h264', 'h265', 'prores', 'webm', 'mkv', 'audio_only'] as ExportPresetCodec[])
+  .filter((c) => mapExportPreset({ resolution: '1080p', fps: 30, codec: c }).supported);
+const REAL_FPS_ENUM: number[] = [...SUPPORTED_FPS];
+
 export interface ToolDefinition {
   name: string;
   category: string;
@@ -672,22 +680,28 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
   {
     name: 'session_finish_and_render',
     category: 'Sessão & Marketing',
-    description: 'Dispara a renderização e exportação final do vídeo (de 8K a 480p, FPS e Codec escolhidos)',
+    description:
+      'Abre o Hub de exportação com o projeto do agente sincronizado no motor REAL (ponte t32). ' +
+      'Codecs reais: MP4 (H.264), WebM (VP9), MKV e WAV — fps 24/30/60. O destino do arquivo é escolhido no diálogo (desktop pergunta, web baixa).',
     parameters: {
       type: 'object',
       properties: {
-        resolution: { type: 'string', enum: ['8k', '4k', '2k', '1080p', '720p', '480p', 'custom'], default: '1080p' },
-        aspect_ratio: { type: 'string', enum: ['16:9', '9:16', '1:1', '4:5', '21:9', 'custom'], default: '16:9' },
-        custom_width: { type: 'number' },
-        custom_height: { type: 'number' },
-        fps: { type: 'number', enum: [24, 30, 60, 120], default: 60 },
-        codec: { type: 'string', enum: ['h264', 'h265', 'prores', 'webm', 'mkv', 'audio_only'], default: 'h264' },
-        bitrate_mbps: { type: 'number', default: 25 },
-        output_folder: { type: 'string' },
-        filename: { type: 'string' },
-        generate_thumbnail: { type: 'boolean', default: true },
+        resolution: {
+          type: 'string',
+          enum: ['8k', '4k', '2k', '1080p', '720p', '480p'],
+          default: '1080p',
+          description: 'Qualidade da saída (menor lado). Sem "custom": o motor não suporta.',
+        },
+        fps: { type: 'number', enum: [24, 30, 60], default: 30, description: 'FPS reais do motor.' },
+        codec: {
+          type: 'string',
+          enum: ['h264', 'webm', 'mkv', 'audio_only'],
+          default: 'h264',
+          description: 'H.265/ProRes/MP3/AAC não existem no motor — não pediu no enum, não peça no chat.',
+        },
+        bitrate_mbps: { type: 'number', default: 25, description: 'Bitrate em Mbps (default honesto do motor).' },
       },
-      required: ['output_folder', 'filename'],
+      required: [],
     },
   },
   // -------------------------------------------------------------
