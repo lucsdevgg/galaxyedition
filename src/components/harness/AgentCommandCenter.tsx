@@ -7,6 +7,10 @@ import { ToolExecutionContext } from '@/lib/agent/toolExecutor';
 import { SLASH_COMMANDS, filterSlashCommands, SlashCommand } from '@/lib/agent/slashCommands';
 import { skillsListingForChat } from '@/lib/agent/skills';
 import { approveGate, approveRecentGates, looksLikeApproval } from '@/lib/agent/toolExecutor';
+// [t24/P0] PLAN MODE — a UI reflete a MESMA máquina do executor: o card
+// Aprovar/Editar/Rejeitar nasce dentro do turno que propôs o plano.
+import { planMode, PlanView } from '@/lib/agent/planMode';
+import { PlanCard } from '@/components/agent/PlanCard';
 import {
   ChevronRight,
   ChevronDown,
@@ -73,6 +77,10 @@ interface ChatTurn {
   finalMessage?: string;
   error?: string;
   clarification?: AgentClarificationQuestion & { gateKey?: string };
+  /** [t24] plano proposto neste turno — o PlanCard fica ancorado aqui. */
+  planId?: string;
+  /** [t24] chip de aprovação (turno sintético pós-botão Aprovar). */
+  approvalChip?: string;
 }
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -97,6 +105,25 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const runningTurnIdRef = useRef<string | null>(null);
+
+  // [t24] PLAN MODE — a UI assina a MESMA máquina do executor: cada mudança
+  // de fase/passo re-renderiza o card. O callback usa apenas valores
+  // estáveis (setPlanView/setTurns/runningTurnIdRef), então assinar uma vez
+  // é seguro — e refs só são LIDAS dentro do callback, nunca na renderização.
+  const [planView, setPlanView] = useState<PlanView | null>(() => planMode.buildView());
+  useEffect(
+    () =>
+      planMode.subscribe(() => {
+        const v = planMode.buildView();
+        setPlanView(v);
+        // plano recém-proposto dentro do turno em execução → ancora o card no turno
+        const turnId = runningTurnIdRef.current;
+        if (v && v.phase === 'proposed' && turnId) {
+          setTurns((prev) => prev.map((t) => (t.id === turnId && !t.planId ? { ...t, planId: v.plan.id } : t)));
+        }
+      }),
+    []
+  );
 
   const slashQuery = prompt.startsWith('/') ? prompt : '';
   const slashMatches = useMemo(() => filterSlashCommands(slashQuery), [slashQuery]);
@@ -322,6 +349,50 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
     runPrompt(answer);
   };
 
+  /* ---------------- [t24] PLAN MODE: gate do plano ---------------- */
+
+  /** Botão Aprovar — aprova e DISPARA a execução automática (decisão (c)
+   *  aprovada: o passo 5 do J12 é "assistir sem tocar em nada"). */
+  const handlePlanApprove = () => {
+    const r = planMode.approve();
+    if (!r.ok) return;
+    const v = planMode.buildView();
+    if (!v) return;
+    const n = v.plan.steps.length;
+    // turno sintético: chip de aprovação no chat + diretiva para o LLM
+    const turnId = `turn_${Date.now()}`;
+    runningTurnIdRef.current = turnId;
+    setTurns((prev) => [
+      ...prev,
+      {
+        id: turnId,
+        userText: `[APROVAÇÃO DO PLANO]`,
+        approvalChip: `Plano aprovado — ${n} passo${n > 1 ? 's' : ''}`,
+        status: 'running',
+        thinkingSteps: [],
+        subagents: [],
+        tools: [],
+      },
+    ]);
+    setIsThinkingOpen(true);
+    setIsRunning(true);
+    onStatusChange?.('thinking');
+    const runtime = ensureRuntime();
+    const history = historyFromTurns();
+    void runtime.run(
+      `[APROVAÇÃO DO PLANO REGISTRADA PELO USUÁRIO — ${n} passos. Execute-os na ordem: para cada passo, chame a ferramenta do passo com os parâmetros aprovados; o snapshot antes de cada mutação é automático; ferramenta fora do passo corrente exige deviation_reason; se um passo falhar, PARE com erro honesto. Ao concluir todos, reporte o resultado final (o que mudou, duração antes→depois, próximo passo sugerido).]`,
+      history
+    );
+  };
+
+  const handlePlanReject = (reason?: string) => {
+    planMode.reject(reason);
+  };
+
+  const handlePlanEdit = (steps: { n: number; action: string; tool: string; target?: string; doneCriterion: string; params?: Record<string, any> }[]) => {
+    planMode.applyUserEdit(steps);
+  };
+
   /* ---------------- render ---------------- */
 
   return (
@@ -333,12 +404,21 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
 
           {turns.map((turn) => (
             <div key={turn.id} className="space-y-3">
-              {/* 1. pergunta do usuário */}
-              <div className="flex justify-end">
-                <div className="max-w-[85%] rounded-2xl rounded-br-md bg-[var(--acc-soft)] px-4 py-2.5 text-sm text-[var(--t1)] leading-relaxed whitespace-pre-wrap">
-                  {turn.userText}
+              {/* 1. pergunta do usuário — ou chip de aprovação (turno sintético t24) */}
+              {turn.approvalChip ? (
+                <div className="flex justify-end">
+                  <div className="flex items-center gap-2 max-w-[85%] rounded-2xl rounded-br-md border border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-sm text-emerald-300">
+                    <Check className="w-3.5 h-3.5 shrink-0" />
+                    <span>{turn.approvalChip}</span>
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div className="flex justify-end">
+                  <div className="max-w-[85%] rounded-2xl rounded-br-md bg-[var(--acc-soft)] px-4 py-2.5 text-sm text-[var(--t1)] leading-relaxed whitespace-pre-wrap">
+                    {turn.userText}
+                  </div>
+                </div>
+              )}
 
               {/* 2. raciocínio */}
               {turn.thinkingSteps.length > 0 && (
@@ -395,8 +475,34 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
                   onAnswer={handleClarificationAnswer}
                 />
               )}
+
+              {/* [t24] PLAN CARD — ancorado no turno que propôs o plano; os
+                  estados de passo são reflexo dos eventos REAIS da máquina
+                  (zero coreografia — família t22 morta). */}
+              {turn.planId && planView && planView.plan.id === turn.planId && (
+                <PlanCard
+                  view={planView}
+                  busy={isRunning}
+                  onApprove={handlePlanApprove}
+                  onReject={handlePlanReject}
+                  onEdit={handlePlanEdit}
+                />
+              )}
             </div>
           ))}
+
+          {/* [t24] plano pendente sem turno-vivo (sessão restaurada do
+              localStorage ou chat limpo): o gate NUNCA some — o card flutua
+              no fim do feed até o usuário decidir. */}
+          {planView && planView.pendingGate && !turns.some((t) => t.planId === planView.plan.id) && (
+            <PlanCard
+              view={planView}
+              busy={isRunning}
+              onApprove={handlePlanApprove}
+              onReject={handlePlanReject}
+              onEdit={handlePlanEdit}
+            />
+          )}
 
           <div ref={messagesEndRef} />
         </div>
