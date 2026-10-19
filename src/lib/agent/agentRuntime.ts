@@ -11,6 +11,9 @@
  */
 
 import { chatWithTools, ChatMessageIn, ChatToolDef } from './llmClient';
+// [t21/P1] thinking REAL: nível por provider:model (fonte única da lib) +
+// avisos honestos de degradação consumidos por turno.
+import { getEffectiveThinkingLevel, resetThinkingWarned, consumeThinkingNotice } from './thinkingLevels';
 import { createToolExecutor, ToolExecutionContext, looksLikeApproval, approveRecentGates } from './toolExecutor';
 import { buildSystemPrompt } from './systemPrompt';
 import { selectSkillsForTask, skillInstructionsForPrompt } from './skills';
@@ -50,6 +53,10 @@ export const SUBAGENT_ROLE_PROMPTS: Record<SubAgentRole, string> = {
 export interface AgentRuntimeEvents {
   /** passo de raciocínio exibido no card "Pensando…". */
   onThinkingStep: (step: string) => void;
+  /** [t21/c1] pensamento REAL do modelo — SÓ o que de fato voltou no
+   *  response (parser único extractReasoning; provenance measured);
+   *  zero pensamento sintético (família t12/t13 morta na t22). */
+  onModelThought: (thought: { text: string; tokens?: number }) => void;
   /** ferramenta iniciada. */
   onToolStart: (call: { name: string; params: Record<string, any> }) => void;
   /** ferramenta concluída. */
@@ -141,6 +148,16 @@ export class AgentRuntime {
 
     const directorConfig = subAgentRouter.getConfig().mainDirector;
     const signal = this.abortController.signal;
+
+    // [t21] nível REAL: pref por provider:model (fonte única da lib — a UI
+    // escreve a mesma chave). Avisos de degradação re-armam a cada turno (1×
+    // por chave — decisão (f)).
+    resetThinkingWarned();
+    const thinkingLevel = getEffectiveThinkingLevel(
+      directorConfig.provider,
+      directorConfig.modelName,
+      directorConfig.customProviderId
+    );
 
     try {
       if (!directorConfig.modelName) {
@@ -246,7 +263,7 @@ export class AgentRuntime {
         // (dupla camada main+renderer); aqui garantimos que mesmo que ele
         // regrida, o turno TERMINA com mensagem honesta em vez de girar.
         const res = await withHardWatchdog(
-          chatWithTools(directorConfig, messages, tools, { signal, temperature: 0.3 }),
+          chatWithTools(directorConfig, messages, tools, { signal, temperature: 0.3, thinkingLevel }),
           LLM_WATCHDOG_MS,
           `resposta do modelo (iteração ${iteration + 1})`
         );
@@ -258,6 +275,18 @@ export class AgentRuntime {
           const raw = String(res.raw || '');
           this.emitError(friendlyLlmError(raw, directorConfig.provider));
           return;
+        }
+
+        // [t21/c1] pensamento do modelo = SÓ o medido, extraído do response
+        // pelo parser único; nada é inventado aqui.
+        if (res.reasoning !== undefined && res.reasoning !== '') {
+          this.events.onModelThought({ text: res.reasoning, tokens: res.reasoningTokens });
+        }
+        // [t21/(f)] degradação honesta (provedor rejeitou o parâmetro) vira
+        // nota do AGENTE no log do turno — 1× por turno por chave.
+        const thinkingNotice = consumeThinkingNotice();
+        if (thinkingNotice !== null) {
+          this.events.onThinkingStep(thinkingNotice);
         }
 
         if (res.text && res.text.trim()) {
@@ -391,6 +420,12 @@ export async function runSubAgentOnce(
 ): Promise<string> {
   const cfg = subAgentRouter.getSubAgentForRole(role);
 
+  // [t21/(b)] sub-agentes herdam o nível por provider:model (default
+  // migrado da lib) — sem UI própria (não-meta da spec §8); a lib é a
+  // fonte única. O pensamento extraído de sub-agente fica em res.reasoning
+  // sem superfície própria (spec §8) — nada sintético é exibido.
+  const thinkingLevel = getEffectiveThinkingLevel(cfg.provider, cfg.modelName, cfg.customProviderId);
+
   const skillIds = selectSkillsForTask(task);
   const skillBlock = skillInstructionsForPrompt(skillIds);
 
@@ -409,7 +444,7 @@ export async function runSubAgentOnce(
       { role: 'user', content: task },
     ],
     [],
-    { signal, temperature: role === 'motion_graphics_coder' ? 0.1 : 0.4, maxTokens: 4096 }
+    { signal, temperature: role === 'motion_graphics_coder' ? 0.1 : 0.4, maxTokens: 4096, thinkingLevel }
   );
 
   if (res.finishReason === 'error') {

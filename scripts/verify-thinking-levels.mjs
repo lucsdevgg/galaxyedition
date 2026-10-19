@@ -322,6 +322,90 @@ async function main() {
   assert(T.consumeThinkingNotice() === 'Nota de teste.', 'notice: push/consume limpa o estado');
   assert(T.consumeThinkingNotice() === null, 'notice: segunda consumição → null (sem eco)');
 
+  /* ================================================================ */
+  hr('C4 — LLMCLIENT REAL: extração honesta por protocolo + EX3/N5 conjunto');
+  /* ================================================================ */
+
+  const L = compiled('llmClient.js');
+
+  // --- fixture anthropic: thinking block + usage (regiões distintas, EX3) ---
+  const fxAnthropic = {
+    content: [
+      { type: 'thinking', thinking: 'Vou analisar o pedido antes de editar.' },
+      { type: 'text', text: 'Pronto, editei a timeline.' },
+      { type: 'tool_use', id: 'tu_1', name: 'timeline_cut', input: { clip: 1 } },
+    ],
+    usage: { input_tokens: 50, output_tokens: 120 },
+  };
+  const rA = L.extractReasoning('anthropic', fxAnthropic);
+  assert(rA.reasoning === 'Vou analisar o pedido antes de editar.', 'anthropic: reasoning extraído do bloco type:thinking');
+  assert(rA.reasoningTokens === undefined, 'anthropic: sem contagem separada → ausência honesta (nunca estimada)');
+  assert(fxAnthropic.usage.output_tokens === 120 && fxAnthropic.usage.input_tokens === 50, 'EX3/N5: região de usage INTACTA no raw (parser t20 lê separado — disjunto por construção)');
+
+  // --- fixture gemini: parts thought + usageMetadata (EX3 conjunto) ---
+  const fxGemini = {
+    candidates: [{ content: { parts: [
+      { thought: true, text: 'primeiro: entender o pedido' },
+      { text: 'resposta final' },
+    ] } }],
+    usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 20, thoughtsTokenCount: 15 },
+  };
+  const rG = L.extractReasoning('gemini', fxGemini);
+  assert(rG.reasoning === 'primeiro: entender o pedido', 'gemini: thought:true vira pensamento (includeThoughts)');
+  assert(rG.reasoningTokens === 15, 'gemini: thoughtsTokenCount REPORTADO vira reasoningTokens (fonte única da linha de pensamento)');
+  assert(fxGemini.usageMetadata.candidatesTokenCount === 20 && fxGemini.usageMetadata.promptTokenCount === 10, 'EX3/N5: usageMetadata intacto p/ parser de usage (prompt/candidates fora do meu parser)');
+  assert(L.extractReasoning('gemini', { candidates: [{ content: { parts: [{ text: 'só resposta' }] } }] }).reasoning === undefined, 'gemini sem thought: nenhum pensamento inventado (N4)');
+
+  // --- fixture ollama: message.thinking ---
+  const rO = L.extractReasoning('ollama', { message: { content: 'ok', thinking: 'raciocínio local do qwen3' } });
+  assert(rO.reasoning === 'raciocínio local do qwen3', 'ollama: message.thinking extraído');
+  assert(L.extractReasoning('ollama', { message: { content: 'ok' } }).reasoning === undefined, 'ollama sem thinking: nada inventado');
+
+  // --- fixtures openai-compatible: deepseek / openrouter / o-series ---
+  const rD = L.extractReasoning('openai-compatible', { choices: [{ message: { content: 'resposta', reasoning_content: 'cadeia do reasoner' } }], usage: { prompt_tokens: 5, completion_tokens: 30 } });
+  assert(rD.reasoning === 'cadeia do reasoner', 'deepseek-reasoner: reasoning_content extraído');
+  assert(rD.reasoningTokens === undefined, 'deepseek: completion_tokens JÁ conta o raciocínio → nada somado (EX2: coluna informativa, nunca multiplicador)');
+
+  const rOR = L.extractReasoning('openai-compatible', { choices: [{ message: { content: 'resposta', reasoning: 'raciocínio do openrouter' } }] });
+  assert(rOR.reasoning === 'raciocínio do openrouter', 'openrouter: message.reasoning extraído');
+
+  const rOS = L.extractReasoning('openai-compatible', { choices: [{ message: { content: 'resposta' } }], usage: { completion_tokens: 100, completion_tokens_details: { reasoning_tokens: 80 } } });
+  assert(rOS.reasoning === undefined && rOS.reasoningTokens === 80, 'o-series: sem texto de raciocínio, tokens REPORTADOS lidos de completion_tokens_details');
+  assert(L.extractReasoning('openai-compatible', null).reasoning === undefined, 'response nulo: extração honesta devolve vazio sem lançar');
+  assert(L.extractReasoning('anthropic', {}).reasoning === undefined, 'anthropic sem content: nada inventado');
+
+  // --- cadeias de degradação reais (postJsonDegrading indireto via fonte) ---
+  const llmSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/agent/llmClient.ts'), 'utf8');
+  assert((llmSrc.match(/const thinking = thinkingParams\(/g) || []).length === 4, 'llmClient: os 4 callX montam thinkingParams (parser único)');
+  assert((llmSrc.match(/postJsonDegrading\(/g) || []).length === 4 + 1, 'llmClient: os 4 callX postam com degradação (+1 declaração)');
+  assert((llmSrc.match(/reasoning: thought\.reasoning,/g) || []).length === 4, 'llmClient: os 4 callX anexam reasoning medido ao ChatResult');
+  assert(/thinkingLevel\?: ThinkingLevel;/.test(llmSrc), 'llmClient: ChatRequestOptions ganhou thinkingLevel (irmão do timeoutMs)');
+  assert(/reasoning\?: string;/.test(llmSrc) && /reasoningTokens\?: number;/.test(llmSrc), 'llmClient: ChatResult ganhou reasoning + reasoningTokens (contrato t20×t21)');
+  // [L1/EX1] a lib NOVA é 100% === explícito (zero "if (!"); nos arquivos
+  // pré-existentes os guards de null/string são legítimos sem strict — o
+  // gate booleano da t21 usa desigualdade explícita (medidos: 9/2 pré-t21)
+  const tlvSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/agent/thinkingLevels.ts'), 'utf8');
+  assert(!/if \(!/.test(tlvSrc), 'L1: thinkingLevels.ts (100% t21) com zero "if (!" — discriminantes só com ===/!==');
+  assert(llmSrc.includes('if (res.status !== 400) break;'), 'L1: gate de degradação com !== explícito (nunca !x)');
+  assert((llmSrc.match(/=== true/g) || []).length >= 3, 'L1: comparações === true explícitas no parser/degradação');
+
+  const rtSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/agent/agentRuntime.ts'), 'utf8');
+  assert(rtSrc.includes('onModelThought({ text: res.reasoning, tokens: res.reasoningTokens })'), 'runtime: onModelThought emite SÓ o medido (c1 — provenance)');
+  assert(rtSrc.includes('temperature: 0.3, thinkingLevel }'), 'runtime: diretor passa thinkingLevel real na chamada');
+  assert(rtSrc.includes('resetThinkingWarned();'), 'runtime: avisos re-armam por turno (1×/chave)');
+  assert(rtSrc.includes('consumeThinkingNotice();'), 'runtime: consome a nota de degradação e loga no turno');
+  assert(rtSrc.includes('const thinkingLevel = getEffectiveThinkingLevel(cfg.provider, cfg.modelName, cfg.customProviderId);'), 'runtime: sub-agentes herdam nível migrado por provider:model (decisão (b))');
+
+  const accSrc = fs.readFileSync(path.join(repoRoot, 'src/components/harness/AgentCommandCenter.tsx'), 'utf8');
+  assert(accSrc.includes('onModelThought: ({ text, tokens })'), 'UI: onModelThought ligado no turno (modelThoughts)');
+  assert(accSrc.includes("'aguardando o modelo… nível '") || accSrc.includes('aguardando o modelo… nível'), 'UI: spinner honesto c1 presente (aguardando o modelo… nível X)');
+  assert(accSrc.includes('Pensamento do modelo'), 'UI: bloco próprio do pensamento do modelo (dois blocos: agente × modelo)');
+  assert(!accSrc.includes("'Pensando…'"), 'UI: string mentirosa "Pensando…" morta no card (c2)');
+  // zero setTimeout NOVO: llmClient inteiro = 0; agentRuntime mantém só os 2
+  // do watchdog t11 (pré-existentes, medidos na base 1405475)
+  assert(!/setTimeout/.test(llmSrc) === true, 'zero setTimeout em llmClient (t21 não adiciona timers)');
+  assert((rtSrc.match(/setTimeout/g) || []).length === 2, 'agentRuntime: só os 2 setTimeout pré-existentes do watchdog t11 (zero novo)');
+
   /* ---------------- resumo ---------------- */
   hr(`RESULTADO — ${checks - failures.length}/${checks} asserções`);
   if (failures.length > 0) {

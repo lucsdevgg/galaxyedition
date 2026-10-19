@@ -18,10 +18,21 @@ import {
   protocolOfProvider,
   baseUrlOfProvider,
   loadCustomProviders,
+  PROVIDER_LABELS,
 } from './providers';
 // [t19] fetch único do app (a impl t11 deste arquivo foi promovida a
 // src/lib/agent/netFetch.ts — timeout/race/signal em dupla camada seguem lá).
 import { netFetch } from './netFetch';
+// [t21/P1] thinking REAL: parâmetros nativos por protocolo (lib única) +
+// override JSON versionado aplicado no bundle (docs/thinking-support.json).
+import {
+  thinkingParams,
+  thinkingAttemptBodies,
+  noteThinkingOnce,
+  pushThinkingNotice,
+  ThinkingLevel,
+} from './thinkingLevels';
+import './thinkingSupportData';
 
 /* ------------------------------------------------------------------ */
 /* Tipos normalizados                                                  */
@@ -59,6 +70,12 @@ export interface ChatResult {
   raw?: unknown;
   /** [t11] true quando a chamada foi interrompida pelo USUÁRIO (Parar) — não é erro. */
   aborted?: boolean;
+  /** [t21] pensamento REAL que o provedor devolveu (parser único extractReasoning —
+   *  provenance measured, nunca sintético). Provedor não expõe → ausente. */
+  reasoning?: string;
+  /** [t21] tokens de raciocínio REPORTADOS pelo provedor — coluna INFORMATIVA
+   *  (contrato t20: NUNCA multiplicador/soma por cima de completion_tokens). */
+  reasoningTokens?: number;
 }
 
 export interface ChatRequestOptions {
@@ -67,6 +84,10 @@ export interface ChatRequestOptions {
   signal?: AbortSignal;
   /** [t11/P0] timeout hard da chamada em ms. Default: 120s (cloud) / 300s (Ollama). */
   timeoutMs?: number;
+  /** [t21] nível de raciocínio NATIVO (irmão do timeoutMs do t11) — vira
+   *  parâmetro real do protocolo; ausente = body inalterado (comportamento
+   *  atual, zero risco p/ callers legados). */
+  thinkingLevel?: ThinkingLevel;
 }
 
 /**
@@ -87,6 +108,9 @@ interface ResolvedEndpoint {
   baseUrl: string;
   apiKey: string;
   model: string;
+  /** [t21] provedor real + custom id — a capacidade de thinking é por provider:model. */
+  provider: AIProvider;
+  customProviderId?: string;
 }
 
 function resolveEndpoint(cfg: SubAgentAPIConfig): ResolvedEndpoint {
@@ -117,7 +141,7 @@ function resolveEndpoint(cfg: SubAgentAPIConfig): ResolvedEndpoint {
     baseUrl = baseUrlOfProvider(cfg.provider, '');
   }
 
-  return { protocol, baseUrl, apiKey, model: cfg.modelName };
+  return { protocol, baseUrl, apiKey, model: cfg.modelName, provider: cfg.provider, customProviderId: cfg.customProviderId };
 }
 
 /* ------------------------------------------------------------------ */
@@ -199,6 +223,127 @@ export async function chatSimple(
 }
 
 /* ------------------------------------------------------------------ */
+/* [t21] POST com degradação com graça (spec N2 + diretriz (f))          */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Se o provedor rejeitar o parâmetro de raciocínio (400), tenta o próximo
+ * corpo da cadeia (thinkingAttemptBodies: com thinking → formato simples →
+ * sem thinking). Nunca loopa: no máximo bodies.length tentativas, TODAS com
+ * o mesmo timeout/abort (race do t11 intocado). Sem thinking no corpo →
+ * corpo único → comportamento idêntico ao anterior.
+ */
+async function postJsonDegrading(
+  url: string,
+  headers: Record<string, string>,
+  bodies: Record<string, unknown>[],
+  signal: AbortSignal | undefined,
+  timeoutMs: number,
+  ep: ResolvedEndpoint
+): Promise<{ res: Response; usedIndex: number }> {
+  let res: Response | undefined;
+  let usedIndex = 0;
+  for (let i = 0; i < bodies.length; i++) {
+    usedIndex = i;
+    res = await netFetch(
+      url,
+      { method: 'POST', headers, body: JSON.stringify(bodies[i]), signal },
+      timeoutMs
+    );
+    if (res.status !== 400) break;
+  }
+  // degradou de fato E a resposta é boa → aviso honesto 1× por turno/chave
+  if (res !== undefined && res.ok === true && usedIndex > 0) {
+    if (noteThinkingOnce(`${ep.provider}:${ep.model}`) === true) {
+      const label = PROVIDER_LABELS[ep.provider] || ep.provider;
+      const stripped = usedIndex === bodies.length - 1;
+      pushThinkingNotice(
+        stripped === true
+          ? `Nota: ${label} rejeitou o parâmetro de raciocínio — enviei sem thinking nesta chamada. Se repetir, troque o nível em Modelos & APIs.`
+          : `Nota: ${label} não aceita o nível de raciocínio escolhido — enviei com o formato simples que o modelo aceita.`
+      );
+    }
+  }
+  return { res: res as Response, usedIndex };
+}
+
+/* ------------------------------------------------------------------ */
+/* [t21] Extração honesta do pensamento REAL (não-streaming)           */
+/* ------------------------------------------------------------------ */
+
+export interface ExtractedReasoning {
+  /** Texto de raciocínio que o provedor DE FATO devolveu (c1: provenance
+   *  measured — zero pensamento sintético, família t12/t13 morta). */
+  reasoning?: string;
+  /** Tokens REPORTADOS pelo provedor; sem report → ausente (nunca estimado). */
+  reasoningTokens?: number;
+}
+
+/**
+ * UM PARSER POR FATO (contrato t20×t21): esta função é a fonte ÚNICA do
+ * pensamento do modelo. Regiões do response disjuntas do usage (EX3/N5):
+ * este parser nunca toca prompt/completion tokens — o parser de usage da
+ * t20 lê o raw intacto.
+ */
+export function extractReasoning(protocol: 'openai-compatible' | 'anthropic' | 'gemini' | 'ollama', json: any): ExtractedReasoning {
+  const out: ExtractedReasoning = {};
+  if (json === null || json === undefined || typeof json !== 'object') return out;
+
+  if (protocol === 'anthropic') {
+    // blocos type:'thinking' (extended thinking) — texto que streamaria como
+    // thinking_delta no modo stream, aqui chega inteiro (não-streaming)
+    const blocks = Array.isArray(json.content) === true ? json.content : [];
+    const text = blocks
+      .filter((b: any) => b.type === 'thinking')
+      .map((b: any) => (typeof b.thinking === 'string' ? b.thinking : ''))
+      .filter((t: string) => t !== '')
+      .join('\n');
+    if (text !== '') out.reasoning = text;
+    // Anthropic não reporta contagem separada (output_tokens já inclui o
+    // pensamento) — ausência honesta, nunca estimada.
+    return out;
+  }
+
+  if (protocol === 'gemini') {
+    // parts com thought:true (includeThoughts) + usageMetadata.thoughtsTokenCount
+    const parts = json.candidates?.[0]?.content?.parts;
+    if (Array.isArray(parts) === true) {
+      const thought = parts
+        .filter((p: any) => p.thought === true && typeof p.text === 'string')
+        .map((p: any) => p.text)
+        .filter((t: string) => t !== '')
+        .join('\n');
+      if (thought !== '') out.reasoning = thought;
+    }
+    const tt = json.usageMetadata?.thoughtsTokenCount;
+    if (typeof tt === 'number') out.reasoningTokens = tt;
+    return out;
+  }
+
+  if (protocol === 'ollama') {
+    // campo message.thinking (think: true, não-streaming)
+    const t = json.message?.thinking;
+    if (typeof t === 'string' && t !== '') out.reasoning = t;
+    return out;
+  }
+
+  // openai-compatible: deepseek-reasoner (reasoning_content), OpenRouter
+  // (message.reasoning); o-series não devolve texto — só tokens contados
+  // (usage.completion_tokens_details.reasoning_tokens)
+  const msg = json.choices?.[0]?.message;
+  if (typeof msg === 'object' && msg !== null) {
+    if (typeof msg.reasoning_content === 'string' && msg.reasoning_content !== '') {
+      out.reasoning = msg.reasoning_content;
+    } else if (typeof msg.reasoning === 'string' && msg.reasoning !== '') {
+      out.reasoning = msg.reasoning;
+    }
+  }
+  const rt = json.usage?.completion_tokens_details?.reasoning_tokens;
+  if (typeof rt === 'number') out.reasoningTokens = rt;
+  return out;
+}
+
+/* ------------------------------------------------------------------ */
 /* OpenAI-compatible                                                   */
 /* ------------------------------------------------------------------ */
 
@@ -227,15 +372,21 @@ async function callOpenAICompatible(
     body.tool_choice = 'auto';
   }
 
-  const res = await netFetch(`${ep.baseUrl}/chat/completions`, {
-    method: 'POST',
-    headers: {
+  // [t21] parâmetro NATIVO de raciocínio (lib única) + cadeia de degradação
+  const thinking = thinkingParams(ep.protocol, ep.provider, ep.model, opts.thinkingLevel, ep.customProviderId);
+  const bodies = thinkingAttemptBodies(ep.protocol, body, thinking);
+
+  const { res } = await postJsonDegrading(
+    `${ep.baseUrl}/chat/completions`,
+    {
       'Content-Type': 'application/json',
       ...(ep.apiKey ? { Authorization: `Bearer ${ep.apiKey}` } : {}),
     },
-    body: JSON.stringify(body),
-    signal: opts.signal,
-  }, timeoutMs);
+    bodies,
+    opts.signal,
+    timeoutMs,
+    ep
+  );
 
   if (!res.ok) {
     const err = await res.text().catch(() => '');
@@ -250,12 +401,15 @@ async function callOpenAICompatible(
     name: tc.function?.name,
     arguments: safeParseJSON(tc.function?.arguments) || {},
   }));
+  const thought = extractReasoning('openai-compatible', json);
 
   return {
     text: msg.content || '',
     toolCalls,
     finishReason: toolCalls.length > 0 ? 'tool_calls' : 'stop',
     raw: json,
+    reasoning: thought.reasoning,
+    reasoningTokens: thought.reasoningTokens,
   };
 }
 
@@ -313,12 +467,18 @@ async function callOllama(
     }));
   }
 
-  const res = await netFetch(`${ep.baseUrl}/api/chat`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    signal: opts.signal,
-  }, timeoutMs);
+  // [t21] campo think nativo (lib única) + degradação string→boolean→ausente
+  const thinking = thinkingParams(ep.protocol, ep.provider, ep.model, opts.thinkingLevel, ep.customProviderId);
+  const bodies = thinkingAttemptBodies(ep.protocol, body, thinking);
+
+  const { res } = await postJsonDegrading(
+    `${ep.baseUrl}/api/chat`,
+    { 'Content-Type': 'application/json' },
+    bodies,
+    opts.signal,
+    timeoutMs,
+    ep
+  );
   if (!res.ok) {
     const err = await res.text().catch(() => '');
     throw new Error(`Ollama ${res.status}: ${err.slice(0, 300)}`);
@@ -331,12 +491,15 @@ async function callOllama(
     name: tc.function?.name,
     arguments: safeParseJSON(tc.function?.arguments) || {},
   }));
+  const thought = extractReasoning('ollama', json);
 
   return {
     text: msg.content || '',
     toolCalls,
     finishReason: toolCalls.length > 0 ? 'tool_calls' : 'stop',
     raw: json,
+    reasoning: thought.reasoning,
+    reasoningTokens: thought.reasoningTokens,
   };
 }
 
@@ -403,16 +566,22 @@ async function callAnthropic(
     }));
   }
 
-  const res = await netFetch(`${ep.baseUrl}/messages`, {
-    method: 'POST',
-    headers: {
+  // [t21] bloco thinking.budget_tokens nativo (lib única) + degradação
+  const thinking = thinkingParams(ep.protocol, ep.provider, ep.model, opts.thinkingLevel, ep.customProviderId);
+  const bodies = thinkingAttemptBodies(ep.protocol, body, thinking);
+
+  const { res } = await postJsonDegrading(
+    `${ep.baseUrl}/messages`,
+    {
       'Content-Type': 'application/json',
       'x-api-key': ep.apiKey,
       'anthropic-version': '2023-06-01',
     },
-    body: JSON.stringify(body),
-    signal: opts.signal,
-  }, timeoutMs);
+    bodies,
+    opts.signal,
+    timeoutMs,
+    ep
+  );
   if (!res.ok) {
     const err = await res.text().catch(() => '');
     throw new Error(`Anthropic ${res.status}: ${err.slice(0, 300)}`);
@@ -424,12 +593,15 @@ async function callAnthropic(
   const toolCalls: ChatToolCall[] = blocks
     .filter((b: any) => b.type === 'tool_use')
     .map((b: any) => ({ id: b.id, name: b.name, arguments: b.input || {} }));
+  const thought = extractReasoning('anthropic', json);
 
   return {
     text,
     toolCalls,
     finishReason: toolCalls.length > 0 ? 'tool_calls' : 'stop',
     raw: json,
+    reasoning: thought.reasoning,
+    reasoningTokens: thought.reasoningTokens,
   };
 }
 
@@ -500,15 +672,17 @@ async function callGemini(
     ];
   }
 
-  const res = await netFetch(
+  // [t21] thinkingConfig nativo (lib única) + degradação
+  const thinking = thinkingParams(ep.protocol, ep.provider, ep.model, opts.thinkingLevel, ep.customProviderId);
+  const bodies = thinkingAttemptBodies(ep.protocol, body, thinking);
+
+  const { res } = await postJsonDegrading(
     `${ep.baseUrl}/models/${encodeURIComponent(ep.model)}:generateContent?key=${encodeURIComponent(ep.apiKey)}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: opts.signal,
-    },
-    timeoutMs
+    { 'Content-Type': 'application/json' },
+    bodies,
+    opts.signal,
+    timeoutMs,
+    ep
   );
   if (!res.ok) {
     const err = await res.text().catch(() => '');
@@ -517,7 +691,9 @@ async function callGemini(
 
   const json = await res.json();
   const parts = json.candidates?.[0]?.content?.parts || [];
-  const text = parts.filter((p: any) => p.text).map((p: any) => p.text).join('\n');
+  // [t21] thoughts (thought:true) NÃO vazam pro texto principal — vivem no
+  // bloco de pensamento (parser único); texto = só partes normais
+  const text = parts.filter((p: any) => p.text && p.thought !== true).map((p: any) => p.text).join('\n');
   const toolCalls: ChatToolCall[] = parts
     .filter((p: any) => p.functionCall)
     .map((p: any, i: number) => ({
@@ -525,12 +701,15 @@ async function callGemini(
       name: p.functionCall.name,
       arguments: p.functionCall.args || {},
     }));
+  const thought = extractReasoning('gemini', json);
 
   return {
     text,
     toolCalls,
     finishReason: toolCalls.length > 0 ? 'tool_calls' : 'stop',
     raw: json,
+    reasoning: thought.reasoning,
+    reasoningTokens: thought.reasoningTokens,
   };
 }
 
