@@ -117,9 +117,17 @@ function main() {
   console.log(`[t23-verify] cadeia mínima compilada em ${tmp} (${ms} ms)`);
 
   const req = createRequire(import.meta.url);
-  const { buildProjectContext, DEFAULT_CONTEXT_BUDGET_CHARS, estimateTokens } = req(path.join(tmp, 'projectContextBuilder.js'));
-  const { worklogManager } = req(path.join(tmp, 'worklogManager.js'));
-  const { GALAXYCUT_AI_TOOLS } = req(path.join(tmp, 'toolsRegistry.js'));
+  // (t32-merge) o grafo compilado cresceu: toolExecutor (puxado por type-imports)
+  // agora importa ../editor/exportPresetMap — o rootDir comum subiu de
+  // src/lib/agent para src/lib e o compilado mora em tmp/agent/.
+  // As asserções seguem IDÊNTICAS; só o loader ficou resiliente.
+  const compiled = (f) => {
+    const root = fs.existsSync(path.join(tmp, f)) ? tmp : path.join(tmp, 'agent');
+    return req(path.join(root, f));
+  };
+  const { buildProjectContext, DEFAULT_CONTEXT_BUDGET_CHARS, estimateTokens } = compiled('projectContextBuilder.js');
+  const { worklogManager } = compiled('worklogManager.js');
+  const { GALAXYCUT_AI_TOOLS } = compiled('toolsRegistry.js');
 
   /* ---------------- RENDER 1 — timeline vazia honesta ---------------- */
   hr('RENDER 1/3 — timeline VAZIA honesta (estado inicial real, nada montado)');

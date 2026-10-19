@@ -374,7 +374,9 @@ async function dispatchTool(ctx: ToolExecutionContext, toolName: string, params:
             codec: (p.codec || 'h264') as ExportPresetCodec,
             bitrateMbps: p.bitrate_mbps != null ? Number(p.bitrate_mbps) : undefined,
           });
-          if (!preset.supported) {
+          // (t32-fix) `=== false` explícito: a prova t24 compila esta cadeia SEM
+          // --strict, e sem strict o TS não estreia a união por negação (!supported).
+          if (preset.supported === false) {
             return {
               ok: false,
               summary: `Preset de export recusado pelo motor: ${preset.motivo} Sugira ao usuário um dos presets reais (H.264/WebM/MKV/WAV · 24/30/60fps).`,

@@ -110,10 +110,18 @@ async function main() {
   console.log(`[t24-verify] cadeia mínima compilada em ${tmp} (${ms} ms)`);
 
   const req = createRequire(import.meta.url);
-  const { planMode, MUTATING_TOOLS, pctDivergesFromApproved, speedDivergesFromApproved } = req(path.join(tmp, 'planMode.js'));
-  const { createToolExecutor } = req(path.join(tmp, 'toolExecutor.js'));
-  const { GALAXYCUT_AI_TOOLS } = req(path.join(tmp, 'toolsRegistry.js'));
-  const { worklogManager } = req(path.join(tmp, 'worklogManager.js'));
+  // (t32-merge) o grafo compilado cresceu: o toolExecutor agora importa
+  // ../editor/exportPresetMap, o rootDir comum subiu de src/lib/agent para
+  // src/lib — o compilado mora em tmp/ (t24 pura) ou tmp/agent/ (com t32).
+  // As 63 asserções seguem IDÊNTICAS; só o loader ficou resiliente.
+  const compiled = (f) => {
+    const root = fs.existsSync(path.join(tmp, f)) ? tmp : path.join(tmp, 'agent');
+    return req(path.join(root, f));
+  };
+  const { planMode, MUTATING_TOOLS, pctDivergesFromApproved, speedDivergesFromApproved } = compiled('planMode.js');
+  const { createToolExecutor } = compiled('toolExecutor.js');
+  const { GALAXYCUT_AI_TOOLS } = compiled('toolsRegistry.js');
+  const { worklogManager } = compiled('worklogManager.js');
 
   const { ctx, state } = makeCtx();
   const exec = createToolExecutor(ctx);
