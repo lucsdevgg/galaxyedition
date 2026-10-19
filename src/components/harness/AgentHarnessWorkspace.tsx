@@ -12,6 +12,10 @@ import { StyleDnaPanel } from './StyleDnaPanel';
 import { StyleDnaStudioModal } from '@/components/agent/StyleDnaStudioModal';
 import { ModelHubModal } from '@/components/agent/ModelHubModal';
 import { ExportHubModal } from '@/components/agent/ExportHubModal';
+// [t32] ponte harness→motor de export: a timeline local vira estado do motor
+// (registry de blobs com os Files originais + snapshot no useProject) ANTES
+// do Hub abrir — o export deixa de ver uma "Timeline vazia" que nunca foi vazia.
+import { syncHarnessToEditorState, type SyncResult } from '@/lib/editor/harnessExportBridge';
 import { subAgentRouter } from '@/lib/agent/subAgentRouter';
 import { runSubAgentOnce } from '@/lib/agent/agentRuntime';
 import { ToolExecutionContext } from '@/lib/agent/toolExecutor';
@@ -69,6 +73,8 @@ export function AgentHarnessWorkspace({
   // Modals
   const [isModelHubOpen, setIsModelHubOpen] = useState(false);
   const [isExportOpen, setIsExportOpen] = useState(false);
+  // [t32] resultado da última sincronização da ponte (avisos honestos pro usuário)
+  const [bridgeResult, setBridgeResult] = useState<SyncResult | null>(null);
   const [isStyleDnaOpen, setIsStyleDnaOpen] = useState(false);
 
   // Video State
@@ -108,6 +114,17 @@ export function AgentHarnessWorkspace({
     () => timelineClips.reduce((acc, c) => Math.max(acc, c.startSec + c.durationSec), 0),
     [timelineClips]
   );
+
+  // [t32] A PONTE: sincroniza mídia+timeline do harness no motor de export.
+  // Chamada em TODA abertura do Hub — tool do agente e botão do usuário, uma
+  // porta só. IDs determinísticos: exportar 2× não duplica nada. Avisos
+  // (clips TSX, mídia sem arquivo) ficam VISIBLES no banner, nunca mudos.
+  const openExportWithBridge = useCallback(() => {
+    const r = syncHarnessToEditorState(mediaItems, timelineClips, aspectRatio, { projectName });
+    setBridgeResult(r);
+    setIsExportOpen(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- estados locais da sessão, leitura por design
+  }, [mediaItems, timelineClips, aspectRatio, projectName]);
 
   // insere uma mídia da biblioteca como novo clipe no fim da timeline V1 (duração real)
   const insertMediaToTimeline = useCallback(
@@ -297,7 +314,7 @@ export function AgentHarnessWorkspace({
       askClarification: () => {
         /* interceptado pelo AgentCommandCenter */
       },
-      openExport: () => setIsExportOpen(true),
+      openExport: () => openExportWithBridge(),
       setRemotionCode: (code: string) => {
         setRemotionCode((prev) => ({ code, version: prev.version + 1 }));
         // toda geração real da ferramenta entra no histórico da sessão (t13)
@@ -338,7 +355,7 @@ export function AgentHarnessWorkspace({
           }
         }}
         onOpenModelHub={() => setIsModelHubOpen(true)}
-        onOpenExport={() => setIsExportOpen(true)}
+        onOpenExport={openExportWithBridge}
         onReturnToLauncher={onReturnToLauncher}
         agentStatus={agentStatus}
         projectName={projectName}
@@ -648,6 +665,21 @@ export function AgentHarnessWorkspace({
 
       {/* [t29] timelineDurationSec MORREU — prop declarada e ignorada (API morta);
           o export real lê a duração do motor (exporter → store). */}
+      {/* [t32] banner da ponte: o que ficou de fora do export e o porquê —
+          honestidade na cara do usuário, não no console. Some junto com o modal. */}
+      {isExportOpen && bridgeResult && (bridgeResult.error || bridgeResult.warnings.length > 0) && (
+        <div className="fixed bottom-4 left-1/2 z-[70] w-[min(92vw,560px)] -translate-x-1/2 rounded-lg border border-amber-500/40 bg-amber-950/90 px-4 py-3 text-sm text-amber-200 shadow-xl backdrop-blur">
+          <div className="mb-1 font-semibold text-amber-100">Ponte de export — {bridgeResult.bridgedClips} clipe(s) no motor{bridgeResult.error ? '' : ' ✓'}</div>
+          {bridgeResult.error && <div className="mb-1 text-red-300">{bridgeResult.error}</div>}
+          {bridgeResult.warnings.slice(0, 3).map((w, i) => (
+            <div key={i} className="opacity-90">• {w}</div>
+          ))}
+          {bridgeResult.warnings.length > 3 && (
+            <div className="opacity-70">+{bridgeResult.warnings.length - 3} aviso(s)…</div>
+          )}
+        </div>
+      )}
+
       <ExportHubModal
         isOpen={isExportOpen}
         onClose={() => setIsExportOpen(false)}

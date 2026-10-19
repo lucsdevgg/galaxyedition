@@ -45,6 +45,7 @@ next-env.d.ts
 !/scripts/verify-context-builder.mjs
 !/scripts/verify-export-preset.mjs
 !/scripts/verify-plan-mode.mjs
+!/scripts/verify-harness-bridge.mjs
 
 # desktop: binários e build ficam fora (CI gera)
 /desktop/node_modules/

@@ -21,6 +21,8 @@ import { SubAgentRole } from './types';
 // [t24/P0] PLAN MODE — read-only no NÍVEL DA TOOL: mutantes bloqueadas
 // fora de plano aprovado; desvio exige justificativa (EX 3 da diretriz).
 import { planMode } from './planMode';
+// [t32] validação real do preset de export contra o motor (mesma fonte do t29)
+import { mapExportPreset, type ExportPresetCodec } from '../editor/exportPresetMap';
 import {
   LauncherMediaItem,
   analyzeSilences,
@@ -362,9 +364,28 @@ async function dispatchTool(ctx: ToolExecutionContext, toolName: string, params:
             allowCustom: true,
           });
           return { ok: true, summary: 'Revisão humana solicitada.' };
-        case 'session_finish_and_render':
+        case 'session_finish_and_render': {
+          // [t32] params são validados contra o MOTOR REAL — pedir o que não existe
+          // devolve honest-fail com o motivo verbatim (J11), não abre nada.
+          const p = (params || {}) as Record<string, any>;
+          const preset = mapExportPreset({
+            resolution: (p.resolution || '1080p') as any,
+            fps: Number(p.fps || 30),
+            codec: (p.codec || 'h264') as ExportPresetCodec,
+            bitrateMbps: p.bitrate_mbps != null ? Number(p.bitrate_mbps) : undefined,
+          });
+          if (!preset.supported) {
+            return {
+              ok: false,
+              summary: `Preset de export recusado pelo motor: ${preset.motivo} Sugira ao usuário um dos presets reais (H.264/WebM/MKV/WAV · 24/30/60fps).`,
+            };
+          }
           ctx.openExport();
-          return { ok: true, summary: 'Hub de exportação aberto para o usuário configurar o render.' };
+          return {
+            ok: true,
+            summary: `Hub de exportação aberto com a timeline do agente sincronizada no motor (ponte t32). Preset validado: ${preset.kind === 'audio' ? 'WAV (áudio)' : preset.format.toUpperCase()} · ${preset.shortSide}p · ${preset.fps}fps — o usuário escolhe o destino no diálogo.`,
+          };
+        }
 
         default:
           return { ok: false, summary: `Ferramenta ${toolName} reconhecida, mas sem implementação neste ambiente.` };
