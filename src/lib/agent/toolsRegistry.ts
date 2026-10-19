@@ -690,4 +690,40 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
       required: ['output_folder', 'filename'],
     },
   },
+  // -------------------------------------------------------------
+  // [t24/P0] PLAN MODE — a 47ª tool: o plano entra pelo catálogo
+  // (precedente session_ask_clarification: tool de diálogo com
+  // execução especial). Mutantes ficam read-only até a aprovação.
+  // -------------------------------------------------------------
+  {
+    name: 'plan_propose',
+    category: 'Sessão & Marketing',
+    description:
+      'Propõe um plano numerado de edição para aprovação do usuário (PLAN MODE). É o ÚNICO caminho para liberar ferramentas mutantes: enquanto não houver plano aprovado, mutações na timeline são bloqueadas em read-only. Passos exigem action, tool (real do catálogo), done_criterion observável na timeline e params sugeridos; para timeline_remove_silences inclua params.expected_removed_pct (estimativa exibida ao usuário). Re-propor durante um plano pendente SUBSTITUI o plano; bloqueada durante execução.',
+    parameters: {
+      type: 'object',
+      properties: {
+        request: {
+          type: 'string',
+          description: 'O pedido original do usuário resumido em 1 frase (vai no cabeçalho do plano)',
+        },
+        steps: {
+          type: 'array',
+          description: 'Passos numerados na ordem de execução (1-12)',
+          items: {
+            type: 'object',
+            properties: {
+              action: { type: 'string', description: 'O que será feito, em 1 frase' },
+              tool: { type: 'string', description: 'Nome EXATO de uma tool deste catálogo' },
+              target: { type: 'string', description: 'Alvo: quais clipes/intervalos/faixas' },
+              done_criterion: { type: 'string', description: 'Critério de pronto OBSERVÁVEL na timeline' },
+              params: { type: 'object', description: 'Parâmetros sugeridos da chamada (âncora de aprovação)' },
+            },
+            required: ['action', 'tool', 'done_criterion'],
+          },
+        },
+      },
+      required: ['request', 'steps'],
+    },
+  },
 ];
