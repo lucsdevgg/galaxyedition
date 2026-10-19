@@ -19,6 +19,9 @@ import { subAgentRouter } from './subAgentRouter';
 import { SubAgentRole, AgentChatMessage } from './types';
 // [t23/P0] estado real estruturado por turno (timeline, mídia, worklog, playhead)
 import { buildProjectContext, estimateTokens } from './projectContextBuilder';
+// [t24/P0] PLAN MODE — a máquina de estados: blocos de prompt por fase,
+// orçamento de execução (EX 2) e parada honesta em passo falho (J5).
+import { planMode } from './planMode';
 
 /* ------------------------------------------------------------------ */
 /* Prompts de papel dos sub-agentes                                    */
@@ -176,7 +179,11 @@ export class AgentRuntime {
         ? `${systemPrompt}\n\n## Skills ativadas para esta tarefa (siga rigorosamente)\n${skillBlock}`
         : systemPrompt;
       // [t23] contexto por ÚLTIMO: recência máxima no fim do system prompt
-      const fullSystem = `${withSkills}\n\n${projectContext.block}`;
+      const withContext = `${withSkills}\n\n${projectContext.block}`;
+      // [t24/P0] PLAN MODE por último de todos: a fase corrente da máquina
+      // de estados é a diretiva MAIS operacional do turno (read-only em
+      // planning/proposed; execução contra o plano em executing).
+      const fullSystem = `${withContext}\n\n${planMode.promptBlock()}`;
 
       const tools: ChatToolDef[] = GALAXYCUT_AI_TOOLS.map((t) => ({
         name: t.name,
@@ -188,13 +195,23 @@ export class AgentRuntime {
       // pediu confirmação) e a resposta parece uma aprovação, marcamos isso
       // explicitamente para o modelo reexecutar a ferramenta com confirmed: true.
       let finalUserText = userText;
-      const lastAgentMsg = history.length ? history[history.length - 1].text : '';
-      const gatePending = /confirmed: ?true|gate_key|Aguardo sua (confirmação|resposta)|Podemos prosseguir/i.test(lastAgentMsg);
-      if (gatePending && looksLikeApproval(userText)) {
-        approveRecentGates(); // o usuário aprovou: destrava a operação bloqueada
+      // [t24] plano pendente + resposta afirmativa = APROVAÇÃO DO PLANO (o
+      // botão Aprovar do card faz o mesmo por outro caminho — a UI dispara o
+      // turno pós-aprovação; aqui é a via digitada, mesma gramática do gate).
+      if (planMode.phase() === 'proposed' && looksLikeApproval(userText)) {
+        planMode.approve();
         finalUserText =
           userText +
-          '\n\n[APROVAÇÃO REGISTRADA: o usuário aprovou a operação que estava aguardando confirmação. Reexecute agora a ferramenta bloqueada com os MESMOS parâmetros + confirmed: true, sem perguntar de novo.]';
+          '\n\n[APROVAÇÃO DO PLANO REGISTRADA: o usuário aprovou o plano pendente. Execute agora os passos 1..N NA ORDEM: para cada passo, chame a ferramenta do passo com os parâmetros aprovados; o snapshot antes de cada mutação é automático; ferramenta fora do passo corrente exige deviation_reason; se um passo falhar, PARE com erro honesto. Ao concluir todos, reporte o resultado final.]';
+      } else {
+        const lastAgentMsg = history.length ? history[history.length - 1].text : '';
+        const gatePending = /confirmed: ?true|gate_key|Aguardo sua (confirmação|resposta)|Podemos prosseguir/i.test(lastAgentMsg);
+        if (gatePending && looksLikeApproval(userText)) {
+          approveRecentGates(); // o usuário aprovou: destrava a operação bloqueada
+          finalUserText =
+            userText +
+            '\n\n[APROVAÇÃO REGISTRADA: o usuário aprovou a operação que estava aguardando confirmação. Reexecute agora a ferramenta bloqueada com os MESMOS parâmetros + confirmed: true, sem perguntar de novo.]';
+        }
       }
 
       const messages: ChatMessageIn[] = [
@@ -216,7 +233,12 @@ export class AgentRuntime {
 
       this.events.onThinkingStep('Analisando o pedido e consultando skills relevantes…');
 
-      for (let iteration = 0; iteration < MAX_TOOL_ITERATIONS; iteration++) {
+      // [t24/EX 2] orçamento de iterações: trabalho aprovado é trabalho
+      // legítimo — o teto sobe quando há plano em execução, e o fim de
+      // orçamento vira parada honesta retomável (nunca truncagem silenciosa).
+      const iterationBudget = planMode.executionBudget(MAX_TOOL_ITERATIONS);
+
+      for (let iteration = 0; iteration < iterationBudget; iteration++) {
         if (signal.aborted) return;
 
         // [t11/P0] watchdog de chamada LLM: 3ª camada de defesa contra o
@@ -287,13 +309,30 @@ export class AgentRuntime {
           });
 
           messages.push({ role: 'tool', toolCallId: call.id, content: resultText });
+
+          // [t24/J5] passo do plano FALHOU → o turno PARA com erro honesto
+          // (nada de "improvisar por cima"); os passos já aplicados ficam e o
+          // plano segue retomável no turno seguinte.
+          const fatal = planMode.consumeFatalFailure();
+          if (fatal) {
+            this.emitFinal(fatal);
+            return;
+          }
         }
 
-        this.events.onThinkingStep(`Ferramentas executadas (${iteration + 1}/${MAX_TOOL_ITERATIONS}). Avaliando próximos passos…`);
+        this.events.onThinkingStep(`Ferramentas executadas (${iteration + 1}/${iterationBudget}). Avaliando próximos passos…`);
       }
 
+      // [t24/EX 2] fim de orçamento com plano em andamento = parada honesta
+      // e retomável (J5) — não a mensagem genérica de antes.
+      if (planMode.phase() === 'executing') {
+        this.emitFinal(
+          `Limite de iterações do turno atingido com o plano em andamento: ${planMode.progressLine()}. O que já foi aplicado está na timeline e o plano retoma no próximo turno — é só pedir para continuar.`
+        );
+        return;
+      }
       this.emitFinal(
-        'Parei após ' + MAX_TOOL_ITERATIONS + ' rodadas de ferramentas por segurança. A edição parcial está aplicada — posso continuar a partir daqui se você quiser.'
+        'Parei após ' + iterationBudget + ' rodadas de ferramentas por segurança. A edição parcial está aplicada — posso continuar a partir daqui se você quiser.'
       );
     } catch (e: any) {
       if (e?.name === 'AbortError') return;

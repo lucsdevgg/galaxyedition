@@ -18,6 +18,9 @@ import { worklogManager } from './worklogManager';
 import { GALAXYCUT_AI_TOOLS } from './toolsRegistry';
 import { subAgentRouter } from './subAgentRouter';
 import { SubAgentRole } from './types';
+// [t24/P0] PLAN MODE — read-only no NÍVEL DA TOOL: mutantes bloqueadas
+// fora de plano aprovado; desvio exige justificativa (EX 3 da diretriz).
+import { planMode } from './planMode';
 import {
   LauncherMediaItem,
   analyzeSilences,
@@ -180,8 +183,39 @@ export function createToolExecutor(ctx: ToolExecutionContext): ToolExecutor {
 
     ctx.log(`> ${toolName} ${JSON.stringify(params).slice(0, 160)}`);
 
+    // [t24/P0] PLAN MODE — o gate da máquina de estados, NO NÍVEL DA TOOL:
+    // mutantes bloqueadas em planning/proposed (read-only de verdade, não
+    // sugestão de prompt); em executing, passo corrente liberado e desvio
+    // exige deviation_reason (EX 3). Leitura/análise/diálogo: livres (EX 1).
+    const planGate = planMode.checkToolGate(toolName, params);
+    if (planGate) return planGate;
+
+    // [t24] execução contra plano: snapshot automático ANTES de cada mutação
+    // (o insumo J7 da reversão parcial do t25 nasce aqui, por passo) e
+    // registro do desvio quando houver. Fora de execução aprovada → null.
+    const mutationInfo = planMode.notifyMutationStart(toolName, params);
+    if (mutationInfo) {
+      const snapId = worklogManager.saveSnapshot(mutationInfo.snapshotName, ctx.getClips());
+      ctx.log(`[plano] snapshot ${snapId} salvo antes do passo${mutationInfo.deviation ? ' (desvio registrado)' : ''}`);
+    }
+
     try {
-      switch (toolName) {
+      const result = await dispatchTool(ctx, toolName, params);
+      // [t24] fecha o passo do plano (feito/desviado/falhou) — a falha vira
+      // parada honesta J5 no runtime via consumeFatalFailure().
+      planMode.notifyMutationResult(toolName, result.ok, result.summary);
+      return result;
+    } catch (e: any) {
+      const summary = `Erro ao executar ${toolName}: ${e?.message || e}`;
+      planMode.notifyMutationResult(toolName, false, summary);
+      return { ok: false, summary };
+    }
+  };
+}
+
+/** [t24] O switch original de despacho — puro, sem noção de plano. */
+async function dispatchTool(ctx: ToolExecutionContext, toolName: string, params: Record<string, any>): Promise<ToolExecutionResult> {
+  switch (toolName) {
         /* ---------------- Timeline: decupagem ---------------- */
         case 'timeline_split_clip':
           return splitClip(ctx, params);
@@ -300,6 +334,12 @@ export function createToolExecutor(ctx: ToolExecutionContext): ToolExecutor {
           });
 
         /* ---------------- Sessão ---------------- */
+        case 'plan_propose':
+          // [t24/P0] a máquina começa aqui: valida contra o registry,
+          // escreve o roughPlan vivo (plan.md da aba Memória) e trava o
+          // turno no gate Aprovar/Editar/Rejeitar (card renderizado pela UI
+          // via subscribe no planMode).
+          return planMode.propose(params);
         case 'session_ask_clarification':
           ctx.askClarification({
             question: params.question || 'Pode detalhar?',
@@ -329,10 +369,6 @@ export function createToolExecutor(ctx: ToolExecutionContext): ToolExecutor {
         default:
           return { ok: false, summary: `Ferramenta ${toolName} reconhecida, mas sem implementação neste ambiente.` };
       }
-    } catch (e: any) {
-      return { ok: false, summary: `Erro ao executar ${toolName}: ${e?.message || e}` };
-    }
-  };
 }
 
 /* ------------------------------------------------------------------ */
@@ -464,7 +500,30 @@ async function removeSilences(ctx: ToolExecutionContext, params: Record<string, 
   // mutação destrutiva abrangente exige confirmação explícita
   if (removedPct > 20 && params.confirmed !== true) {
     const gk = gateKeyOf('timeline_remove_silences', params);
-    if (isGateApproved(gk, 'timeline_remove_silences')) {
+    // [t24/COND 2] o plano aprovado satisfaz o gate — ancorado nos
+    // parâmetros E na estimativa aprovadas; divergência material RE-ARMA
+    // (plano aprovado não é cheque em branco de parâmetro).
+    const planGate = planMode.consumesPlanGate(
+      'timeline_remove_silences',
+      {
+        threshold_db: Number(params.threshold_db ?? -32),
+        min_silence_duration: Number(params.min_silence_duration ?? 0.35),
+        padding_ms: Number(params.padding_ms ?? 80),
+      },
+      removedPct
+    );
+    if (planGate.ok) {
+      ctx.log(`gate satisfeito pelo plano aprovado (passo ${planGate.stepN}) — remoção real ${removedPct.toFixed(0)}%`);
+      worklogManager.logDecision(
+        'timeline_remove_silences',
+        `gate broad-mutation satisfeito pelo plano aprovado (passo ${planGate.stepN}); remoção real ${removedPct.toFixed(0)}%${Number.isFinite(Number(planGate.approvedPct)) ? ` (estimativa aprovada ~${planGate.approvedPct}%)` : ''}`
+      );
+    } else if (planGate.reason === 'divergence') {
+      return {
+        ok: false,
+        summary: `RE-ARMADO — divergência material do que foi aprovado no plano: a estimativa aprovada era ~${planGate.approvedPct ?? '?'}%, a análise real encontrou ${removedPct.toFixed(0)}% (${removedSec.toFixed(1)}s de ${analysis.durationSec.toFixed(1)}s). O gate volta a exigir confirmação explícita: pergunte ao usuário com session_ask_clarification (gate_key: "${gk}") e, no SIM, reexecute com confirmed: true — ou re-proponha o plano com a estimativa corrigida.`,
+      };
+    } else if (isGateApproved(gk, 'timeline_remove_silences')) {
       ctx.log('confirmação prévia do usuário aplicada (gate)');
     } else {
       rememberGate('timeline_remove_silences');
@@ -565,7 +624,21 @@ function applySpeed(ctx: ToolExecutionContext, params: Record<string, any>): Too
 
   if (isWholeTrack && params.confirmed !== true) {
     const gk = gateKeyOf('timeline_apply_speed_ramping', { speed });
-    if (isGateApproved(gk, 'timeline_apply_speed_ramping')) {
+    // [t24/COND 2] mesma ancoragem para o speed na track inteira:
+    // aprovado 1,5× e chamada real 2,2× → gate RE-ARMADO.
+    const planGate = planMode.consumesPlanGate('timeline_apply_speed_ramping', { speed }, speed);
+    if (planGate.ok) {
+      ctx.log(`gate satisfeito pelo plano aprovado (passo ${planGate.stepN}) — ${speed}x na track inteira`);
+      worklogManager.logDecision(
+        'timeline_apply_speed_ramping',
+        `gate broad-mutation satisfeito pelo plano aprovado (passo ${planGate.stepN}); ${speed}x na track inteira`
+      );
+    } else if (planGate.reason === 'divergence') {
+      return {
+        ok: false,
+        summary: `RE-ARMADO — divergência material do que foi aprovado no plano: speed aprovado ${planGate.approvedSpeed}x, chamada real ${speed}x em TODOS os ${target.length} clipe(s). O gate volta a exigir confirmação explícita: pergunte com session_ask_clarification (gate_key: "${gk}") e, no SIM, reexecute com confirmed: true — ou re-proponha o plano com o valor corrigido.`,
+      };
+    } else if (isGateApproved(gk, 'timeline_apply_speed_ramping')) {
       ctx.log('confirmação prévia do usuário aplicada (gate)');
     } else {
       rememberGate('timeline_apply_speed_ramping');
