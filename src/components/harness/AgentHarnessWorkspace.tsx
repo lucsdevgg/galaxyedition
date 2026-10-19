@@ -646,10 +646,11 @@ export function AgentHarnessWorkspace({
         }}
       />
 
+      {/* [t29] timelineDurationSec MORREU — prop declarada e ignorada (API morta);
+          o export real lê a duração do motor (exporter → store). */}
       <ExportHubModal
         isOpen={isExportOpen}
         onClose={() => setIsExportOpen(false)}
-        timelineDurationSec={totalDurationSec}
       />
 
       <StyleDnaStudioModal
