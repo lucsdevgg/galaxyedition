@@ -1,8 +1,14 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { VideoExportPresetConfig } from '@/lib/agent/types';
 import { X, Download, FolderOpen, FileText, Film } from 'lucide-react';
+import { toast } from 'sonner';
+// [t29] motor REAL: mapeamento honesto + exporter + delivery — o teatro morreu
+import { mapExportPreset } from '@/lib/editor/exportPresetMap';
+import { canExport, exportVideo, exportWav } from '@/lib/editor/exporter';
+import type { ExportProgress } from '@/lib/editor/exporter';
+import { deliverExport } from '@/lib/editor/desktop';
 
 interface ExportHubModalProps {
   isOpen: boolean;
@@ -24,27 +30,115 @@ export function ExportHubModal({ isOpen, onClose, onStartExport, timelineDuratio
   });
 
   const [isExporting, setIsExporting] = useState(false);
-  const [exportProgress, setExportProgress] = useState(0);
+  // [t29] fase REAL do export — máquina de estados honesta (nenhum número inventado)
+  type ExportPhase = 'idle' | 'preparing' | 'rendering' | 'finishing' | 'done' | 'unsupported' | 'empty' | 'error';
+  const [phase, setPhase] = useState<ExportPhase>('idle');
+  const [progress, setProgress] = useState(0); // 0..1 — sempre do onProgress do motor
+  const [stageInfo, setStageInfo] = useState<{ frame?: number; frames?: number; etaSec?: number; speed?: number } | null>(null);
+  const [exportKind, setExportKind] = useState<'video' | 'audio' | null>(null);
+  const [failTitle, setFailTitle] = useState('');
+  const [failMsg, setFailMsg] = useState('');
+  const [donePath, setDonePath] = useState<string | null>(null);
+  const cancelRef = useRef({ cancelled: false });
 
   if (!isOpen) return null;
 
+  /** troca a extensão do nome pela REAL do formato exportado (mp4/webm/mkv/wav). */
+  const withRealExt = (name: string, ext: string): string => {
+    const clean = name.trim() || `galaxycut_export.${ext}`;
+    return /\.[a-z0-9]{2,4}$/i.test(clean) ? clean.replace(/\.[a-z0-9]{2,4}$/i, `.${ext}`) : `${clean}.${ext}`;
+  };
+
+  // [t29] O EXPORT DE VERDADE: mapeia preset → opções reais, roda o motor com
+  // onProgress (prepare/render/finish) e entrega via deliverExport. O loop
+  // "Simulate rendering stream" (setTimeout 250ms fingindo 15→100%) MORREU.
   const handleExportNow = async () => {
+    // 1. mapeamento honesto — o que o pipeline não faz volta com motivo (J11)
+    const mapped = mapExportPreset({
+      resolution: settings.resolution,
+      fps: settings.fps,
+      codec: settings.codec,
+      bitrateMbps: settings.bitrateMbps,
+    });
+    if (!mapped.supported) {
+      setPhase('unsupported');
+      setFailTitle('Configuração fora do pipeline real');
+      setFailMsg(mapped.motivo);
+      return;
+    }
+    if (!canExport()) {
+      setPhase('error');
+      setFailTitle('Navegador sem codecs de exportação');
+      setFailMsg('canExport() = falso: este navegador não expõe formatos de gravação utilizáveis — nada será exportado.');
+      return;
+    }
+
+    // 2. liga a máquina REAL
+    cancelRef.current = { cancelled: false };
     setIsExporting(true);
-    setExportProgress(5);
+    setExportKind(mapped.kind);
+    setPhase('preparing');
+    setProgress(0);
+    setStageInfo(null);
+    setDonePath(null);
+    const onProg: ExportProgress = (p, info) => {
+      setProgress(p);
+      if (info?.stage === 'render') {
+        setPhase('rendering');
+        setStageInfo({ frame: info.frame, frames: info.frames, etaSec: info.etaSec, speed: info.speed });
+      } else if (info?.stage === 'finish') {
+        setPhase('finishing');
+        setStageInfo(null);
+      } else {
+        setPhase('preparing');
+      }
+    };
 
-    // Simulate rendering stream
-    for (let p = 15; p <= 100; p += 15) {
-      await new Promise((r) => setTimeout(r, 250));
-      setExportProgress(Math.min(p, 100));
-    }
+    try {
+      const out =
+        mapped.kind === 'audio'
+          ? await exportWav((p) => setProgress(p))
+          : await exportVideo(
+              { shortSide: mapped.shortSide, fps: mapped.fps, bitrate: mapped.bitrate, format: mapped.format, includeAudio: true, cancel: cancelRef.current },
+              onProg
+            );
 
-    if (onStartExport) {
-      onStartExport(settings);
-    }
-    setTimeout(() => {
+      // 3. entrega REAL: desktop salva (diálogo nativo) e abre a pasta; web baixa
+      const finalName = withRealExt(settings.filename, mapped.kind === 'audio' ? 'wav' : mapped.format);
+      const savedPath = await deliverExport(out.blob, finalName);
+      setProgress(1);
+      setPhase('done');
+      setDonePath(savedPath);
+      toast.success(savedPath ? 'Export salvo' : 'Download iniciado', {
+        description: savedPath ? savedPath : finalName,
+      });
+    } catch (e) {
+      const msg = String((e as Error)?.message ?? e);
+      if (msg.includes('cancel')) {
+        toast.info('Exportação cancelada — nada foi gravado.');
+        setPhase('idle');
+        return;
+      }
+      if (msg.includes('Timeline vazia')) {
+        setPhase('empty');
+        setFailTitle('Nada para exportar — timeline do motor vazia');
+        setFailMsg(
+          `${msg} O motor renderiza a timeline do PROJETO; a timeline desta superfície ainda não flui para ele (ponte mapeada e reportada na t29 — integração pendente no quadro).`
+        );
+      } else {
+        setPhase('error');
+        setFailTitle('Falha real na exportação');
+        setFailMsg(msg);
+      }
+      toast.error(failTitle, { description: msg });
+    } finally {
       setIsExporting(false);
-      onClose();
-    }, 600);
+    }
+  };
+
+  // [t29] cancelamento REAL (v7.3 do exporter): só o pipeline de vídeo o suporta
+  const handleCancel = () => {
+    cancelRef.current.cancelled = true;
   };
 
   return (
@@ -192,19 +286,63 @@ export function ExportHubModal({ isOpen, onClose, onStartExport, timelineDuratio
             </div>
           </div>
 
-          {/* Export Progress Bar */}
+          {/* [t29] Progresso REAL — eventos do motor; indeterminado honesto antes do 1º evento */}
           {isExporting && (
             <div className="space-y-2 p-4 rounded-xl bg-[var(--acc-soft)] border border-[var(--acc-border)]">
               <div className="flex justify-between font-medium text-[var(--acc-text)] text-xs">
-                <span>Renderizando vídeo…</span>
-                <span>{exportProgress}%</span>
+                <span>
+                  {phase === 'rendering' ? 'Renderizando vídeo…' : phase === 'finishing' ? 'Finalizando (mux)…' : 'Preparando render…'}
+                </span>
+                {/* antes do primeiro evento do motor: sem número — nunca % inventado */}
+                <span>{phase === 'preparing' && progress === 0 ? '—' : `${Math.round(progress * 100)}%`}</span>
               </div>
               <div className="w-full h-2 rounded-full bg-[#dbe7fe] overflow-hidden">
-                <div
-                  className="h-full bg-[#4d6bfe] transition-all duration-200"
-                  style={{ width: `${exportProgress}%` }}
-                />
+                {phase === 'preparing' && progress === 0 ? (
+                  <div className="h-full w-1/3 bg-[#4d6bfe] animate-pulse" />
+                ) : (
+                  <div className="h-full bg-[#4d6bfe] transition-all duration-200" style={{ width: `${Math.round(progress * 100)}%` }} />
+                )}
               </div>
+              {stageInfo && (
+                <div className="text-[10px] font-mono text-[var(--t2)]">
+                  quadro {stageInfo.frame ?? '—'}/{stageInfo.frames ?? '—'}
+                  {typeof stageInfo.etaSec === 'number' ? ` · ETA ${stageInfo.etaSec}s` : ''}
+                  {typeof stageInfo.speed === 'number' ? ` · ${stageInfo.speed}x tempo real` : ''}
+                </div>
+              )}
+              <p className="text-[10px] text-[var(--t2)]">Progresso do motor de exportação (exporter.ts) — nada disto é simulado.</p>
+              {exportKind === 'video' && (
+                <button
+                  onClick={handleCancel}
+                  className="px-3 py-1.5 rounded-lg bg-[var(--s0)] hover:bg-[var(--s2)] border border-[var(--b1)] text-[var(--t1)] text-xs font-medium transition-colors"
+                >
+                  Cancelar exportação
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* [t29] Concluído REAL — caminho/entrega de verdade */}
+          {!isExporting && phase === 'done' && (
+            <div className="space-y-1.5 p-4 rounded-xl bg-[var(--acc-soft)] border border-[var(--acc-border)]">
+              <div className="font-semibold text-xs text-[var(--acc-text)]">Export concluído</div>
+              <div className="text-[11px] font-mono text-[var(--t2)] break-all">
+                {donePath ? donePath : 'Enviado para a pasta de downloads do navegador.'}
+              </div>
+            </div>
+          )}
+
+          {/* [t29] Honest-fail J11 — resposta honesta, nunca "✅" falso */}
+          {!isExporting && (phase === 'unsupported' || phase === 'empty' || phase === 'error') && (
+            <div className="space-y-2 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700">
+              <div className="font-semibold text-xs">{failTitle}</div>
+              <div className="text-[11px] leading-relaxed">{failMsg}</div>
+              <button
+                onClick={() => setPhase('idle')}
+                className="px-3 py-1.5 rounded-lg bg-white hover:bg-red-50 border border-red-200 text-red-700 text-xs font-medium transition-colors"
+              >
+                Entendi
+              </button>
             </div>
           )}
         </div>
