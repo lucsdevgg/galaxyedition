@@ -50,7 +50,8 @@ export type StepState =
   | 'done'       /* executado com sucesso */
   | 'done_deviation' /* executado, mas fora da ordem (desvio justificado) */
   | 'failed'     /* falhou — retomável (J5: parada honesta, nunca silêncio) */
-  | 'skipped';   /* não executado (ex.: rejeitado pelo usuário na edição) */
+  | 'skipped'    /* não executado (ex.: rejeitado pelo usuário na edição) */
+  | 'reverted';  /* [t25] executou e foi DESFEITO pelo usuário (J6/J7) */
 
 export interface PlanStep {
   n: number;
@@ -63,6 +64,11 @@ export interface PlanStep {
   /** nota do estado: motivo do desvio, resumo da falha… */
   stateNote?: string;
   updatedAt?: number;
+  /** [t25/J7] snapshot do MOMENTO ANTES deste passo executar — o "desfazer"
+   *  por passo ancora aqui (anexado pelo executor no saveSnapshot). */
+  snapshotId?: string;
+  /** [t25] quando o passo foi revertido pelo usuário (narrativa J6/J7). */
+  revertedAt?: number;
 }
 
 export type PlanStatus = 'proposed' | 'approved' | 'executing' | 'done' | 'rejected';
@@ -637,6 +643,194 @@ export class PlanModeController {
     return Math.max(base, this.plan.steps.length * 3 + 8);
   }
 
+  /* ---------------- [t25] REVERTER TURNO / REVERTER PASSO (J6-J7) ----- */
+
+  /**
+   * [t25/J7] O executor anexa ao passo o snapshot que fotografou o momento
+   * ANTES da mutação dele — o passo executado CARREGA seu "desfazer"
+   * (requisito literal da spec J7: "cada passo executado carrega seu desfazer").
+   */
+  attachStepSnapshot(stepN: number | null, snapId: string): void {
+    if (stepN === null || !this.plan) return;
+    const step = this.plan.steps.find((s) => s.n === stepN);
+    if (!step) return;
+    step.snapshotId = snapId;
+    this.persist(); // dado interno — sem notify (a UI não renderiza snapshotId)
+  }
+
+  /**
+   * [t25/J7] Valida o revert do passo (SEM executar nada): só passo
+   * EXECUTADO com snapshot anexado tem desfazer; devolve a cascata para o
+   * aviso honesto ("o que veio depois também volta").
+   */
+  getStepSnapshot(stepN: number): { ok: boolean; summary: string; snapshotId?: string; cascade?: number[] } {
+    if (!this.plan) return { ok: false, summary: 'Não há plano ativo — nada a reverter.' };
+    const step = this.plan.steps.find((s) => s.n === stepN);
+    if (!step) return { ok: false, summary: `Passo ${stepN} não existe neste plano.` };
+    if (step.state !== 'done' && step.state !== 'done_deviation') {
+      return {
+        ok: false,
+        summary: `Passo ${stepN} não pode ser revertido — só passo EXECUTADO tem desfazer (estado atual: ${step.state}). Nada foi alterado.`,
+      };
+    }
+    if (!step.snapshotId) {
+      return {
+        ok: false,
+        summary: `Passo ${stepN} executou sem snapshot anexado (sessão antiga?) — não há ponto de retorno confiável. Nada foi alterado.`,
+      };
+    }
+    const cascade = this.plan.steps
+      .filter((s) => s.n >= stepN && (s.state === 'done' || s.state === 'done_deviation'))
+      .map((s) => s.n);
+    return {
+      ok: true,
+      snapshotId: step.snapshotId,
+      cascade,
+      summary: `Snapshot pré-passo ${stepN} disponível — voltam junto: passos ${cascade.join(', ')}.`,
+    };
+  }
+
+  /**
+   * [t25/J7] Confirma o revert do passo: marca N..fim dos EXECUTADOS como
+   * 'reverted' (d2 — o snapshot é de um MOMENTO; restaurar desfez tudo que
+   * veio depois) e narra no worklog. O plano NÃO reabre execução: um pedido
+   * novo re-propõe pelo caminho J3 já provado.
+   */
+  markStepsRevertedFrom(stepN: number, motivo?: string): { ok: boolean; summary: string; count: number } {
+    if (!this.plan) return { ok: false, summary: 'Não há plano ativo.', count: 0 };
+    const targets = this.plan.steps.filter(
+      (s) => s.n >= stepN && (s.state === 'done' || s.state === 'done_deviation')
+    );
+    if (targets.length === 0) {
+      return { ok: false, summary: `Nenhum passo executado a partir do ${stepN} — nada marcado.`, count: 0 };
+    }
+    const now = Date.now();
+    for (const s of targets) {
+      s.state = 'reverted';
+      s.revertedAt = now;
+      s.updatedAt = now;
+      if (s.stateNote?.startsWith('desvio:')) s.stateNote = undefined;
+    }
+    const m = (motivo || '').trim();
+    worklogManager.logDecision(
+      'plan_step_reverted',
+      `passo ${stepN} revertido pelo usuário${m ? ` — ${m}` : ''}; voltaram junto: passos ${targets
+        .map((s) => s.n)
+        .join(', ')} (o snapshot é de um momento — restaurar desfez o que veio depois)`
+    );
+    worklogManager.updateRoughPlan(renderPlanMarkdown(this.plan));
+    this.persist();
+    this.notify();
+    return {
+      ok: true,
+      count: targets.length,
+      summary: `Passo ${stepN} revertido — ${targets.length} passo(s) voltaram junto.`,
+    };
+  }
+
+  /**
+   * [t25/J6] Turno revertido: marca como revertidos os passos EXECUTADOS
+   * DURANTE aquele turno (updatedAt >= início dele) — sem isso o PlanCard
+   * diria "done" com a timeline desfeita (mentira por omissão). Passos de
+   * turnos ANTERIORES ficam done (os efeitos deles estão no snapshot
+   * pré-turno que acabou de ser restaurado).
+   */
+  markStepsRevertedSince(sinceMs: number, motivo: string): number {
+    if (!this.plan) return 0;
+    const targets = this.plan.steps.filter(
+      (s) =>
+        (s.state === 'done' || s.state === 'done_deviation') &&
+        (s.updatedAt ?? 0) >= sinceMs - 1
+    );
+    const now = Date.now();
+    for (const s of targets) {
+      s.state = 'reverted';
+      s.revertedAt = now;
+      s.updatedAt = now;
+      if (s.stateNote?.startsWith('desvio:')) s.stateNote = undefined;
+    }
+    if (targets.length > 0) {
+      worklogManager.logDecision(
+        'plan_turn_reverted',
+        `${motivo}; efeitos desfeitos dos passos ${targets.map((s) => s.n).join(', ')}`
+      );
+      worklogManager.updateRoughPlan(renderPlanMarkdown(this.plan));
+      this.persist();
+      this.notify();
+    }
+    return targets.length;
+  }
+
+  /**
+   * [t25/J6] REVERTER O TURNO INTEIRO — validação → restauro → marcação →
+   * narração, nesta ordem: snapshot ausente/corrompido = erro honesto SEM
+   * restauração vazia (EX 3). `restore` é o ctx.setClips (o mesmo caminho
+   * do rollbackSnapshot — restauração determinística, lista completa).
+   */
+  revertTurn(
+    snapshotId: string,
+    turnStartedAt: number,
+    restore: (clips: unknown[]) => void
+  ): { ok: boolean; summary: string; chip?: string } {
+    const data = worklogManager.getSnapshotData(snapshotId);
+    if (!data || !Array.isArray(data)) {
+      return {
+        ok: false,
+        summary: `Snapshot do turno (${snapshotId}) não encontrado ou corrompido — NADA foi restaurado, a timeline segue como está.`,
+      };
+    }
+    restore(data);
+    const undone = this.markStepsRevertedSince(
+      turnStartedAt,
+      `turno revertido pelo usuário (restaurado ao snapshot pré-turno ${snapshotId})`
+    );
+    worklogManager.logDecision(
+      'turno_revertido',
+      `timeline restaurada ao estado PRÉ-TURNO (snapshot ${snapshotId}, ${data.length} clipes)${
+        undone > 0 ? `; efeitos desfeitos de ${undone} passo(s) do plano` : ''
+      } — a reversão também é real e narrada (J6)`
+    );
+    return {
+      ok: true,
+      summary: `Timeline restaurada (${data.length} clipes) ao estado de antes do turno.`,
+      chip: `Turno revertido — timeline no estado de antes do pedido (${data.length} clipes)`,
+    };
+  }
+
+  /**
+   * [t25/J7] REVERTER SÓ ESTE PASSO — o cenário que transforma "confio" em
+   * "brinco" (spec J7): restaura o momento pré-passo preservando os
+   * anteriores, com a cascata anunciada no card e narrada no worklog.
+   * Falha honesta idem revertTurn (EX 3).
+   */
+  revertStepByUser(
+    stepN: number,
+    restore: (clips: unknown[]) => void,
+    motivo?: string
+  ): { ok: boolean; summary: string; chip?: string } {
+    const check = this.getStepSnapshot(stepN);
+    if (check.ok !== true || !check.snapshotId) {
+      return { ok: false, summary: check.summary };
+    }
+    const data = worklogManager.getSnapshotData(check.snapshotId);
+    if (!data || !Array.isArray(data)) {
+      return {
+        ok: false,
+        summary: `Snapshot do passo ${stepN} (${check.snapshotId}) não encontrado ou corrompido — NADA foi restaurado, a timeline segue como está.`,
+      };
+    }
+    restore(data);
+    const mark = this.markStepsRevertedFrom(stepN, motivo);
+    if (mark.ok !== true) {
+      return { ok: false, summary: mark.summary };
+    }
+    return {
+      ok: true,
+      summary: mark.summary,
+      chip: `Passo ${stepN} revertido — ${mark.count} passo(s) voltaram junto (o snapshot é de um momento: o que veio depois também voltou)`,
+    };
+  }
+
   /* ---------------- bloco de prompt por fase (C) ---------------- */
 
   /**
@@ -743,6 +937,7 @@ export function renderPlanMarkdown(plan: AgentPlan): string {
     else if (s.state === 'done_deviation') lines.push(`   ✓ feito (por desvio) — ${s.stateNote || ''}`);
     else if (s.state === 'failed') lines.push(`   ✗ falhou: ${s.stateNote || ''} — retomável`);
     else if (s.state === 'skipped') lines.push(`   — pulado`);
+    else if (s.state === 'reverted') lines.push(`   ↩ revertido pelo usuário ${hhmm(s.revertedAt)} — desfeito junto com o que veio depois`);
   }
 
   const done = plan.steps.filter((s) => s.state === 'done' || s.state === 'done_deviation').length;

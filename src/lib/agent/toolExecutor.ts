@@ -198,6 +198,9 @@ export function createToolExecutor(ctx: ToolExecutionContext): ToolExecutor {
     const mutationInfo = planMode.notifyMutationStart(toolName, params);
     if (mutationInfo) {
       const snapId = worklogManager.saveSnapshot(mutationInfo.snapshotName, ctx.getClips());
+      // [t25/J7] o passo que mutou CARREGA seu próprio "desfazer" — o
+      // PlanCard oferta o revert por passo a partir deste anexo.
+      planMode.attachStepSnapshot(mutationInfo.stepN, snapId);
       ctx.log(`[plano] snapshot ${snapId} salvo antes do passo${mutationInfo.deviation ? ' (desvio registrado)' : ''}`);
     }
 

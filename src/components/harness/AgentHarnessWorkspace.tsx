@@ -16,10 +16,12 @@ import { ExportHubModal } from '@/components/agent/ExportHubModal';
 // (registry de blobs com os Files originais + snapshot no useProject) ANTES
 // do Hub abrir — o export deixa de ver uma "Timeline vazia" que nunca foi vazia.
 import { syncHarnessToEditorState, type SyncResult } from '@/lib/editor/harnessExportBridge';
+// [t25/F] wire do botão honesto-morto da Memória: o "Restaurar" da aba
+// timeline_snapshots/ acorda com restauro REAL + falha honesta (J6 "Onde ver").
+import { worklogManager } from '@/lib/agent/worklogManager';
 import { subAgentRouter } from '@/lib/agent/subAgentRouter';
 import { runSubAgentOnce } from '@/lib/agent/agentRuntime';
 import { ToolExecutionContext } from '@/lib/agent/toolExecutor';
-import { worklogManager } from '@/lib/agent/worklogManager';
 import { desktop } from '@/lib/editor/desktop';
 import { NewProjectFormData } from '@/components/setup/ProjectLauncherHub';
 import {
@@ -60,6 +62,26 @@ export function AgentHarnessWorkspace({
     terminalLineKey.current += 1;
     setTerminalLines((prev) => [...prev.slice(-200), `[agente ${new Date().toLocaleTimeString('pt-BR')}] ${line}`]);
   }, []);
+
+  // [t25/F] restauro REAL pelo painel Memória (aba timeline_snapshots/): o
+  // mesmo caminho do rollbackSnapshot — getSnapshotData → setTimelineClips,
+  // lista COMPLETA (determinístico, zero merge). Retorna booleano pro viewer:
+  // só sucesso vira "Restaurado" (nada de rótulo teatro); snapshot
+  // ausente/corrompido = erro honesto no terminal, SEM restauração vazia.
+  const handleSnapshotRestore = useCallback(
+    (snapshotId: string): boolean => {
+      const data = worklogManager.getSnapshotData(snapshotId);
+      if (!data || !Array.isArray(data)) {
+        appendTerminal(`[memória] snapshot ${snapshotId} não encontrado ou corrompido — NADA restaurado`);
+        return false;
+      }
+      setTimelineClips(data as TimelineClipItem[]);
+      worklogManager.logDecision('memory_rollback_to_snapshot', `restauração manual pelo painel Memória: ${snapshotId} (${data.length} clipes)`);
+      appendTerminal(`[memória] timeline restaurada do snapshot ${snapshotId} (${data.length} clipes)`);
+      return true;
+    },
+    [appendTerminal]
+  );
 
   // Código Remotion vindo do agente + histórico REAL de produções da sessão
   // (t13: alimentado pela ferramenta remotion_inject do agente e pelo prompt do estúdio)
@@ -583,7 +605,7 @@ export function AgentHarnessWorkspace({
                     />
                   )}
 
-                  {rightInspectorTab === 'worklogs' && <SessionWorklogViewer />}
+                  {rightInspectorTab === 'worklogs' && <SessionWorklogViewer onRollback={handleSnapshotRestore} />}
 
                   {rightInspectorTab === 'terminal' && (
                     <TerminalConsole externalLines={terminalLines} sessionKey={projectData.projectName} />
@@ -646,7 +668,7 @@ export function AgentHarnessWorkspace({
         </div>
 
         <div className={activeView === 'worklogs' ? 'h-full bg-[var(--s0)]' : 'hidden'}>
-            <SessionWorklogViewer />
+            <SessionWorklogViewer onRollback={handleSnapshotRestore} />
         </div>
 
         <div className={activeView === 'terminal' ? 'h-full bg-[var(--s0)]' : 'hidden'}>

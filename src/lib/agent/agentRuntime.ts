@@ -22,6 +22,9 @@ import { buildProjectContext, estimateTokens } from './projectContextBuilder';
 // [t24/P0] PLAN MODE — a máquina de estados: blocos de prompt por fase,
 // orçamento de execução (EX 2) e parada honesta em passo falho (J5).
 import { planMode } from './planMode';
+// [t25/P0] REVERTER TURNO — o snapshot pré-turno (J6) nasce no run():
+// worklogManager fotografando ctx.getClips() ANTES de qualquer tool.
+import { worklogManager } from './worklogManager';
 
 /* ------------------------------------------------------------------ */
 /* Prompts de papel dos sub-agentes                                    */
@@ -62,6 +65,9 @@ export interface AgentRuntimeEvents {
   onFinalMessage: (text: string) => void;
   /** erro. */
   onError: (message: string) => void;
+  /** [t25/J6] snapshot PRÉ-TURNO salvo — a UI ancora o id no turno vivo
+   *  (d1: ledger via evento, sem módulo global, sem bifurcar a máquina). */
+  onTurnSnapshot: (snapshotId: string, label: string) => void;
 }
 
 /* ------------------------------------------------------------------ */
@@ -138,6 +144,16 @@ export class AgentRuntime {
     this.userAborted = false;
     this.turnConcluded = false;
     this.abortController = new AbortController();
+
+    // [t25/J6] SNAPSHOT PRÉ-TURNO: a fotografia do estado da timeline ANTES
+    // de qualquer coisa que o turno possa fazer — a âncora do botão
+    // "Reverter turno". Sempre salvo (d3 aprovada): barato, uniforme e
+    // auditável na aba Memória; o GATE do botão é a mutação REAL do turno
+    // (contada pela UI nos eventos onToolEnd — zero coreografia).
+    const turnLabel = `turno: ${userText.slice(0, 60)}${userText.length > 60 ? '…' : ''}`;
+    const turnSnapId = worklogManager.saveSnapshot(turnLabel, this.ctx.getClips());
+    this.events.onTurnSnapshot(turnSnapId, turnLabel);
+    this.ctx.log(`[t25] snapshot pré-turno ${turnSnapId} salvo (${this.ctx.getClips().length} clipes) — âncora do "Reverter turno"`);
 
     const directorConfig = subAgentRouter.getConfig().mainDirector;
     const signal = this.abortController.signal;

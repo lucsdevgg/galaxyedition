@@ -25,6 +25,8 @@ import {
   GitBranch,
   ListChecks,
   Loader2,
+  RotateCcw,
+  X,
 } from 'lucide-react';
 import { PlanView, PlanStep } from '@/lib/agent/planMode';
 
@@ -35,6 +37,9 @@ interface PlanCardProps {
   onApprove: () => void;
   onReject: (reason?: string) => void;
   onEdit: (steps: { n: number; action: string; tool: string; target?: string; doneCriterion: string; params?: Record<string, any> }[]) => void;
+  /** [t25/J7] desfazer POR PASSO — cada passo executado carrega seu próprio
+   *  "desfazer" (requisito literal da spec J7); ausente = sem o botão. */
+  onRevertStep?: (stepN: number) => void;
 }
 
 /** COND 1 — a quantidade disparadora do gate, no rosto do passo. */
@@ -64,18 +69,24 @@ function StepStateIcon({ state }: { state: PlanStep['state'] }) {
       return <Loader2 className="w-3.5 h-3.5 text-[#4d6bfe] shrink-0 animate-spin" />;
     case 'failed':
       return <XCircle className="w-3.5 h-3.5 text-[var(--err)] shrink-0" />;
+    case 'reverted':
+      // [t25] revertido pelo usuário — desfeito junto com o que veio depois
+      return <RotateCcw className="w-3.5 h-3.5 text-amber-400 shrink-0" />;
     default:
       return <span className="w-3.5 h-3.5 rounded-full border border-[var(--b2)] shrink-0 inline-block" />;
   }
 }
 
-export function PlanCard({ view, busy, onApprove, onReject, onEdit }: PlanCardProps) {
+export function PlanCard({ view, busy, onApprove, onReject, onEdit, onRevertStep }: PlanCardProps) {
   const { plan, phase, pendingGate, progressLine } = view;
   const [editing, setEditing] = useState(false);
   const [editDraft, setEditDraft] = useState<{ action: string; tool: string; target: string; doneCriterion: string; paramsJson: string }[]>([]);
   const [editError, setEditError] = useState('');
   const [rejectMode, setRejectMode] = useState(false);
   const [rejectDraft, setRejectDraft] = useState('');
+  // [t25/EX2] confirmação do "Desfazer" em 2 cliques SEM timer/setTimeout:
+  // o 1º clique arma (o aviso de cascata fica no lugar), o 2º executa.
+  const [armedStepN, setArmedStepN] = useState<number | null>(null);
 
   const statusChip = useMemo(() => {
     if (plan.status === 'proposed') return { label: 'aguardando sua aprovação', cls: 'text-amber-300 border-amber-500/40 bg-amber-500/10' };
@@ -208,10 +219,54 @@ export function PlanCard({ view, busy, onApprove, onReject, onEdit }: PlanCardPr
                       {s.state === 'done_deviation' && s.stateNote && (
                         <div className="text-[11px] text-amber-300 mt-1 break-words">↩ {s.stateNote}</div>
                       )}
+                      {s.state === 'reverted' && (
+                        <div className="text-[11px] text-amber-400 mt-1">
+                          ↩ revertido por você — desfeito junto com o que veio depois dele
+                        </div>
+                      )}
                       {s.state === 'running' && (
                         <div className="flex items-center gap-1.5 mt-1 text-[11px] text-[#4d6bfe]">
                           <Play className="w-3 h-3" />
                           <span>executando agora…</span>
+                        </div>
+                      )}
+                      {/* [t25/J7] o DESFAZER do passo — só em passo EXECUTADO com
+                          snapshot (o card nunca oferta o que não pode entregar);
+                          aviso honesto da cascata: restaurar o momento desfez
+                          o que veio depois (d2 aprovada). 2 cliques sem timer. */}
+                      {onRevertStep && !editing && !busy && (s.state === 'done' || s.state === 'done_deviation') && s.snapshotId && (
+                        <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
+                          {armedStepN === s.n ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => { setArmedStepN(null); onRevertStep(s.n); }}
+                                className="flex items-center gap-1 px-2 py-1 rounded-md text-[10px] border border-red-500/50 bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors"
+                              >
+                                <RotateCcw className="w-3 h-3" />
+                                <span>confirmar desfazer do passo {s.n}?</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setArmedStepN(null)}
+                                className="flex items-center gap-1 px-1.5 py-1 rounded-md text-[10px] border border-[var(--b1)] bg-[var(--s0)] text-[var(--t2)] hover:bg-[var(--s2)] transition-colors"
+                              >
+                                <X className="w-3 h-3" />
+                                <span>cancelar</span>
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setArmedStepN(s.n)}
+                              title="Restaura o momento ANTES deste passo — o que veio depois também volta (passos posteriores executados voltam junto). Para re fazer, peça ao agente: um pedido novo re-propõe plano limpo."
+                              className="flex items-center gap-1 px-2 py-1 rounded-md text-[10px] border border-[var(--b1)] bg-[var(--s0)] text-[var(--t2)] hover:bg-[var(--s2)] hover:text-[var(--t1)] transition-colors"
+                            >
+                              <RotateCcw className="w-3 h-3" />
+                              <span>Desfazer</span>
+                            </button>
+                          )}
+                          <span className="text-[10px] text-[var(--t2)]">(o que veio depois volta junto)</span>
                         </div>
                       )}
                     </div>
