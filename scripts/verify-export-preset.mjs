@@ -133,6 +133,23 @@ try {
   const expl = mapExportPreset({ resolution: '1080p', fps: 30, codec: 'h264', bitrateMbps: 12 });
   assert(expl.supported === true && expl.bitrate === 12_000_000, 'explícito 12 Mbps → 12.000.000 bits/s');
 
+  /* ---------------- walk estático de honestidade ---------------- */
+  hr('WALK ESTÁTICO — padrões mortos fora do código vivo');
+  const read = (p) => fs.readFileSync(path.join(repoRoot, p), 'utf8');
+  const modal = read(path.join('src', 'components', 'agent', 'ExportHubModal.tsx'));
+  const editorShell = read(path.join('src', 'components', 'editor', 'EditorShell.tsx'));
+  const harness = read(path.join('src', 'components', 'harness', 'AgentHarnessWorkspace.tsx'));
+
+  for (const dead of ['Simulate', 'generateThumbnail', 'outputDirectory', 'onStartExport', 'timelineDurationSec', 'h265', 'prores', '120 FPS', 'value={120}', 'setExportProgress']) {
+    assert(!modal.includes(dead), `ExportHubModal.tsx sem “${dead}”`);
+  }
+  for (const marker of ['mapExportPreset', 'exportVideo', 'exportWav', 'deliverExport', 'canExport', 'animate-pulse', 'Timeline vazia', 'cancelRef']) {
+    assert(modal.includes(marker), `ExportHubModal.tsx TEM o real “${marker}”`);
+  }
+  assert(!editorShell.includes('setExportOpen') && !editorShell.includes('<ExportDialog'), 'EditorShell.tsx: montagem do ExportDialog demolida (padrão t22) e estado morto fora');
+  assert(editorShell.includes('[t29]'), 'EditorShell.tsx registra o [t29] na demolição');
+  assert(!harness.includes('timelineDurationSec={'), 'AgentHarnessWorkspace.tsx sem a prop morta timelineDurationSec');
+
   /* ---------------- resumo ---------------- */
   hr('RESUMO');
   if (failures.length) {

@@ -5,29 +5,46 @@ import { VideoExportPresetConfig } from '@/lib/agent/types';
 import { X, Download, FolderOpen, FileText, Film } from 'lucide-react';
 import { toast } from 'sonner';
 // [t29] motor REAL: mapeamento honesto + exporter + delivery — o teatro morreu
-import { mapExportPreset } from '@/lib/editor/exportPresetMap';
+import { mapExportPreset, CODEC_OPTIONS, SUPPORTED_FPS } from '@/lib/editor/exportPresetMap';
 import { canExport, exportVideo, exportWav } from '@/lib/editor/exporter';
 import type { ExportProgress } from '@/lib/editor/exporter';
-import { deliverExport } from '@/lib/editor/desktop';
+import { deliverExport, isDesktopBuild } from '@/lib/editor/desktop';
+import { useProject } from '@/lib/editor/store';
 
 interface ExportHubModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onStartExport?: (settings: VideoExportPresetConfig) => void;
-  timelineDurationSec?: number;
 }
 
-export function ExportHubModal({ isOpen, onClose, onStartExport, timelineDurationSec }: ExportHubModalProps) {
-  const [settings, setSettings] = useState<VideoExportPresetConfig>({
+/** [t29] o que a UI realmente controla — campos sem pipeline morreram:
+ *  seletor de aspecto ignorado pelo motor, campo de pasta que não alimentava
+ *  nada, checkbox de capa sem consumidor, bitrate sem controle na UI. */
+interface PresetSettings {
+  resolution: VideoExportPresetConfig['resolution'];
+  fps: VideoExportPresetConfig['fps'];
+  codec: VideoExportPresetConfig['codec'];
+  filename: string;
+}
+
+/** proporção real (W×H → rótulo aproximado) — só exibição honesta. */
+function ratioLabel(w: number, h: number): string {
+  const g = (a: number, b: number): number => (b ? g(b, a % b) : a);
+  const d = g(w, h) || 1;
+  const rw = Math.round(w / d);
+  const rh = Math.round(h / d);
+  return rw <= 32 && rh <= 32 ? `${rw}:${rh}` : `${(w / h).toFixed(2)}:1`;
+}
+
+export function ExportHubModal({ isOpen, onClose }: ExportHubModalProps) {
+  const [settings, setSettings] = useState<PresetSettings>({
     resolution: '1080p',
-    aspectRatio: '16:9',
     fps: 60,
     codec: 'h264',
-    bitrateMbps: 25,
-    outputDirectory: '/home/user/Videos/GalaxyCut_Exports',
     filename: 'video_final_galaxycut.mp4',
-    generateThumbnail: true,
   });
+
+  // [t29] aspecto REAL do projeto no motor (store) — o export deriva a saída dele
+  const projectDims = useProject((s) => s.project);
 
   const [isExporting, setIsExporting] = useState(false);
   // [t29] fase REAL do export — máquina de estados honesta (nenhum número inventado)
@@ -51,14 +68,15 @@ export function ExportHubModal({ isOpen, onClose, onStartExport, timelineDuratio
 
   // [t29] O EXPORT DE VERDADE: mapeia preset → opções reais, roda o motor com
   // onProgress (prepare/render/finish) e entrega via deliverExport. O loop
-  // "Simulate rendering stream" (setTimeout 250ms fingindo 15→100%) MORREU.
+  // FAKE de progresso (setTimeout 250ms fingindo 15→100% sem render nenhum)
+  // MORREU — barra agora só sobe com evento real do motor.
   const handleExportNow = async () => {
     // 1. mapeamento honesto — o que o pipeline não faz volta com motivo (J11)
+    // (bitrate: default honesto 25 Mbps da lib — a UI nunca expôs controle)
     const mapped = mapExportPreset({
       resolution: settings.resolution,
       fps: settings.fps,
       codec: settings.codec,
-      bitrateMbps: settings.bitrateMbps,
     });
     if (!mapped.supported) {
       setPhase('unsupported');
@@ -192,29 +210,17 @@ export function ExportHubModal({ isOpen, onClose, onStartExport, timelineDuratio
             </div>
           </div>
 
-          {/* Aspect Ratio Selector */}
+          {/* [t29] Aspecto REAL do projeto — o motor deriva a saída dele (outputSize); seletor que não alimentava nada morreu */}
           <div>
             <label className="text-xs font-medium text-[var(--t2)] mb-1.5 block">Proporção de tela</label>
-            <div className="grid grid-cols-4 gap-2">
-              {[
-                { id: '16:9', label: '16:9', desc: 'YouTube' },
-                { id: '9:16', label: '9:16', desc: 'Shorts' },
-                { id: '1:1', label: '1:1', desc: 'Feed' },
-                { id: '21:9', label: '21:9', desc: 'Cinema' },
-              ].map((asp) => (
-                <button
-                  key={asp.id}
-                  onClick={() => setSettings({ ...settings, aspectRatio: asp.id as any })}
-                  className={`p-2 rounded-lg border text-center transition-all ${
-                    settings.aspectRatio === asp.id
-                      ? 'bg-[var(--acc-soft)] border-[#4d6bfe] text-[var(--acc-text)]'
-                      : 'bg-[var(--s0)] border-[var(--b1)] text-[var(--t1)] hover:border-[var(--acc-border)]'
-                  }`}
-                >
-                  <span className="font-medium block text-[13px]">{asp.label}</span>
-                  <span className="text-[10px] text-[var(--t2)]">{asp.desc}</span>
-                </button>
-              ))}
+            <div className="p-2.5 rounded-lg bg-[var(--s1)] border border-[var(--b1)] flex items-center justify-between gap-3">
+              <div className="text-center flex-1">
+                <span className="font-medium block text-[13px] text-[var(--t1)]">{ratioLabel(projectDims.width, projectDims.height)}</span>
+                <span className="text-[10px] text-[var(--t2)] font-mono">{projectDims.width} × {projectDims.height} (projeto)</span>
+              </div>
+              <span className="text-[10px] text-[var(--t2)] max-w-[55%] text-right leading-tight">
+                A saída mantém o aspecto real do projeto — definido na criação, não aqui.
+              </span>
             </div>
           </div>
 
@@ -230,38 +236,37 @@ export function ExportHubModal({ isOpen, onClose, onStartExport, timelineDuratio
                 <option value={24}>24 FPS (Cinematográfico)</option>
                 <option value={30}>30 FPS (Padrão Web)</option>
                 <option value={60}>60 FPS (Ultra Fluido / Games)</option>
-                <option value={120}>120 FPS (Alta Taxa de Atualização)</option>
               </select>
+              {/* [t29] fps 120 morreu — o motor renderiza 24/30/60 reais; 120 nunca rodou */}
             </div>
 
             <div>
               <label className="text-xs font-medium text-[var(--t2)] mb-1.5 block">Formato e codec</label>
               <select
                 value={settings.codec}
-                onChange={(e) => setSettings({ ...settings, codec: e.target.value as any })}
+                onChange={(e) => setSettings({ ...settings, codec: e.target.value as PresetSettings['codec'] })}
                 className="w-full px-3 py-2.5 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-[var(--t1)] focus:border-[#4d6bfe] outline-none text-[13px]"
               >
-                <option value="h264">MP4 (H.264 — Universal)</option>
-                <option value="h265">MP4 / MKV (H.265 HEVC — Alta Eficiência)</option>
-                <option value="prores">Apple ProRes / MOV (Qualidade Master)</option>
-                <option value="webm">WebM (VP9 / AV1)</option>
-                <option value="audio_only">Apenas Áudio (MP3 / WAV)</option>
+                {/* [t29] catálogo da lib (UMA fonte de verdade) — não suportados
+                    ficam VISÍVEIS mas desabilitados com o motivo (J11: anunciar o limite) */}
+                {CODEC_OPTIONS.map((c) => (
+                  <option key={c.id} value={c.id} disabled={!c.supported}>
+                    {c.label}
+                    {c.supported ? '' : ' — não suportado pelo pipeline atual'}
+                  </option>
+                ))}
               </select>
+              {(() => {
+                const cur = CODEC_OPTIONS.find((c) => c.id === settings.codec);
+                return cur && !cur.supported ? (
+                  <p className="text-[10px] text-[var(--t2)] mt-1 leading-relaxed">{cur.motivo}</p>
+                ) : null;
+              })()}
             </div>
           </div>
 
-          {/* Destination Folder & File Name */}
+          {/* [t29] destino honesto: campo de pasta morto — a entrega real pergunta (desktop) ou baixa (web) */}
           <div className="space-y-3 p-4 rounded-xl bg-[var(--s1)] border border-[var(--b1)]">
-            <div>
-              <label className="text-xs text-[var(--t2)] mb-1 block flex items-center gap-1.5"><FolderOpen className="w-3.5 h-3.5" /> Pasta de destino</label>
-              <input
-                type="text"
-                value={settings.outputDirectory}
-                onChange={(e) => setSettings({ ...settings, outputDirectory: e.target.value })}
-                className="w-full px-3 py-2 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-[var(--t1)] font-mono text-xs outline-none focus:border-[#4d6bfe] transition-colors"
-              />
-            </div>
-
             <div>
               <label className="text-xs text-[var(--t2)] mb-1 block flex items-center gap-1.5"><FileText className="w-3.5 h-3.5" /> Nome do arquivo</label>
               <input
@@ -271,20 +276,16 @@ export function ExportHubModal({ isOpen, onClose, onStartExport, timelineDuratio
                 className="w-full px-3 py-2 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-[var(--t1)] font-mono text-xs outline-none focus:border-[#4d6bfe] transition-colors"
               />
             </div>
-
-            <div className="flex items-center gap-2 pt-1">
-              <input
-                type="checkbox"
-                id="thumb_gen"
-                checked={settings.generateThumbnail}
-                onChange={(e) => setSettings({ ...settings, generateThumbnail: e.target.checked })}
-                className="rounded accent-[#4d6bfe] w-4 h-4"
-              />
-              <label htmlFor="thumb_gen" className="text-[13px] text-[var(--t1)] select-none cursor-pointer">
-                Gerar capa (thumbnail) otimizada para YouTube automaticamente
-              </label>
-            </div>
+            <p className="text-[10px] text-[var(--t2)] flex items-center gap-1.5">
+              <FolderOpen className="w-3.5 h-3.5 shrink-0" />
+              {isDesktopBuild()
+                ? 'O destino é escolhido no momento do salvamento (diálogo nativo do sistema).'
+                : 'No navegador, o arquivo vai para a pasta de downloads do sistema.'}
+            </p>
           </div>
+
+          {/* [t29] checkbox «Gerar capa (thumbnail)» MORREU — nenhum pipeline de
+              thumbnail existe (rg: zero consumidores); promessa falsa, família t12 */}
 
           {/* [t29] Progresso REAL — eventos do motor; indeterminado honesto antes do 1º evento */}
           {isExporting && (

@@ -19,7 +19,8 @@ import { MediaPanel } from "./MediaPanel";
 import { PreviewStage } from "./PreviewStage";
 import { Inspector } from "./Inspector";
 import { Timeline } from "./Timeline";
-import { ExportDialog } from "./ExportDialog";
+// [t29] import do ExportDialog REMOVIDO — montagem demolida (UI morta por
+// nunca-abrir, padrão t22); o ARQUIVO segue no repo como órfão documentado.
 // [t22] GalaxyCopilotDrawer (encenado: setTimeout 600/800/700) e a montagem do
 // TakeoverControls (step hardcoded + pause/resume de agente inexistente) foram
 // DEMOLIDOS — diretriz do líder 18/10. A superfície de conversa real é o
@@ -27,11 +28,11 @@ import { ExportDialog } from "./ExportDialog";
 // briefingEngine, ytgrapDownloader, ThinkingBox.
 import { ModelHubModal } from "../agent/ModelHubModal";
 import { ExportHubModal } from "../agent/ExportHubModal";
-
 export function EditorShell({ onExit }: { onExit: () => void }) {
   const t = useT();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [exportOpen, setExportOpen] = useState(false);
+  // [t29] estado de abertura do dialog REMOVIDO — servia só à montagem morta
+  // (nenhuma linha do repo jamais o setou para abrir: UI nunca-alcançável).
   const [exportHubOpen, setExportHubOpen] = useState(false);
   const [modelHubOpen, setModelHubOpen] = useState(false);
   const isMobile = useIsMobile();
@@ -258,16 +259,18 @@ export function EditorShell({ onExit }: { onExit: () => void }) {
         onClose={() => setModelHubOpen(false)}
       />
 
-      {/* Central Total de Exportação 8K para Baixo */}
+      {/* [t29] ExportHubModal executa o export REAL (exporter + deliverExport) —
+          o toast «Exportação iniciada» que mentia (nada era exportado) MORREU
+          junto com a prop onStartExport. */}
       <ExportHubModal
         isOpen={exportHubOpen}
         onClose={() => setExportHubOpen(false)}
-        onStartExport={(settings) => {
-          toast.success(`Exportação iniciada para: ${settings.filename} (${settings.resolution.toUpperCase()} ${settings.fps}fps)`);
-        }}
       />
 
-      <ExportDialog open={exportOpen} onOpenChange={setExportOpen} />
+      {/* [t29] montagem do ExportDialog DEMOLIDA no padrão da t22: UI morta por
+          nunca-abrir (nenhuma linha do repo jamais setou o estado de abertura —
+          o real estava enterrado e o fake no palco). O ARQUIVO fica como órfão
+          documentado; consolidação final = t31 (decisão do humano). */}
       <SubtitleMiniBar />
     </div>
   );
