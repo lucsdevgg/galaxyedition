@@ -4,6 +4,13 @@
 
 import { AgentWorklogSession } from './types';
 
+// [t25] ids de snapshot ÚNICOS: `snap_${Date.now()}` colidia quando duas
+// mutações caíam no MESMO milissegundo (a prova verify-turn-revert pegou 3
+// colisões seguidas em execução rápida — a foto posterior sobrescrevia a
+// anterior no localStorage, perda silenciosa de história). Contador
+// monotônico por processo + timestamp mantém a ordenação e mata a colisão.
+let snapshotSeq = 0;
+
 export class WorklogManager {
   private currentSession: AgentWorklogSession | null = null;
   private readonly storagePrefix = 'galaxycut_agent_worklogs_';
@@ -77,7 +84,8 @@ export class WorklogManager {
 
   public saveSnapshot(stepName: string, timelineData: any): string {
     if (!this.currentSession) this.startNewSession('Edição autônoma');
-    const snapshotId = `snap_${Date.now()}`;
+    snapshotSeq += 1;
+    const snapshotId = `snap_${Date.now()}_${snapshotSeq}`;
     const serialized = JSON.stringify(timelineData);
     
     if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
