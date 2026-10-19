@@ -51,7 +51,9 @@ export const SUBAGENT_ROLE_PROMPTS: Record<SubAgentRole, string> = {
 /* ------------------------------------------------------------------ */
 
 export interface AgentRuntimeEvents {
-  /** passo de raciocínio exibido no card "Pensando…". */
+  /** passo da atividade do AGENTE exibido no card de raciocínio (bloco
+   *  "agente" — separado do pensamento real do modelo, que vive no
+   *  onModelThought desde a t21). */
   onThinkingStep: (step: string) => void;
   /** [t21/c1] pensamento REAL do modelo — SÓ o que de fato voltou no
    *  response (parser único extractReasoning; provenance measured);

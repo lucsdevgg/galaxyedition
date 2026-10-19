@@ -399,12 +399,99 @@ async function main() {
   const accSrc = fs.readFileSync(path.join(repoRoot, 'src/components/harness/AgentCommandCenter.tsx'), 'utf8');
   assert(accSrc.includes('onModelThought: ({ text, tokens })'), 'UI: onModelThought ligado no turno (modelThoughts)');
   assert(accSrc.includes("'aguardando o modelo… nível '") || accSrc.includes('aguardando o modelo… nível'), 'UI: spinner honesto c1 presente (aguardando o modelo… nível X)');
-  assert(accSrc.includes('Pensamento do modelo'), 'UI: bloco próprio do pensamento do modelo (dois blocos: agente × modelo)');
+  assert(accSrc.includes('Pensamento do modelo') === true || accSrc.includes('<ThinkingBox') === true, 'UI: bloco próprio do pensamento do modelo no card (dois blocos: agente × modelo — via ThinkingBox)');
   assert(!accSrc.includes("'Pensando…'"), 'UI: string mentirosa "Pensando…" morta no card (c2)');
   // zero setTimeout NOVO: llmClient inteiro = 0; agentRuntime mantém só os 2
   // do watchdog t11 (pré-existentes, medidos na base 1405475)
   assert(!/setTimeout/.test(llmSrc) === true, 'zero setTimeout em llmClient (t21 não adiciona timers)');
   assert((rtSrc.match(/setTimeout/g) || []).length === 2, 'agentRuntime: só os 2 setTimeout pré-existentes do watchdog t11 (zero novo)');
+
+  /* ================================================================ */
+  hr('C5 — MORTE VERIFICÁVEL DAS MENTIRAS (c2) + UI honesta');
+  /* ================================================================ */
+
+  // caminha por src/ lendo cada arquivo (rg caseiro determinístico)
+  function readSrc(ext) {
+    const out = [];
+    const walk = (dir) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (e.name === 'node_modules' || e.name === '.next' || e.name.startsWith('.t2')) continue;
+        const p = path.join(dir, e.name);
+        if (e.isDirectory() === true) walk(p);
+        else if (e.name.endsWith(ext) === true) out.push(p);
+      }
+    };
+    walk(path.join(repoRoot, 'src'));
+    return out;
+  }
+
+  const legacyHits = [];
+  for (const f of readSrc('.ts').concat(readSrc('.tsx'))) {
+    const src = fs.readFileSync(f, 'utf8');
+    const lines = src.split('\n');
+    lines.forEach((l, i) => {
+      if (/fast_action|balanced_director|deep_research/.test(l) === true) {
+        legacyHits.push(path.relative(repoRoot, f) + ':' + (i + 1));
+      }
+    });
+  }
+  assert(legacyHits.length === 5, `c2: nomes antigos sobrevivem em EXATAMENTE 5 linhas (medição: ${legacyHits.length})`);
+  assert(legacyHits.every((h) => h.startsWith('src/lib/agent/thinkingLevels.ts:')), 'c2: os 3 nomes antigos SÓ existem como DADOS do mapeamento one-shot N6 (spec §4.4) — zero de vida em UI/tipos');
+  const tlvAll = fs.readFileSync(path.join(repoRoot, 'src/lib/agent/thinkingLevels.ts'), 'utf8');
+  const migrateBlock = tlvAll.slice(tlvAll.indexOf('migrateLegacyLevel'), tlvAll.indexOf('let migrationAttempted'));
+  assert(migrateBlock.includes("'fast_action')") && migrateBlock.includes("'balanced_director'") && migrateBlock.includes("'deep_research'"), 'c2: os literais estão DENTRO da função de migração (mapeamento), não em valores vivos');
+
+  // strings mentirosas das descrições antigas (D9) — morte total
+  const lieStrings = ['Cria plano em 3 etapas', 'Calcula curva de retenção', 'O nível de reflexão define quantos passos', 'Ação Rápida', 'Diretor Criativo', 'Retenção & Análise', 'Raciocinando...'];
+  for (const f of readSrc('.ts').concat(readSrc('.tsx'))) {
+    const src = fs.readFileSync(f, 'utf8');
+    for (const s of lieStrings) {
+      if (src.includes(s) === true) failures.push(`c2: string mentirosa sobrevive: "${s}" em ${path.relative(repoRoot, f)}`);
+    }
+  }
+  assert(failures.filter((f) => f.startsWith('c2: string mentirosa')).length === 0, 'c2: zero descrições falsas de nível (D9 morto)');
+
+  // 'Pensando' sem provenance: zero como STRING JSX (só menções documentadas em comentário)
+  const pensandoLive = [];
+  for (const f of readSrc('.tsx')) {
+    const src = fs.readFileSync(f, 'utf8');
+    const lines = src.split('\n');
+    lines.forEach((l, i) => {
+      if (/'Pensando'/.test(l) === true || /'Pensando…'/.test(l) === true) {
+        pensandoLive.push(path.relative(repoRoot, f) + ':' + (i + 1));
+      }
+    });
+  }
+  assert(pensandoLive.length === 0, "c2: zero 'Pensando' vivo em strings de exibição (só comentários que documentam a morte)");
+
+  // campo thinkingLevel do master config: morte completa
+  const typesSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/agent/types.ts'), 'utf8');
+  assert(typesSrc.includes("export type { ThinkingLevel } from './thinkingLevels';"), 'types.ts: ThinkingLevel re-exportado da lib única (4 valores reais)');
+  assert(!typesSrc.includes("export type ThinkingLevel = 'fast_action'"), 'types.ts: o tipo mentiroso de 3 valores morreu');
+  assert(!typesSrc.includes('  thinkingLevel: ThinkingLevel;'), 'types.ts: campo thinkingLevel do AIAgentMasterConfig morreu (decisão (c))');
+  const routerSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/agent/subAgentRouter.ts'), 'utf8');
+  assert(!routerSrc.includes("thinkingLevel: 'balanced_director'"), 'subAgentRouter: default encenado balanced_director morto');
+  const wizardSrc = fs.readFileSync(path.join(repoRoot, 'src/components/setup/ModelProvisioningWizard.tsx'), 'utf8');
+  assert(!wizardSrc.includes('thinkingLevel:'), 'wizard: não escreve mais thinkingLevel no master config');
+
+  // seletor honesto no ModelHubModal
+  const mhubSrc = fs.readFileSync(path.join(repoRoot, 'src/components/agent/ModelHubModal.tsx'), 'utf8');
+  assert(mhubSrc.includes('function ThinkingLevelSelector') && mhubSrc.includes('<ThinkingLevelSelector'), 'UI: seletor de nível real no tab Thinking (provider:model do diretor)');
+  assert(mhubSrc.includes('setThinkingLevelPref('), 'UI: persistência por provider:model (pref única da lib)');
+  assert(mhubSrc.includes('cap.levels[lv] === false') || mhubSrc.includes('cap.levels[t.id] === false'), 'UI: níveis sem suporte BLOQUEADOS na seleção (N0/N3 — nunca fingimos)');
+  assert(mhubSrc.includes('não suportado'), 'UI: rótulo honesto "não suportado" na opção desabilitada');
+  assert(mhubSrc.includes('mecanismo deste modelo'), 'UI: mecanismo NATIVO mostrado (o que de fato é enviado)');
+  assert(mhubSrc.includes('controle por modelo') || mhubSrc.includes("mechanismLabel[cap.mechanism]"), 'UI: banner/label do mecanismo mapeado (deepseek = model_only)');
+
+  // ThinkingBox: órfã da t22 ganhou consumidor REAL
+  const tbSrc = fs.readFileSync(path.join(repoRoot, 'src/components/agent/ThinkingBox.tsx'), 'utf8');
+  assert(accSrc.includes('<ThinkingBox'), 'ThinkingBox: consumida pelo ThinkingCard (superfície única — spec §9)');
+  assert(tbSrc.includes('aguardando o modelo'), 'ThinkingBox: espera honesta pré-1º-raciocínio (c1)');
+  assert(tbSrc.includes('modelThoughts') && !tbSrc.includes('activeThoughts'), 'ThinkingBox: renderiza SÓ pensamento medido (N4 — activeThoughts sintético morto)');
+
+  // status do nav: 'Pensando' substituído pelo honesto
+  const navSrc = fs.readFileSync(path.join(repoRoot, 'src/components/harness/HarnessTopNav.tsx'), 'utf8');
+  assert(navSrc.includes("'Agente trabalhando'"), "nav: status honesto 'Agente trabalhando' no lugar de 'Pensando'");
 
   /* ---------------- resumo ---------------- */
   hr(`RESULTADO — ${checks - failures.length}/${checks} asserções`);

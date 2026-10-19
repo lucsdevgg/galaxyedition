@@ -25,7 +25,9 @@ import { Timeline } from "./Timeline";
 // TakeoverControls (step hardcoded + pause/resume de agente inexistente) foram
 // DEMOLIDOS — diretriz do líder 18/10. A superfície de conversa real é o
 // AgentCommandCenter (AgentHarnessWorkspace). Órfãs registradas: TakeoverControls,
-// briefingEngine, ytgrapDownloader, ThinkingBox.
+// briefingEngine, ytgrapDownloader. [t21] ThinkingBox DEIXOU de ser órfã:
+// consumida pelo ThinkingCard (AgentCommandCenter) como bloco do pensamento
+// do modelo — dois blocos rotulados: agente × modelo.
 import { ModelHubModal } from "../agent/ModelHubModal";
 import { ExportHubModal } from "../agent/ExportHubModal";
 export function EditorShell({ onExit }: { onExit: () => void }) {

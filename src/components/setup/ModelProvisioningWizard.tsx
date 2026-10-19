@@ -197,7 +197,8 @@ export function ModelProvisioningWizard({ onComplete, isInitialSetup = true }: M
           apiKey: currentKeyFor(primaryModel),
           enabled: true,
         },
-        thinkingLevel: subAgentRouter.getConfig().thinkingLevel || 'balanced_director',
+        // [t21] thinkingLevel não é mais campo do master config: a escolha
+        // vive por provider:model (thinkingLevels) com default high.
       };
 
       const existing = localStorage.getItem('galaxycut_agent_master_config');

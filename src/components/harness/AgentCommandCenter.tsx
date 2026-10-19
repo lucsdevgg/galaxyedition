@@ -11,6 +11,9 @@ import { approveGate, approveRecentGates, looksLikeApproval } from '@/lib/agent/
 // Aprovar/Editar/Rejeitar nasce dentro do turno que propôs o plano.
 import { planMode, PlanView } from '@/lib/agent/planMode';
 import { PlanCard } from '@/components/agent/PlanCard';
+// [t21/P1] ThinkingBox (ex-órfã da t22) = bloco do pensamento do MODELO no
+// ThinkingCard — dois blocos rotulados: atividade do agente × pensamento real.
+import { ThinkingBox } from '@/components/agent/ThinkingBox';
 // [t21/P1] thinking REAL: nível do turno + rótulo honesto — a lib é a fonte
 // única (pref por provider:model); o runtime lê a MESMA chave.
 import { getEffectiveThinkingLevel, ThinkingLevel, THINKING_LEVELS } from '@/lib/agent/thinkingLevels';
@@ -705,7 +708,6 @@ function ThinkingCard({
   // [t21/c1] spinner honesto: enquanto o modelo não devolveu raciocínio
   // NENHUM, dizemos exatamente isso (nada de "Pensando…" sem provenance)
   const awaitingModel = isRunning === true && modelThoughts.length === 0;
-  const thoughtTokens = modelThoughts.reduce((a, m) => a + (typeof m.tokens === 'number' ? m.tokens : 0), 0);
   return (
     <div className="rounded-xl border border-[var(--b1)] bg-[var(--s2)] overflow-hidden text-sm">
       <button
@@ -754,25 +756,12 @@ function ThinkingCard({
         </div>
       )}
 
-      {/* [t21/spec §5.1] bloco PRÓPRIO do pensamento do modelo: só renderiza
-          com conteúdo REAL (N4 — nunca placeholder, nunca animação fake),
-          monoespaçado, tokens REPORTADOS como coluna informativa */}
-      {modelThoughts.length > 0 && (
-        <div className="border-t border-[var(--b1)]">
-          <div className="px-4 py-2 bg-[var(--s1)] flex items-center justify-between">
-            <span className="text-[12px] font-medium text-[var(--t1)]">Pensamento do modelo</span>
-            <span className="text-[10px] text-[var(--t2)] flex items-center gap-2">
-              <span className="px-1.5 py-0.5 rounded border border-[var(--b2)]">nível {levelLabel}</span>
-              {thoughtTokens > 0 && <span>{thoughtTokens} tokens de pensamento</span>}
-            </span>
-          </div>
-          <div className="p-3 space-y-2 font-mono text-[11px] leading-relaxed text-[var(--t2)] bg-[var(--s0)] max-h-56 overflow-y-auto timeline-scroll">
-            {modelThoughts.map((m, i) => (
-              <div key={i} className="whitespace-pre-wrap break-words">{m.text}</div>
-            ))}
-          </div>
-        </div>
-      )}
+      {/* [t21/spec §5.1] bloco PRÓPRIO do pensamento do modelo via ThinkingBox
+          (órfã da t22 ganha consumidor real): só renderiza conteúdo REAL
+          (N4 — nunca placeholder, nunca animação fake) */}
+      <div className="px-4 pb-3">
+        <ThinkingBox thinkingLevel={level} modelThoughts={modelThoughts} isThinking={isRunning} />
+      </div>
     </div>
   );
 }

@@ -218,7 +218,10 @@ export function HarnessTopNav({
           />
           <span>
             {agentStatus === 'idle' && 'Em espera'}
-            {agentStatus === 'thinking' && 'Pensando'}
+            {/* [t21/c2] o "Pensando" antigo morreu sem provenance — o status
+                honesto do turno em andamento é o agente trabalhando (o
+                pensamento REAL do modelo, quando existe, vive no bloco próprio) */}
+            {agentStatus === 'thinking' && 'Agente trabalhando'}
             {agentStatus === 'executing' && 'Executando'}
             {agentStatus === 'paused' && 'Pausado'}
           </span>

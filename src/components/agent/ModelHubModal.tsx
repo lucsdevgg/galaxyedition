@@ -11,7 +11,17 @@ import {
   fetchProviderModels,
   apiModelsToCatalogItems,
   PROVIDER_LABELS,
+  protocolOfProvider,
 } from '@/lib/agent/providers';
+// [t21/P1] thinking REAL: seletor honesto por provider:model — a lib é a
+// fonte única (capacidade, persistência e rótulos); nunca fingimos suporte.
+import {
+  THINKING_LEVELS,
+  ThinkingLevel,
+  getEffectiveThinkingLevel,
+  setThinkingLevelPref,
+  thinkingSupport,
+} from '@/lib/agent/thinkingLevels';
 import {
   AIAgentMasterConfig,
   AIProvider,
@@ -313,6 +323,99 @@ const SUBAGENT_DEFS: {
     desc: 'Alinhamento palavra por palavra e separação de faixas.',
   },
 ];
+
+/* ------------------------------------------------------------------ */
+/* [t21] Seletor de nível de raciocínio — honesto por provider:model     */
+/* ------------------------------------------------------------------ */
+
+function ThinkingLevelSelector({
+  provider,
+  customProviderId,
+  modelId,
+}: {
+  provider: AIProvider;
+  customProviderId?: string;
+  modelId: string;
+}) {
+  // leitura render-fresh da pref (mesma fonte que o runtime lê); o bump
+  // re-renderiza após a escolha — sem useEffect/setState-in-effect
+  const [bump, setBump] = useState(0);
+  const customProviders = loadCustomProviders();
+  const custom = customProviders.find((p) => p.id === customProviderId);
+  const protocol = protocolOfProvider(provider, custom);
+  const cap = thinkingSupport(provider, modelId, protocol, customProviderId);
+  const level: ThinkingLevel = getEffectiveThinkingLevel(provider, modelId, customProviderId);
+
+  const select = (lv: ThinkingLevel) => {
+    if (cap.levels[lv] === false) return; // nunca fingimos suporte (N0/N3)
+    setThinkingLevelPref(provider, modelId, lv, customProviderId);
+    setBump((n) => n + 1);
+  };
+
+  const mechanismLabel: Record<string, string> = {
+    reasoning_effort: 'reasoning_effort',
+    reasoning_effort_openrouter: 'reasoning.effort',
+    thinking_budget: 'thinking.budget_tokens',
+    thinking_budget_gemini: 'thinkingBudget',
+    think_ollama: 'think',
+    model_only: 'controle por modelo',
+    none: 'sem mecanismo',
+  };
+
+  return (
+    <div className="space-y-4">
+      <p className="text-[var(--t2)] text-xs leading-relaxed">
+        O nível vira parâmetro REAL na chamada do modelo — mecanismo deste modelo:{' '}
+        <span className="font-mono text-[var(--t1)]">{mechanismLabel[cap.mechanism]}</span>. Vale para a
+        próxima mensagem. Quem não suporta é dito na cara, nunca fingido.
+      </p>
+
+      {/* DeepSeek & cia: o controle é o MODELO, não parâmetro — banner honesto */}
+      {cap.mechanism === 'model_only' && cap.note !== undefined && (
+        <div className="px-3 py-2 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-300 text-xs leading-relaxed">
+          {cap.note}
+        </div>
+      )}
+
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3" data-bump={bump}>
+        {THINKING_LEVELS.map((t) => {
+          const ok = cap.levels[t.id] === true;
+          const tooltip = ok === true ? t.hint : cap.note !== undefined ? cap.note : 'Não suportado neste modelo';
+          return (
+            <div
+              key={t.id}
+              onClick={ok === true ? () => select(t.id) : undefined}
+              title={tooltip}
+              className={`p-4 rounded-xl border transition-all ${
+                ok === false
+                  ? 'opacity-40 cursor-not-allowed bg-[var(--s0)] border-[var(--b1)]'
+                  : level === t.id
+                    ? 'bg-[var(--acc-soft)] border-[#4d6bfe] cursor-pointer'
+                    : 'bg-[var(--s0)] border-[var(--b1)] hover:border-[var(--acc-border)] cursor-pointer'
+              }`}
+            >
+              <h3
+                className={`font-semibold text-sm mb-1.5 ${
+                  ok === true && level === t.id ? 'text-[var(--acc-text)]' : 'text-[var(--t1)]'
+                }`}
+              >
+                {t.label}
+              </h3>
+              <p className="text-xs text-[var(--t1)] mb-1 leading-relaxed">{t.hint}</p>
+              {ok === false && (
+                <p className="text-[10px] text-[var(--t2)] font-medium">não suportado</p>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {cap.mechanism !== 'model_only' && cap.note !== undefined && (
+        <p className="text-[var(--t2)] text-xs leading-relaxed">{cap.note}</p>
+      )}
+    </div>
+  );
+}
 
 export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig }: ModelHubModalProps) {
   const [config, setConfig] = useState<AIAgentMasterConfig>(currentConfig || subAgentRouter.getConfig());
@@ -766,49 +869,11 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig }: 
 
           {/* ---------- Thinking ---------- */}
           {activeTab === 'thinking' && (
-            <div className="space-y-4">
-              <p className="text-[var(--t2)] text-xs leading-relaxed">
-                O nível de reflexão define quantos passos de raciocínio e validação o agente executa
-                antes de mexer na timeline:
-              </p>
-
-              <div className="grid grid-cols-3 gap-3">
-                {[
-                  {
-                    id: 'fast_action',
-                    title: 'Ação Rápida',
-                    desc: 'Executa comandos diretos na timeline imediatamente.',
-                    sub: 'Ideal para cortes manuais e ajustes pontuais.',
-                  },
-                  {
-                    id: 'balanced_director',
-                    title: 'Diretor Criativo',
-                    desc: 'Cria plano em 3 etapas, valida coerência e sugere melhorias.',
-                    sub: 'Recomendado para edições completas.',
-                  },
-                  {
-                    id: 'deep_research',
-                    title: 'Retenção & Análise',
-                    desc: 'Calcula curva de retenção, sincronia BPM e Style DNA.',
-                    sub: 'Para documentários e alta retenção.',
-                  },
-                ].map((t) => (
-                  <div
-                    key={t.id}
-                    onClick={() => setConfig({ ...config, thinkingLevel: t.id as any })}
-                    className={`p-4 rounded-xl border cursor-pointer transition-all ${
-                      config.thinkingLevel === t.id
-                        ? 'bg-[var(--acc-soft)] border-[#4d6bfe]'
-                        : 'bg-[var(--s0)] border-[var(--b1)] hover:border-[var(--acc-border)]'
-                    }`}
-                  >
-                    <h3 className={`font-semibold text-sm mb-1.5 ${config.thinkingLevel === t.id ? 'text-[var(--acc-text)]' : 'text-[var(--t1)]'}`}>{t.title}</h3>
-                    <p className="text-xs text-[var(--t1)] mb-2 leading-relaxed">{t.desc}</p>
-                    <p className="text-xs text-[var(--t2)]">{t.sub}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
+            <ThinkingLevelSelector
+              provider={config.mainDirector.provider}
+              customProviderId={config.mainDirector.customProviderId}
+              modelId={config.mainDirector.modelName}
+            />
           )}
         </div>
 
