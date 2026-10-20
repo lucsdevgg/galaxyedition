@@ -245,6 +245,8 @@ export const DEFAULT_AGENT_CONFIG: AIAgentMasterConfig = {
   // [t21] thinkingLevel morreu como campo do master config (decisão (c)):
   // a fonte de verdade é a pref por provider:model na thinkingLevels.
   autoExportOnFinish: false,
+  // [t33] grelha de modos — supervised = comportamento t24 (plano → aprovação → execução)
+  agentMode: 'supervised',
   exportSettings: {
     resolution: '1080p',
     aspectRatio: '16:9',

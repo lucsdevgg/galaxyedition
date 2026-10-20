@@ -26,6 +26,25 @@ import { ThinkingBox } from '@/components/agent/ThinkingBox';
 // única (pref por provider:model); o runtime lê a MESMA chave.
 import { getEffectiveThinkingLevel, ThinkingLevel, THINKING_LEVELS } from '@/lib/agent/thinkingLevels';
 import { subAgentRouter } from '@/lib/agent/subAgentRouter';
+// [t33] fluxo de export (decisão t31-B do Luke): briefing no início com specs
+// REAIS + auto-export no fim do turno mutado + grelha de modos.
+import {
+  buildExportFlowQuestion,
+  describeProjectForExport,
+  modeFromClarificationAnswer,
+  applyExportFlowDecision,
+  createBrowserExportFlowStore,
+  hasAskedExportFlow,
+  markExportFlowAsked,
+  readExportFlowState,
+} from '@/lib/agent/exportFlow';
+import { AgentMode } from '@/lib/agent/types';
+import { TakeoverControls } from '@/components/agent/TakeoverControls';
+import { mapExportPreset } from '@/lib/editor/exportPresetMap';
+import { canExport, exportVideo, exportWav } from '@/lib/editor/exporter';
+import { deliverExport } from '@/lib/editor/desktop';
+import { useProject } from '@/lib/editor/store';
+import { toast } from 'sonner';
 import {
   ChevronRight,
   ChevronDown,
@@ -129,6 +148,17 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [prompt, setPrompt] = useState('');
   const [isRunning, setIsRunning] = useState(false);
+  // [t33] grelha de modos (full_access×supervisionado×plano) — master config é
+  // a fonte única; o seletor grava lá e o planMode lê SEMPRE (sem cópia local).
+  const [agentMode, setAgentMode] = useState<AgentMode>(() => {
+    try {
+      return subAgentRouter.getConfig().agentMode ?? 'supervised';
+    } catch {
+      return 'supervised';
+    }
+  });
+  // [t33] mutação REAL do turno corrente — âncora do auto-export no fim.
+  const turnMutatedRef = useRef(false);
   const [isThinkingOpen, setIsThinkingOpen] = useState(true);
   const [clarificationAnswer, setClarificationAnswer] = useState('');
   const [slashIndex, setSlashIndex] = useState(0);
@@ -195,6 +225,107 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
     });
   };
 
+  /* ---------------- [t33] auto-export no fim do turno ---------------- */
+
+  /**
+   * O MOTOR REAL com o preset salvo (mesmo caminho do hub: mapExportPreset
+   * → exportVideo/exportWav → deliverExport). Honestidade EX2: preset fora
+   * do pipeline → diz o motivo; sem codecs → diz; falha → diz. Pasta: o
+   * deliverExport pergunta no desktop (askExportPath) quando não há default,
+   * e o path salvo vira a nova default (lembra pra próxima).
+   */
+  const maybeAutoExport = async () => {
+    const store = createBrowserExportFlowStore();
+    const state = readExportFlowState({
+      readAutoExport: () => store.readAutoExport(),
+      readLastFolder: () => store.readLastFolder(),
+    });
+    if (!state.autoExportOnFinish) return; // não foi pedido — nada a fazer
+    const es = subAgentRouter.getConfig().exportSettings;
+    if (!es) return;
+    const mapped = mapExportPreset({ resolution: es.resolution, fps: es.fps, codec: es.codec });
+    if (!mapped.supported) {
+      toast.error(`Auto-export não rodou: ${mapped.motivo}`);
+      return;
+    }
+    if (!canExport()) {
+      toast.error('Auto-export não rodou: este navegador não expõe codecs de exportação utilizáveis.');
+      return;
+    }
+    const toastId = `autoexport_${Date.now()}`;
+    toast.loading('Auto-export: preparando…', { id: toastId });
+    try {
+      const out =
+        mapped.kind === 'audio'
+          ? await exportWav((p) => toast.loading(`Auto-export: ${Math.round(p * 100)}%`, { id: toastId }))
+          : await exportVideo(
+              { shortSide: mapped.shortSide, fps: mapped.fps, bitrate: mapped.bitrate, format: mapped.format, includeAudio: true },
+              (p) => toast.loading(`Auto-export: ${Math.round(p * 100)}%`, { id: toastId })
+            );
+      const ext = mapped.kind === 'audio' ? 'wav' : mapped.format;
+      const base = (es.filename || 'video_editado').replace(/\.[a-z0-9]+$/i, '');
+      const finalName = `${base}.${ext}`;
+      const savedPath = await deliverExport(out.blob, finalName);
+      toast.success(savedPath ? `Auto-export salvo: ${savedPath}` : 'Auto-export: download iniciado', { id: toastId });
+      // lembra a pasta (dirname do arquivo salvo) — a default da próxima
+      if (savedPath) {
+        const dir = savedPath.replace(/[\\/][^\\/]+$/, '');
+        if (dir && dir !== savedPath) store.writeLastFolder(dir);
+      }
+    } catch (e: any) {
+      toast.error(`Auto-export falhou: ${e?.message || e}`, { id: toastId });
+    }
+  };
+
+  /* ---------------- [t33] briefing de export (1ª vez com mídia) ---------------- */
+
+  /**
+   * A pergunta nasce quando há mídia NA MESA e ainda não foi feita — card
+   * de clarificação (mesma máquina do askClarification) com as specs REAIS
+   * do projeto no texto. A resposta é MÁQUINA (grava direto, sem LLM).
+   */
+  useEffect(() => {
+    if (turns.length > 0) return; // conversa já começou — não interrompe
+    if (hasAskedExportFlow()) return; // uma vez por máquina
+    const media = toolContextRef.current.getMediaLibrary?.() ?? [];
+    if (media.length === 0) return; // sem mídia: a pergunta não faz sentido
+    const st = useProject.getState();
+    const clips = toolContextRef.current.getClips();
+    const dur = clips.reduce((acc: number, c: any) => Math.max(acc, (c.startSec || 0) + (c.durationSec || 0)), 0);
+    const specs = describeProjectForExport({
+      width: st.project?.width,
+      height: st.project?.height,
+      fps: st.project?.fps,
+      durationSec: dur,
+      clipCount: clips.length,
+    });
+    const q = buildExportFlowQuestion(specs);
+    markExportFlowAsked();
+    setTurns([
+      {
+        id: `briefing_export_${Date.now()}`,
+        userText: '',
+        status: 'done' as const,
+        thinkingSteps: [],
+        modelThoughts: [],
+        // [t21] turno de MÁQUINA (briefing de export): nenhum modelo é
+        // chamado — nível 'off' honesto, mesmo molde do comando local.
+        thinkingLevel: 'off' as const,
+        tools: [],
+        subagents: [],
+        approvalChip: 'Briefing de export — decida como quer exportar quando a edição terminar',
+        clarification: {
+          id: 'export_flow',
+          question: q.question,
+          category: 'export' as const,
+          options: q.options.map((o) => ({ id: o.id, label: o.label, dataPayload: { value: o.label } })),
+          allowCustomText: false,
+        },
+      },
+    ]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   /* ---------------- runtime ---------------- */
 
   const ensureRuntime = (): AgentRuntime => {
@@ -260,6 +391,8 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
           // turno: mutante bem-sucedida conta AQUI, no evento REAL da
           // máquina — turno de conversa pura nunca ganha botão ativo.
           const mutatedNow = ok === true && MUTATING_TOOLS.has(name);
+          // [t33] o auto-export do fim de turno precisa do mesmo fato REAL.
+          if (mutatedNow) turnMutatedRef.current = true;
           return mutatedNow ? { ...t, tools, turnMutated: true } : { ...t, tools };
         });
       },
@@ -286,6 +419,12 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
       onFinalMessage: (text) => {
         updateRunningTurn((t) => ({ ...t, finalMessage: text, status: 'done' }));
         finishTurn();
+        // [t33] AUTO-EXPORT (decisão t31-B): fim de turno COM mutação real +
+        // autoExportOnFinish=true no master config → o motor roda sozinho.
+        if (turnMutatedRef.current) {
+          turnMutatedRef.current = false;
+          void maybeAutoExport();
+        }
       },
       onError: (message) => {
         updateRunningTurn((t) => ({ ...t, error: message, status: 'done' }));
@@ -323,6 +462,8 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
   const runPrompt = async (rawText: string) => {
     const textToRun = rawText.trim();
     if (!textToRun || isRunning) return;
+    // [t33] novo turno, nova contagem de mutação (âncora do auto-export)
+    turnMutatedRef.current = false;
 
     setPrompt('');
 
@@ -399,6 +540,44 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
 
   const handleClarificationAnswer = (answer: string) => {
     setClarificationAnswer('');
+
+    // [t33] BRIEFING DE EXPORT — a resposta é MÁQUINA: grava a decisão no
+    // master config real (autoExportOnFinish) e NÃO vira prompt pro LLM.
+    // Sem match com as opções → o card permanece (pergunta de novo).
+    const pendingExport = turns.find((t) => t.clarification?.id === 'export_flow');
+    if (pendingExport) {
+      const mode = modeFromClarificationAnswer(answer);
+      if (!mode) {
+        toast.info('Escolha uma das opções do card (Manual, Auto ou Não exportar).');
+        return;
+      }
+      const res = applyExportFlowDecision({ mode }, createBrowserExportFlowStore());
+      setTurns((prev) =>
+        prev.map((t) =>
+          t.clarification?.id === 'export_flow'
+            ? {
+                ...t,
+                clarification: undefined,
+                approvalChip:
+                  mode === 'auto'
+                    ? `Auto-export ATIVO — exporta sozinho ao concluir a edição (preset salvo: ${subAgentRouter.getConfig().exportSettings?.resolution ?? '1080p'})`
+                    : mode === 'manual'
+                      ? 'Export MANUAL — o diálogo abre quando você quiser (botão Exportar)'
+                      : 'Export desativado — o botão Exportar continua disponível quando mudar de ideia',
+              }
+            : t
+        )
+      );
+      toast.success(
+        mode === 'auto'
+          ? 'Auto-export ativado: ao concluir uma edição, o vídeo exporta sozinho com o preset salvo.'
+          : mode === 'manual'
+            ? 'Export manual: use o botão Exportar quando quiser.'
+            : 'Sem export automático.'
+      );
+      return; // decisão gravada pela máquina — nada vai pro LLM
+    }
+
     // a pergunta foi respondida: remove o card e, se era um gate aprovado,
     // registra a aprovação para a reexecução da ferramenta
     setTurns((prev) =>
@@ -544,6 +723,46 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
         >
           {chip.label}
         </span>
+      </div>
+
+      {/* [t33] GRELHA DE MODOS (decisão t31-B do Luke): Full Access (sem
+          perguntas — auto-aprova com badge, reversão segue) × Supervisionado
+          (padrão t24: aprova o plano) × Plano (só rascunha). Master config é
+          a fonte única — o planMode lê a cada propose/approve. */}
+      <div className="shrink-0 flex items-center justify-center gap-1 px-5 pb-2 bg-[var(--s0)]">
+        {([
+          { id: 'full_access', label: '🔓 Full Access', hint: 'Sem perguntas: plano auto-aprovado, executa direto — parar e reverter seguem ativos' },
+          { id: 'supervised', label: '🛡 Supervisionado', hint: 'Padrão: o agente propõe o plano e espera você aprovar' },
+          { id: 'plan_only', label: '📝 Plano', hint: 'Só rascunha: o agente planeja mas nada executa' },
+        ] as { id: AgentMode; label: string; hint: string }[]).map((m) => (
+          <button
+            key={m.id}
+            type="button"
+            title={m.hint}
+            onClick={() => {
+              setAgentMode(m.id);
+              try {
+                subAgentRouter.updateConfig({ agentMode: m.id });
+              } catch {
+                /* config indisponível: o estado local segura a UI até gravar */
+              }
+              toast.info(
+                m.id === 'full_access'
+                  ? 'Full Access: o agente executa sem pedir aprovação — o freio (parar/reverter) segue na barra inferior.'
+                  : m.id === 'supervised'
+                    ? 'Supervisionado: planos esperam sua aprovação.'
+                    : 'Modo Plano: o agente só rascunha, nada executa.'
+              );
+            }}
+            className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors ${
+              agentMode === m.id
+                ? 'bg-[var(--acc-soft)] border-[var(--gc-accent)] text-[var(--t1)]'
+                : 'bg-[var(--s2)] border-[var(--b1)] text-[var(--t3)] hover:text-[var(--t2)]'
+            }`}
+          >
+            {m.label}
+          </button>
+        ))}
       </div>
 
       {/* Feed cronológico: cada turno na ordem real em que aconteceu */}
@@ -814,6 +1033,34 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
           </div>
         </div>
       </div>
+
+      {/* [t33] FREIO VISÍVEL (órfã t22 VIVE): presente em TODOS os modos da
+          grelha — Full Access remove a PERGUNTA, nunca o FREIO. PARAR =
+          runtime.abort() real; REVERTER = máquina t25 real (mesmo handler do
+          card de fim de turno). Some sozinho quando não há nada a frear. */}
+      <TakeoverControls
+        isRunning={isRunning}
+        stepDescription={
+          (() => {
+            const running = turns.find((t) => t.status === 'running');
+            const lastStep = running?.thinkingSteps?.[running.thinkingSteps.length - 1];
+            const lastTool = running?.tools?.find((c) => c.status === 'running');
+            return lastTool ? `${lastTool.name}…` : lastStep;
+          })()
+        }
+        onStop={() => runtimeRef.current?.abort()}
+        onRevertLast={() => {
+          const lastRevertible = [...turns]
+            .reverse()
+            .find((t) => t.status === 'done' && t.revertSnapshotId && t.turnMutated && !t.revertedAt);
+          if (lastRevertible) handleRevertTurn(lastRevertible.id);
+        }}
+        canRevert={
+          turns.some(
+            (t) => t.status === 'done' && t.revertSnapshotId && t.turnMutated && !t.revertedAt
+          )
+        }
+      />
     </div>
   );
 }
