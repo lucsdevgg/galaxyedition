@@ -149,3 +149,17 @@ runtime — esqueleto inerte de um auto-export futuro; (b) as outras duas
 órfãs registradas da t22 (`briefingEngine.ts`, `TakeoverControls.tsx`)
 seguem no repo sem callers. Este dossiê não os inclui — o escopo nomeado
 era ExportDialog × chatSimple.
+
+---
+
+## 6. Registro pós-decisão (t33, 20/10) — destinos executados
+
+- **ExportDialog.tsx: PORTADO** (cenário 3.1) — decisão do Luke: *"pode
+  existir export manual mesmo"*. Montagem com trigger real (botão "Manual" no
+  TopBar), prova t29 atualizada para asserir a montagem honesta. As 7 funções
+  do `exporter.ts` voltam a ter consumidor web.
+- **chatSimple: DORMENTE COM REGISTRO** (cenário manter, §3.3) — decisão do
+  líder por delegação (EX3 da t20). 21 linhas honestas sobre `chatWithTools`
+  vivo e testado; custo de manutenção literalmente zero. Registrado aqui como
+  *wrapper dormente aguardando consumidor* — se um fluxo de resumo/sub-agente
+  simplificado precisar dele, religar custa minutos; sem consumidor até lá.

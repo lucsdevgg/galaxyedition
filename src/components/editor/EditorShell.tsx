@@ -32,12 +32,19 @@ import { Timeline } from "./Timeline";
 // do modelo — dois blocos rotulados: agente × modelo.
 import { ModelHubModal } from "../agent/ModelHubModal";
 import { ExportHubModal } from "../agent/ExportHubModal";
+// [t33] ExportDialog PORTADO (decisão t31-B do Luke: "pode existir export
+// manual mesmo") — a máquina honesta de 626 linhas volta ao usuário com
+// trigger REAL no TopBar; convive com o hub do agente (regiões disjuntas).
+import { ExportDialog } from "./ExportDialog";
 export function EditorShell({ onExit }: { onExit: () => void }) {
   const t = useT();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   // [t29] estado de abertura do dialog REMOVIDO — servia só à montagem morta
   // (nenhuma linha do repo jamais o setou para abrir: UI nunca-alcançável).
   const [exportHubOpen, setExportHubOpen] = useState(false);
+  // [t33] estado de abertura do export MANUAL — o que faltou na linha v7.6
+  // (o dialog era órfão por nunca-abrir; agora tem dono e trigger).
+  const [exportDialogOpen, setExportDialogOpen] = useState(false);
   const [modelHubOpen, setModelHubOpen] = useState(false);
   const isMobile = useIsMobile();
 
@@ -252,6 +259,7 @@ export function EditorShell({ onExit }: { onExit: () => void }) {
       <TopBar
         onExport={() => setExportHubOpen(true)}
         onExit={onExit}
+        onManualExport={() => setExportDialogOpen(true)}
       />
       <main className="min-h-0 flex-1">{editor}</main>
 
@@ -271,10 +279,22 @@ export function EditorShell({ onExit }: { onExit: () => void }) {
         onClose={() => setExportHubOpen(false)}
       />
 
-      {/* [t29] montagem do ExportDialog DEMOLIDA no padrão da t22: UI morta por
-          nunca-abrir (nenhuma linha do repo jamais setou o estado de abertura —
-          o real estava enterrado e o fake no palco). O ARQUIVO fica como órfão
-          documentado; consolidação final = t31 (decisão do humano). */}
+      {/* [t33] EXPORT DIALOG (manual) DE VOLTA — decisão t31-B do Luke: portar
+          (cenário 3.1 do dossiê). A montagem que a t29 demoliu por nunca-abrir
+          renasce com trigger REAL (botão "Manual" no TopBar) — GIF, PNG/JPG,
+          SRT, foto do playhead e seletor fino de resolução/fps/qualidade que o
+          hub não cobre. As 7 funções do exporter.ts voltam a ter consumidor
+          web (exportGif/exportPng/exportJpg/buildSrt/listVideoFormats/
+          sanitizeName/suggestBitrate). */}
+      <ExportDialog
+        open={exportDialogOpen}
+        onOpenChange={setExportDialogOpen}
+      />
+
+      {/* [t29→t33] o comentário de óbito da t29 ("montagem do ExportDialog
+          DEMOLIDA... o ARQUIVO fica como órfão documentado") CUMPRIU O PRAZO:
+          a decisão t31-B do Luke (20/10) portou o dialog de volta. Histórico
+          preservado no dossiê docs/dossier-exportdialog-chatsimple.md. */}
       <SubtitleMiniBar />
     </div>
   );

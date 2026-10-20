@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { Undo2, Redo2, Settings, Settings2, Download, FilePlus2, House, MessageSquareHeart, Sparkles } from "lucide-react";
+import { Undo2, Redo2, Settings, Settings2, Download, FilePlus2, House, MessageSquareHeart, Sparkles, FileVideo } from "lucide-react";
 import { useProject } from "@/lib/editor/store";
 import { ASPECTS } from "@/lib/editor/types";
 import { exportFormatLabel } from "@/lib/editor/exporter";
@@ -20,10 +20,14 @@ export function TopBar({
   onExport,
   onExit,
   onOpenCopilot,
+  onManualExport,
 }: {
   onExport: () => void;
   onExit: () => void;
   onOpenCopilot?: () => void;
+  /** [t33] ExportDialog portado (decisão t31-B): export MANUAL convive com o
+   * hub do agente — botão dedicado ao lado do export do agente. */
+  onManualExport?: () => void;
 }) {
   const project = useProject((s) => s.project);
   const setProject = useProject((s) => s.setProject);
@@ -200,6 +204,26 @@ export function TopBar({
         </Button>
 
         <div className="mx-1 hidden h-5 w-px bg-[#1c2430] sm:block" />
+        {/* [t33] EXPORT MANUAL (decisão t31-B do Luke): o ExportDialog volta —
+            GIF, foto do playhead, SRT e seletor fino de resolução/fps/qualidade
+            que o hub não cobre. Convive com o hub; não o substitui. */}
+        {onManualExport && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={onManualExport}
+                className="h-8 gap-1.5 border-[#243042] bg-[#0d131d] text-zinc-300 hover:text-white hover:border-cyan-700/60"
+                aria-label="Exportação manual"
+              >
+                <FileVideo className="h-4 w-4" />
+                <span className="hidden md:inline">Manual</span>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Exportação manual — vídeo, GIF, foto do playhead, SRT e controles finos</TooltipContent>
+          </Tooltip>
+        )}
         <Button
           size="sm"
           onClick={onExport}

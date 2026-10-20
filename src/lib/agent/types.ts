@@ -9,6 +9,18 @@ export type { ThinkingLevel } from './thinkingLevels';
 
 export type AgentStatus = 'idle' | 'briefing' | 'thinking' | 'executing' | 'waiting_user' | 'paused' | 'rendering' | 'error';
 
+/**
+ * [t33] Grelha de modos (decisão t31-B do Luke): o nível de PERGUNTA muda,
+ * a REVERSÃO nunca sai (invariante do líder).
+ * - full_access: plano visível + snapshot por passo, mas SEM gate de
+ *   aprovação — auto-aprovado com badge honesto ("executando em Full Access —
+ *   reverta se precisar").
+ * - supervised (default): comportamento t24 — plano → Aprovar/Editar/Rejeitar
+ *   → execução com snapshots.
+ * - plan_only: read-only eterno — o plano só rascunha; approve() recusa.
+ */
+export type AgentMode = 'full_access' | 'supervised' | 'plan_only';
+
 export type SubAgentRole =
   | 'director'
   | 'research_script'
@@ -113,6 +125,8 @@ export interface AIAgentMasterConfig {
   // diretriz): a escolha vive por provider:model em galaxycut_thinking_pref_*;
   // migração one-shot N6 leva o valor antigo pra pref e remove o campo.
   autoExportOnFinish: boolean;
+  /** [t33] grelha de modos — default 'supervised' (comportamento t24). */
+  agentMode?: AgentMode;
   exportSettings: VideoExportPresetConfig;
   autoUpdateEnabled: boolean;
 }

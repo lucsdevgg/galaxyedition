@@ -37,6 +37,8 @@
 
 import { GALAXYCUT_AI_TOOLS } from './toolsRegistry';
 import { worklogManager } from './worklogManager';
+import { subAgentRouter } from './subAgentRouter';
+import { AgentMode } from './types';
 
 /* ------------------------------------------------------------------ */
 /* Tipos                                                               */
@@ -80,6 +82,8 @@ export interface AgentPlan {
   status: PlanStatus;
   createdAt: number;
   approvedAt?: number;
+  /** [t33] Full Access: auto-aprovação registrada (badge honesto no card). */
+  autoApprovedBy?: 'full_access';
   rejectedReason?: string;
   editedByUser?: boolean;
 }
@@ -369,6 +373,28 @@ export class PlanModeController {
     worklogManager.updateRoughPlan(renderPlanMarkdown(plan));
     worklogManager.logDecision('plan_propose', `plano de ${steps.length} passos proposto para aprovação: ${request}`);
     this.persist();
+
+    // [t33] FULL ACCESS: sem gate de pergunta — o plano auto-aprova com
+    // badge honesto. Snapshot por passo e reversão CONTINUAM (invariante:
+    // Full Access remove a PERGUNTA, nunca o DESFAZER).
+    if (this.getAgentMode() === 'full_access') {
+      this.plan.status = 'approved';
+      this.plan.approvedAt = Date.now();
+      this.plan.autoApprovedBy = 'full_access';
+      worklogManager.logDecision(
+        'plan_auto_approved',
+        `plano de ${steps.length} passos AUTO-APROVADO (modo Full Access) — snapshot por passo e reversão seguem ativos`
+      );
+      worklogManager.updateRoughPlan(renderPlanMarkdown(this.plan));
+      this.persist();
+      this.notify();
+      return {
+        ok: true,
+        plan,
+        summary: `Plano de ${steps.length} passos AUTO-APROVADO (Full Access): execute os passos na ordem — o card mostra o andamento e cada passo carrega o próprio Desfazer. O usuário pode reverter o turno inteiro quando quiser.`,
+      };
+    }
+
     this.notify();
 
     return {
@@ -382,6 +408,15 @@ export class PlanModeController {
   approve(): { ok: boolean; summary: string } {
     if (this.phase() !== 'proposed' || !this.plan) {
       return { ok: false, summary: 'Nada pendente de aprovação.' };
+    }
+    // [t33] PLAN_ONLY: read-only eterno — a aprovação recusa com honestidade
+    // (o plano continua VISÍVEL; só a execução é que não abre).
+    if (this.getAgentMode() === 'plan_only') {
+      return {
+        ok: false,
+        summary:
+          'Modo Plano: a execução está desativada — o agente só rascunha. Para executar, troque o modo (Supervisionado ou Full Access) no painel do agente e aprove de novo.',
+      };
     }
     this.plan.status = 'approved';
     this.plan.approvedAt = Date.now();
@@ -443,6 +478,17 @@ export class PlanModeController {
     this.persist();
     this.notify();
     return { ok: true, summary: 'Plano editado — a versão do usuário é a que vale.' };
+  }
+
+  /* ---------------- [t33] grelha de modos ---------------- */
+
+  /** Modo corrente do master config (sempre relê — o seletor grava direto). */
+  getAgentMode(): AgentMode {
+    try {
+      return subAgentRouter.getConfig().agentMode ?? 'supervised';
+    } catch {
+      return 'supervised'; // sem config (Node puro): supervised = comportamento t24
+    }
   }
 
   /* ---------------- gate de ferramenta (o coração do read-only) ------ */

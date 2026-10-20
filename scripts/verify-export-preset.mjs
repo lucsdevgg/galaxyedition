@@ -146,8 +146,17 @@ try {
   for (const marker of ['mapExportPreset', 'exportVideo', 'exportWav', 'deliverExport', 'canExport', 'animate-pulse', 'Timeline vazia', 'cancelRef']) {
     assert(modal.includes(marker), `ExportHubModal.tsx TEM o real “${marker}”`);
   }
-  assert(!editorShell.includes('setExportOpen') && !editorShell.includes('<ExportDialog'), 'EditorShell.tsx: montagem do ExportDialog demolida (padrão t22) e estado morto fora');
-  assert(editorShell.includes('[t29]'), 'EditorShell.tsx registra o [t29] na demolição');
+  // [t33] A ASSERÇÃO VIROU DO AVESSO (a prova acompanha a realidade): o
+  // ExportDialog foi PORTADO pela decisão t31-B do Luke ("pode existir export
+  // manual mesmo") — agora assere MONTAGEM HONESTA: import + estado de
+  // abertura REAL + trigger no TopBar + sem estado morto solto (setExportOpen
+  // da v7.6 segue MORTO: a abertura usa setExportDialogOpen com dono).
+  assert(editorShell.includes('import { ExportDialog }'), 'EditorShell.tsx importa o ExportDialog (portado t33)');
+  assert(editorShell.includes('<ExportDialog'), 'EditorShell.tsx MONTA o ExportDialog (decisão t31-B: portar)');
+  assert(editorShell.includes('setExportDialogOpen'), 'EditorShell.tsx tem o estado de abertura REAL do dialog');
+  assert(editorShell.includes('onManualExport'), 'TopBar recebe o trigger manual (botão "Manual")');
+  assert(!editorShell.includes('setExportOpen'), 'EditorShell.tsx sem o setExportOpen morto da v7.6 (padrão t22 mantido)');
+  assert(editorShell.includes('[t33]'), 'EditorShell.tsx registra o [t33] no port');
   assert(!harness.includes('timelineDurationSec={'), 'AgentHarnessWorkspace.tsx sem a prop morta timelineDurationSec');
 
   /* ---------------- resumo ---------------- */
