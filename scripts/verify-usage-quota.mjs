@@ -2,7 +2,11 @@
 /**
  * GalaxyCut AI — [t20/J10] Verificação reproduzível do CONTADOR DE USO/CUSTO.
  * ETAPA 1 (diretriz do líder, 19/10): usageStore + prices.json + parsing por
- * protocolo — ZERO llmClient, ZERO UI.
+ *   protocolo — ZERO llmClient, ZERO UI.
+ * ETAPA 2 (revisão do líder, 20/10): parsing nos 4 callX + usage em
+ *   ChatResult + instrumentação do GARGALO chatWithTools (spec §4) —
+ *   provada COMPORTAMENTALMENTE via bridge stub (contrato IPC
+ *   {status, body} do app desktop), com o netFetch REAL rodando: zero rede.
  *
  * O líder pode reexecutar:
  *
@@ -14,6 +18,8 @@
  *   C — percentil p50/p95 (§3)
  *   D — tabela de preços real (docs/prices.json, §6, c2 da diretriz)
  *   E — custo honesto (princípio 2; EX2/EX3 do contrato A2×A3)
+ *   H — ETAPA 2: gargalo REAL end-to-end (fixtures por protocolo +
+ *       fixture CONJUNTO usage×reasoningTokens + outcomes + bordas §7)
  *   F — disciplina de código (zero setTimeout/rede/i18n — molde t24)
  *   G — compilação SEM --strict + loader resiliente (lições L1/L2, fix 1405475)
  */
@@ -53,6 +59,7 @@ const tmp = fs.mkdtempSync(path.join(repoRoot, '.t20verify-'));
 function compileChain() {
   const tscLocal = path.join(repoRoot, 'node_modules', '.bin', 'tsc');
   // resolveJsonModule: a cadeia importa docs/prices.json (dado versionado §6)
+  // e docs/thinking-support.json (t21, via thinkingSupportData)
   const args = [
     '--module', 'commonjs',
     '--target', 'es2020',
@@ -62,6 +69,8 @@ function compileChain() {
     '--resolveJsonModule',
     '--outDir', tmp,
     path.join('src', 'lib', 'agent', 'usageStore.ts'),
+    // [etapa 2] gargalo instrumentado + extratores consumidores
+    path.join('src', 'lib', 'agent', 'llmClient.ts'),
   ];
   const t0 = Date.now();
   if (fs.existsSync(tscLocal)) execFileSync(tscLocal, args, { cwd: repoRoot, stdio: 'pipe' });
@@ -84,11 +93,27 @@ function fakeStorage() {
 /* --------------------------------- main ------------------------------------- */
 
 async function main() {
-  console.log('[t20-verify] GalaxyCut AI — verificação do CONTADOR DE USO/CUSTO (etapa 1)');
+  console.log('[t20-verify] GalaxyCut AI — verificação do CONTADOR DE USO/CUSTO (etapas 1+2)');
   const ms = compileChain();
   console.log(`[t20-verify] cadeia mínima compilada em ${tmp} (${ms} ms, SEM --strict)`);
 
   const req = createRequire(import.meta.url);
+
+  // [H] AMBIENTE BROWSER ANTES DO 1º require — o SINGLETON da usageStore e o
+  // bridge do netFetch leem window/localStorage NO MOMENTO da chamada:
+  // localStorage fake = persistência real round-trip; window.galaxyDesktop =
+  // bridge IPC stubada no contrato {status, body} do app desktop (a prova
+  // roda o netFetch/raceAbortTimeout DE VERDADE, sem tocar a rede).
+  const browserStorage = fakeStorage();
+  globalThis.localStorage = browserStorage;
+  let bridgeNext = async () => ({ status: 200, body: '{}' });
+  globalThis.window = {
+    galaxyDesktop: {
+      isDesktop: true,
+      netFetch: (url, opts) => bridgeNext(url, opts),
+    },
+  };
+
   // (L2) loader resiliente — o rootDir comum depende do grafo (docs/ na cadeia
   // sobe a raiz): o compilado mora em tmp/, tmp/agent/ ou tmp/src/lib/agent/.
   const candidates = [
@@ -99,6 +124,15 @@ async function main() {
   const compiledPath = candidates.find((p) => fs.existsSync(p));
   assert(compiledPath !== undefined, 'G2 loader resiliente: compilado encontrado (L2, molde 1405475)');
   const U = req(compiledPath);
+
+  const llmCandidates = [
+    path.join(tmp, 'llmClient.js'),
+    path.join(tmp, 'agent', 'llmClient.js'),
+    path.join(tmp, 'src', 'lib', 'agent', 'llmClient.js'),
+  ];
+  const llmPath = llmCandidates.find((p) => fs.existsSync(p));
+  assert(llmPath !== undefined, 'G3 loader resiliente: llmClient compilado encontrado (cadeia etapa 2)');
+  const L = req(llmPath);
 
   /* ============ A — parsing por protocolo (spec §4.2) ============ */
   hr('A — EXTRAÇÃO DE USO POR PROTOCOLO (campos exatos; ausente = ausente)');
@@ -296,6 +330,142 @@ async function main() {
   const brl = U.usdToBrl(12.5);
   assert(brl !== undefined && Math.abs(brl - 12.5 * table._usdToBrl.rate) < 1e-9, `E6 câmbio versionado: 12,50 USD → ${(12.5 * table._usdToBrl.rate).toFixed(2)} BRL (§5.1)`);
 
+  /* ============ H — ETAPA 2: O GARGALO REAL (chatWithTools ponta a ponta) ============ */
+  hr('H — GARGALO chatWithTools: WIRING REAL, ZERO REDE (bridge stub no contrato IPC)');
+
+  const singleton = U.usageStore; // a MESMA instância que o llmClient escreve
+  const msgs = [{ role: 'user', content: 'corte os silêncios' }];
+  const cfgOpenAI = { provider: 'openai', modelName: 'gpt-4o', apiKey: 'k' };
+
+  // H1 — sucesso openai-compatible + FIXTURE CONJUNTO usage×reasoningTokens
+  // (EX3/N5: o-series conta reasoning_tokens DENTRO de completion_tokens_details;
+  //  usage e pensamento são fatos de parsers DISJUNTOS no MESMO response)
+  singleton.clearAll();
+  bridgeNext = async () => ({
+    status: 200,
+    body: JSON.stringify({
+      choices: [{ message: { content: 'pronto, cortei 2 clipes' } }],
+      usage: {
+        prompt_tokens: 1200,
+        completion_tokens: 340,
+        total_tokens: 1540,
+        prompt_tokens_details: { cached_tokens: 512 },
+        completion_tokens_details: { reasoning_tokens: 800 },
+      },
+    }),
+  });
+  const r1 = await L.chatWithTools(cfgOpenAI, msgs, [], {});
+  assert(r1.usage && r1.usage.promptTokens === 1200 && r1.usage.completionTokens === 340, 'H1 openai: ChatResult.usage chega do callX (parser único §4.2)');
+  assert(r1.usage.totalTokens === 1540 && r1.usage.cachedTokens === 512, 'H1+ openai: total_tokens + cached_tokens no resultado');
+  assert(r1.reasoningTokens === 800, 'H1× FIXTURE CONJUNTO: reasoning_tokens lido pelo parser da t21 (disjunto, regiões distintas)');
+  const h1 = singleton.getSession().models['openai:gpt-4o'];
+  assert(h1 && h1.calls === 1 && h1.callsWithUsage === 1, 'H1⊕ GARGALO: chamada anotada no singleton (chamada E tokens da resposta real)');
+  assert(h1.promptTokens === 1200 && h1.completionTokens === 340 && h1.cachedTokens === 512, 'H1⊗ store: prompt/completion/cached somados do que o provedor REPORTOU');
+  assert(h1.thinkingTokens === 800, 'H1% reasoningTokens vira coluna informativa no registro (fonte única t21, EX3)');
+  assert(h1.outcomes.success === 1, 'H1‖ outcome success contado');
+  assert(Array.isArray(h1.latenciesMs) && h1.latenciesMs.length === 1 && h1.latenciesMs[0] >= 0, 'H1- latência amostrada no gargalo');
+
+  // H2 — anthropic conjunto: blocos thinking + usage (sem contagem separada — honesto)
+  singleton.clearAll();
+  bridgeNext = async () => ({
+    status: 200,
+    body: JSON.stringify({
+      content: [
+        { type: 'thinking', thinking: 'vou analisar os clipes primeiro…' },
+        { type: 'text', text: 'análise feita' },
+      ],
+      usage: { input_tokens: 800, output_tokens: 200, cache_read_input_tokens: 100 },
+    }),
+  });
+  const r2 = await L.chatWithTools({ provider: 'anthropic', modelName: 'claude-sonnet-4-5', apiKey: 'k' }, msgs, [], {});
+  assert(r2.usage && r2.usage.promptTokens === 800 && r2.usage.completionTokens === 200, 'H2 anthropic: input/output_tokens no ChatResult.usage');
+  assert(r2.usage.cachedTokens === 100, 'H2+ anthropic: cache_read_input_tokens');
+  assert(r2.reasoning === 'vou analisar os clipes primeiro…', 'H2× conjunto: pensamento REAL extraído pelo parser da t21 (região disjunta)');
+  assert(r2.reasoningTokens === undefined, 'H2⊕ anthropic NÃO reporta contagem → coluna fica ausente (nunca estimada)');
+  const h2 = singleton.getSession().models['anthropic:claude-sonnet-4-5'];
+  assert(h2 && h2.thinkingTokens === 0, 'H2⊗ store: sem contagem reportada → pensamento acumula 0 sem chute');
+
+  // H3 — gemini conjunto: parts thought:true + usageMetadata.thoughtsTokenCount
+  singleton.clearAll();
+  bridgeNext = async () => ({
+    status: 200,
+    body: JSON.stringify({
+      candidates: [{
+        content: { parts: [{ text: 'plano de corte…', thought: true }, { text: 'resposta final' }] },
+      }],
+      usageMetadata: { promptTokenCount: 700, candidatesTokenCount: 150, totalTokenCount: 850, thoughtsTokenCount: 4200 },
+    }),
+  });
+  const r3 = await L.chatWithTools({ provider: 'gemini', modelName: 'gemini-2.5-pro', apiKey: 'k' }, msgs, [], {});
+  assert(r3.usage && r3.usage.promptTokens === 700 && r3.usage.completionTokens === 150 && r3.usage.totalTokens === 850, 'H3 gemini: promptTokenCount/candidatesTokenCount/totalTokenCount no ChatResult.usage');
+  assert(r3.reasoning === 'plano de corte…' && r3.reasoningTokens === 4200, 'H3+ FIXTURE CONJUNTO: thought:true + thoughtsTokenCount (parser t21) — thoughtsTokenCount FORA do usage (um-parser-por-fato)');
+  const h3 = singleton.getSession().models['gemini:gemini-2.5-pro'];
+  assert(h3 && h3.thinkingTokens === 4200, 'H3× gargalo leva reasoningTokens ao store como coluna informativa');
+
+  // H4 — ollama: prompt_eval_count/eval_count no topo
+  singleton.clearAll();
+  bridgeNext = async () => ({
+    status: 200,
+    body: JSON.stringify({ message: { content: 'feito' }, prompt_eval_count: 64, eval_count: 31 }),
+  });
+  const r4 = await L.chatWithTools({ provider: 'ollama_local', modelName: 'llama3.1:8b', apiKey: '' }, msgs, [], {});
+  assert(r4.usage && r4.usage.promptTokens === 64 && r4.usage.completionTokens === 31, 'H4 ollama: prompt_eval_count/eval_count no ChatResult.usage');
+  assert(singleton.getSession().models['ollama_local:llama3.1:8b'] !== undefined, 'H4+ chave honesta ollama_local:modelo (linha própria, Q4)');
+
+  // H5 — erro 4xx/5xx (§7): outcome erro, sem tokens inventados
+  singleton.clearAll();
+  bridgeNext = async () => ({ status: 500, body: 'quota exceeded' });
+  const r5 = await L.chatWithTools(cfgOpenAI, msgs, [], {});
+  assert(r5.finishReason === 'error' && r5.usage === undefined, 'H5 §7: 4xx/5xx → finishReason error, usage ausente');
+  const h5 = singleton.getSession().models['openai:gpt-4o'];
+  assert(h5 && h5.calls === 1 && h5.callsWithUsage === 0, 'H5+ a chamada FALHIDA conta (visibilidade), sem tokens');
+  assert(h5.outcomes.error === 1, 'H5× outcome error separado de success (§3)');
+
+  // H6 — timeout (§7): netFetch real + raceAbortTimeout real → TimeoutError
+  singleton.clearAll();
+  bridgeNext = () => new Promise(() => { /* nunca resolve — provedor pendurado */ });
+  const r6 = await L.chatWithTools(cfgOpenAI, msgs, [], { timeoutMs: 80 });
+  assert(r6.finishReason === 'error' && String(r6.raw).includes('Tempo esgotado'), 'H6 §7: timeout → mensagem honesta do t11 (sem resposta fingida)');
+  assert(singleton.getSession().models['openai:gpt-4o'].outcomes.timeout === 1, 'H6+ outcome timeout contado (raceAbortTimeout REAL rodando, 80ms)');
+
+  // H7 — abort do usuário (§7): interrupção não é erro
+  singleton.clearAll();
+  bridgeNext = () => new Promise(() => { /* pendurada */ });
+  const ac = new AbortController();
+  ac.abort();
+  const r7 = await L.chatWithTools(cfgOpenAI, msgs, [], { signal: ac.signal });
+  assert(r7.aborted === true, 'H7 §7: abort → aborted:true (t11, fim honesto, não erro)');
+  assert(singleton.getSession().models['openai:gpt-4o'].outcomes.aborted === 1, 'H7+ outcome interrompida separado (conta, não pune)');
+
+  // H8 — Q3/c1: plano de 3 passos = 5 chamadas no MESMO gargalo (turno +
+  // plan_propose + 3 passos) — o plano tem preço VISÍVEL, nada invisível
+  singleton.clearAll();
+  bridgeNext = async () => ({
+    status: 200,
+    body: JSON.stringify({ choices: [{ message: { content: 'ok' } }], usage: { prompt_tokens: 100, completion_tokens: 20, total_tokens: 120 } }),
+  });
+  for (let i = 0; i < 5; i++) await L.chatWithTools(cfgOpenAI, msgs, [], {});
+  const h8 = singleton.getSession().models['openai:gpt-4o'];
+  assert(h8.calls === 5, 'H8 Q3: 5 chamadas de um turno com plano contadas TODAS no gargalo (nada de consumo invisível)');
+  assert(h8.callsWithUsage === 5 && h8.promptTokens === 500, 'H8+ tokens de TODAS as iterações somados (plano + execução na mesma conta)');
+
+  // H9 — erro de configuração NÃO conta: chamada que não houve não entra na conta
+  const before9 = singleton.getSession().models['openai:gpt-4o'].calls;
+  const r9 = await L.chatWithTools({ provider: 'openai', modelName: '', apiKey: 'k' }, msgs, [], {});
+  assert(r9.finishReason === 'error' && String(r9.raw).includes('Nenhum modelo'), 'H9 borda: sem modelo configurado → erro honesto (pré-chamada)');
+  assert(singleton.getSession().models['openai:gpt-4o'].calls === before9, 'H9+ chamada que NÃO houve não é anotada (honesto)');
+
+  // H10 — troca de modelo no meio (§7): linhas separadas via gargalo real
+  singleton.clearAll();
+  await L.chatWithTools(cfgOpenAI, msgs, [], {});
+  await L.chatWithTools({ provider: 'ollama_local', modelName: 'llama3.1:8b' }, msgs, [], {});
+  assert(Object.keys(singleton.getSession().models).length === 2, 'H10 §7: 2 provedores no mesmo turno → 2 linhas (objetivo do painel)');
+
+  // H11 — persistência REAL do singleton (localStorage fake, contrato do browser)
+  const savedDoc = JSON.parse(browserStorage.getItem('galaxycut_usage_v1') || '{}');
+  assert(savedDoc && savedDoc.total && Object.keys(savedDoc.total.models).length === 2, 'H11 persistência: gargalo escreveu o doc galaxycut_usage_v1 no localStorage (round-trip real)');
+  assert(savedDoc.total.models['openai:gpt-4o'].calls === 1, 'H11+ doc persistido com os números certos (sessão sobrevive a reload)');
+
   /* ============ F — disciplina de código (molde t24) ============ */
   hr('F — DISCIPLINA: ZERO COREOGRAFIA, ZERO REDE, ZERO IDIOMA');
 
@@ -307,6 +477,19 @@ async function main() {
   assert(!/i18n|locale|intl/i.test(storeSrc), 'F3 EX2: zero i18n no store (sem formatação/idioma, §4.3 — strings pt são da UI, etapa 3)');
   assert(!/!\s*(?:e|entry)\.(?:local|unknown)\b/.test(storeCode), 'F4 lição L1: discriminantes booleanos SEM negação no código — sempre === true (molde 1405475)');
   assert(storeSrc.includes('e.local === true') && storeSrc.includes('e.unknown === true'), 'F4+ e a forma explícita === true está no código');
+
+  const llmSrc = fs.readFileSync(path.join(repoRoot, 'src', 'lib', 'agent', 'llmClient.ts'), 'utf8');
+  const llmCode = llmSrc.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+  assert(!/setTimeout\s*\(/.test(llmCode), 'F5 llmClient.ts: zero setTimeout( (instrumentação é anotação de chamada, não coreografia)');
+  assert(!/\bfetch\s*\(|XMLHttpRequest|sendBeacon/.test(llmCode), 'F6 llmClient.ts: zero fetch direto — rede só via netFetch (o gargalo legítimo dos provedores, Q6)');
+  const recordSites = llmCode.split('usageStore.recordCall(').length - 1;
+  assert(recordSites === 1, 'F7 gargalo ÚNICO: exatamente 1 sítio de recordCall em TODO o llmClient (spec §4 — ponto único de instrumentação)');
+  assert(llmSrc.includes('usage?: UsageStat;'), 'F8 types: ChatResult.usage tipado (campo disjunto de reasoning/reasoningTokens, contrato)');
+  assert(llmSrc.includes('usage: extractUsageOpenAICompatible(json)')
+    && llmSrc.includes('usage: extractUsageAnthropic(json)')
+    && llmSrc.includes('usage: extractUsageGemini(json)')
+    && llmSrc.includes('usage: extractUsageOllama(json)'), 'F9 wiring: os 4 callX chamam o extrator do SEU protocolo (um parser por fato, molde extractReasoning da t21)');
+  assert(!/\.thinkingTokens|thoughtsTokenCount/.test(llmCode.split('export function extractReasoning')[0]), 'F10 disjunção viva: o fluxo de usage (antes do parser da t21) NÃO lê campos de pensamento (contrato)');
 
   /* ============ resumo ============ */
   hr(`RESULTADO — ${checks - failures.length}/${checks} asserções`);
