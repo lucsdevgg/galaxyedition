@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import {
   getModelsForProvider,
   subAgentRouter,
@@ -12,7 +12,14 @@ import {
   apiModelsToCatalogItems,
   PROVIDER_LABELS,
   protocolOfProvider,
+  PONTE_PROVIDER_LABEL,
 } from '@/lib/agent/providers';
+// [t35/MC2] a Ponte como provider do Diretor: o card de pareamento lê o MESMO
+// ponteStore da t30 (máquina única, UI que aponta — P16: não duplica, aponta).
+import { ponteStore, isValidRelayUrl } from '@/lib/agent/ponte/ponteStore';
+import { PONTE_CONNECTED_WINDOW_MS } from '@/lib/agent/ponte/protocol';
+import { buildFullPairingBlock, PONTE_CREDIT_LINE } from '@/lib/agent/ponte/skill';
+import { PontePanelModal } from '@/components/agent/PontePanelModal';
 // [t21/P1] thinking REAL: seletor honesto por provider:model — a lib é a
 // fonte única (capacidade, persistência e rótulos); nunca fingimos suporte.
 import {
@@ -31,7 +38,7 @@ import {
   SubAgentAPIConfig,
   SubAgentRole,
 } from '@/lib/agent/types';
-import { X, Check, Search, Users, Package, Brain, Cpu, RefreshCw, Loader2, HardDrive, Server, Download, Gauge } from 'lucide-react';
+import { X, Check, Search, Users, Package, Brain, Cpu, RefreshCw, Loader2, HardDrive, Server, Download, Gauge, Radio, Copy, Unlink, ShieldAlert } from 'lucide-react';
 // [t20/J10] PAINEL USO & CUSTO (spec §5.2): tabela por modelo com preço
 // visível, latências p50/p95, pensamento informativo e limpeza honesta —
 // liveness via subscribe (zero timers, molde planMode), strings pt fixas.
@@ -337,6 +344,195 @@ const SUBAGENT_DEFS: {
 ];
 
 /* ------------------------------------------------------------------ */
+/* [t35/MC2] PONTE COMO PROVIDER — card compacto de pareamento no hub    */
+/*                                                                     */
+/* O paralelo do BYOK dentro do seletor do Diretor: sem pareamento, o    */
+/* convite F0 (gerar bloco); pareado, o bloco colável + luz verde        */
+/* lastSeen 15s + desemparelhar 2 cliques (P11, sem timer — molde        */
+/* confirmRevert). Estado 100% do ponteStore da t30 — máquina única,    */
+/* este card não tem estado próprio além do rascunho da URL. O painel   */
+/* completo (modos P10, pausa P14, auditoria P9) abre a 1 clique.        */
+/* ------------------------------------------------------------------ */
+
+function PonteProviderCard() {
+  // liveness sem timers (molde usageStore/planMode): o poller da t30 é o
+  // ritmo honesto — a luz re-renderiza a cada ciclo, nunca sozinha.
+  const [, setTick] = useState(0);
+  useEffect(() => ponteStore.subscribe(() => setTick((v) => v + 1)), []);
+
+  const st = ponteStore.getState();
+  const [relayInput, setRelayInput] = useState(st.pairing.relayUrl);
+  const [relayError, setRelayError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [confirmUnpair, setConfirmUnpair] = useState(false); // 2 cliques, sem timer
+  const [panelOpen, setPanelOpen] = useState(false);
+  const blockRef = useRef<HTMLTextAreaElement>(null);
+
+  const pairingActive = ponteStore.pairingActive();
+  const operatorToken = ponteStore.activeOperatorToken();
+  const link = st.link;
+  const connected =
+    link !== null && link.lastSeenMs !== null && Date.now() - link.lastSeenMs < PONTE_CONNECTED_WINDOW_MS;
+
+  const handleConnect = () => {
+    if (isValidRelayUrl(relayInput) !== true) {
+      setRelayError('URL do relay precisa ser https (a do relay da casa ou a do seu self-host)');
+      return;
+    }
+    setRelayError(null);
+    // P1: o novo pareamento REVOGA o anterior na hora — o aviso veio antes.
+    ponteStore.generatePairing(relayInput);
+  };
+
+  const handleCopy = async () => {
+    if (operatorToken === null) return;
+    const block = buildFullPairingBlock(st.pairing.relayUrl, operatorToken);
+    try {
+      await navigator.clipboard.writeText(block);
+      setCopied(true);
+    } catch {
+      // fallback honesto (molde PontePanelModal): seleciona — Ctrl+C do usuário
+      blockRef.current?.focus();
+      blockRef.current?.select();
+      setCopied(false);
+    }
+  };
+
+  const light = connected
+    ? 'bg-emerald-500'
+    : link !== null && link.status === 'revogado'
+      ? 'bg-red-500'
+      : 'bg-[var(--t3)]';
+  const lightLabel = connected
+    ? 'conectado'
+    : link !== null && link.status === 'revogado'
+      ? 'pareamento revogado — gere um novo bloco'
+      : pairingActive
+        ? 'aguardando IA externa'
+        : 'sem pareamento ativo';
+
+  return (
+    <div data-ponte-provider-card className="p-4 rounded-xl bg-[var(--s1)] border border-[var(--b1)] space-y-3.5">
+      {/* status strip (P3): lastSeen REAL, janela 15s, zero animação */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${light}`} />
+          <div className="min-w-0">
+            <div className="text-sm font-medium">{lightLabel}</div>
+            <div className="text-[11px] text-[var(--t2)]">
+              {pairingActive && link !== null && link.lastSeenMs !== null
+                ? `último contato há ${Math.max(0, Math.round((Date.now() - link.lastSeenMs) / 1000))} s`
+                : 'cole o bloco no chat da sua IA-web — a luz acende no primeiro contato'}
+            </div>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setPanelOpen(true)}
+          title="Modos, pausa e auditoria da ponte (cockpit completo da t30)"
+          className="shrink-0 px-2.5 py-1.5 rounded-lg bg-[var(--s2)] hover:bg-[var(--s0)] border border-[var(--b1)] text-[11px] font-medium flex items-center gap-1.5 transition-colors"
+        >
+          <Radio className="w-3.5 h-3.5" />
+          <span>Painel completo</span>
+        </button>
+      </div>
+
+      {pairingActive !== true ? (
+        <div className="space-y-2">
+          <label className="text-xs font-medium text-[var(--t2)] block">URL do relay</label>
+          <input
+            type="url"
+            placeholder="https://relay-da-casa … ou a URL do seu relay self-host"
+            value={relayInput}
+            onChange={(e) => {
+              setRelayInput(e.target.value);
+              setRelayError(null);
+            }}
+            className="w-full px-3 py-2 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-[13px] text-[var(--t1)] outline-none focus:border-[#4d6bfe] placeholder:text-[var(--t3)] font-mono"
+          />
+          {relayError !== null && <div className="text-xs text-[var(--err)]">{relayError}</div>}
+          <button
+            type="button"
+            onClick={handleConnect}
+            className="px-4 py-2 rounded-lg bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] text-white text-xs font-medium transition-colors flex items-center gap-2"
+          >
+            <Radio className="w-3.5 h-3.5" />
+            <span>Conectar e gerar o bloco</span>
+          </button>
+          <p className="text-[11px] text-[var(--t3)] leading-relaxed">
+            Gera o bloco com a skill completa embutida (nada de digitar token). Gerar de novo revoga o pareamento
+            anterior na hora — um token ativo por vez.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-medium text-[var(--t2)]">Bloco para colar no chat da sua IA</label>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleCopy}
+                className="px-3 py-1.5 rounded-lg bg-[var(--s2)] hover:bg-[var(--s0)] border border-[var(--b1)] text-xs font-medium flex items-center gap-1.5 transition-colors"
+              >
+                {copied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copied ? 'Copiado' : 'Copiar bloco'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (confirmUnpair !== true) {
+                    setConfirmUnpair(true); // 1º clique arma; sem timer (molde confirmRevert)
+                    return;
+                  }
+                  setConfirmUnpair(false);
+                  ponteStore.unpair();
+                }}
+                className={`px-3 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 transition-colors ${
+                  confirmUnpair
+                    ? 'bg-red-500/10 border-red-500/40 text-[var(--err)]'
+                    : 'bg-[var(--s0)] border-[var(--b1)] text-[var(--t2)] hover:text-[var(--err)] hover:border-red-500/40'
+                }`}
+              >
+                <Unlink className="w-3.5 h-3.5" />
+                <span>{confirmUnpair ? 'Confirmar desemparelhar?' : 'Desemparelhar'}</span>
+              </button>
+            </div>
+          </div>
+          <textarea
+            ref={blockRef}
+            readOnly
+            value={buildFullPairingBlock(st.pairing.relayUrl, operatorToken ?? '')}
+            className="w-full h-28 px-3 py-2 rounded-lg bg-[var(--s0)] border border-[var(--b1)] text-[11px] font-mono text-[var(--t2)] leading-relaxed resize-none outline-none timeline-scroll select-text"
+          />
+        </div>
+      )}
+
+      {/* EX2 (decisão registrada na spec-modelcenter §4): salvar desconectado
+          é INTENÇÃO com aviso honesto — não bloqueio. O dano é zero por
+          construção (nada gasta, nada executa até a luz verde). */}
+      {connected !== true && (
+        <div className="flex items-start gap-2.5 p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30">
+          <ShieldAlert className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
+          <p className="text-[11px] text-[var(--t2)] leading-relaxed">
+            <b className="text-[var(--t1)]">Aviso honesto:</b> salvar a Ponte como cérebro do Diretor com ela{' '}
+            <b>desconectada</b> deixa o runtime interno desligado e nada dirigindo até a luz verde. A escolha fica
+            salva como intenção — pareamento e configuração são estados independentes.
+          </p>
+        </div>
+      )}
+
+      {/* P15 (§8): crédito onde o usuário vê a feature — adaptado ao card do hub */}
+      <p className="text-[11px] text-[var(--t3)] leading-relaxed border-t border-[var(--b1)] pt-2.5">
+        {PONTE_CREDIT_LINE} · a skill completa e a LICENSE MIT acompanham o bloco.
+      </p>
+
+      {/* cockpit completo da t30 — a MÁQUINA é o ponteStore, este modal só lê */}
+      <PontePanelModal isOpen={panelOpen} onClose={() => setPanelOpen(false)} />
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* [t21] Seletor de nível de raciocínio — honesto por provider:model     */
 /* ------------------------------------------------------------------ */
 
@@ -352,6 +548,27 @@ function ThinkingLevelSelector({
   // leitura render-fresh da pref (mesma fonte que o runtime lê); o bump
   // re-renderiza após a escolha — sem useEffect/setState-in-effect
   const [bump, setBump] = useState(0);
+
+  // [t35/MC3] thinking honesto na Ponte: o cérebro é EXTERNO — não existe
+  // parâmetro nativo de raciocínio que ESTE app envie; o nível vive nas
+  // mãos do usuário na IA-web dele. Grid falso aqui seria desonestidade
+  // (N0/N3 da t21: quem não suporta é dito na cara, nunca fingido).
+  if (provider === 'ponte') {
+    return (
+      <div data-ponte-thinking-honest className="space-y-3">
+        <p className="text-[var(--t2)] text-xs leading-relaxed">
+          A Ponte (IA externa) é o cérebro do Diretor — o nível de raciocínio não é um parâmetro que este app envia:
+          quem controla é VOCÊ, no chat da sua IA-web (modelos com modo de raciocínio, instruções de pensar mais,
+          etc.). Aqui não há grid porque não há mecanismo nativo — dito na cara, nunca fingido.
+        </p>
+        <div className="px-3 py-2 rounded-lg border border-[var(--b1)] bg-[var(--s0)] text-xs text-[var(--t2)] leading-relaxed">
+          Sub-agentes com provedor real dedicado continuam com níveis normais na aba deles — a Ponte não é roteável
+          por função (não-meta da t35).
+        </div>
+      </div>
+    );
+  }
+
   const customProviders = loadCustomProviders();
   const custom = customProviders.find((p) => p.id === customProviderId);
   const protocol = protocolOfProvider(provider, custom);
@@ -633,7 +850,7 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig }: 
                 Quando um sub-agente não tem modelo dedicado, a tarefa roda aqui.
               </p>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className={config.mainDirector.provider === 'ponte' ? 'space-y-0' : 'grid grid-cols-2 gap-3'}>
                 <div>
                   <label className="text-xs text-[var(--t2)] mb-1 block font-medium">Provedor:</label>
                   <select
@@ -647,6 +864,12 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig }: 
                       if (v.startsWith('custom:')) {
                         const cpId = v.slice(7);
                         updateDirector({ provider: 'custom', customProviderId: cpId, modelName: '' });
+                      } else if (v === 'ponte') {
+                        // [t35/MC2] modelName ZERO inventado: o modelo é a
+                        // IA-web do usuário; o gargalo recusa antes de checar.
+                        // A chave antiga fica preservada (invisível) para o
+                        // retorno — nenhum setting destruído em silêncio.
+                        updateDirector({ provider: 'ponte', customProviderId: undefined, modelName: '' });
                       } else {
                         const newProv = v as AIProvider;
                         const defaultModels = getModelsForProvider(newProv);
@@ -660,6 +883,10 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig }: 
                         {label}
                       </option>
                     ))}
+                    {/* [t35/MC2] PONTE COMO PROVIDER — entrada de primeira classe
+                        ao lado do BYOK (P16: o novo endereço do F0). SÓ no seletor
+                        do Diretor — não-meta: sem roteamento por função. */}
+                    <option data-ponte-option value="ponte">{PONTE_PROVIDER_LABEL}</option>
                     {customProviders.map((cp) => (
                       <option key={cp.id} value={`custom:${cp.id}`}>
                         {cp.name} (personalizado)
@@ -668,32 +895,43 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig }: 
                   </select>
                 </div>
 
-                <div>
-                  <label className="text-xs text-[var(--t2)] mb-1 block font-medium">
-                    Chave de API {config.mainDirector.provider !== 'ollama_local' && '(salva no navegador)'}:
-                  </label>
-                  <input
-                    type="password"
-                    placeholder={
-                      config.mainDirector.provider === 'ollama_local'
-                        ? 'http://127.0.0.1:11434'
-                        : 'sk-… / gsk_… / vazio = usa a chave salva no wizard'
-                    }
-                    value={directorApiKeyValue(config.mainDirector)}
-                    onChange={(e) => updateDirector({ apiKey: e.target.value })}
-                    className="w-full px-3 py-2.5 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-[var(--t1)] focus:border-[#4d6bfe] outline-none text-[13px] placeholder:text-[var(--t3)]"
-                  />
-                </div>
+                {/* [t35/MC2] escolhida a Ponte, os campos de API key SOMEM —
+                    a "chave" da ponte é o pareamento (spec-modelcenter §3.1). */}
+                {config.mainDirector.provider !== 'ponte' && (
+                  <div>
+                    <label className="text-xs text-[var(--t2)] mb-1 block font-medium">
+                      Chave de API {config.mainDirector.provider !== 'ollama_local' && '(salva no navegador)'}:
+                    </label>
+                    <input
+                      type="password"
+                      placeholder={
+                        config.mainDirector.provider === 'ollama_local'
+                          ? 'http://127.0.0.1:11434'
+                          : 'sk-… / gsk_… / vazio = usa a chave salva no wizard'
+                      }
+                      value={directorApiKeyValue(config.mainDirector)}
+                      onChange={(e) => updateDirector({ apiKey: e.target.value })}
+                      className="w-full px-3 py-2.5 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-[var(--t1)] focus:border-[#4d6bfe] outline-none text-[13px] placeholder:text-[var(--t3)]"
+                    />
+                  </div>
+                )}
               </div>
 
-              <ModelSearchPicker
-                provider={config.mainDirector.provider}
-                customProviderId={config.mainDirector.customProviderId}
-                apiKey={directorApiKeyValue(config.mainDirector)}
-                selectedModelId={config.mainDirector.modelName}
-                onSelectModel={(modelId) => updateDirector({ modelName: modelId })}
-                label="Modelo do Diretor:"
-              />
+              {/* [t35/MC2] PONTE COMO PROVIDER: no lugar do picker de modelo, o
+                  card de pareamento da t30 (gerar bloco/copiar/luz/desemparelhar).
+                  O modelo da IA-web do usuário não é gerenciado por este app. */}
+              {config.mainDirector.provider === 'ponte' ? (
+                <PonteProviderCard />
+              ) : (
+                <ModelSearchPicker
+                  provider={config.mainDirector.provider}
+                  customProviderId={config.mainDirector.customProviderId}
+                  apiKey={directorApiKeyValue(config.mainDirector)}
+                  selectedModelId={config.mainDirector.modelName}
+                  onSelectModel={(modelId) => updateDirector({ modelName: modelId })}
+                  label="Modelo do Diretor:"
+                />
+              )}
             </div>
           )}
 
