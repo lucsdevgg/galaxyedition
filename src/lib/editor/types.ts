@@ -1,5 +1,7 @@
 // GaláxiaCut — tipos do projeto de edição
-export type ClipKind = "video" | "image" | "audio" | "text";
+// [t43] "code": clipe de motion graphics (animação em código) — desenhado
+// pela codeLayer no drawFrame, sem mídia e sem blob (como legendas).
+export type ClipKind = "video" | "image" | "audio" | "text" | "code";
 export type TrackKind = "video" | "audio" | "text";
 
 /** Palavra com tempo de fala (karaokê da legenda). Tempos relativos ao INÍCIO do clipe. */
@@ -362,6 +364,9 @@ export interface Clip {
   audioFilters?: AudioFilterConfig; // filtros de áudio estilo OBS Studio
   transitionIn?: Transition; // transição na entrada (na junção com o clipe anterior da faixa)
   text?: TextProps;
+  /** [t43] spec do motion graphic (clipe kind "code") — template + headline.
+   * Desenhado pela MESMA função na preview e no export (codeLayer.ts). */
+  code?: import("./codeLayer").CodeLayerSpec;
   keyframes?: Keyframe[]; // CapCut Keyframes (losangos ◆)
   animation?: ClipAnimation; // Animações de Entrada / Saída / Combo
   effects?: ClipEffect[]; // Efeitos Visuais Contínuos (Shake, Glitch, VHS, RGB, etc.)

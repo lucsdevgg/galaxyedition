@@ -423,6 +423,28 @@ async function transcribeInWorkerWithFallback(
   throw lastErr instanceof Error ? lastErr : new Error("Não consegui carregar o modelo de IA");
 }
 
+/**
+ * [t43] Transcreve um ARQUIVO direto (word-level) — a porta que a tool
+ * subtitle_generate_word_sync usa. Mesmo motor do editor (worker persistente
+ * + cadeia de fallback + tempos POR PALAVRA). Se o worker não abrir ou o
+ * modelo não carregar (sem rede na 1ª vez), LANÇA — o caller decide o
+ * honest-fail (blocos de fala por RMS), nunca inventa palavra.
+ */
+export async function transcribeFileWordSync(
+  file: Blob,
+  lang: string,
+  model: WhisperModelId,
+  maxWords: number,
+  onProgress: (p: WhisperProgress) => void
+): Promise<SubSegment[]> {
+  onProgress({ stage: "prepare", pct: 0.02 });
+  const pcm = await extractPcm16k(file);
+  onProgress({ stage: "prepare", pct: 0.08 });
+  const segs = await transcribeInWorkerWithFallback(pcm, lang, model, onProgress, maxWords);
+  if (!segs.length) throw new Error("sem fala detectada no áudio");
+  return segs;
+}
+
 /** Roda UMA transcrição no worker persistente com protocolo de jobs (as
  *  mensagens voltam etiquetadas — nada de resposta cruzada entre tentativas). */
 async function transcribeInWorkerOnce(

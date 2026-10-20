@@ -19,6 +19,9 @@ import { ExportHubModal } from '@/components/agent/ExportHubModal';
 // (registry de blobs com os Files originais + snapshot no useProject) ANTES
 // do Hub abrir — o export deixa de ver uma "Timeline vazia" que nunca foi vazia.
 import { syncHarnessToEditorState, type SyncResult } from '@/lib/editor/harnessExportBridge';
+// [t43] motion graphics na PREVIEW: mesma função pura do export (codeLayer) —
+// o que você vê no stage é o que sai no vídeo (fim da prévia ilustrativa mentirosa).
+import { drawCodeLayer, parseCodeLayerSpec, type CodeLayerSpec } from '@/lib/editor/codeLayer';
 // [t25/F] wire do botão honesto-morto da Memória: o "Restaurar" da aba
 // timeline_snapshots/ acorda com restauro REAL + falha honesta (J6 "Onde ver").
 import { worklogManager } from '@/lib/agent/worklogManager';
@@ -115,6 +118,8 @@ export function AgentHarnessWorkspace({
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const rafRef = useRef<number>(0);
+  // [t43] canvas overlay da preview: desenha os clipes de código no tempo corrente
+  const overlayRef = useRef<HTMLCanvasElement | null>(null);
 
   // Biblioteca de mídia do projeto (aba Mídia) — não some mais após a criação
   const [mediaItems, setMediaItems] = useState<MediaItem[]>(projectData.mediaFiles || []);
@@ -131,7 +136,7 @@ export function AgentHarnessWorkspace({
         startSec: cursor,
         durationSec: dur,
         mediaUrl: file.objectUrl,
-        color: idx % 2 === 0 ? 'bg-[#dbe7fe] border-[#93b4fe] text-[#1e3a8a]' : 'bg-[#ede9fe] border-[#c4b5fd] text-[#5b21b6]',
+        color: idx % 2 === 0 ? 'clip-v1' : 'clip-v1b',
       };
       cursor += dur;
       return clip;
@@ -142,6 +147,33 @@ export function AgentHarnessWorkspace({
     () => timelineClips.reduce((acc, c) => Math.max(acc, c.startSec + c.durationSec), 0),
     [timelineClips]
   );
+
+  // [t43] PREVIEW DOS MOTION GRAPHICS — desenha os clipes de código ativos no
+  // tempo corrente com a MESMA drawCodeLayer do export (uma verdade só).
+  // Redesenha a cada mudança de tempo/clipes: durante o play o currentTimeSec
+  // já anda por rAF; pausado, o frame é estático (redesenho desnecessário).
+  useEffect(() => {
+    const cv = overlayRef.current;
+    const parent = cv?.parentElement;
+    if (!cv || !parent) return;
+    const w = parent.clientWidth;
+    const h = parent.clientHeight;
+    if (!w || !h) return;
+    if (cv.width !== w || cv.height !== h) {
+      cv.width = w;
+      cv.height = h;
+    }
+    const ctx = cv.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, w, h);
+    const actives = timelineClips
+      .filter((c) => (c.code || c.tsxCode) && currentTimeSec >= c.startSec && currentTimeSec < c.startSec + c.durationSec)
+      .sort((a, b) => a.trackIndex - b.trackIndex); // V1 embaixo, V2 por cima (mesma ordem do drawFrame)
+    for (const c of actives) {
+      const spec: CodeLayerSpec = c.code ?? parseCodeLayerSpec(undefined, c.tsxCode);
+      drawCodeLayer(ctx, w, h, spec, currentTimeSec - c.startSec, c.durationSec);
+    }
+  }, [timelineClips, currentTimeSec]);
 
   // [t32] A PONTE: sincroniza mídia+timeline do harness no motor de export.
   // Chamada em TODA abertura do Hub — tool do agente e botão do usuário, uma
@@ -169,7 +201,7 @@ export function AgentHarnessWorkspace({
             startSec: lastEnd,
             durationSec: item.durationSec && item.durationSec > 0 ? item.durationSec : 30,
             mediaUrl: (item as any).objectUrl,
-            color: idx % 2 === 0 ? 'bg-[#dbe7fe] border-[#93b4fe] text-[#1e3a8a]' : 'bg-[#ede9fe] border-[#c4b5fd] text-[#5b21b6]',
+            color: 'clip-v1',
           },
         ];
       });
@@ -199,7 +231,8 @@ export function AgentHarnessWorkspace({
             startSec: lastEnd,
             durationSec,
             tsxCode: code,
-            color: 'bg-[#ede9fe] border-[#c4b5fd] text-[#5b21b6]',
+            code: code ? parseCodeLayerSpec(undefined, code) : { template: 'fallback', headline: name },
+            color: 'clip-v2',
           } as TimelineClipItem,
         ];
       });
@@ -489,6 +522,13 @@ export function AgentHarnessWorkspace({
                         <div className="absolute inset-0 pointer-events-none" />
                       </>
                     )}
+
+                    {/* [t43] overlay de motion graphics — mesma drawCodeLayer do
+                        export; a animação injetada aparece AQUI e no vídeo final */}
+                    <canvas
+                      ref={overlayRef}
+                      className="absolute inset-0 w-full h-full pointer-events-none"
+                    />
 
                     {/* Integrated Mini Control HUD */}
                     <div className="absolute bottom-0 inset-x-0 p-2 bg-gradient-to-t from-black/70 via-black/35 to-transparent flex items-center justify-between text-[11px] font-mono">

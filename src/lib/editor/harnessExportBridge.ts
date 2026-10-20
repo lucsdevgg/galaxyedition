@@ -15,9 +15,10 @@
  * O File ORIGINAL vive no fileRegistry do harness (mediaFile.ts —
  * getRegisteredFile(objectUrl)), em memória: zero re-download, zero upload.
  *
- * HONESTIDADE (J11): clip sem mídia real (tsxCode Remotion, por ex.) NÃO é
- * ponteado — o motor não renderiza TSX. Vira warning explícito, nunca
- * export falso. Mídia sem File registrado idem: erro honesto.
+ * HONESTIDADE (J11 → [t43] REVISTA): clip de código (tsxCode Remotion)
+ * agora É ponteado — o motor renderiza motion graphics de verdade via
+ * codeLayer (função pura de canvas, mesma função da preview). O que segue
+ * fora do export com warning honesto é mídia sem File registrado.
  *
  * IDs determinísticos (fnv1a do objectUrl): exportar 2× não duplica blobs
  * no registry nem no IndexedDB.
@@ -28,6 +29,8 @@ import type { LauncherMediaItem } from "../agent/mediaFile";
 import { getRegisteredFile } from "../agent/mediaFile";
 import { registry } from "./media";
 import { useProject } from "./store";
+// [t43] o spec do motion graphic vive na codeLayer (fonte única do desenho)
+import { parseCodeLayerSpec, type CodeLayerSpec } from "./codeLayer";
 // [t34] posição global das legendas — mesma convenção do SubtitleDialog
 // (captionPos ?? {x:0, y:0.62}); posLock fica false pra legenda seguir a global.
 import { useSettings } from "./settings";
@@ -54,6 +57,8 @@ export interface HarnessClip {
   speed?: number;
   zoomPct?: number;
   tsxCode?: string;
+  /** [t43] spec do motion graphic — se ausente, a ponte deriva do tsxCode */
+  code?: CodeLayerSpec;
   notes?: string;
   effects?: ClipEffect[];
   transitionIn?: Transition;
@@ -151,6 +156,45 @@ function toEditorClip(c: HarnessClip, mediaId: string): Clip {
 }
 
 /**
+ * [t43] Clipe de CÓDIGO (motion graphic) do harness → Clip "code" do editor.
+ * Sem mídia/blob (como legendas) — o drawFrame desenha pela codeLayer.
+ * Track: SEMPRE faixa de vídeo (clamp 0..1) — código é camada visual; a
+ * faixa T1 (2) é de texto e A1/A2 (3/4) são de áudio, não faz sentido lá.
+ */
+function toEditorCodeClip(c: HarnessClip): Clip {
+  const spec = c.code ?? parseCodeLayerSpec(undefined, c.tsxCode);
+  const trackIdx = Math.max(0, Math.min(1, c.trackIndex));
+  return {
+    id: `hclip_${fnv1a(c.id + ":code")}`,
+    kind: "code",
+    trackId: editorTrackId(trackIdx),
+    start: Math.max(0, c.startSec),
+    duration: Math.max(0.1, c.durationSec),
+    inPoint: 0,
+    outPoint: c.durationSec,
+    x: 0,
+    y: 0,
+    scale: 1,
+    rotation: 0,
+    opacity: 1,
+    brightness: 1,
+    contrast: 1,
+    saturation: 1,
+    blur: 0,
+    hue: 0,
+    sepia: 0,
+    grayscale: 0,
+    speed: 1,
+    fadeIn: 0,
+    fadeOut: 0,
+    volume: 0,
+    muted: true,
+    enhance: false,
+    code: spec,
+  };
+}
+
+/**
  * [t34] Clipe de LEGENDA do harness → Clip text do editor. Legenda não
  * precisa de mídia/blob (o exportEngine só exige blob pra vídeo/imagem,
  * l.301 do filtro `needed`) — a mesma convenção do SubtitleDialog:
@@ -233,14 +277,19 @@ export function buildEditorState(
     media.push(meta);
   }
 
-  // ---- trilhas usadas pelos clipes PONTEADOS (clip TSX que fica de fora
-  // não ganha track órfã — track sem clipe é ruído no motor). [t34] clipes
-  // de LEGENDA também usam trilha (T1): contam pros usedTracks. ----
+  // ---- trilhas usadas pelos clipes PONTEADOS (track sem clipe é ruído no
+  // motor). [t34] legendas usam T1; [t43] clipes de código usam V1/V2. ----
   const isCaptionClip = (c: HarnessClip) =>
     c.isCaption === true || (!!c.text && !c.mediaUrl && !c.tsxCode);
+  const isCodeClip = (c: HarnessClip) => !!c.tsxCode || !!c.code;
   const bridged: { c: HarnessClip; meta: MediaMeta }[] = [];
   const captions: HarnessClip[] = [];
+  const codeClips: HarnessClip[] = [];
   for (const c of clips) {
+    if (isCodeClip(c)) {
+      codeClips.push(c); // [t43] motion graphic ponteado de verdade (codeLayer)
+      continue;
+    }
     if (isCaptionClip(c)) {
       captions.push(c); // [t34] legenda não exige mídia/blob — vira Clip text
       continue;
@@ -252,6 +301,7 @@ export function buildEditorState(
   const usedTracks = new Set<number>();
   for (const { c } of bridged) usedTracks.add(Math.max(0, Math.min(4, c.trackIndex)));
   for (const c of captions) usedTracks.add(Math.max(0, Math.min(4, c.trackIndex)));
+  for (const c of codeClips) usedTracks.add(Math.max(0, Math.min(1, c.trackIndex))); // código mora em V1/V2;
   const tracks: Track[] = [...usedTracks]
     .sort((a, b) => a - b)
     .map((i) => ({
@@ -266,17 +316,14 @@ export function buildEditorState(
   const editorClips: Clip[] = [];
   const bridgedIds = new Set(bridged.map((b) => b.c.id));
   const captionIds = new Set(captions.map((c) => c.id));
+  const codeIds = new Set(codeClips.map((c) => c.id));
   for (const c of clips) {
-    if (bridgedIds.has(c.id) || captionIds.has(c.id)) continue;
-    if (!c.mediaUrl) {
-      warnings.push(
-        `“${c.name}” (trilha ${c.trackIndex + 1}) não entrou no export: é um clipe de código Remotion/TSX — o motor atual exporta mídia real (vídeo/imagem/áudio), não renderiza TSX.`,
-      );
-    } else {
-      warnings.push(
-        `“${c.name}” não entrou no export: a mídia “${c.mediaUrl.slice(0, 24)}…” não está mais na biblioteca do harness.`,
-      );
-    }
+    if (bridgedIds.has(c.id) || captionIds.has(c.id) || codeIds.has(c.id)) continue;
+    // [t43] clipes de código saíram daqui — viram Clip "code" ponteado;
+    // só mídia SEM arquivo na biblioteca continua virando warning honesto.
+    warnings.push(
+      `“${c.name}” não entrou no export: a mídia “${String(c.mediaUrl || "?").slice(0, 24)}…” não está mais na biblioteca do harness.`,
+    );
   }
   for (const { c, meta } of bridged) {
     const clip = toEditorClip(c, meta.id);
@@ -285,6 +332,9 @@ export function buildEditorState(
   }
   for (const c of captions) {
     editorClips.push(toEditorCaptionClip(c));
+  }
+  for (const c of codeClips) {
+    editorClips.push(toEditorCodeClip(c));
   }
 
   if (editorClips.length === 0 && clips.length > 0) {

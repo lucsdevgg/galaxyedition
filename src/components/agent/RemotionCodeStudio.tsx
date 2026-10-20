@@ -448,7 +448,8 @@ export function RemotionCodeStudio({
                   {sourceKind === 'session' ? 'do agente' : 'editado por você'}.
                 </div>
                 <div className="text-[10px] text-[var(--t3)] leading-relaxed mt-1">
-                  O render real acontece na track de motion da timeline.
+                  A prévia REAL fica no stage do editor: insira na timeline (V2) e veja ao vivo —
+                  o mesmo desenho sai no vídeo exportado.
                 </div>
               </div>
             )}

@@ -15,6 +15,9 @@ import {
 } from "./types";
 import { registry } from "./media";
 import { estimateWords } from "./subtitles";
+// [t43] motion graphics: a camada de código desenhada por função pura —
+// preview do harness e export usam ESTA importação (uma verdade só).
+import { drawCodeLayer } from "./codeLayer";
 import { useSettings } from "./settings";
 import { accentById } from "./theme";
 import { t } from "./i18n";
@@ -59,11 +62,27 @@ export function drawFrame(
   ctx.restore();
 
   // vídeo: de baixo para cima (V1 base → V2 → V3), texto por cima
+  // [t43] clipes kind "code" entram na MESMA ordem de faixa — motion graphics
+  // em cima do vídeo da track de baixo e por baixo da de cima, como qualquer NLE.
   const videoTracks = tracks.filter((tr) => tr.kind === "video").slice().reverse(); // V1 primeiro
   for (const tr of videoTracks) {
     if (tr.hidden) continue;
-    const c = clips.find((x) => x.trackId === tr.id && x.start <= t + 0.0001 && x.start + x.duration > t - 0.0001 && (x.kind === "video" || x.kind === "image"));
+    const c = clips.find((x) => x.trackId === tr.id && x.start <= t + 0.0001 && x.start + x.duration > t - 0.0001 && (x.kind === "video" || x.kind === "image" || x.kind === "code"));
     if (!c || c.videoHidden) continue; // trecho "só áudio" (detector de silêncio) → tela preta
+    if (c.kind === "code") {
+      // motion graphic: função pura compartilhada com a preview do harness.
+      // Caso degenerado (clip montado sem spec): rótulo declarado, nunca mudo —
+      // pela ponte/tool o spec SEMPRE vem preenchido (parseCodeLayerSpec).
+      drawCodeLayer(
+        ctx,
+        W,
+        H,
+        c.code ?? { template: "fallback", headline: "MOTION GRAPHIC" },
+        t - c.start,
+        c.duration
+      );
+      continue;
+    }
     drawVisualClip(ctx, W, H, clips, c, t, assets);
   }
 

@@ -38,7 +38,10 @@ import {
   SubAgentAPIConfig,
   SubAgentRole,
 } from '@/lib/agent/types';
-import { X, Check, Search, Users, Package, Brain, Cpu, RefreshCw, Loader2, HardDrive, Server, Download, Gauge, Radio, Copy, Unlink, ShieldAlert } from 'lucide-react';
+import { X, Check, Search, Users, Package, Brain, Cpu, RefreshCw, Loader2, HardDrive, Server, Download, Gauge, Radio, Copy, Unlink, ShieldAlert, Trash2, RotateCcw } from 'lucide-react';
+// [t43] estado REAL do Whisper na aba Modelos Locais: mesmas chaves/funções
+// do editor (fonte única — gc_whisper_ready:* + downloadModel do worker).
+import { MODEL_IDS, whisperReadyKey, downloadModel, type WhisperModelId } from '@/lib/editor/subtitles';
 // [t20/J10] PAINEL USO & CUSTO (spec §5.2): tabela por modelo com preço
 // visível, latências p50/p95, pensamento informativo e limpeza honesta —
 // liveness via subscribe (zero timers, molde planMode), strings pt fixas.
@@ -127,6 +130,17 @@ function ModelSearchPicker({
       setApiError(res.error || 'Falha ao listar modelos.');
     }
   }, [provider, apiKey, customProvider]);
+
+  // [t43] AUTO-LISTAGEM ao abrir o seletor: com provider Ollama (ou chave
+  // salva), os modelos instalados aparecem SOZINHOS em "Da sua conta" —
+  // antes era preciso adivinhar que existia um botão "Carregar da API"
+  // (a dor real do teste: "não sei se aparecem na escolha de modelos locais").
+  useEffect(() => {
+    if (isOpen && apiStatus === 'idle' && (provider === 'ollama_local' || !!apiKey)) {
+      loadFromApi();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- dispara na abertura do seletor
+  }, [isOpen]);
 
   return (
     <div className="relative">
@@ -658,6 +672,9 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig, fo
   const [checkingOllama, setCheckingOllama] = useState(false);
   const [ollamaNote, setOllamaNote] = useState<string>('');
   const [pullingModel, setPullingModel] = useState<string | null>(null);
+  // [t43] download/limpeza do Whisper tem progresso próprio (não é ollama pull)
+  const [whisperBusy, setWhisperBusy] = useState(false);
+  const localModelsAutoChecked = useRef(false);
   const [activeTab, setActiveTab] = useState<'director' | 'subagents' | 'local_models' | 'thinking' | 'usage'>('director');
   const [savedSuccess, setSavedSuccess] = useState(false);
   // [t35/MC4·P16] destaque da entrada Ponte quando o hub abre POR ATALHO
@@ -809,6 +826,98 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig, fo
     }, 700);
   };
 
+  /**
+   * [t43] estado REAL do Whisper (transcrição de áudio) — a dor do teste:
+   * "a descrição fala que já foi baixado e eu não consigo fazer nada com o
+   * modelo, não tem botão pra desinstalar nem pra baixar de novo". Agora a
+   * linha mede a MESMA chave que o editor usa (gc_whisper_ready:*) e tem
+   * ciclo de vida completo: Baixar agora / Limpar cache.
+   */
+  const readWhisperState = (): { model: WhisperModelId; cached: boolean } => {
+    try {
+      const settings = JSON.parse(localStorage.getItem('galaxycut_settings_v1') || '{}');
+      const model: WhisperModelId = ['tiny', 'base', 'small'].includes(settings.whisperModel)
+        ? settings.whisperModel
+        : 'base';
+      const cached = localStorage.getItem(whisperReadyKey(MODEL_IDS[model])) === '1';
+      return { model, cached };
+    } catch {
+      return { model: 'base', cached: false };
+    }
+  };
+
+  const refreshWhisperRow = () => {
+    const { model, cached } = readWhisperState();
+    setLocalModels((prev) =>
+      prev.map((m) =>
+        m.id === 'whisper_offline'
+          ? {
+              ...m,
+              downloaded: cached,
+              detected: true, // MEDIDO da chave real do cache — não é a descrição estática
+              description: cached
+                ? `Transcrição local pronta (modelo ${model}). Gera legendas word-level no Editor e na tool do agente — offline, sem tokens de API.`
+                : `Ainda não baixado (modelo ${model} selecionado). Baixe agora (~80 MB, fica em cache) ou gere legendas uma vez no Editor.`,
+            }
+          : m
+      )
+    );
+  };
+
+  const downloadWhisper = async () => {
+    const { model } = readWhisperState();
+    setWhisperBusy(true);
+    setOllamaNote(`Baixando Whisper ${model}… (~80 MB na 1ª vez; depois fica em cache)`);
+    try {
+      await downloadModel(model, (p) => {
+        if (p.pct != null) setOllamaNote(`Baixando Whisper ${model}… ${Math.round(p.pct * 100)}%`);
+      });
+      setOllamaNote(`Whisper ${model} pronto — transcrição local liberada (offline).`);
+    } catch (e: any) {
+      setOllamaNote(`Falha ao baixar o Whisper: ${String(e?.message || e).slice(0, 160)} (verifique a rede — o download vem do CDN do transformers.js)`);
+    } finally {
+      setWhisperBusy(false);
+      refreshWhisperRow();
+    }
+  };
+
+  const clearWhisperCache = async () => {
+    try {
+      for (const id of Object.values(MODEL_IDS)) {
+        localStorage.removeItem(whisperReadyKey(id));
+      }
+      if (typeof caches !== 'undefined') {
+        await caches.delete('transformers-cache').catch(() => {});
+      }
+      setOllamaNote('Cache do Whisper limpo. O modelo baixa de novo na próxima geração de legendas.');
+    } catch (e: any) {
+      setOllamaNote(`Não consegui limpar o cache: ${String(e?.message || e).slice(0, 160)}`);
+    }
+    refreshWhisperRow();
+  };
+
+  /** [t43] Remove um modelo Ollama de verdade (ollama rm via IPC — spec §6). */
+  const removeModel = async (modelTag: string) => {
+    const bridge = (window as any).galaxyDesktop;
+    if (!bridge?.isDesktop || typeof bridge.runCommand !== 'function') {
+      setOllamaNote('Remover só roda no app desktop. No navegador: rode "ollama rm ' + modelTag + '" no terminal.');
+      return;
+    }
+    setPullingModel(modelTag);
+    setOllamaNote(`Removendo ${modelTag}…`);
+    try {
+      const res = await bridge.runCommand('ollama', ['rm', modelTag], { timeoutMs: 60000 });
+      if (res.code === 0) {
+        setOllamaNote(`Modelo ${modelTag} removido.`);
+        await checkOllama();
+      } else {
+        setOllamaNote(`Falha ao remover ${modelTag}: ${(res.stderr || res.error || 'erro desconhecido').slice(0, 200)}`);
+      }
+    } finally {
+      setPullingModel(null);
+    }
+  };
+
   const checkOllama = async () => {
     setCheckingOllama(true);
     setOllamaNote('');
@@ -856,7 +965,26 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig, fo
         return m;
       })
     );
+    // [t43] o Verificar mede TAMBÉM o Whisper (chave real do cache do editor)
+    refreshWhisperRow();
   };
+
+  // [t43] ao ENTRAR na aba Modelos Locais: mede o Whisper na hora e sonda o
+  // Ollama uma vez por abertura do hub — o usuário vê estado medido sem
+  // precisar adivinhar qual botão aperta (a dor: "não sei se aparecem").
+  useEffect(() => {
+    if (!isOpen) {
+      localModelsAutoChecked.current = false; // nova abertura = nova sondagem
+      return;
+    }
+    if (activeTab !== 'local_models') return;
+    refreshWhisperRow();
+    if (!localModelsAutoChecked.current) {
+      localModelsAutoChecked.current = true;
+      checkOllama();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- dispara na entrada da aba, 1×/abertura
+  }, [isOpen, activeTab]);
 
   /** Baixa um modelo local — de verdade no app desktop (ollama pull via IPC). */
   const pullModel = async (modelTag: string) => {
@@ -1275,8 +1403,9 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig, fo
           {activeTab === 'local_models' && (
             <div className="space-y-4">
               <p className="text-[var(--t2)] text-xs leading-relaxed">
-                Modelos locais executam na sua máquina, sem gastar tokens de API. O estado abaixo é
-                detectado de verdade — nada vem marcado por padrão.
+                Modelos locais executam na sua máquina, sem gastar tokens de API. O estado é medido
+                de verdade (cache do Whisper + servidor Ollama) — e cada modelo tem ciclo de vida
+                completo: baixar, baixar de novo ou remover.
               </p>
 
               <button
@@ -1290,7 +1419,7 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig, fo
                 ) : (
                   <Server className="w-4 h-4 text-[var(--t2)]" />
                 )}
-                Verificar modelos instalados (Ollama)
+                Verificar modelos instalados
               </button>
 
               {ollamaNote && (
@@ -1328,20 +1457,82 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig, fo
                           {m.sizeFormatted} · {m.ramRequirement}
                         </div>
                       </div>
-                      {m.ollamaTag && !m.downloaded && (
-                        <button
-                          type="button"
-                          onClick={() => pullModel(m.ollamaTag!)}
-                          disabled={pullingModel !== null}
-                          className="shrink-0 px-3 py-1.5 rounded-lg bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] disabled:opacity-60 text-white text-xs font-medium transition-colors flex items-center gap-1.5"
-                        >
-                          {pullingModel === m.ollamaTag ? (
-                            <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Baixando…</>
-                          ) : (
-                            <><Download className="w-3.5 h-3.5" /> Baixar</>
-                          )}
-                        </button>
-                      )}
+                      {/* [t43] ciclo de vida REAL por tipo de modelo:
+                          Whisper → Baixar agora / Limpar cache;
+                          Ollama → Baixar / Rebaixar / Remover (spec §6 t15). */}
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {m.id === 'whisper_offline' && !m.downloaded && (
+                          <button
+                            type="button"
+                            onClick={downloadWhisper}
+                            disabled={whisperBusy}
+                            title="Baixa o modelo de transcrição agora (~80 MB, fica em cache no app)"
+                            className="px-3 py-1.5 rounded-lg bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] disabled:opacity-60 text-white text-xs font-medium transition-colors flex items-center gap-1.5"
+                          >
+                            {whisperBusy ? (
+                              <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Baixando…</>
+                            ) : (
+                              <><Download className="w-3.5 h-3.5" /> Baixar agora</>
+                            )}
+                          </button>
+                        )}
+                        {m.id === 'whisper_offline' && m.downloaded && (
+                          <button
+                            type="button"
+                            onClick={clearWhisperCache}
+                            title="Apaga o modelo em cache — baixa de novo na próxima transcrição"
+                            className="px-3 py-1.5 rounded-lg bg-[var(--s0)] hover:bg-[var(--err-soft)] border border-[var(--b1)] hover:border-[var(--err)]/40 text-[var(--t2)] hover:text-[var(--err)] text-xs font-medium transition-colors flex items-center gap-1.5"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" /> Limpar cache
+                          </button>
+                        )}
+                        {m.ollamaTag && !m.downloaded && (
+                          <button
+                            type="button"
+                            onClick={() => pullModel(m.ollamaTag!)}
+                            disabled={pullingModel !== null}
+                            className="px-3 py-1.5 rounded-lg bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] disabled:opacity-60 text-white text-xs font-medium transition-colors flex items-center gap-1.5"
+                          >
+                            {pullingModel === m.ollamaTag ? (
+                              <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Baixando…</>
+                            ) : (
+                              <><Download className="w-3.5 h-3.5" /> Baixar</>
+                            )}
+                          </button>
+                        )}
+                        {m.ollamaTag && m.downloaded && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => pullModel(m.ollamaTag!)}
+                              disabled={pullingModel !== null}
+                              title="Baixa de novo (ollama pull — repara/atualiza o modelo)"
+                              className="px-2.5 py-1.5 rounded-lg bg-[var(--s0)] hover:bg-[var(--s2)] border border-[var(--b1)] text-[var(--t1)] text-xs font-medium transition-colors flex items-center gap-1.5 disabled:opacity-60"
+                            >
+                              {pullingModel === m.ollamaTag ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <RotateCcw className="w-3.5 h-3.5" />
+                              )}
+                              Baixar de novo
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => removeModel(m.ollamaTag!)}
+                              disabled={pullingModel !== null}
+                              title="Desinstala o modelo (ollama rm — libera disco)"
+                              className="px-2.5 py-1.5 rounded-lg bg-[var(--s0)] hover:bg-[var(--err-soft)] border border-[var(--b1)] hover:border-[var(--err)]/40 text-[var(--t2)] hover:text-[var(--err)] text-xs font-medium transition-colors flex items-center gap-1.5 disabled:opacity-60"
+                            >
+                              {pullingModel === m.ollamaTag ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Trash2 className="w-3.5 h-3.5" />
+                              )}
+                              Remover
+                            </button>
+                          </>
+                        )}
+                      </div>
                     </div>
                   </div>
                 ))}

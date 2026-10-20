@@ -80,6 +80,15 @@
   --err: #e5484d;
   --err-soft: #fef2f2;
 
+  /* [t43] tokens de clipe/faixa da timeline — um só lugar, par claro/escuro
+     (antes: 6 strings pastéis hardcoded que gritavam no tema escuro). */
+  --clip-v1-bg: #dbe7fe;   --clip-v1-border: #93b4fe;  --clip-v1-text: #1e3a8a;
+  --clip-v1b-bg: #ede9fe;  --clip-v1b-border: #c4b5fd; --clip-v1b-text: #5b21b6;
+  --clip-v2-bg: #ede9fe;   --clip-v2-border: #c4b5fd;  --clip-v2-text: #5b21b6;
+  --clip-cap-bg: #fef3c7;  --clip-cap-border: #fcd34d; --clip-cap-text: #92400e;
+  --clip-a1-bg: #d1fae5;   --clip-a1-border: #6ee7b7;  --clip-a1-text: #065f46;
+  --clip-a2-bg: #fee2e2;   --clip-a2-border: #fca5a5;  --clip-a2-text: #991b1b;
+
   /* Estados semânticos (legado) */
   --gc-success: #16a34a;
   --gc-success-soft: #ecfdf3;
@@ -145,6 +154,15 @@
   --err: #f87171;
   --err-soft: #341a1c;
 
+  /* [t43] clipes da timeline em dark — fundo profundo com texto claro
+     (antes: os pastéis claros do tema light eram usados nos dois temas). */
+  --clip-v1-bg: #26304e;   --clip-v1-border: #3b4a7a;  --clip-v1-text: #b9c8ff;
+  --clip-v1b-bg: #2e2a4e;  --clip-v1b-border: #4a437a; --clip-v1b-text: #cdb9ff;
+  --clip-v2-bg: #2e2a4e;   --clip-v2-border: #4a437a;  --clip-v2-text: #cdb9ff;
+  --clip-cap-bg: #3a301a;  --clip-cap-border: #6b5a24; --clip-cap-text: #ffd88a;
+  --clip-a1-bg: #12301f;   --clip-a1-border: #1f5c3a;  --clip-a1-text: #6ee7a0;
+  --clip-a2-bg: #3a1d1f;   --clip-a2-border: #6b2e31;  --clip-a2-text: #ff9d9d;
+
   --gc-blue-hover: #5f7bff;
   --gc-blue-soft: #262d4d;
   --gc-blue-border: #3b4a7a;
@@ -189,6 +207,15 @@
 .surface-1 { background-color: var(--s1); }
 .surface-2 { background-color: var(--s2); }
 .surface-3 { background-color: var(--s2); }
+
+/* [t43] Clipes da timeline por faixa — as classes que o color: dos clipes
+   usa (um só lugar para as 5 faixas, seguindo o tema claro/escuro). */
+.clip-v1  { background-color: var(--clip-v1-bg);  border-color: var(--clip-v1-border);  color: var(--clip-v1-text); }
+.clip-v1b { background-color: var(--clip-v1b-bg); border-color: var(--clip-v1b-border); color: var(--clip-v1b-text); }
+.clip-v2  { background-color: var(--clip-v2-bg);  border-color: var(--clip-v2-border);  color: var(--clip-v2-text); }
+.clip-cap { background-color: var(--clip-cap-bg); border-color: var(--clip-cap-border); color: var(--clip-cap-text); }
+.clip-a1  { background-color: var(--clip-a1-bg);  border-color: var(--clip-a1-border);  color: var(--clip-a1-text); }
+.clip-a2  { background-color: var(--clip-a2-bg);  border-color: var(--clip-a2-border);  color: var(--clip-a2-text); }
 
 .border-hairline { border-color: var(--b1); }
 .border-hairline-light { border-color: var(--b2); }

@@ -1,0 +1,774 @@
+// GalaxyCut — motor de playback (rAF + sincronização de mídia + preview)
+// v4: elementos COMPARTILHADOS por mídia (os pedaços do cortar-silêncio tocam
+// contínuos, sem N elementos decodificando o mesmo arquivo = fim das travadas),
+// a seta para no fim do conteúdo visível/audível e temos medidor de som.
+"use client";
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.engine = void 0;
+const store_1 = require("./store");
+const media_1 = require("./media");
+const audio_1 = require("./audio");
+const render_1 = require("./render");
+const types_1 = require("./types");
+const sonner_1 = require("sonner");
+const i18n_1 = require("./i18n");
+/** chave do elemento: `${clipKind}:${mediaId}` (+ "#n" quando o mesmo arquivo é usado 2× ao mesmo tempo) */
+function elKeyOf(kind, mediaId, n = 0) {
+    return `${kind}:${mediaId}${n ? `#${n}` : ""}`;
+}
+class PlaybackEngine {
+    constructor() {
+        this.canvas = null;
+        this.ctx = null;
+        this.elements = new Map();
+        this.elMeta = new Map();
+        /** qual elemento cada clipe está usando agora */
+        this.bindings = new Map();
+        /** clipes ativos no último sync (quem "possui" cada elemento) */
+        this.claims = new Map(); // elKey -> clipId
+        this.lastAttach = new Map();
+        this.raf = 0;
+        this.last = 0;
+        this.dirty = true;
+        this.disposed = false;
+        /** deu play com mídia ainda carregando? segura e toca sozinho quando 100% chegar */
+        this.pendingPlay = false;
+        /** v7.3: mídias cujo pré-carregamento estourou o teto de tempo — o gate do
+         *  play NÃO segura mais por elas (senão o play ficava travado pra sempre
+         *  num arquivo remoto enorme; o vídeo carrega o resto durante a reprodução) */
+        this.prewarmTimeouts = new Set();
+        // deslize suave da seta (modo "Suave")
+        this.glideRaf = 0;
+        this.glideTarget = null;
+        /** Arquivos que o navegador não decodifica → UM aviso agregado (v7.3: antes
+         *  eram N toasts — um por arquivo — logo ao abrir o projeto). */
+        this.decodeErrQueue = [];
+        this.decodeErrTimer = 0;
+    }
+    bind(canvas) {
+        this.canvas = canvas;
+        this.ctx = canvas.getContext("2d");
+        this.startLoop();
+        // hook de depuração/testes: window.__gcEngine (sem ele, o motor é
+        // inacessível do console — todo smoke test de mídia passa por aqui)
+        if (typeof window !== "undefined")
+            window.__gcEngine = this;
+        // re-render quando qualquer estado relevante muda
+        store_1.useProject.subscribe(() => {
+            this.dirty = true;
+            this.syncPool();
+            this.recomputeDuration();
+        });
+        this.syncPool();
+        this.recomputeDuration();
+    }
+    dispose() {
+        this.disposed = true;
+        cancelAnimationFrame(this.raf);
+        cancelAnimationFrame(this.glideRaf);
+        this.glideTarget = null;
+        for (const el of this.elements.values()) {
+            if (el instanceof HTMLMediaElement)
+                el.pause();
+        }
+        this.elements.clear();
+        this.bindings.clear();
+        this.claims.clear();
+    }
+    startLoop() {
+        if (this.disposed)
+            return;
+        this.last = performance.now();
+        const loop = (now) => {
+            if (this.disposed)
+                return;
+            const dt = Math.min(0.1, (now - this.last) / 1000);
+            this.last = now;
+            const pb = store_1.usePlayback.getState();
+            if (pb.playing) {
+                // Encontra o elemento de áudio líder ativo para travar o relógio no hardware de som
+                let leaderTime = null;
+                const active = this.activeClips(pb.playhead);
+                for (const clip of active) {
+                    if (clip.kind !== "video" && clip.kind !== "audio")
+                        continue;
+                    const key = this.bindings.get(clip.id);
+                    const el = key ? this.elements.get(key) : undefined;
+                    if (el instanceof HTMLMediaElement && !el.paused && !el.seeking) {
+                        const elT = clip.start + (el.currentTime - clip.inPoint) / (clip.speed || 1);
+                        if (isFinite(elT) && Math.abs(elT - pb.playhead) < 0.5) {
+                            leaderTime = elT;
+                            break;
+                        }
+                    }
+                }
+                const nextT = leaderTime !== null ? leaderTime : pb.playhead + dt;
+                let finalT = pb.playhead + dt;
+                if (leaderTime !== null) {
+                    const drift = finalT - leaderTime;
+                    if (Math.abs(drift) > 0.25) {
+                        finalT = leaderTime;
+                    }
+                    else if (Math.abs(drift) > 0.015) {
+                        finalT = finalT - drift * 0.12;
+                    }
+                }
+                const dur = pb.duration;
+                if (finalT >= dur && dur > 0) {
+                    store_1.usePlayback.getState().setPlayhead(dur);
+                    this.pause();
+                }
+                else {
+                    store_1.usePlayback.getState().setPlayhead(finalT);
+                }
+            }
+            const cur = store_1.usePlayback.getState();
+            // o usuário deu play mas a mídia não tinha carregado inteira: quando tudo
+            // chega em 100%, a reprodução começa SOZINHA (nunca mais vídeo engasgando)
+            if (this.pendingPlay && !cur.playing && this.allMediaReady()) {
+                this.pendingPlay = false;
+                this.play();
+            }
+            if (cur.playing || this.dirty) {
+                this.syncMedia(cur.playhead, cur.playing);
+                this.updateAudio(cur.playhead);
+                this.renderPreview(cur.playhead);
+                this.dirty = false;
+            }
+            this.raf = requestAnimationFrame(loop);
+        };
+        this.raf = requestAnimationFrame(loop);
+    }
+    // ---------- estado ----------
+    recomputeDuration() {
+        const { clips, tracks } = store_1.useProject.getState();
+        const d = (0, store_1.computeEffectiveDuration)(clips, tracks);
+        const cur = store_1.usePlayback.getState();
+        if (Math.abs(cur.duration - d) > 0.0001)
+            cur.setDuration(d);
+        if (cur.playhead > d)
+            cur.setPlayhead(d);
+    }
+    /** Cria o elemento de mídia do zero. Erro de decodificação → marca a mídia
+     *  (o painel avisa e o preview explica em vez de "não carregada" pra sempre). */
+    createEl(kind, mediaId) {
+        const url = media_1.registry.getUrl(mediaId);
+        if (!url)
+            return null;
+        this.prewarmTimeouts.delete(mediaId); // elemento novo: recomeça a espera
+        const onErr = () => this.flagDecodeError(mediaId);
+        if (kind === "image") {
+            const img = new Image();
+            img.onerror = onErr;
+            img.src = url;
+            img.onload = () => (this.dirty = true);
+            return img;
+        }
+        if (kind === "audio") {
+            const a = document.createElement("audio");
+            a.src = url;
+            a.preload = "auto";
+            a.addEventListener("error", onErr);
+            a.addEventListener("seeked", () => (this.dirty = true));
+            this.prewarmEl(a, mediaId);
+            return a;
+        }
+        const v = document.createElement("video");
+        v.src = url;
+        v.preload = "auto";
+        v.playsInline = true;
+        v.muted = false;
+        v.addEventListener("error", onErr);
+        v.addEventListener("seeked", () => (this.dirty = true));
+        v.addEventListener("loadeddata", () => (this.dirty = true));
+        this.prewarmEl(v, mediaId);
+        return v;
+    }
+    /** v7.3: espera a mídia carregar inteira SEM pulos pra buracos. O v7.2
+     *  forçava o navegador a ler os buracos pulando o currentTime pra lá — isso
+     *  derrubava o readyState e fazia o preview PISCAR "mídia não carregada"
+     *  toda hora (aparecia, sumia, aparecia). Arquivos locais (blob) carregam
+     *  quase instantâneo e o navegador bufar por conta própria; o pulo só
+     *  atrapalhava (cancelava leituras em andamento). Aqui: só acompanha o
+     *  buffer e repinta a % — e depois de 60s de teto, libera o play mesmo assim. */
+    prewarmEl(el, mediaId) {
+        const startedAt = performance.now();
+        const poll = () => {
+            const dur = isFinite(el.duration) ? el.duration : 0;
+            let buffered = 0;
+            try {
+                buffered = el.buffered.length ? el.buffered.end(el.buffered.length - 1) : 0;
+            }
+            catch {
+                buffered = 0;
+            }
+            const done = (el.readyState >= 4 && dur > 0 && buffered >= dur * 0.985) || (dur > 0 && buffered >= dur - 0.15) || el.error !== null;
+            const timedOut = performance.now() - startedAt > 60000;
+            if (!done && !timedOut && el.error === null) {
+                this.dirty = true; // repinta a prévia (a % do placeholder anda)
+                setTimeout(poll, 220);
+            }
+            else {
+                if (timedOut && !done)
+                    this.prewarmTimeouts.add(mediaId); // válvula: não segura o play pra sempre
+                this.dirty = true;
+            }
+        };
+        setTimeout(poll, 240);
+    }
+    /** v7.2: TODA a mídia do projeto (vídeo/áudio/imagem dos clipes) tá 100%
+     *  carregada? O play só deixa assistir com tudo pronto — nada de
+     *  "carregando" no meio da reprodução. v7.3: mídia que estourou o teto de
+     *  pré-carga não segura mais o play (válvula de escape). */
+    allMediaReady() {
+        const { clips, media } = store_1.useProject.getState();
+        for (const c of clips) {
+            if (c.kind === "text" || c.videoHidden)
+                continue;
+            if (!c.mediaId)
+                continue;
+            if (this.prewarmTimeouts.has(c.mediaId))
+                continue; // teto estourado: não espera mais
+            const m = media.find((x) => x.id === c.mediaId);
+            if (!m || m.missing || m.decodeError || !media_1.registry.hasBlob(c.mediaId))
+                continue; // desses a gente não espera
+            const el = this.elements.get(this.bindings.get(c.id) ?? elKeyOf(c.kind, c.mediaId));
+            if (!el)
+                return false; // nem criou ainda
+            if (el instanceof HTMLImageElement) {
+                if (!el.complete || !el.naturalWidth)
+                    return false;
+                continue;
+            }
+            if (!(el instanceof HTMLMediaElement))
+                continue;
+            if (el.readyState >= 2)
+                continue; // já tem frame pronto
+            const dur = isFinite(el.duration) ? el.duration : 0;
+            if (dur <= 0)
+                return false; // metadado nem chegou
+            let buf = 0;
+            try {
+                buf = el.buffered.length ? el.buffered.end(el.buffered.length - 1) : 0;
+            }
+            catch {
+                buf = 0;
+            }
+            if (buf < Math.min(dur - 0.3, dur * 0.90) && el.readyState < 2)
+                return false;
+        }
+        return true;
+    }
+    flagDecodeError(mediaId) {
+        const st = store_1.useProject.getState();
+        const m = st.media.find((x) => x.id === mediaId);
+        if (!m || m.decodeError)
+            return;
+        st.updateMedia(mediaId, { decodeError: true });
+        this.decodeErrQueue.push(m.name);
+        if (!this.decodeErrTimer) {
+            this.decodeErrTimer = window.setTimeout(() => {
+                const names = this.decodeErrQueue.splice(0);
+                this.decodeErrTimer = 0;
+                if (!names.length)
+                    return;
+                const shown = names.slice(0, 3).map((n) => `"${n}"`).join(", ") + (names.length > 3 ? ` +${names.length - 3}` : "");
+                sonner_1.toast.error((0, i18n_1.t)("render.decodeErr", { n: names.length, files: shown }), {
+                    description: (0, i18n_1.t)("render.decodeErrDesc"),
+                });
+            }, 900);
+        }
+    }
+    getOrCreateEl(kind, mediaId, n = 0) {
+        const key = elKeyOf(kind, mediaId, n);
+        let el = this.elements.get(key);
+        if (!el) {
+            el = this.createEl(kind, mediaId) ?? undefined;
+            if (!el)
+                return undefined;
+            this.elements.set(key, el);
+            this.elMeta.set(key, { kind, mediaId });
+        }
+        return el;
+    }
+    syncPool() {
+        const { clips, media } = store_1.useProject.getState();
+        const liveClipIds = new Set(clips.map((c) => c.id));
+        // remove bindings de clipes apagados
+        for (const [clipId, key] of this.bindings) {
+            if (!liveClipIds.has(clipId)) {
+                this.bindings.delete(clipId);
+                audio_1.audioEngine.dropClip(clipId);
+                this.lastAttach.delete(clipId);
+            }
+        }
+        // mídias ainda em uso (com blob disponível)
+        const needed = new Set();
+        for (const c of clips) {
+            if (c.kind === "text" || !c.mediaId)
+                continue;
+            if (media.some((m) => m.id === c.mediaId) && media_1.registry.hasBlob(c.mediaId))
+                needed.add(c.mediaId);
+        }
+        // remove elementos de mídias que saíram do projeto
+        for (const [key, meta] of this.elMeta) {
+            if (!needed.has(meta.mediaId)) {
+                const el = this.elements.get(key);
+                if (el instanceof HTMLMediaElement) {
+                    el.pause();
+                    el.removeAttribute("src");
+                }
+                this.elements.delete(key);
+                this.elMeta.delete(key);
+                audio_1.audioEngine.dropClip(key);
+                this.lastAttach.delete(key);
+                const owner = this.claims.get(key);
+                if (owner) {
+                    this.claims.delete(key);
+                    this.bindings.delete(owner);
+                }
+            }
+        }
+        // garante 1 elemento por (tipo de clipe + mídia) — compartilhado entre os pedaços
+        for (const c of clips) {
+            if (c.kind === "text" || !c.mediaId)
+                continue;
+            if (!media_1.registry.hasBlob(c.mediaId))
+                continue;
+            const el = this.getOrCreateEl(c.kind === "video" ? "video" : c.kind === "audio" ? "audio" : "image", c.mediaId);
+            // reimportou o arquivo? o src do elemento troca pro blob novo
+            const url = media_1.registry.getUrl(c.mediaId);
+            if (el instanceof HTMLMediaElement && url && el.src !== url) {
+                el.src = url;
+                el.load();
+                this.dirty = true;
+            }
+            if (!this.bindings.has(c.id))
+                this.bindings.set(c.id, elKeyOf(c.kind, c.mediaId));
+        }
+    }
+    /** Estado da mídia de um clipe (placeholder honesto no preview). */
+    statusOf(clipId) {
+        const c = store_1.useProject.getState().clips.find((x) => x.id === clipId);
+        if (!c?.mediaId)
+            return "missing";
+        const { media } = store_1.useProject.getState();
+        const m = media.find((x) => x.id === c.mediaId);
+        if (!m || m.missing || !media_1.registry.hasBlob(c.mediaId))
+            return "missing";
+        if (m.decodeError)
+            return "error";
+        const el = this.elements.get(this.bindings.get(clipId) ?? "");
+        if (!el)
+            return "loading";
+        if (el instanceof HTMLVideoElement) {
+            if (el.readyState >= 1 || el.videoWidth > 0)
+                return "ok";
+            return "loading";
+        }
+        if (el instanceof HTMLImageElement)
+            return el.complete && el.naturalWidth > 0 ? "ok" : "loading";
+        return "ok";
+    }
+    /** Quanto do arquivo já foi carregado (0..1) — alimenta o “carregando… N%” do preview. */
+    loadProgress(clipId) {
+        const key = this.bindings.get(clipId) ?? elKeyOf("video", "");
+        let el = this.elements.get(this.bindings.get(clipId) ?? "");
+        if (!el) {
+            const c = store_1.useProject.getState().clips.find((x) => x.id === clipId);
+            if (c?.mediaId)
+                el = this.elements.get(elKeyOf(c.kind === "image" ? "image" : c.kind, c.mediaId));
+        }
+        void key;
+        if (!el)
+            return null;
+        if (el instanceof HTMLVideoElement) {
+            if (!isFinite(el.duration) || el.duration <= 0)
+                return null;
+            try {
+                return el.buffered.length ? Math.min(1, el.buffered.end(el.buffered.length - 1) / el.duration) : 0;
+            }
+            catch {
+                return null;
+            }
+        }
+        if (el instanceof HTMLImageElement)
+            return el.complete ? 1 : 0;
+        if (el instanceof HTMLAudioElement) {
+            if (!isFinite(el.duration) || el.duration <= 0)
+                return null;
+            try {
+                return el.buffered.length ? Math.min(1, el.buffered.end(el.buffered.length - 1) / el.duration) : 0;
+            }
+            catch {
+                return null;
+            }
+        }
+        return null;
+    }
+    activeClips(t) {
+        const { clips } = store_1.useProject.getState();
+        return clips.filter((c) => c.start <= t + 0.0001 && c.start + c.duration > t - 0.0001);
+    }
+    /** Elemento de mídia de um clipe (para desenhar no canvas de exportação). */
+    getElement(clipId) {
+        const key = this.bindings.get(clipId);
+        if (key)
+            return this.elements.get(key);
+        // fallback: primeiro elemento da mídia desse clipe
+        const c = store_1.useProject.getState().clips.find((x) => x.id === clipId);
+        if (!c?.mediaId)
+            return undefined;
+        return this.elements.get(elKeyOf(c.kind, c.mediaId));
+    }
+    /** Sincroniza os elementos com o playhead (a "setinha" da timeline) com pré-aquecimento proativo (lookahead). */
+    syncMedia(t, playing) {
+        const { clips } = store_1.useProject.getState();
+        const active = clips.filter((c) => c.kind !== "text" &&
+            c.kind !== "image" &&
+            c.mediaId &&
+            media_1.registry.hasBlob(c.mediaId) &&
+            c.start <= t + 0.05 &&
+            c.start + c.duration > t - 0.05);
+        // Lookahead: pré-carrega e pré-posiciona clipes que vão começar nos próximos 1.5s
+        // para que estejam prontos com 0ms de latência quando o playhead chegar
+        const upcoming = clips.filter((c) => c.kind !== "text" &&
+            c.kind !== "image" &&
+            c.mediaId &&
+            media_1.registry.hasBlob(c.mediaId) &&
+            c.start > t &&
+            c.start <= t + 1.5);
+        for (const uClip of upcoming) {
+            const uKey = this.bindings.get(uClip.id) ?? elKeyOf(uClip.kind, uClip.mediaId);
+            const uEl = this.elements.get(uKey) ?? this.getOrCreateEl(uClip.kind, uClip.mediaId);
+            if (uEl instanceof HTMLMediaElement) {
+                if (Math.abs(uEl.currentTime - uClip.inPoint) > 0.08 && !uEl.seeking) {
+                    try {
+                        uEl.currentTime = uClip.inPoint;
+                    }
+                    catch {
+                        /* noop */
+                    }
+                }
+            }
+        }
+        // redistribui os elementos: quem tá ativo ganha um (cria "#2", "#3"… se o mesmo arquivo tocar 2× ao mesmo tempo)
+        const newClaims = new Map();
+        for (const clip of active) {
+            if (clip.kind === "image")
+                continue; // imagens nunca brigam (sem tempo)
+            const base = elKeyOf(clip.kind, clip.mediaId);
+            let key = base;
+            let n = 1;
+            while (newClaims.has(key) && newClaims.get(key) !== clip.id) {
+                key = elKeyOf(clip.kind, clip.mediaId, n++);
+            }
+            newClaims.set(key, clip.id);
+            this.bindings.set(clip.id, key);
+            this.getOrCreateEl(clip.kind, clip.mediaId, n - 1);
+        }
+        this.claims = newClaims;
+        // pausa quem não tem dono, sincroniza quem tem
+        for (const [key, el] of this.elements) {
+            if (!(el instanceof HTMLMediaElement))
+                continue;
+            const ownerId = newClaims.get(key);
+            if (!ownerId) {
+                if (!el.paused)
+                    el.pause();
+                continue;
+            }
+            const clip = clips.find((c) => c.id === ownerId);
+            if (!clip)
+                continue;
+            const expected = clip.inPoint + (t - clip.start) * (clip.speed || 1);
+            const targetSpeed = Math.max(0.0625, Math.min(16, clip.speed || 1));
+            if (playing) {
+                if (el.paused) {
+                    if (Math.abs(el.currentTime - expected) > 0.03) {
+                        try {
+                            el.currentTime = expected;
+                        }
+                        catch {
+                            /* noop */
+                        }
+                    }
+                    if (el.playbackRate !== targetSpeed) {
+                        el.playbackRate = targetSpeed;
+                    }
+                    void el.play().catch(() => undefined);
+                }
+                else {
+                    // Elemento já está tocando:
+                    const drift = el.currentTime - expected;
+                    if (Math.abs(drift) > 0.6 && !el.seeking) {
+                        try {
+                            el.currentTime = expected;
+                        }
+                        catch {
+                            /* noop */
+                        }
+                        if (el.playbackRate !== targetSpeed) {
+                            el.playbackRate = targetSpeed;
+                        }
+                    }
+                    else if (Math.abs(drift) > 0.08) {
+                        // Micro-ajuste suave com histerese para evitar oscilações no algoritmo de time-stretch
+                        const rateAdjust = drift > 0 ? 0.98 : 1.02;
+                        const newRate = Math.max(0.0625, Math.min(16, targetSpeed * rateAdjust));
+                        if (Math.abs(el.playbackRate - newRate) > 0.005) {
+                            el.playbackRate = newRate;
+                        }
+                    }
+                    else if (Math.abs(drift) < 0.03 && el.playbackRate !== targetSpeed) {
+                        el.playbackRate = targetSpeed;
+                    }
+                }
+            }
+            else {
+                if (!el.paused)
+                    el.pause();
+                if (Math.abs(el.currentTime - expected) > 0.02) {
+                    try {
+                        el.currentTime = expected;
+                    }
+                    catch {
+                        /* noop */
+                    }
+                }
+            }
+        }
+    }
+    updateAudio(t) {
+        const { clips, tracks } = store_1.useProject.getState();
+        for (const c of clips) {
+            if (c.kind === "text" || c.kind === "image")
+                continue;
+            const key = this.bindings.get(c.id);
+            if (!key)
+                continue;
+            // o elemento é COMPARTILHADO entre pedaços do mesmo arquivo —
+            // só o dono do momento mexe no volume/pause dele
+            if (this.claims.get(key) !== c.id)
+                continue;
+            const el = this.elements.get(key);
+            if (!el || !(el instanceof HTMLMediaElement))
+                continue;
+            if (this.lastAttach.get(key) !== el) {
+                audio_1.audioEngine.dropClip(key);
+                audio_1.audioEngine.attach(key, el);
+                this.lastAttach.set(key, el);
+            }
+            const track = tracks.find((tr) => tr.id === c.trackId);
+            const isActive = c.start <= t + 0.05 && c.start + c.duration > t - 0.05;
+            const fade = isActive ? (0, types_1.fadeEnvelope)(c, t) : 0;
+            const eff = c.muted || track?.muted ? 0 : c.volume * fade;
+            audio_1.audioEngine.update(key, { gain: eff, enhance: c.enhance, filters: c.audioFilters });
+            if (t > c.start + c.duration + 0.1 && !el.paused)
+                el.pause();
+        }
+    }
+    /** Nível de som (0..1) na posição da seta — alimenta a barrinha da toolbar. */
+    levelAt(t) {
+        const { clips, tracks, media } = store_1.useProject.getState();
+        let lvl = 0;
+        for (const c of clips) {
+            if (c.kind !== "video" && c.kind !== "audio")
+                continue;
+            if (c.start > t || (0, types_1.clipEnd)(c) <= t)
+                continue;
+            const tr = tracks.find((x) => x.id === c.trackId);
+            if (c.muted || tr?.muted)
+                continue;
+            const m = media.find((x) => x.id === c.mediaId);
+            if (!m?.peaks?.length || !m.duration) {
+                lvl = Math.max(lvl, 0.008); // tem som, mas sem picos calculados
+                continue;
+            }
+            const srcT = c.inPoint + (t - c.start) * c.speed;
+            const idx = Math.min(m.peaks.length - 1, Math.max(0, Math.floor((srcT / m.duration) * m.peaks.length)));
+            lvl = Math.max(lvl, m.peaks[idx] * c.volume * (0, types_1.fadeEnvelope)(c, t));
+        }
+        return Math.min(1, lvl);
+    }
+    // ---------- render ----------
+    renderPreview(t) {
+        if (!this.canvas || !this.ctx)
+            return;
+        const { project, tracks, clips } = store_1.useProject.getState();
+        const cv = this.canvas;
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const w = Math.max(1, Math.round(cv.clientWidth * dpr));
+        const h = Math.max(1, Math.round(cv.clientHeight * dpr));
+        if (cv.width !== w || cv.height !== h) {
+            cv.width = w;
+            cv.height = h;
+        }
+        const ctx = this.ctx;
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.fillStyle = "#05070a";
+        ctx.fillRect(0, 0, w, h);
+        // encaixa o projeto no canvas (letterbox)
+        const k = Math.min(w / project.width, h / project.height);
+        ctx.save();
+        ctx.translate((w - project.width * k) / 2, (h - project.height * k) / 2);
+        ctx.scale(k, k);
+        ctx.beginPath();
+        ctx.rect(0, 0, project.width, project.height);
+        ctx.clip();
+        (0, render_1.drawFrame)(ctx, project, tracks, clips, t, {
+            getElement: (clipId) => this.elements.get(this.bindings.get(clipId) ?? ""),
+            statusOf: (clipId) => this.statusOf(clipId),
+            progressOf: (clipId) => this.loadProgress(clipId),
+        });
+        ctx.restore();
+    }
+    renderTo(ctx, t) {
+        const { project, tracks, clips } = store_1.useProject.getState();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.save();
+        ctx.scale(project.width / ctx.canvas.width, project.height / ctx.canvas.height);
+        (0, render_1.drawFrame)(ctx, project, tracks, clips, t, {
+            getElement: (clipId) => this.elements.get(this.bindings.get(clipId) ?? ""),
+            statusOf: (clipId) => this.statusOf(clipId),
+            progressOf: (clipId) => this.loadProgress(clipId),
+        });
+        ctx.restore();
+    }
+    // ---------- controles ----------
+    play() {
+        const pb = store_1.usePlayback.getState();
+        if (pb.duration <= 0)
+            return;
+        audio_1.audioEngine.ensureContext();
+        // v7.2: a pessoa só VÊ o vídeo com a mídia carregada INTEIRA. Enquanto
+        // não tá tudo em 100%, o play segura (a tela mostra a % carregando) e
+        // dispara sozinho quando o último byte chega.
+        if (!this.allMediaReady()) {
+            this.pendingPlay = true;
+            this.dirty = true;
+            return;
+        }
+        this.pendingPlay = false;
+        const from = pb.playhead >= pb.duration - 0.01 ? 0 : pb.playhead;
+        store_1.usePlayback.getState().setPlayhead(from);
+        const active = this.activeClips(from);
+        for (const clip of active) {
+            if (clip.kind === "text" || clip.kind === "image")
+                continue;
+            const key = this.bindings.get(clip.id) ?? elKeyOf(clip.kind, clip.mediaId);
+            const el = this.elements.get(key);
+            if (el instanceof HTMLMediaElement) {
+                try {
+                    el.currentTime = clip.inPoint + (from - clip.start) * (clip.speed || 1);
+                }
+                catch { }
+                el.playbackRate = Math.max(0.0625, Math.min(16, clip.speed || 1));
+                void el.play().catch(() => undefined);
+            }
+        }
+        store_1.usePlayback.getState().setPlaying(true);
+        this.dirty = true;
+    }
+    pause() {
+        this.pendingPlay = false; // cancelou a espera: não começa sozinho depois
+        store_1.usePlayback.getState().setPlaying(false);
+        for (const el of this.elements.values()) {
+            if (el instanceof HTMLMediaElement && !el.paused)
+                el.pause();
+        }
+        this.dirty = true;
+    }
+    toggle() {
+        if (store_1.usePlayback.getState().playing)
+            this.pause();
+        else
+            this.play();
+    }
+    seek(t, opts) {
+        const pb = store_1.usePlayback.getState();
+        let target = Math.max(0, Math.min(pb.duration, t));
+        const mode = opts?.mode ?? "free";
+        if (mode === "frames") {
+            // quadro a quadro: a seta pula em passos de 1 frame
+            const fps = store_1.useProject.getState().project.fps || 30;
+            target = Math.round(target * fps) / fps;
+        }
+        else if (mode === "magnet") {
+            // magnético: gruda na borda dos clipes ao passar perto (estilo Kdenlive)
+            const th = opts?.magnetTh ?? 0.08;
+            const { clips } = store_1.useProject.getState();
+            let best = target;
+            let bestD = th;
+            for (const c of clips) {
+                for (const p of [c.start, (0, types_1.clipEnd)(c)]) {
+                    const d = Math.abs(target - p);
+                    if (d < bestD) {
+                        bestD = d;
+                        best = p;
+                    }
+                }
+            }
+            target = Math.max(0, Math.min(pb.duration, best));
+        }
+        if (mode === "smooth" && !pb.playing) {
+            this.glideTo(target);
+            return;
+        }
+        this.glideTarget = null;
+        cancelAnimationFrame(this.glideRaf);
+        this.glideRaf = 0;
+        store_1.usePlayback.getState().setPlayhead(target);
+        const active = this.activeClips(target);
+        for (const clip of active) {
+            if (clip.kind === "text" || clip.kind === "image")
+                continue;
+            const key = this.bindings.get(clip.id) ?? elKeyOf(clip.kind, clip.mediaId);
+            const el = this.elements.get(key);
+            if (el instanceof HTMLMediaElement) {
+                try {
+                    el.currentTime = clip.inPoint + (target - clip.start) * (clip.speed || 1);
+                }
+                catch { }
+            }
+        }
+        this.syncMedia(target, pb.playing);
+        this.updateAudio(target);
+        this.renderPreview(target);
+        this.dirty = false;
+    }
+    /** seta deslizando com inércia até o alvo */
+    glideTo(target) {
+        this.glideTarget = target;
+        if (this.glideRaf)
+            return; // deslize já em andamento
+        const step = () => {
+            this.glideRaf = 0;
+            const tgt = this.glideTarget;
+            if (tgt === null)
+                return;
+            const cur = store_1.usePlayback.getState().playhead;
+            const d = tgt - cur;
+            if (Math.abs(d) < 0.008) {
+                store_1.usePlayback.getState().setPlayhead(tgt);
+                this.glideTarget = null;
+                this.dirty = true;
+                return;
+            }
+            store_1.usePlayback.getState().setPlayhead(cur + d * 0.3);
+            this.dirty = true;
+            this.glideRaf = requestAnimationFrame(step);
+        };
+        this.glideRaf = requestAnimationFrame(step);
+    }
+    nudgeFrames(n) {
+        const { project } = store_1.useProject.getState();
+        const pb = store_1.usePlayback.getState();
+        this.seek(pb.playhead + n / project.fps);
+    }
+    markDirty() {
+        this.dirty = true;
+    }
+}
+exports.engine = new PlaybackEngine();
