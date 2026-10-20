@@ -20,6 +20,8 @@
  *   E — custo honesto (princípio 2; EX2/EX3 do contrato A2×A3)
  *   H — ETAPA 2: gargalo REAL end-to-end (fixtures por protocolo +
  *       fixture CONJUNTO usage×reasoningTokens + outcomes + bordas §7)
+ *   I — ETAPA 3: formatação pt (strings EXATAS) + subscribe/liveness + Q0-Q6
+ *   U — ETAPA 3: UI estrutural (chip + 5º tab + 2 cliques + rodapé, molde t25 C4)
  *   F — disciplina de código (zero setTimeout/rede/i18n — molde t24)
  *   G — compilação SEM --strict + loader resiliente (lições L1/L2, fix 1405475)
  */
@@ -71,6 +73,8 @@ function compileChain() {
     path.join('src', 'lib', 'agent', 'usageStore.ts'),
     // [etapa 2] gargalo instrumentado + extratores consumidores
     path.join('src', 'lib', 'agent', 'llmClient.ts'),
+    // [etapa 3] formatação pt pura (chip + painel) — testável em Node
+    path.join('src', 'lib', 'agent', 'usageFormat.ts'),
   ];
   const t0 = Date.now();
   if (fs.existsSync(tscLocal)) execFileSync(tscLocal, args, { cwd: repoRoot, stdio: 'pipe' });
@@ -133,6 +137,15 @@ async function main() {
   const llmPath = llmCandidates.find((p) => fs.existsSync(p));
   assert(llmPath !== undefined, 'G3 loader resiliente: llmClient compilado encontrado (cadeia etapa 2)');
   const L = req(llmPath);
+
+  const fmtCandidates = [
+    path.join(tmp, 'usageFormat.js'),
+    path.join(tmp, 'agent', 'usageFormat.js'),
+    path.join(tmp, 'src', 'lib', 'agent', 'usageFormat.js'),
+  ];
+  const fmtPath = fmtCandidates.find((p) => fs.existsSync(p));
+  assert(fmtPath !== undefined, 'G4 loader resiliente: usageFormat compilado encontrado (cadeia etapa 3)');
+  const F = req(fmtPath);
 
   /* ============ A — parsing por protocolo (spec §4.2) ============ */
   hr('A — EXTRAÇÃO DE USO POR PROTOCOLO (campos exatos; ausente = ausente)');
@@ -466,6 +479,82 @@ async function main() {
   assert(savedDoc && savedDoc.total && Object.keys(savedDoc.total.models).length === 2, 'H11 persistência: gargalo escreveu o doc galaxycut_usage_v1 no localStorage (round-trip real)');
   assert(savedDoc.total.models['openai:gpt-4o'].calls === 1, 'H11+ doc persistido com os números certos (sessão sobrevive a reload)');
 
+  /* ============ I — ETAPA 3: formatação pt + liveness (spec §5) ============ */
+  hr('I — FORMATAÇÃO PT + SUBSCRIBE: CHIP E PAINEL HONESTOS (strings exatas)');
+
+  assert(F.formatIntPt(12345) === '12.345' && F.formatIntPt(0) === '0' && F.formatIntPt(-1234) === '-1.234', 'I1 formatIntPt: milhar com ponto, sinal preservado (pt-BR)');
+  assert(F.formatNumberPt(30.385) === '30,39' && F.formatNumberPt(1234.5) === '1.234,50', 'I2 formatNumberPt: vírgula decimal determinística (sem ICU do ambiente)');
+  assert(F.formatTokensCompact(999) === '999' && F.formatTokensCompact(34500) === '34,5k' && F.formatTokensCompact(123456) === '123k' && F.formatTokensCompact(1500000) === '1,5M' && F.formatTokensCompact(120000000) === '120M', 'I3 formatTokensCompact: 999 · 34,5k · 123k · 1,5M · 120M (§5.1 pt)');
+
+  const rate = table._usdToBrl.rate; // lido do disco (molde D9) — o custo afirmado acompanha o câmbio versionado
+  const brlSmall = (6 * rate).toFixed(2); // 6,00 USD no câmbio da tabela
+  assert(F.formatCostPt(6) === 'R$ ' + brlSmall.replace('.', ','), `I4 formatCostPt: 6,00 USD → "R$ ${brlSmall.replace('.', ',')}" com o câmbio versionado (§5.1)`);
+
+  assert(F.formatLatencyPt(840) === '840 ms' && F.formatLatencyPt(1234) === '1,2 s' && F.formatLatencyPt(-1) === '—', 'I5 formatLatencyPt: ms → s com vírgula; lixo → "—" honesto');
+
+  // I6 — Q0: chip zero DE VERDADE, declarado
+  const freshStore = U.createUsageStore(fakeStorage());
+  const chip0 = F.usageChip(freshStore.getSession());
+  assert(chip0.label === '· 0 chamadas · 0 tokens', 'I6 Q0: chip "· 0 chamadas · 0 tokens" — zero declarado, não "—" fingindo');
+  assert(chip0.tooltip.includes('entrada 0 tokens') && chip0.tooltip.includes('saída 0 tokens'), 'I6+ Q0: tooltip declara o split mesmo em zero (honesto)');
+
+  // I7 — chip com custo: 1,2M in + 0,3M out @ gpt-4o (2,5/10) = 6,00 USD → R$ no câmbio
+  const costStore = U.createUsageStore(fakeStorage());
+  costStore.recordCall('gpt-4o', 'openai', { promptTokens: 1_200_000, completionTokens: 300_000 }, 'success', 900);
+  const chip1 = F.usageChip(costStore.getSession());
+  assert(chip1.label === `· 1 chamada · 1,5M tokens · ~R$ ${brlSmall.replace('.', ',')}`, `I7 Q1: chip com custo estimado "~R$ ${brlSmall.replace('.', ',')}" (tabela §6 + câmbio versionado)`);
+  assert(chip1.tooltip.includes('entrada 1.200.000 tokens') && chip1.tooltip.includes('saída 300.000 tokens'), 'I7+ tooltip: split entrada/saída (§5.1)');
+
+  // I8 — Q4: sessão só Ollama → "local", custo nenhum inventado
+  const localStore = U.createUsageStore(fakeStorage());
+  localStore.recordCall('llama3.1:8b', 'ollama_local', { promptTokens: 5_000, completionTokens: 1_200 }, 'success', 300);
+  assert(F.usageChip(localStore.getSession()).label === '· 1 chamada · 6,2k tokens · local', 'I8 Q4: chip "· local" quando a sessão é só Ollama (sem R$ inventado)');
+
+  // I9 — c2: modelo SEM preço honesto → "custo —" (nunca 0,00)
+  const unknownStore = U.createUsageStore(fakeStorage());
+  unknownStore.recordCall('anthropic/claude-sonnet-4.5', 'openrouter', { promptTokens: 1_000, completionTokens: 200 }, 'success', 400);
+  assert(F.usageChip(unknownStore.getSession()).label === '· 1 chamada · 1,2k tokens · custo —', 'I9 c2: openrouter sem preço → "custo —" honesto');
+
+  // I10 — Q5: painel só cria a coluna de pensamento quando ALGUÉM reportou
+  const thinkStore = U.createUsageStore(fakeStorage());
+  thinkStore.recordCall('gemini-2.5-pro', 'gemini', { promptTokens: 700, completionTokens: 150 }, 'success', 600, 4200);
+  thinkStore.recordCall('gpt-4o', 'openai', { promptTokens: 300, completionTokens: 90 }, 'success', 500);
+  const thinkRows = F.usagePanelRows(thinkStore.getSession());
+  assert(thinkRows.some((r) => r.model === 'gemini-2.5-pro' && r.thinkingTokens === 4200), 'I10 Q5: linha com pensamento REPORTADO existe (fonte única t21)');
+  assert(thinkRows.some((r) => r.model === 'gpt-4o' && r.thinkingTokens === 0), 'I10+ modelo sem separação → 0 na coluna informativa (UI mostra "—", nunca chuta)');
+  assert(thinkRows[0].model === 'gemini-2.5-pro', 'I10⊕ ordenação: maior custo primeiro (gemini 700/150 @1,25/10 > gpt-4o 300/90)');
+
+  // I11 — anti-inflação na prática do RESUMO: 50k de pensamento NÃO mexem no custo
+  const plain = U.createUsageStore(fakeStorage());
+  plain.recordCall('gpt-4o', 'openai', { promptTokens: 100_000, completionTokens: 20_000 }, 'success', 500);
+  const thinker = U.createUsageStore(fakeStorage());
+  thinker.recordCall('gpt-4o', 'openai', { promptTokens: 100_000, completionTokens: 20_000 }, 'success', 500, 50_000);
+  assert(F.summarizeUsage(thinker.getSession()).costUSD === F.summarizeUsage(plain.getSession()).costUSD, 'I11 EX2 de novo, agora no resumo do chip: pensamento é coluna informativa — custo IDÊNTICO com 50k thinking');
+
+  // I12 — subscribe: liveness por eventos, cancelável (Q2 sem timers)
+  const liveStore = U.createUsageStore(fakeStorage());
+  let fired = 0;
+  const unsub = liveStore.subscribe(() => { fired += 1; });
+  liveStore.recordCall('gpt-4o', 'openai', undefined, 'success');
+  liveStore.clearAll();
+  assert(fired === 2, 'I12 Q2: subscribe dispara em recordCall E clearAll (eventos, zero intervalo)');
+  unsub();
+  liveStore.recordCall('gpt-4o', 'openai', undefined, 'success');
+  assert(fired === 2, 'I12+ cancelamento funciona (não vaza listener — o HUD morto não re-renderiza)');
+  const listenerThrow = liveStore.subscribe(() => { throw new Error('bug do listener'); });
+  liveStore.recordCall('gpt-4o', 'openai', undefined, 'success');
+  assert(fired === 2, 'I12⊕ listener com bug NÃO derruba a conta (causa isolada)');
+  listenerThrow();
+
+  // I13 — painel: p50/p95 das latências reais do gargalo
+  const latStore = U.createUsageStore(fakeStorage());
+  for (const ms of [100, 200, 300, 400, 500, 600, 700, 800, 900, 1000]) {
+    latStore.recordCall('gpt-4o', 'openai', undefined, 'success', ms);
+  }
+  const latRow = F.usagePanelRows(latStore.getSession())[0];
+  assert(latRow.p50 === 500 && latRow.p95 === 1000, 'I13 §3: p50/p95 nearest-rank nas linhas do painel (500/1000)');
+  assert(latRow.calls === 10 && latRow.priceKind === 'priced', 'I13+ chamadas contadas + preço resolvido (wildcard openai:*)');
+
   /* ============ F — disciplina de código (molde t24) ============ */
   hr('F — DISCIPLINA: ZERO COREOGRAFIA, ZERO REDE, ZERO IDIOMA');
 
@@ -490,6 +579,37 @@ async function main() {
     && llmSrc.includes('usage: extractUsageGemini(json)')
     && llmSrc.includes('usage: extractUsageOllama(json)'), 'F9 wiring: os 4 callX chamam o extrator do SEU protocolo (um parser por fato, molde extractReasoning da t21)');
   assert(!/\.thinkingTokens|thoughtsTokenCount/.test(llmCode.split('export function extractReasoning')[0]), 'F10 disjunção viva: o fluxo de usage (antes do parser da t21) NÃO lê campos de pensamento (contrato)');
+
+  const fmtSrc = fs.readFileSync(path.join(repoRoot, 'src', 'lib', 'agent', 'usageFormat.ts'), 'utf8');
+  const fmtCode = fmtSrc.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+  assert(!/setTimeout\s*\(|setInterval\s*\(/.test(fmtCode), 'F11 usageFormat.ts: zero timers (formatação é função pura)');
+  assert(!/fetch\s*\(|XMLHttpRequest|sendBeacon|netFetch/.test(fmtCode), 'F12 usageFormat.ts: zero rede (princípio 3 — formatação é local)');
+  // (molde F4: avalia CÓDIGO despido de comentário — o header documenta JUSTAMENTE a ausência de i18n)
+  assert(!/i18n|locale|intl/i.test(fmtCode), 'F13 EX2: usageFormat sem mecanismo de i18n no código (strings pt fixas, vírgula decimal manual — sem ICU)');
+
+  /* ============ U — ETAPA 3: UI estrutural (molde t25 C4) ============ */
+  hr('U — UI: CHIP + PAINEL — estruturas honestas sobre o fonte');
+
+  const accSrc = fs.readFileSync(path.join(repoRoot, 'src', 'components', 'harness', 'AgentCommandCenter.tsx'), 'utf8');
+  assert(accSrc.includes('usageChip(usageStore.getSession())'), 'U1 chip §5.1: HUD lê a SESSÃO ao vivo no topo do copiloto');
+  assert(accSrc.includes('usageStore.subscribe(() => setUsageTick'), 'U2 Q2: liveness por subscribe (eventos, molde planMode — zero polling)');
+  assert((accSrc.match(/setInterval\s*\(/g) || []).length === 0, 'U3 AgentCommandCenter: zero setInterval');
+  assert((accSrc.match(/setTimeout\s*\(/g) || []).length === 0, 'U4 AgentCommandCenter: zero setTimeout no arquivo INTEIRO (nível t25 do A1 preservado pelo meu diff)');
+  assert(accSrc.includes('HUD DA SESSÃO'), 'U5 chip com rótulo de provenance [t20] no fonte (rastreável na revisão)');
+
+  const hubSrc = fs.readFileSync(path.join(repoRoot, 'src', 'components', 'agent', 'ModelHubModal.tsx'), 'utf8');
+  assert(hubSrc.includes("{ id: 'usage' as const, label: 'Uso & Custo', icon: Gauge }"), 'U6 5º tab: "Uso & Custo" no ModelHubModal (região de tabs — território meu do contrato)');
+  assert(hubSrc.includes("{activeTab === 'usage' && <UsagePanel />}"), 'U7 gate: painel nasce SÓ no tab usage (não polui os demais)');
+  const u7strings = ['Sessão atual', 'Acumulado total', 'Limpar dados', 'Confirmar limpeza?', 'cancelar']; // texto JSX é bare, sem aspas
+  assert(u7strings.every((s) => hubSrc.includes(s)), 'U8 strings pt fixas: filtro + limpeza 2 cliques SEM timer (molde t25 — EX2)');
+  assert(hubSrc.includes('a fatura real é do provedor'), 'U9 rodapé fixo §5.2: princípio 2 sempre visível');
+  assert(hubSrc.includes('Nenhuma chamada registrada ainda'), 'U10 Q0: zero DECLARADO com estado — não "—" fingindo carregamento');
+  assert(hubSrc.includes('Dados 100% locais'), 'U11 Q6: privacidade declarada no painel (nada sai do dispositivo)');
+  assert(hubSrc.includes('const anyThinking = rows.some((r) => r.thinkingTokens > 0)'), 'U12 Q5: coluna Pensamento nasce só quando ALGUÉM reportou (nunca zero chutado)');
+  assert(hubSrc.includes('usageStore.clearAll()'), 'U13 Q6: Limpar dados executa clearAll (zera E persiste)');
+  assert((hubSrc.match(/setTimeout\s*\(/g) || []).length === 1, 'U14 zero setTimeout NOVO no ModelHubModal (o 1 pré-existente do handleSave segue — nenhum adicionado)');
+  assert(hubSrc.includes("activeTab === 'thinking' && (") && hubSrc.includes('<ThinkingLevelSelector'), 'U15 região do A2 intacta: seletor de thinking no mesmo sítio (contrato de regiões disjuntas respeitado)');
+  assert(hubSrc.includes("scope === 'session' ? usageStore.getSession() : usageStore.getTotals()"), 'U16 filtro §5.2: sessão atual × acumulado total lidos do MESMO store do gargalo');
 
   /* ============ resumo ============ */
   hr(`RESULTADO — ${checks - failures.length}/${checks} asserções`);
