@@ -69,6 +69,8 @@ import {
   Square,
   ArrowUp,
   Zap,
+  ShieldCheck,
+  PenLine,
   Command,
   HelpCircle,
   RotateCcw,
@@ -974,53 +976,58 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
           "sessão atual" sempre visíveis no topo do copiloto; tooltip com o
           split entrada/saída. Q0: "· 0 chamadas · 0 tokens" é zero DE VERDADE,
           declarado — nunca "—" fingindo carregamento. */}
-      <div className="shrink-0 flex justify-end px-5 pt-3 bg-[var(--s0)]">
+      {/* [t43] UMA barra de sessão, compacta e profissional (antes: 3 barras
+          empilhadas — HUD + grelha de modos com emoji + faixa — roubando ~90px
+          do feed; a dor do teste: "design muito bagunçado"). Modos com ÍCONES
+          lucide à esquerda, HUD de uso (t20 §5.1) à direita. A faixa honesta
+          da Ponte (t35/MC3) segue logo abaixo, só quando o Diretor é Ponte. */}
+      <div className="shrink-0 flex items-center justify-between gap-2 px-5 pt-3 pb-2 bg-[var(--s0)]">
+        <div className="flex items-center gap-1">
+          {([
+            { id: 'full_access', label: 'Full Access', icon: Zap, hint: 'Sem perguntas: plano auto-aprovado, executa direto — parar e reverter seguem ativos' },
+            { id: 'supervised', label: 'Supervisionado', icon: ShieldCheck, hint: 'Padrão: o agente propõe o plano e espera você aprovar' },
+            { id: 'plan_only', label: 'Plano', icon: PenLine, hint: 'Só rascunha: o agente planeja mas nada executa' },
+          ] as { id: AgentMode; label: string; icon: typeof Zap; hint: string }[]).map((m) => {
+            const Icon = m.icon;
+            const active = agentMode === m.id;
+            return (
+              <button
+                key={m.id}
+                type="button"
+                title={m.hint}
+                onClick={() => {
+                  setAgentMode(m.id);
+                  try {
+                    subAgentRouter.updateConfig({ agentMode: m.id });
+                  } catch {
+                    /* config indisponível: o estado local segura a UI até gravar */
+                  }
+                  toast.info(
+                    m.id === 'full_access'
+                      ? 'Full Access: o agente executa sem pedir aprovação — o freio (parar/reverter) segue na barra inferior.'
+                      : m.id === 'supervised'
+                        ? 'Supervisionado: planos esperam sua aprovação.'
+                        : 'Modo Plano: o agente só rascunha, nada executa.'
+                  );
+                }}
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors ${
+                  active
+                    ? 'bg-[var(--acc-soft)] border-[var(--gc-accent)] text-[var(--t1)]'
+                    : 'bg-[var(--s2)] border-[var(--b1)] text-[var(--t3)] hover:text-[var(--t2)]'
+                }`}
+              >
+                <Icon className="w-3 h-3" />
+                <span>{m.label}</span>
+              </button>
+            );
+          })}
+        </div>
         <span
           title={chip.tooltip}
           className="font-mono text-[11px] text-[var(--t3)] select-none cursor-default whitespace-nowrap"
         >
           {chip.label}
         </span>
-      </div>
-
-      {/* [t33] GRELHA DE MODOS (decisão t31-B do Luke): Full Access (sem
-          perguntas — auto-aprova com badge, reversão segue) × Supervisionado
-          (padrão t24: aprova o plano) × Plano (só rascunha). Master config é
-          a fonte única — o planMode lê a cada propose/approve. */}
-      <div className="shrink-0 flex items-center justify-center gap-1 px-5 pb-2 bg-[var(--s0)]">
-        {([
-          { id: 'full_access', label: '🔓 Full Access', hint: 'Sem perguntas: plano auto-aprovado, executa direto — parar e reverter seguem ativos' },
-          { id: 'supervised', label: '🛡 Supervisionado', hint: 'Padrão: o agente propõe o plano e espera você aprovar' },
-          { id: 'plan_only', label: '📝 Plano', hint: 'Só rascunha: o agente planeja mas nada executa' },
-        ] as { id: AgentMode; label: string; hint: string }[]).map((m) => (
-          <button
-            key={m.id}
-            type="button"
-            title={m.hint}
-            onClick={() => {
-              setAgentMode(m.id);
-              try {
-                subAgentRouter.updateConfig({ agentMode: m.id });
-              } catch {
-                /* config indisponível: o estado local segura a UI até gravar */
-              }
-              toast.info(
-                m.id === 'full_access'
-                  ? 'Full Access: o agente executa sem pedir aprovação — o freio (parar/reverter) segue na barra inferior.'
-                  : m.id === 'supervised'
-                    ? 'Supervisionado: planos esperam sua aprovação.'
-                    : 'Modo Plano: o agente só rascunha, nada executa.'
-              );
-            }}
-            className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors ${
-              agentMode === m.id
-                ? 'bg-[var(--acc-soft)] border-[var(--gc-accent)] text-[var(--t1)]'
-                : 'bg-[var(--s2)] border-[var(--b1)] text-[var(--t3)] hover:text-[var(--t2)]'
-            }`}
-          >
-            {m.label}
-          </button>
-        ))}
       </div>
 
       {/* [t35/MC3] FAIXA HONESTA — Diretor=Ponte: o cérebro interno está
