@@ -1,6 +1,34 @@
 {
-  "version": "1.4.4",
+  "version": "1.5.0",
   "entries": [
+    {
+      "version": "1.5.0",
+      "date": "2026-10-21",
+      "items": [
+        "THE COPILOT IS REAL: an AI agent that reasons, shows its plan before acting, and actually edits your timeline — split, reorder, speed ramps, punch-ins, silence removal (real audio decoding), word-synced captions, music ducking, beat matching, Style DNA and Remotion motion graphics. Whatever it changes, you see immediately in the preview — the exact same renderer the export uses",
+        "EVERY TURN IS REVERSIBLE: each agent turn takes a snapshot and gets a 'Reverter turno' button — including every step of an approved plan. Three supervision modes (Full Access / Supervisionado / Plano) share one visible brake (stop/revert) that never goes away",
+        "BRIDGE MODE — AN AI DIRECTOR WITH NO API KEY: pair the app with the web AI you already use (ChatGPT, Claude, Gemini…) by pasting a single block; the external brain drives the very same editor — same tools, same gates, same undo — and the pairing can be revoked anytime. Inside ModelHub, 'Ponte' is now a first-class provider next to OpenAI/Anthropic/Gemini/Ollama",
+        "USAGE & COST IN YOUR FACE: a live HUD chip counts every call, token and estimated cost (pt-BR formatting, versioned exchange rate) — director, sub-agents and plan mode all pay the same account; the 'Uso & Custo' tab shows per-model calls, latency p50/p95 and an honest zero when nothing was called",
+        "THE AI KNOWS THE EDITOR'S CRAFT: it can apply the 25 native effects, 10 transitions, entrance animations and 12 caption presets — with real editing grammar (when each effect serves the narrative, moderation over noise). It also knows which local models are installed (Ollama, Whisper) and politely asks for what's missing instead of failing silently",
+        "HONEST BY CONSTRUCTION: the visual-analysis tools that still can't run (frame inspection, auto-reframe, smart blur, LUT color grading) refuse honestly with what's missing instead of pretending; the fake downloader and dead settings were demolished; the export flow now asks how you want it (manual × auto on finish) with a real default folder"
+      ],
+      "items_pt": [
+        "O COPILOTO É DE VERDADE: um agente de IA que raciocina, mostra o plano antes de agir e edita a sua timeline de fato — split, reordenar, rampas de velocidade, punch-in, remoção de silêncios (decodificação real do áudio), legendas word-sync, ducking de música, beat-match, Style DNA e motion graphics Remotion. O que ele muda, você vê na hora na preview — o MESMO renderer que o export usa",
+        "TODO TURNO É REVERSÍVEL: cada turno do agente tira snapshot e ganha botão 'Reverter turno' — inclusive cada passo de um plano aprovado. Três modos de supervisão (Full Access / Supervisionado / Plano) dividem o mesmo freio visível (parar/reverter) que nunca some",
+        "MODO PONTE — DIRETOR DE IA SEM NENHUMA API KEY: emparelhe o app com a IA web que você já usa (ChatGPT, Claude, Gemini…) colando UM bloco; o cérebro externo dirige o MESMO editor — mesmas ferramentas, mesmos gates, mesmo desfazer — e o pareamento é revogável a qualquer momento. No ModelHub, a 'Ponte' virou provider de primeira classe ao lado de OpenAI/Anthropic/Gemini/Ollama",
+        "USO & CUSTO NA CARA: um chip HUD ao vivo conta cada chamada, token e custo estimado (números pt-BR, câmbio versionado) — diretor, sub-agentes e plan mode pagam a mesma conta; a aba 'Uso & Custo' traz chamadas por modelo, latência p50/p95 e um zero honesto quando nada foi chamado",
+        "A IA SABE O OFÍCIO DO EDITOR: ela agora aplica os 25 efeitos nativos, 10 transições, animações de entrada e 12 presets de legenda — com gramática de edição de verdade (quando cada efeito serve à narrativa, moderação acima do barulho). E sabe quais modelos locais estão instalados (Ollama, Whisper), pedindo com educação o que falta em vez de falhar mudo",
+        "HONESTO POR CONSTRUÇÃO: as ferramentas de análise visual que ainda não rodam (inspecionar frame, auto-reframe, smart blur, color grading por LUT) recusam honestamente dizendo o que falta, sem teatro; o downloader falso e os settings mortos foram demolidos; o fluxo de export pergunta como você quer (manual × automático ao terminar) com pasta padrão de verdade"
+      ],
+      "items_es": [
+        "EL COPILOTO ES DE VERDAD: un agente de IA que razona, muestra su plan antes de actuar y edita de verdad tu línea de tiempo — split, reordenar, rampas de velocidad, punch-in, eliminación de silencios (decodificación real del audio), subtítulos word-sync, ducking de música, beat-match, Style DNA y motion graphics Remotion. Lo que cambia, lo ves al instante en la vista previa — el MISMO renderizador que usa la exportación",
+        "CADA TURNO ES REVERSIBLE: cada turno del agente toma una instantánea y gana un botón 'Reverter turno' — incluyendo cada paso de un plan aprobado. Tres modos de supervisión (Full Access / Supervisionado / Plano) comparten el mismo freno visible (parar/revertir) que nunca desaparece",
+        "MODO PUENTE — DIRECTOR DE IA SIN NINGUNA API KEY: empareja la app con la IA web que ya usas (ChatGPT, Claude, Gemini…) pegando UN bloque; el cerebro externo conduce el MISMO editor — mismas herramientas, mismos gates, mismo deshacer — y el emparejamiento se puede revocar en cualquier momento. En el ModelHub, 'Ponte' es ahora un provider de primera clase junto a OpenAI/Anthropic/Gemini/Ollama",
+        "USO & COSTO EN LA CARA: un chip HUD en vivo cuenta cada llamada, token y costo estimado (formato pt-BR, tipo de cambio versionado) — director, sub-agentes y plan mode pagan la misma cuenta; la pestaña 'Uso & Custo' muestra llamadas por modelo, latencia p50/p95 y un cero honesto cuando nada fue llamado",
+        "LA IA SABE EL OFICIO DEL EDITOR: ahora aplica los 25 efectos nativos, 10 transiciones, animaciones de entrada y 12 presets de subtítulos — con gramática de edición de verdad (cuándo sirve cada efecto a la narrativa, moderación sobre el ruido). Y sabe qué modelos locales están instalados (Ollama, Whisper), pidiendo con educación lo que falta en vez de fallar en silencio",
+        "HONESTO POR CONSTRUCCIÓN: las herramientas de análisis visual que aún no corren (inspeccionar frames, auto-reframe, smart blur, color grading por LUT) se niegan honestamente diciendo qué falta, sin teatro; el descargador falso y los settings muertos fueron demolidos; el flujo de exportación pregunta cómo lo quieres (manual × automático al terminar) con carpeta por defecto de verdad"
+      ]
+    },
     {
       "version": "1.4.4",
       "date": "2026-10-18",
