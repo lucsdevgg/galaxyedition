@@ -64,6 +64,14 @@ export interface AgentChatMessage {
   clarification?: AgentClarificationQuestion;
 }
 
+/**
+ * [t35/MC2] 'ponte' = o cérebro externo (t30) como provider de primeira classe
+ * do DIRETOR: sem API key, sem modelName (o modelo é a IA-web do usuário — o
+ * app não inventa id que não gerencia). O gargalo (llmClient.chatWithTools)
+ * recusa honesto ANTES de resolver endpoint: o runtime interno desliga.
+ * Não roteável por função (não-meta t35) — o seletor de sub-agente não ganha
+ * a entrada; só o seletor do Diretor (ModelHubModal).
+ */
 export type AIProvider =
   | 'anthropic'
   | 'openai'
@@ -73,7 +81,8 @@ export type AIProvider =
   | 'mistral'
   | 'openrouter'
   | 'ollama_local'
-  | 'custom';
+  | 'custom'
+  | 'ponte';
 
 /** Protocolo de API que um provedor personalizado fala. */
 export type CustomProviderProtocol = 'openai-compatible' | 'anthropic' | 'gemini' | 'ollama';

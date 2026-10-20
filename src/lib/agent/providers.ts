@@ -42,6 +42,15 @@ export const PROVIDER_LABELS: Record<string, string> = {
   ollama_local: 'Ollama (Local)',
 };
 
+/**
+ * [t35/MC2] Label da Ponte como provider do Diretor — CONSTANTE PRÓPRIA, não
+ * entra em PROVIDER_LABELS: o Record alimenta os seletores de SUB-AGENTES
+ * (que NÃO ganham a entrada — não-meta: sem roteamento por função na ponte) e
+ * as linhas do painel de uso (que nunca existirão para ponte: chamada que não
+ * houve não é contada). O seletor do DIRETOR adiciona a opção na mão.
+ */
+export const PONTE_PROVIDER_LABEL = 'Ponte (IA externa)';
+
 export function protocolOfProvider(provider: AIProvider, custom?: CustomProviderDefinition): CustomProviderProtocol {
   if (provider === 'custom') return custom?.protocol || 'openai-compatible';
   if (provider === 'anthropic') return 'anthropic';

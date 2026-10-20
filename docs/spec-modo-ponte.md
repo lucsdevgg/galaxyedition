@@ -63,6 +63,15 @@ na config      (URL+token+     (nada de digitar       verde "conectado"   (plano
 BYOK: *"Não tem API key? Conecte a IA que você já usa."* Zero constrangimento — não é modo
 inferior, é modo de entrada. (Cenário P0.)
 
+> **EMENDA P16 (t35, 21/10 — diretriz do líder: "F0 muda de endereço").** A descoberta da ponte
+> deixa de ser banner na Home/Config e passa a viver **DENTRO do ModelHub como provider de
+> primeira classe**: a entrada "Ponte (IA externa)" no seletor do Diretor é o novo endereço do
+> F0 — escolhida, os campos de API key somem e o pareamento desta spec (gerar bloco, copiar,
+> luz verde, desemparelhar revoga) nasce no lugar (detalhe na `docs/spec-modelcenter.md`, t35).
+> O banner na Home continua existindo como **ATALHO que abre o ModelHub já na opção Ponte** —
+> não duplica a máquina (o ponteStore é único), aponta. O cenário P0 segue válido no novo
+> endereço: mesma primeira classe, mesmo tom de entrada, zero "modo limitado".
+
 **F1 — Gerar.** O app gera: (a) um **token de pareamento** (o token de operador, revogável); (b) o
 **bloco pronto para colar** — URL do relay + token embutido + instrução para a IA ler a skill
 hospedada no relay. O usuário não digita nada, não abre página, não preenche placeholder — o

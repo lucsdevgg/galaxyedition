@@ -476,6 +476,12 @@ export async function runSubAgentOnce(
 /* ------------------------------------------------------------------ */
 
 function friendlyLlmError(raw: string, provider: string): string {
+  // [t35/MC3] Diretor=Ponte não é "erro do provedor": é estado declarado da
+  // casa. A recusa do gargalo direciona o usuário pro pareamento, o texto
+  // não pode ser reescrito no fallback genérico.
+  if (provider === 'ponte' || raw.includes('[ponte]')) {
+    return 'Runtime interno desligado — a Ponte (IA externa) é o cérebro do Diretor. Cole o bloco de pareamento no chat da sua IA-web (gerar em Modelos & APIs → Ponte) e os comandos chegam neste mesmo chat.';
+  }
   const s = raw.toLowerCase();
   if (s.includes('failed to fetch') || s.includes('networkerror') || s.includes('load failed')) {
     return `Não consegui conectar ao provedor (${provider}). Verifique a chave/endpoint em Modelos & APIs. Se for um servidor local, confirme que está no ar e sem CORS bloqueado.`;

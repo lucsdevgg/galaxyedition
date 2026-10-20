@@ -1023,6 +1023,22 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
         ))}
       </div>
 
+      {/* [t35/MC3] FAIXA HONESTA — Diretor=Ponte: o cérebro interno está
+          DESLIGADO por escolha do usuário (spec-modelcenter §3.5); sem isto o
+          usuário digita num chat que não responde sem saber por quê. Leitura
+          render-fresh do master config (mesma fonte que o runtime lê a cada
+          turno) — zero estado duplicado, zero timer. */}
+      {subAgentRouter.getConfig().mainDirector.provider === 'ponte' && (
+        <div
+          data-ponte-runtime-strip
+          className="shrink-0 mx-5 mb-2 px-3 py-2 rounded-lg bg-[var(--acc-soft)] border border-[var(--acc-border)] text-xs text-[var(--t2)] leading-relaxed"
+        >
+          Cérebro ativo: <b className="text-[var(--t1)]">Ponte (IA externa)</b> — runtime interno desligado (zero
+          gasto de API local enquanto o cérebro externo dirige). Os comandos chegam colando o bloco de pareamento no
+          chat da sua IA-web; os turnos externos continuam neste mesmo chat, com plano, gates e reversão.
+        </div>
+      )}
+
       {/* Feed cronológico: cada turno na ordem real em que aconteceu */}
       <div className="flex-1 overflow-y-auto py-6 timeline-scroll select-text cursor-text">
         <div className="max-w-2xl mx-auto w-full px-5 space-y-6">

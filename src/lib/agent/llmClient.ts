@@ -175,6 +175,20 @@ export async function chatWithTools(
   tools: ChatToolDef[],
   opts: ChatRequestOptions = {}
 ): Promise<ChatResult> {
+  // [t35/MC3] RUNTIME INTERNO DESLIGA com Diretor=Ponte (spec-modelcenter §3):
+  // o cérebro externo dirige pela t30 — recusa honesta de CONFIGURAÇÃO, não de
+  // rede. ANTES de resolveEndpoint (não há protocolo/base a resolver) e ANTES
+  // da instrumentação do t20: chamada que não houve não entra na conta (mesmo
+  // molde do config-error "Nenhum modelo configurado", §4 da spec t16 v2).
+  // Uma porta só — cobre diretor, sub-agentes herdeiros, plan mode e chatSimple.
+  if (cfg.provider === 'ponte') {
+    return {
+      text: '',
+      toolCalls: [],
+      finishReason: 'error',
+      raw: '[ponte] Runtime interno desligado — o cérebro externo (Ponte) é quem dirige. Gere o bloco de pareamento em Modelos & APIs e cole no chat da sua IA-web.',
+    };
+  }
   const ep = resolveEndpoint(cfg);
   if (!ep.model) {
     return { text: '', toolCalls: [], finishReason: 'error', raw: 'Nenhum modelo configurado.' };
