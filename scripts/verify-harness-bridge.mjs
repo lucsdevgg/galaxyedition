@@ -13,8 +13,9 @@
  * 4 CENÁRIOS CONTADOS:
  *   C1 — mapeamento fiel harness→editor (kinds/tracks/durações/speed/in-out
  *        + ids determinísticos: exportar 2× não duplica)
- *   C2 — honestidade J11 (clip TSX-only fora com warning; mídia sem File
- *        em memória → erro honesto, NADA de export falso)
+ *   C2 — honestidade J11 ([t43] REVISTA): clipes de CÓDIGO agora são
+ *        ponteados de verdade (kind "code", codeLayer) — zero warning;
+ *        mídia sem File em memória → erro honesto, NADA de export falso
  *   C3 — integração REAL: registry.put com os Files originais +
  *        useProject.loadSnapshot → o MOTOR VÊ a timeline (canExport,
  *        clips/media no store, blobs no registry)
@@ -109,25 +110,35 @@ async function main() {
   assert(st.media[0].duration === 30 && st.media[1].duration === 12.5, 'durações reais preservadas');
   const st2 = bridge.buildEditorState(mediaItems, clips, '16:9');
   assert(st.media[0].id === st2.media[0].id, 'ids DETERMINÍSTICOS (2 builds = mesmos ids)');
-  assert(st.clips.length === 3, 'clips ponteados: 3 (c4 TSX fora — vira warning em C2)');
+  // [t43] c4 (TSX) agora É ponteado como kind "code" → 4 clipes no motor
+  assert(st.clips.length === 4, 'clips ponteados: 4 (c4 TSX vira clip code — t43)');
   const c1 = st.clips.find((c) => c.start === 0 && c.duration === 30);
   const c2 = st.clips.find((c) => c.start === 30 && c.duration === 15);
   assert(c1 && c1.start === 0 && c1.duration === 30 && c1.inPoint === 0 && c1.outPoint === 30, 'c1: start/duration/in/out fiéis');
   assert(c2 && c2.speed === 2 && c2.duration === 15, 'c2: speed 2 preservado, duração da timeline');
   const kinds = st.clips.map((c) => c.kind).sort().join(',');
-  assert(kinds === 'audio,video,video', 'clip kinds: video por mídia (não por track)');
-  assert(st.tracks.length === 2 && st.tracks.every((t) => t.id.startsWith('htrack_')), 'tracks espelhadas (htrack_0 vídeo + htrack_3 áudio)');
+  assert(kinds === 'audio,code,video,video', 'clip kinds: video por mídia + code para TSX (t43)');
+  assert(st.tracks.length === 3 && st.tracks.every((t) => t.id.startsWith('htrack_')), 'tracks espelhadas (htrack_0 vídeo + htrack_1 code + htrack_3 áudio)');
   const videoTrack = st.tracks.find((t) => t.id === 'htrack_0');
   assert(videoTrack && videoTrack.kind === 'video', 'track 0 do harness = kind video');
+  const codeTrack = st.tracks.find((t) => t.id === 'htrack_1');
+  assert(codeTrack && codeTrack.kind === 'video', '[t43] track 1 (V2) do clipe de código = kind video (camada visual)');
   const audioTrack = st.tracks.find((t) => t.id === 'htrack_3');
   assert(audioTrack && audioTrack.kind === 'audio', 'track 3 do harness (A1 BGM) = kind audio');
 
   /* ================================================================ */
-  hr('C2 — honestidade J11: TSX fora com aviso; sem File = erro honesto');
-  assert(st.warnings.length === 1, 'exatamente 1 warning (o clip TSX)');
-  assert(/intro Remotion/.test(st.warnings[0]) && /não entra|não entrou/.test(st.warnings[0]),
-    'warning nomeia o clip e diz que NÃO entrou');
-  assert(/TSX|Remotion/.test(st.warnings[0]), 'warning explica o porquê (motor não renderiza TSX)');
+  hr('C2 — [t43] clipe de código PONTEADO de verdade + honestidade J11');
+  const c4 = st.clips.find((c) => c.kind === 'code');
+  assert(!!c4, 'c4 (TSX) vira Clip kind "code" no motor (t43)');
+  assert(c4 && c4.trackId === 'htrack_1' && c4.start === 0 && c4.duration === 4, 'c4: faixa V2, start/duration fiéis');
+  assert(c4 && !!c4.code && typeof c4.code.template === 'string' && typeof c4.code.headline === 'string', 'c4 carrega o spec do motion graphic (code.template/headline)');
+  assert(st.warnings.length === 0, '[t43] ZERO warnings — o clipe de código ENTROU (warning "não renderiza TSX" morreu)');
+  // clipe de código com track_index fora do visual (2) → clamp honesto p/ V2
+  const stClamp = bridge.buildEditorState(mediaItems, [
+    { id: 'c9', name: 'anim fora da faixa', trackIndex: 2, startSec: 1, durationSec: 2, tsxCode: 'headline="TESTE"' },
+  ], '16:9');
+  const c9 = stClamp.clips.find((c) => c.kind === 'code');
+  assert(c9 && c9.trackId === 'htrack_1', 'código em track_index 2 (T1 texto) → clamp honesto para V2 (visual)');
   // mídia com objectUrl mas SEM File no fileRegistry → honest-fail
   const rFail = bridge.syncHarnessToEditorState(
     [{ name: 'perdida.mp4', size: 1, type: 'video/mp4', kind: 'video', objectUrl: 'blob:nao-registrado', durationSec: 5 }],
@@ -144,15 +155,17 @@ async function main() {
   hr('C3 — integração REAL: registry + store — o MOTOR VÊ a timeline');
   const r = bridge.syncHarnessToEditorState(mediaItems, clips, '16:9', { projectName: 'Sessão de Prova' });
   assert(r.ok === true, 'sync ok');
-  assert(r.bridgedMedia === 2 && r.bridgedClips === 3, 'bridged 2 mídias / 3 clipes');
+  assert(r.bridgedMedia === 2 && r.bridgedClips === 4, 'bridged 2 mídias / 4 clipes (3 mídia + 1 code — t43)');
   // metade 2: blobs no registry
   const s = useProject.getState();
   assert(s.media.every((m) => registry.hasBlob(m.id)), 'TODA mídia do store tem blob no registry (exigência l.306 do motor)');
   assert(registry.getBlob(s.media[0].id) === fileA, 'blob registrado é o File ORIGINAL do harness');
   // metade 1: snapshot no store
   assert(s.project.name === 'Sessão de Prova' && s.project.width === 1920, 'projeto carregado');
-  assert(s.clips.length === 3 && s.tracks.length === 2, 'clips/tracks no store do motor');
-  assert(s.clips.every((c) => s.media.some((m) => m.id === c.mediaId)), 'todo clip referencia mídia existente');
+  assert(s.clips.length === 4 && s.tracks.length === 3, 'clips/tracks no store do motor (4/3 — t43)');
+  // [t43] clip code não exige mídia (como legenda) — os demais referenciam mídia real
+  assert(s.clips.filter((c) => c.kind !== 'code').every((c) => s.media.some((m) => m.id === c.mediaId)), 'todo clip de MÍDIA referencia mídia existente (code não exige — t43)');
+  assert(s.clips.some((c) => c.kind === 'code' && c.code), 'clip code no store com spec (o motor desenha via drawFrame)');
   // o MOTOR de verdade lê o store: duration efetiva pela MESMA função do playback
   // (clips V1: 0-30 + 30-45 → 45s; trilha A1 12.5s roda em paralelo)
   const { computeEffectiveDuration } = load('editor/store.js');

@@ -70,8 +70,17 @@ export function drawFrame(
     const c = clips.find((x) => x.trackId === tr.id && x.start <= t + 0.0001 && x.start + x.duration > t - 0.0001 && (x.kind === "video" || x.kind === "image" || x.kind === "code"));
     if (!c || c.videoHidden) continue; // trecho "só áudio" (detector de silêncio) → tela preta
     if (c.kind === "code") {
-      // motion graphic: função pura compartilhada com a preview do harness
-      drawCodeLayer(ctx, W, H, c.code ?? { template: "fallback", headline: "" }, t - c.start, c.duration);
+      // motion graphic: função pura compartilhada com a preview do harness.
+      // Caso degenerado (clip montado sem spec): rótulo declarado, nunca mudo —
+      // pela ponte/tool o spec SEMPRE vem preenchido (parseCodeLayerSpec).
+      drawCodeLayer(
+        ctx,
+        W,
+        H,
+        c.code ?? { template: "fallback", headline: "MOTION GRAPHIC" },
+        t - c.start,
+        c.duration
+      );
       continue;
     }
     drawVisualClip(ctx, W, H, clips, c, t, assets);
