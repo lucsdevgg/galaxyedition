@@ -80,3 +80,4 @@ android/local.properties
 android/.idea/
 android/captures/
 *.iml
+!/scripts/verify-modelcenter.mjs
