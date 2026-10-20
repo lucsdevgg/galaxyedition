@@ -874,3 +874,180 @@ ipcMain.handle("net:fetch", async (_ev, url, options) => {
   }
 });
 
+// ---------- [t28-c] MODO PONTE — o main é o TRANSPORTE (spec t30 §2) ----------
+// FRONTERIA DECLARADA (molde t32-C4): o main POLLA o relay (fetch do Node,
+// sem CORS — a mesma liberdade do net:fetch t19), encaminha cada comando ao
+// RENDERER por IPC "ponte:command" e posta o resultado de volta. O main
+// NUNCA executa tools: a EXECUÇÃO é do renderer (bridge → o MESMO
+// createToolExecutor — gates t24, plano, reversão t25). O bridge fica
+// deliberadamente FORA do artefato compilado (scripts/build-ponte-main.mjs).
+//
+// O wire é ESTRUTURAL nesta fase (t28): nada no renderer ativa o transporte
+// main-side ainda — o poller renderer-side da t30 segue no comando; a
+// integração completa (C5) troca o fetchImpl do renderer por estes canais.
+// Sem o artefato compilado, o main declara honestamente a indisponibilidade
+// (a ponte continua funcionando pelo renderer, como hoje).
+
+// artefato compilado (layouts que o tsc já produziu na casa — molde L2 resiliente)
+const PONTE_MAIN_ENTRY_CANDIDATES = [
+  "ponte/agent/ponte/pollHost.js",
+  "ponte/pollHost.js",
+  "ponte/lib/agent/ponte/pollHost.js",
+  "ponte/src/lib/agent/ponte/pollHost.js",
+];
+const ponteMainEntry = PONTE_MAIN_ENTRY_CANDIDATES.find((c) => fs.existsSync(path.join(__dirname, c)));
+
+let ponteMainLib = null; // { createPontePollHost }
+let ponteAuditLib = null; // { createPonteAuditWriter }
+let ponteProtocolLib = null; // { PONTE_AUDIT_FILE, PONTE_AUDIT_MAX_BYTES }
+if (ponteMainEntry) {
+  try {
+    const ponteDir = path.dirname(path.join(__dirname, ponteMainEntry));
+    ponteMainLib = require(path.join(__dirname, ponteMainEntry));
+    ponteAuditLib = require(path.join(ponteDir, "relayClient.js"));
+    ponteProtocolLib = require(path.join(ponteDir, "protocol.js"));
+  } catch (e) {
+    log("ponte: artefato main-side presente mas quebrado —", String(e));
+    ponteMainLib = null;
+  }
+} else {
+  log("ponte: artefato main-side ausente neste build (rode scripts/build-ponte-main.mjs) — transporte da ponte segue no renderer");
+}
+
+/** Timeout do fetch de transporte (poll/result são trocas curtas; hang = offline honesto). */
+const PONTE_FETCH_TIMEOUT_MS = 30_000;
+/** Janela que o renderer tem para responder um comando (o lease do relay é 120s —
+ *  vencida, o resultado honesto de erro é postado e o lease cobre a reentrega). */
+const PONTE_RENDERER_TIMEOUT_MS = 120_000;
+
+/** fetch do Node com timeout — compatível com o contrato {status, json()} do relayClient. */
+async function ponteFetch(url, init) {
+  const res = await fetch(url, { ...init, signal: AbortSignal.timeout(PONTE_FETCH_TIMEOUT_MS) });
+  return res;
+}
+
+const ponteTransport = {
+  host: null, // handle do pollHost corrente
+  pending: new Map(), // id → { resolve, timer } — resultados esperados do renderer
+  auditWriter: null, // escritor do ponte-log.jsonl (camada 5)
+};
+
+function ponteSend(channel, payload) {
+  if (win && !win.isDestroyed()) {
+    try {
+      win.webContents.send(channel, payload);
+    } catch (e) {
+      log("ponte: falha enviando IPC", channel, String(e));
+    }
+  }
+}
+
+/** Encaminha UM comando ao renderer e aguarda o "ponte:result" dele. */
+function ponteForwardToRenderer(cmd) {
+  return new Promise((resolve) => {
+    const entry = { resolve, timer: null };
+    ponteTransport.pending.set(cmd.id, entry);
+    entry.timer = setTimeout(() => {
+      if (ponteTransport.pending.delete(cmd.id)) {
+        resolve({
+          id: cmd.id,
+          ok: false,
+          error: `renderer não respondeu ao comando #${cmd.id} em ${PONTE_RENDERER_TIMEOUT_MS / 1000}s`,
+        });
+      }
+    }, PONTE_RENDERER_TIMEOUT_MS);
+    ponteSend("ponte:command", cmd);
+  });
+}
+
+/** JSONL de auditoria em userData (camada 5): linha JÁ FORMATADA pelo renderer
+ *  (ponteAuditLine — campos fixos, token SEM campo por construção). */
+function ponteAuditAppend(line) {
+  try {
+    if (!ponteTransport.auditWriter && ponteAuditLib && ponteProtocolLib) {
+      const file = path.join(getUserDataDir(), ponteProtocolLib.PONTE_AUDIT_FILE || "ponte-log.jsonl");
+      const rotated = `${file}.1`;
+      ponteTransport.auditWriter = ponteAuditLib.createPonteAuditWriter({
+        appendLine: (l) => fs.appendFileSync(file, `${l}\n`),
+        rotate: () => {
+          try {
+            fs.rmSync(rotated, { force: true });
+            fs.renameSync(file, rotated);
+          } catch {
+            /* melhor esforço — o arquivo novo recomeça */
+          }
+        },
+        maxBytes: ponteProtocolLib.PONTE_AUDIT_MAX_BYTES,
+      });
+      log("ponte: auditoria JSONL em", file);
+    }
+    if (ponteTransport.auditWriter) ponteTransport.auditWriter.write(String(line));
+  } catch (e) {
+    log("ponte: auditoria falhou (transporte segue) —", String(e));
+  }
+}
+
+ipcMain.handle("ponte:host-start", async (_ev, cfg) => {
+  if (!ponteMainLib) {
+    return { ok: false, error: "transporte main-side não compilado neste build (scripts/build-ponte-main.mjs)" };
+  }
+  if (typeof cfg?.relayUrl !== "string" || !/^https?:\/\//i.test(cfg.relayUrl)) {
+    return { ok: false, error: "relayUrl inválida (http/https obrigatório)" };
+  }
+  if (typeof cfg?.agentToken !== "string" || cfg.agentToken.length === 0) {
+    return { ok: false, error: "agentToken obrigatório (o pareamento mora no renderer)" };
+  }
+  if (ponteTransport.host && ponteTransport.host.snapshot().running === true) {
+    return { ok: false, error: "transporte main-side já ativo (pare antes)" };
+  }
+  const host = ponteMainLib.createPontePollHost({
+    relayUrl: cfg.relayUrl,
+    agentToken: cfg.agentToken,
+    fetchImpl: ponteFetch,
+    executeCommand: ponteForwardToRenderer,
+    onLink: (snap) => ponteSend("ponte:link", snap),
+    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  });
+  const started = host.start();
+  ponteTransport.host = host;
+  log(`ponte: transporte main-side ${started.started === true ? "ligado" : `não ligou (${started.reason ?? "?"})`} →`, cfg.relayUrl);
+  return { ok: started.started, reason: started.reason ?? null };
+});
+
+ipcMain.handle("ponte:host-stop", async () => {
+  if (ponteTransport.host) ponteTransport.host.stop();
+  return { ok: true };
+});
+
+ipcMain.handle("ponte:host-status", async () => {
+  if (!ponteTransport.host) return { ok: false, error: "transporte main-side não iniciado" };
+  return { ok: true, state: ponteTransport.host.snapshot() };
+});
+
+ipcMain.handle("ponte:result", async (_ev, payload) => {
+  const id = payload && typeof payload.id === "number" ? payload.id : null;
+  if (id === null) return { ok: false, error: "payload sem id" };
+  const entry = ponteTransport.pending.get(id);
+  if (!entry) {
+    return { ok: false, error: `resultado #${id} sem comando pendente (dedup do bridge já serviu?)` };
+  }
+  clearTimeout(entry.timer);
+  ponteTransport.pending.delete(id);
+  entry.resolve(payload);
+  return { ok: true };
+});
+
+ipcMain.handle("ponte:audit", async (_ev, line) => {
+  if (typeof line !== "string" || line.length === 0) {
+    return { ok: false, error: "linha de auditoria vazia" };
+  }
+  ponteAuditAppend(line);
+  return { ok: true };
+});
+
+// parada graciosa no encerramento: o comando em curso termina e posta; o resto
+// espera o lease do relay na próxima sessão (nada se perde, nada executa 2×)
+app.on("before-quit", () => {
+  if (ponteTransport.host) ponteTransport.host.stop();
+});
+

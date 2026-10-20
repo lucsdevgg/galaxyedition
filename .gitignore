@@ -56,12 +56,16 @@ next-env.d.ts
 !/scripts/verify-ponte-bridge.mjs
 !/scripts/verify-ponte-skill.mjs
 !/scripts/gen-ponte-skill-doc.mjs
+!/scripts/verify-ponte-host.mjs
+!/scripts/verify-ponte-seed.mjs
+!/scripts/build-ponte-main.mjs
 
 # desktop: binários e build ficam fora (CI gera)
 /desktop/node_modules/
 /desktop/release/
 /desktop/www/
 /desktop/out/
+/desktop/ponte/
 
 # sistema
 .DS_Store
