@@ -49,6 +49,7 @@ next-env.d.ts
 !/scripts/verify-turn-revert.mjs
 !/scripts/verify-thinking-levels.mjs
 !/scripts/verify-usage-quota.mjs
+!/scripts/verify-dead-code.mjs
 
 # desktop: binários e build ficam fora (CI gera)
 /desktop/node_modules/
