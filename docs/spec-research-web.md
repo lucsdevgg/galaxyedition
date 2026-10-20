@@ -81,20 +81,28 @@
   cache hit na 2ª chamada, honest-fail com lista quando tudo cai, formato
   fato×síntese distinguível, citação presente, zero regressão das irmãs.
 
-## 5. APIs com chave (liberadas pelo Luke) e não-metas
+## 5. Hierarquia de busca em 3 camadas (emenda 20/10 — palavra do Luke) e não-metas
 
-**[Emenda 20/10 — palavra do Luke:** *"se o agente conseguir pesquisar sem
-usar api ok, se não, pode usar elas"**.
+**Palavra dele (2ª emenda):** *"se for um agente web talvez ele já tenha e
+possa usar a dele... web ou API pode usar as APIs grátis, as pagas só se o
+usuário poder pagar"*. Cada cérebro paga a conta certa:
 
-- Free-first PERMANECE como caminho padrão: as fontes do §1 cobrem o caso do
-  canal sem chave e sem custo.
-- **Camada opcional com chave (fase 1):** as APIs da skill research do Luke
-  (Tavily, Brave, Exa, SerpAPI, Serper, Perplexity) ficam DISPONÍVEIS na
-  estrutura de fontes; são usadas só quando (a) o usuário registrou a chave nos
-  settings do app E (b) as fontes grátis não derem conta (fallback
-  hierárquico: grátis → paga-com-chave → honest-fail com lacuna declarada).
-- **Zero gasto silencioso** (espelho da t20): sem chave registrada, nenhuma
-  URL paga é chamada — o verify assevera isso.]
+- **CAMADA 1 — PONTE (cérebro externo web):** a IA da web (ChatGPT/Claude/Gemini
+  com navegação) já tem busca própria — geralmente mais atualizada que qualquer
+  API nossa. A skill da ponte diz: *se tens busca própria, USE A TUA; as tools
+  `research_web_search` do app são opcionais*. A t37 não precisa rodar no
+  cérebro externo: busca é problema dele, não nosso custo.
+- **CAMADA 2 — API (cérebro interno BYOK) — DEFAULT:** as grátis do §1, sem
+  chave, sem custo. É o caminho padrão da tool.
+- **CAMADA 3 — PAGAS (as 6 da skill research do Luke: Tavily, Brave, Exa,
+  SerpAPI, Serper, Perplexity):** só se (a) o usuário registrou a chave nos
+  settings E (b) sabe que paga. Quando as grátis não derem conta, a tool AVISA
+  que existe camada paga e PERGUNTA antes de gastar (espelho da t20: custo
+  sempre visível, nunca silencioso — *"a grátis não achou, a paga talvez
+  ache — quer usar? custa ~X"*).
+
+**Zero gasto silencioso** (asserção do verify): sem chave registrada + ordem
+explícita do turno, nenhuma URL paga é chamada.
 
 Não-metas:
 
