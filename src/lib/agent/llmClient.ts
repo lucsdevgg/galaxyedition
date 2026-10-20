@@ -76,6 +76,13 @@ export interface ChatMessageIn {
   toolCalls?: ChatToolCall[];
   /** para role 'tool': id da chamada que originou o resultado */
   toolCallId?: string;
+  /** [t43] para role 'tool': NOME da função que originou o resultado.
+   * Gemini exige functionResponse.name === nome da função (mandávamos o
+   * toolCallId "gcall_0" — o modelo não associava resposta a chamada e
+   * agia como se a tool não tivesse retornado nada); Ollama usa tool_name
+   * no mesmo papel. Sem isso, o payload rico de tools como
+   * local_models_status se PERDIA no protocolo — a IA "não sabia" das coisas. */
+  toolName?: string;
 }
 
 export interface ChatResult {
@@ -505,15 +512,29 @@ async function callOllama(
 ): Promise<ChatResult> {
   const body: Record<string, unknown> = {
     model: ep.model,
-    messages: messages
-      .filter((m) => m.role !== 'tool' || true)
-      .map((m) => {
-        if (m.role === 'tool') return { role: 'tool', content: m.content };
-        if (m.role === 'assistant' && m.toolCalls?.length) {
-          return { role: 'assistant', content: m.content || '' };
-        }
-        return { role: m.role, content: m.content };
-      }),
+    // [t43] histórico ÍNTEGRO: o assistant com tool_calls é preservado (a
+    // chamada constava do lado de lá) e o resultado da tool leva tool_name —
+    // antes o turno de chamada era achatado pra content vazio e o resultado
+    // ficava órfão: modelos Ollama não associavam resposta a chamada nenhuma.
+    messages: messages.map((m) => {
+      if (m.role === 'tool') {
+        return {
+          role: 'tool',
+          content: m.content,
+          ...(m.toolName ? { tool_name: m.toolName } : {}),
+        };
+      }
+      if (m.role === 'assistant' && m.toolCalls?.length) {
+        return {
+          role: 'assistant',
+          content: m.content || '',
+          tool_calls: m.toolCalls.map((tc) => ({
+            function: { name: tc.name, arguments: tc.arguments },
+          })),
+        };
+      }
+      return { role: m.role, content: m.content };
+    }),
     stream: false,
     options: { temperature: opts.temperature ?? 0.3 },
   };
@@ -690,13 +711,16 @@ async function callGemini(
   for (const m of messages) {
     if (m.role === 'system') continue;
     if (m.role === 'tool') {
-      // resposta de função vem como user com functionResponse (empacotamos no turno anterior abaixo)
+      // resposta de função vem como user com functionResponse.
+      // [t43] o name é o NOME DA FUNÇÃO (Gemini casa functionResponse com a
+      // functionCall pelo nome — pelo id "gcall_0" ele nunca casa e o
+      // resultado era ignorado pelo modelo).
       contents.push({
         role: 'user',
         parts: [
           {
             functionResponse: {
-              name: m.toolCallId || 'tool',
+              name: m.toolName || 'tool',
               response: { result: m.content },
             },
           },

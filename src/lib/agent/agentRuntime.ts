@@ -355,7 +355,10 @@ export class AgentRuntime {
             durationMs,
           });
 
-          messages.push({ role: 'tool', toolCallId: call.id, content: resultText });
+          // [t43] toolName junto do toolCallId: Gemini casa functionResponse
+          // pelo NOME, Ollama pelo tool_name — sem isso o resultado rico da
+          // tool se perdia no protocolo e o modelo agia às cegas.
+          messages.push({ role: 'tool', toolCallId: call.id, toolName: call.name, content: resultText });
 
           // [t24/J5] passo do plano FALHOU → o turno PARA com erro honesto
           // (nada de "improvisar por cima"); os passos já aplicados ficam e o
