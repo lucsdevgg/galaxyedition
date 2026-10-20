@@ -251,9 +251,7 @@ export const DEFAULT_AGENT_CONFIG: AIAgentMasterConfig = {
     fps: 60,
     codec: 'h264',
     bitrateMbps: 25,
-    outputDirectory: '/home/user/Videos/GalaxyCut_Exports',
     filename: 'video_editado.mp4',
-    generateThumbnail: true,
   },
   autoUpdateEnabled: true,
 };

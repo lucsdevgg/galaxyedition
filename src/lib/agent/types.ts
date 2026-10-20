@@ -126,9 +126,11 @@ export interface VideoExportPresetConfig {
   codec: 'h264' | 'h265' | 'prores' | 'webm' | 'mkv' | 'audio_only';
   audioFormat?: 'mp3' | 'wav' | 'aac';
   bitrateMbps: number;
-  outputDirectory: string;
+  // [t31] outputDirectory + generateThumbnail MORRERAM (óbito t22, diretriz
+  // t31-A): zero consumers em runtime. O export real da t29 usa askExportPath
+  // (diálogo nativo do desktop) — o path fantasma '/home/user/Videos/' morreu;
+  // capa/thumbnail prometida sem gerador morreu junto.
   filename: string;
-  generateThumbnail: boolean;
 }
 
 export interface StyleDnaMetrics {
