@@ -209,7 +209,8 @@ function buildRequests(
 ): PoliteRequest[] {
   const requests: PoliteRequest[] = [];
 
-  if (!whisper.ready) {
+  // [L1/EX1] discriminantes booleanos sempre === false explícito (lição t34).
+  if (whisper.ready === false) {
     requests.push({
       what: `Whisper ${whisper.selected} (transcrição local das legendas)`,
       where:
@@ -218,7 +219,7 @@ function buildRequests(
     });
   }
 
-  if (!ollama.ok) {
+  if (ollama.ok === false) {
     requests.push({
       what: 'Ollama respondendo',
       where:
@@ -229,9 +230,9 @@ function buildRequests(
     });
   } else {
     for (const s of subAgents) {
-      if (s.provider !== 'ollama_local' || !s.enabled || !s.model) continue;
+      if (s.provider !== 'ollama_local' || s.enabled === false || s.model === '') continue;
       const installed = ollama.tags.some((t) => ollamaTagMatches(t, s.model));
-      if (!installed) {
+      if (installed === false) {
         requests.push({
           what: `${s.model} (usado pelo sub-agente ${s.role})`,
           where:
