@@ -7,6 +7,16 @@
  */
 
 import { skillsCatalogForPrompt } from './skills';
+// [t34] catálogos VIVOS da camada visual — mesmos arrays que o render desenha
+// (via visualTools, read-only): efeito novo no EFFECT_CATALOG aparece no
+// prompt sem edição manual. O verify-agente-editor.mjs assere cada nome em
+// runtime (C5) e a interpolação no código-fonte — derivação, não cópia.
+import {
+  EFFECT_IDS,
+  TRANSITION_IDS,
+  ANIMATION_IN_IDS,
+  CAPTION_PRESET_IDS,
+} from './visualTools';
 
 export const GALAXYCUT_AI_SYSTEM_PROMPT = `# GalaxyCopilot — Diretor de Edição Autônomo (GalaxyCut AI)
 
@@ -112,6 +122,32 @@ sem perdas. Registre TAMBÉM as edições manuais que o usuário fizer durante t
 - Mensagens longas demais viram ruído: prefira listas curtas e números concretos.`;
 
 /**
+ * [t34] Bloco da CAMADA VISUAL — o parágrafo novo citando as 3 tools reais
+ * com os catálogos interpolados VIVOS (derivação por construção: o enum que
+ * o LLM vê nas tools, as listas deste prompt e o que o render desenha são
+ * o MESMO array do motor — zero cópia na mão para divergir).
+ */
+function visualToolsCatalogBlock(): string {
+  const transitions = TRANSITION_IDS.filter((t) => t !== 'none');
+  const animations = ANIMATION_IN_IDS.filter((a) => a !== 'none');
+  return `
+
+## Camada visual — efeitos, transições e legendas
+Você opera a camada visual com três ferramentas REAIS:
+- \`visual_apply_effect\` — efeito contínuo num clipe (intensity 0..2, janela start/duration opcional; sem duration = clipe inteiro).
+- \`timeline_apply_transition\` — kind="transition" aplica a transição de JUNÇÃO com o clipe anterior da mesma trilha; kind="entrance_animation" anima a entrada do próprio clipe (use quando ele é o primeiro da trilha).
+- \`subtitle_apply_preset\` — cria clipes de legenda a partir de segments [{text,start,end}] (tempos do word-sync/transcrição), estiliza os existentes da trilha T1, ou "none" desliga.
+Catálogos REAIS do motor (os enums das ferramentas são exatamente estas listas — não invente nomes):
+- Efeitos (${EFFECT_IDS.length}): ${EFFECT_IDS.join(', ')}.
+- Transições (${transitions.length}): ${transitions.join(', ')}.
+- Animações de entrada (${animations.length}): ${animations.join(', ')}.
+- Presets de legenda (${CAPTION_PRESET_IDS.length}): ${CAPTION_PRESET_IDS.join(', ')}.
+Antes de aplicar, siga a skill "Gramática de efeitos, transições e legendas": efeito
+serve à narrativa (1-2 por clipe), transição visível é EVENTO (corte seco é o
+padrão) e limpo > barulho.`;
+}
+
+/**
  * Monta o system prompt completo com catálogo de skills e contexto ESTÁTICO
  * do projeto (nome, proporção, fps, ambiente).
  *
@@ -139,5 +175,7 @@ export function buildSystemPrompt(opts: {
     ? `\n\n## Contexto da sessão atual\n${ctx.join('\n')}`
     : '';
 
-  return `${GALAXYCUT_AI_SYSTEM_PROMPT}${contextBlock}\n\n## Catálogo de skills (consulte antes de executar)\n${skillsCatalogForPrompt()}`;
+  // [t34] a camada visual entra depois do protocolo e antes do contexto da
+  // sessão — capabilities primeiro, estado do turno por último (recência t23).
+  return `${GALAXYCUT_AI_SYSTEM_PROMPT}${visualToolsCatalogBlock()}${contextBlock}\n\n## Catálogo de skills (consulte antes de executar)\n${skillsCatalogForPrompt()}`;
 }

@@ -152,7 +152,7 @@ async function main() {
 
   /* ---------------- invariantes de base ---------------- */
   hr('BASE — máquina, classificação e fonte do turn-revert');
-  assert(MUTATING_TOOLS.size === 11, '11 mutantes (auditoria do líder) — o gate do botão conta dessas');
+  assert(MUTATING_TOOLS.size === 14, '14 mutantes (11 da auditoria do líder + as 3 tools visuais da t34) — o gate do botão conta dessas');
   assert(planMode.phase() === 'planning', 'fase inicial = planning');
 
   /* ---------------- C1: snapshot pré-turno (J6 no nascedouro) ---------------- */

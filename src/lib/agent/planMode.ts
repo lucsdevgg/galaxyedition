@@ -102,9 +102,10 @@ export interface PlanView {
 /* ------------------------------------------------------------------ */
 
 /**
- * As 11 ferramentas que MUTAM estado real (timeline/sistema/mídia) — o mesmo
+ * As 14 ferramentas que MUTAM estado real (timeline/sistema/mídia) — o mesmo
  * conjunto auditado pelo líder na revisão do diagnóstico (2 com gate +
- * 9 livres). Leitura/análise/diálogo/memória não bloqueiam: o agente precisa
+ * 9 livres) + as 3 da t34 (efeito, transição/animação, preset de legenda).
+ * Leitura/análise/diálogo/memória não bloqueiam: o agente precisa
  * LER o projeto em planning (pra propor) e em executing (pra preencher
  * parâmetros do passo corrente) — EX 1 da diretriz.
  */
@@ -115,6 +116,9 @@ export const MUTATING_TOOLS: ReadonlySet<string> = new Set([
   'timeline_apply_pacing_curve',
   'timeline_apply_speed_ramping',
   'visual_apply_punch_in',
+  'visual_apply_effect',
+  'timeline_apply_transition',
+  'subtitle_apply_preset',
   'code_inject_to_timeline_track',
   'style_apply_dna_to_timeline',
   'memory_rollback_to_snapshot',
