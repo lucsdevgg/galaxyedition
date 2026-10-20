@@ -129,8 +129,8 @@ async function main() {
 
   /* ---------------- invariantes de base ---------------- */
   hr('BASE — registry e classificação');
-  assert(GALAXYCUT_AI_TOOLS.length === 47, `registry tem 47 tools (46 + plan_propose) — encontrado ${GALAXYCUT_AI_TOOLS.length}`);
-  assert(MUTATING_TOOLS.size === 11, `11 mutantes bloqueáveis (auditoria do líder) — encontrado ${MUTATING_TOOLS.size}`);
+  assert(GALAXYCUT_AI_TOOLS.length === 49, `registry tem 49 tools (47 + visual_apply_effect + timeline_apply_transition da t34; prova acompanha a realidade) — encontrado ${GALAXYCUT_AI_TOOLS.length}`);
+  assert(MUTATING_TOOLS.size === 14, `14 mutantes bloqueáveis (11 da auditoria do líder + as 3 tools visuais da t34) — encontrado ${MUTATING_TOOLS.size}`);
   assert(planMode.phase() === 'planning', 'fase inicial = planning');
 
   /* ---------------- C1: read-only + plan_propose ---------------- */

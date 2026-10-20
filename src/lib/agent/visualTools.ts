@@ -379,7 +379,21 @@ export function applyCaptionPreset(
 
   const next = [...clips];
   for (const i of captionIdx) {
-    next[i] = { ...next[i], text: textProps, isCaption: true };
+    // [t34/fix] O RESTYLE PRESERVA O CONTEÚDO: defaultTextProps() carrega
+    // o placeholder "Texto do GaláxiaCut" — restilar com ele por cima
+    // apagaria a legenda real (bug apanhado na redação do verify C1).
+    // Precedência honesta: override explícito de content > conteúdo
+    // existente > default do preset. O SubtitleDialog (l.176) faz igual:
+    // estilo novo, texto do segmento preservado.
+    const prev = next[i];
+    const overrideContent =
+      params.custom_style_rules && typeof params.custom_style_rules === 'object' &&
+      typeof (params.custom_style_rules as Record<string, any>).content === 'string';
+    const preserved =
+      !overrideContent && typeof prev.text?.content === 'string'
+        ? prev.text.content
+        : textProps.content;
+    next[i] = { ...prev, text: { ...textProps, content: preserved }, isCaption: true };
   }
   return {
     ok: true,

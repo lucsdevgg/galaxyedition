@@ -309,7 +309,7 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
   {
     name: 'timeline_apply_transition',
     category: 'Efeitos & Transições',
-    description: `Aplica transição de junção (dissolve, fade, slide, wipe, zoom, flash, blurIn) na entrada de um clipe, ou animação de entrada (zoomIn, spinIn, popIn, typewriter…) quando não há clipe anterior na trilha`,
+    description: `Aplica transição de junção (dissolve, fade, slideLeft/slideRight, wipeLeft/wipeRight, zoom, flash, blurIn) na entrada de um clipe, ou animação de entrada (zoomIn, spinIn, popIn, typewriter…) quando não há clipe anterior na trilha`,
     parameters: {
       type: 'object',
       properties: {

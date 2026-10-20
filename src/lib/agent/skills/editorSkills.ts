@@ -161,8 +161,98 @@ Se o corte deixar a frase gramaticalmente estranha no áudio (salto perceptível
 
 ## Procedimento
 1. Leia a transcrição e marque os picos de conteúdo (promessas, números, reações).
-2. Defja a curva com \`timeline_apply_pacing_curve\`.
+2. Defina a curva com \`timeline_apply_pacing_curve\`.
 3. Acelere trechos expositivos para 1.2-1.5x com \`timeline_apply_speed_ramping\` quando o usuário aprovar.`,
+  },
+  {
+    id: 'grammar-de-efeitos',
+    name: 'Gramática de efeitos, transições e legendas',
+    category: 'editing',
+    description:
+      'Use quando aplicar efeitos visuais (visual_apply_effect), transições/animações de entrada (timeline_apply_transition) ou presets de legenda (subtitle_apply_preset) — ensina QUANDO usar cada um e quando NÃO usar.',
+    relatedTools: ['visual_apply_effect', 'timeline_apply_transition', 'subtitle_apply_preset', 'subtitle_generate_word_sync'],
+    instructions: `# Gramática de efeitos, transições e legendas
+
+## A regra que decide tudo
+Efeito existe pra servir à narrativa, nunca porque existe. Se você não
+consegue dizer em uma frase POR QUE este efeito entra neste segundo, ele
+não entra. Limpo > barulho: um vídeo inteiro sem efeito nenhum ganha de
+um vídeo com efeito em tudo.
+
+## Moderação medida
+- **1-2 efeitos por clipe**, no máximo — a tool avisa no resultado quando passa disso.
+- UMA família de efeito "assina" o vídeo (ex.: filmGrain como textura da
+  obra inteira); os outros entram como pontuais, em janelas curtas.
+- Transição padrão é **corte seco**. Transição visível é evento: troca de
+  capítulo, virada de energia, passagem de tempo — não enfeite entre dois
+  cortes do mesmo assunto.
+- Legendas: 1-3 palavras por tela, preset escolhido pelo TOM do vídeo
+  (hormozi/amarelo p/ retenção; cinema-box/minimal p/ sobriedade; seca
+  quando o usuário não pediu estilo). Criar legendas exige segments
+  [{text, start, end}] — os tempos vêm do word-sync/transcrição.
+
+## Mapa efeito→uso (os 25 do catálogo REAL)
+- **shake** — impacto/beat: informação que soca, drop da música, reação.
+  intensity até 1.2 em rosto falando; 1.5+ só em ação bruta.
+- **glitch** — energia/troca: tecnologia, hacker, quebra de realidade. Em beat.
+- **chromatic** — pico sonoro pontual; janela curta (0.3-0.8s).
+- **flash** — batida/clímax; intensity <= 1 e janela curta (fotosensibilidade).
+- **radialBlur** — entrada explosiva de tema novo.
+- **wave** — sonho, calor, líquido; enjoa se demorar.
+- **vhs** — flashback, memória, gravação antiga.
+- **filmGrain** — textura cinematográfica; 0.5-1 no clipe INTEIRO é assinatura, não pontual.
+- **matrix** — hacker/código. **pixelate** — censura, charge, 8-bit.
+- **glow** — emoção suave, aura. **lightLeak** — amanhecer, nostalgia boa.
+- **vignette** — foco dramático; casa com noir. **invert** — pesadelo/choque, janela curta.
+- **tealOrange** — blockbuster: sombras frias, pele quente; base de longa.
+- **cyberpunk** — noite neon futurista. **goldenHour** — tom quente, saudade boa.
+- **noir** — P&B dramático: declaração de tom, aplique no bloco inteiro.
+- **duotone** — identidade de marca. **neonEdge** — visão raio-x, tech.
+- **mirror** — videoclipe, hipnose. **tiltShift** — miniatura/brinquedo.
+- **fisheye** — GoPro, esporte, comédia. **thermal** — militar, gadget.
+- **emboss** — raro: estética metálica.
+
+## Transições (9 de junção) e animações de entrada (17)
+- **dissolve** — suave/emocional entre cenas. **fade** — passagem de tempo, fim de bloco.
+- **slideLeft/slideRight** — troca de tópico com energia. **wipeLeft/wipeRight** — revelação, "próximo capítulo".
+- **zoom** — chegada inesperada de energia. **flash** — clímax, virada musical.
+- **blurIn** — despertar, memória voltando.
+- Animação de entrada (zoomIn/popIn/spinIn/typewriter/...) é para TEXTOS,
+  títulos, números e stickers — não para corte de fala contínua.
+- Primeiro clipe da trilha não tem junção: use kind="entrance_animation".
+
+## Quando NÃO aplicar
+- Talking head que pede autoridade: nenhum efeito (no máx. vignette leve).
+- Entrevista/depoimento: zero shake/glitch.
+- Efeito em TODOS os clipes = mesmo que nenhum: o olho satura e o motivo morre.
+- Transição visível no meio da mesma frase cortada: corte seco é melhor.
+
+## Mapa categoria→efeito (pro sub-agente de roteiro sugerir)
+- impacto/beat → shake, radialBlur, flash
+- tecnologia/hacker → glitch, matrix, neonEdge, cyberpunk
+- memória/nostalgia → vhs, filmGrain, goldenHour, lightLeak
+- emoção/suave → glow, dissolve, goldenHour
+- drama/noir → noir, vignette, invert (pontual)
+- futurismo/noturno → cyberpunk, thermal, fisheye
+
+## Camada visual (grão adaptado da skill design de Luke)
+- **DE-SLOP antes de aplicar**: audite o plano — cada efeito tem que passar
+  no teste do motivo ("por que ESTE efeito em ESTE segundo?"). O vídeo tem
+  que ler como EDITADO, não como gerado: escolha traça, default não.
+- **STUDY quando houver referência**: o usuário cita um vídeo? Extraia o
+  DNA (família de efeito, pacing, grading) e replique o GRÃO, não o
+  efeito isolado.
+- **Tropes proibidos (versão edição)**: efeito porque existe; efeito em
+  tudo; shake em fala; glitch sem motivo; 3+ transições visíveis seguidas;
+  tealOrange em tudo porque "é de cinema"; neon em vídeo corporativo;
+  preset de legenda genérico em vídeo com identidade própria.
+- **Paleta consciente**: efeito de cor (tealOrange, goldenHour, cyberpunk,
+  duotone) define a PALETA do vídeo — escolha UMA e mantenha do hook ao
+  final. Retenção vem de contraste no momento certo, não de saturação alta.
+
+*Camada visual derivada da skill "design" de Lucas Gabriel (MIT,
+github.com/lucasgabrieldevgg/design) — modos DE-SLOP/STUDY, dials e
+matriz de tropes, traduzidos de UI para estética de vídeo.*`,
   },
   {
     id: 'export-checklist',
