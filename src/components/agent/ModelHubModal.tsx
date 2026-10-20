@@ -57,6 +57,10 @@ interface ModelHubModalProps {
   onClose: () => void;
   currentConfig?: AIAgentMasterConfig;
   onSaveConfig?: (config: AIAgentMasterConfig) => void;
+  /** [t35/MC4·P16] o banner da Home abre o hub JÁ na opção Ponte — tab do
+   * Diretor + destaque na entrada (o USUÁRIO escolhe: nenhum setting
+   * mudado em silêncio pelo atalho). */
+  focusPonte?: boolean;
 }
 
 /* ------------------------------------------------------------------ */
@@ -646,7 +650,7 @@ function ThinkingLevelSelector({
   );
 }
 
-export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig }: ModelHubModalProps) {
+export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig, focusPonte }: ModelHubModalProps) {
   const [config, setConfig] = useState<AIAgentMasterConfig>(currentConfig || subAgentRouter.getConfig());
   const [localModels, setLocalModels] = useState<LocalModelInfo[]>(
     LOCAL_MODELS_CATALOG.map((m) => ({ ...m }))
@@ -656,6 +660,30 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig }: 
   const [pullingModel, setPullingModel] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'director' | 'subagents' | 'local_models' | 'thinking' | 'usage'>('director');
   const [savedSuccess, setSavedSuccess] = useState(false);
+  // [t35/MC4·P16] destaque da entrada Ponte quando o hub abre POR ATALHO
+  const [ponteFocus, setPonteFocus] = useState(false);
+  // [t35/MC1] confirmação visual do lote — por função, antes → depois; só
+  // some por dismiss explícito (sobrevive ao clique em Salvar — nenhum
+  // setting silencioso, spec-modelcenter §2).
+  const [batchReport, setBatchReport] = useState<{
+    mode: 'todas' | 'herdam';
+    lines: { role: SubAgentRole; title: string; from: string; to: string }[];
+  } | null>(null);
+
+  // [t35/MC4·P16] sync do atalho NO MOMENTO DA ABERTURA/FECHAMENTO (sync de
+  // props em transição de isOpen — o modal continua montado, molde da casa):
+  // abriu POR ATALHO → tab do Diretor + destaque; fechou → destaque zera pro
+  // próximo uso. O atalho NUNCA seleciona o provider sozinho.
+  useEffect(() => {
+    if (isOpen !== true) {
+      setPonteFocus(false);
+      return;
+    }
+    if (focusPonte === true) {
+      setActiveTab('director');
+      setPonteFocus(true);
+    }
+  }, [isOpen, focusPonte]);
 
   const customProviders = loadCustomProviders();
 
@@ -679,6 +707,94 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig }: 
       ...prev,
       mainDirector: { ...prev.mainDirector, ...patch },
     }));
+  };
+
+  /* ------------ [t35/MC1] AÇÕES EM LOTE (input do Luke) ------------ */
+
+  /** Rótulo honesto de provider/modelo para o cartão de confirmação. */
+  const providerLabelOf = (p: SubAgentAPIConfig): string => {
+    if (p.provider === 'custom') {
+      return customProviders.find((c) => c.id === p.customProviderId)?.name || 'personalizado';
+    }
+    return PROVIDER_LABELS[p.provider] || p.provider;
+  };
+
+  const modelDescOf = (p: SubAgentAPIConfig): string =>
+    p.modelName ? `${p.modelName} (${providerLabelOf(p)})` : `${providerLabelOf(p)} (modelo ainda não escolhido)`;
+
+  const directorDesc = (): string =>
+    config.mainDirector.provider === 'ponte'
+      ? 'Ponte (IA externa)'
+      : modelDescOf(config.mainDirector);
+
+  /** "Usar este modelo em todas as funções": aplica provider+modelo do
+   * Diretor em TODOS os sub-agentes HABILITADOS de uma vez (spec §2 — os que
+   * já herdavam seguem herdando: efeito final idêntico, mecanismo são). */
+  const applyDirectorToAll = () => {
+    const d = config.mainDirector;
+    if (d.provider === 'ponte') return; // guard: não-meta (botão desabilitado)
+    const next = (config.delegatedSubAgents || []).slice();
+    const lines: { role: SubAgentRole; title: string; from: string; to: string }[] = [];
+    for (const sub of SUBAGENT_DEFS) {
+      const current: SubAgentAPIConfig =
+        next.find((s) => s.role === sub.role) || {
+          role: sub.role,
+          provider: d.provider,
+          customProviderId: undefined,
+          modelName: '',
+          apiKey: '',
+          enabled: false,
+        };
+      if (current.enabled === true) {
+        const from = modelDescOf(current);
+        const idx = next.findIndex((s) => s.role === sub.role);
+        const updated: SubAgentAPIConfig = {
+          ...current,
+          provider: d.provider,
+          customProviderId: d.customProviderId,
+          modelName: d.modelName,
+          enabled: true,
+        };
+        if (idx >= 0) next[idx] = updated;
+        else next.push(updated);
+        lines.push({ role: sub.role, title: sub.title, from, to: modelDescOf(updated) });
+      } else {
+        lines.push({
+          role: sub.role,
+          title: sub.title,
+          from: `herda o Diretor (${modelDescOf(current)})`,
+          to: `já herda o Diretor (${directorDesc()}) — sem mudança`,
+        });
+      }
+    }
+    setConfig({ ...config, delegatedSubAgents: next });
+    setBatchReport({ mode: 'todas', lines });
+  };
+
+  /** "Todos herdam" (o inverso): TODOS os papéis voltam a enabled=false. */
+  const applyAllInherit = () => {
+    const next = (config.delegatedSubAgents || []).slice();
+    const lines: { role: SubAgentRole; title: string; from: string; to: string }[] = [];
+    for (const sub of SUBAGENT_DEFS) {
+      const current: SubAgentAPIConfig =
+        next.find((s) => s.role === sub.role) || {
+          role: sub.role,
+          provider: config.mainDirector.provider,
+          customProviderId: undefined,
+          modelName: '',
+          apiKey: '',
+          enabled: false,
+        };
+      if (current.enabled === true) {
+        const idx = next.findIndex((s) => s.role === sub.role);
+        if (idx >= 0) next[idx] = { ...current, enabled: false };
+        lines.push({ role: sub.role, title: sub.title, from: modelDescOf(current), to: `herda o Diretor (${directorDesc()})` });
+      } else {
+        lines.push({ role: sub.role, title: sub.title, from: `herda o Diretor (${directorDesc()})`, to: `já herdava — sem mudança` });
+      }
+    }
+    setConfig({ ...config, delegatedSubAgents: next });
+    setBatchReport({ mode: 'herdam', lines });
   };
 
   if (!isOpen) return null;
@@ -818,18 +934,30 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig }: 
           })}
         </div>
 
-        {/* [t30/P0+P15] Modo Ponte ao lado do BYOK: primeira classe na área de
-            IA + crédito MicaelSanPedro onde o usuário vê a feature (§8: os
-            DOIS lugares visíveis — painel da ponte e este hub; a LICENSE
-            íntegra acompanha em docs/licenses/). */}
+        {/* [t35/MC4·P16] O BANNER VIRA ATALHO — a descoberta da ponte agora
+            VIVE NESTE HUB como provider de primeira classe no seletor do
+            Diretor (emenda P16 da spec t30); este banner não duplica a
+            máquina, APONTA: 1 clique → tab do Diretor com destaque na entrada
+            (o usuário escolhe — nenhum setting mudado em silêncio pelo
+            atalho). Crédito MicaelSanPedro (P15/§8) permanece onde o usuário
+            vê a feature. */}
         <div className="px-6 pt-4">
-          <div className="p-3 rounded-xl bg-[var(--s1)] border border-[var(--b1)]">
+          <button
+            type="button"
+            data-ponte-shortcut
+            onClick={() => {
+              setActiveTab('director');
+              setPonteFocus(true);
+            }}
+            title="Ir para o seletor do Diretor — a Ponte (IA externa) é uma das opções de provedor"
+            className="w-full text-left p-3 rounded-xl bg-[var(--s1)] border border-[var(--b1)] hover:border-[var(--acc-border)] transition-colors"
+          >
             <p className="text-xs text-[var(--t2)] leading-relaxed">
-              <b className="text-[var(--t1)]">Não tem API key?</b> Use o <b>Modo Ponte</b>: conecte a IA que você já
-              usa (chat da web) para dirigir o editor pelo mesmo cérebro de gates e reversão — botão “Ponte” no topo do
-              editor. · Ponte Local por <b>MicaelSanPedro</b> (MIT).
+              <b className="text-[var(--t1)]">Não tem API key?</b> A <b>Ponte (IA externa)</b> vive aqui: conecte a IA
+              que você já usa (chat da web) direto no seletor do Diretor — ela dirige o editor com o mesmo cérebro de
+              gates e reversão. · Ponte Local por <b>MicaelSanPedro</b> (MIT).
             </p>
-          </div>
+          </button>
         </div>
 
         {/* Tab Content */}
@@ -849,6 +977,16 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig }: 
                 Coordena todo o fluxo de edição: briefing, cortes na timeline, worklogs e exportação.
                 Quando um sub-agente não tem modelo dedicado, a tarefa roda aqui.
               </p>
+
+              {/* [t35/MC4·P16] DESTaque do atalho: o hub foi aberto JÁ na opção
+                  Ponte (banner/Home ou launcher) — a seta honesta aponta a
+                  entrada; o usuário clica e escolhe (nenhum setting silencioso). */}
+              {ponteFocus === true && config.mainDirector.provider !== 'ponte' && (
+                <div data-ponte-focus-hint className="px-3 py-2 rounded-lg bg-[var(--acc-soft)] border border-[var(--acc-border)] text-xs text-[var(--acc-text)] leading-relaxed">
+                  A Ponte (IA externa) mora no seletor abaixo — última opção antes dos personalizados. Escolha-a para
+                  conectar a IA que você já usa.
+                </div>
+              )}
 
               <div className={config.mainDirector.provider === 'ponte' ? 'space-y-0' : 'grid grid-cols-2 gap-3'}>
                 <div>
@@ -942,6 +1080,85 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig }: 
                 Cada função especializada pode rodar num modelo dedicado (mais barato/rápido) ou herdar o
                 modelo do Diretor. O agente delega automaticamente quando a função está ativa.
               </p>
+
+              {/* [t35/MC1] AÇÕES EM LOTE (input do Luke): trocar todas as funções
+                  de uma vez — com confirmação visual do que mudou (rascunho até
+                  Salvar; nenhum setting silencioso — spec-modelcenter §2). */}
+              <div data-batch-actions className="p-4 rounded-xl bg-[var(--s1)] border border-[var(--b1)] space-y-2.5">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <div className="text-xs text-[var(--t2)] leading-relaxed">
+                    Ações em lote — 5 funções de uma vez. Diretor atual:{' '}
+                    <b className="text-[var(--t1)]">{directorDesc()}</b>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      data-batch-todas
+                      onClick={applyDirectorToAll}
+                      disabled={config.mainDirector.provider === 'ponte'}
+                      title={
+                        config.mainDirector.provider === 'ponte'
+                          ? 'A Ponte é o cérebro único do Diretor — não é roteável por função (não-meta da t35). Funções dedicadas seguem precisando de um provedor real.'
+                          : `Aplica ${directorDesc()} em todos os sub-agentes com modelo dedicado — quem herdava continua herdando (mesmo efeito)`
+                      }
+                      className="px-3.5 py-2 rounded-lg bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] disabled:bg-[var(--b2)] disabled:cursor-not-allowed disabled:hover:bg-[var(--b2)] text-white text-xs font-medium transition-colors"
+                    >
+                      Usar este modelo em todas as funções
+                    </button>
+                    <button
+                      type="button"
+                      data-batch-herdam
+                      onClick={applyAllInherit}
+                      title="Todas as funções voltam a herdar o modelo do Diretor (desliga os modelos dedicados)"
+                      className="px-3.5 py-2 rounded-lg bg-[var(--s0)] hover:bg-[var(--s2)] border border-[var(--b1)] text-[var(--t1)] text-xs font-medium transition-colors"
+                    >
+                      Todos herdam o Diretor
+                    </button>
+                  </div>
+                </div>
+                {config.mainDirector.provider === 'ponte' && (
+                  <p className="text-[11px] text-amber-500 leading-relaxed">
+                    A Ponte não é roteável por função (não-meta da t35) — por isso o botão fica desabilitado.
+                    "Todos herdam" segue ativo: herdar a Ponte significa que funções delegadas recusam honestamente
+                    até o Diretor ter um provedor real.
+                  </p>
+                )}
+              </div>
+
+              {/* [t35/MC1] CONFIRMAÇÃO VISUAL: por função, antes → depois; some
+                  só por dismiss explícito — sobrevive ao Salvar pro usuário ver
+                  o que fez (nenhum setting silencioso). */}
+              {batchReport !== null && (
+                <div data-batch-report className="p-4 rounded-xl bg-[var(--acc-soft)] border border-[var(--acc-border)] space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-xs font-semibold text-[var(--acc-text)]">
+                      {batchReport.mode === 'todas'
+                        ? `Aplicado em todas as funções — ${directorDesc()}`
+                        : 'Todos herdam o Diretor — confirmação'}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setBatchReport(null)}
+                      title="Entendi"
+                      className="w-6 h-6 rounded-lg hover:bg-[var(--s2)] text-[var(--t2)] hover:text-[var(--t1)] flex items-center justify-center transition-colors shrink-0"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <div className="space-y-1">
+                    {batchReport.lines.map((l) => (
+                      <div key={l.role} className="text-[11px] text-[var(--t2)] leading-relaxed flex flex-wrap gap-x-1">
+                        <b className="text-[var(--t1)]">{l.title}:</b>
+                        <span> {l.from}</span>
+                        <span className="text-[var(--acc-text)] font-medium"> → {l.to}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="text-[10px] text-[var(--t3)] leading-relaxed border-t border-[var(--acc-border)]/30 pt-1.5">
+                    Mudanças em rascunho — valem ao clicar em Salvar Configurações, como tudo neste hub.
+                  </p>
+                </div>
+              )}
 
               {SUBAGENT_DEFS.map((sub) => {
                 const current: SubAgentAPIConfig =
