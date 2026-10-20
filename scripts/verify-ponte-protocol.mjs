@@ -7,7 +7,7 @@
  *     node scripts/verify-ponte-protocol.mjs
  *
  * Cenários contados (spec t30 — diretriz do líder 20/10):
- *   A — lista fixa DERIVADA do registry (camada 1, molde t32: 46 + 3 meta = 49)
+ *   A — lista fixa DERIVADA do registry (camada 1, molde t32: 47 + 3 meta = 50)
  *   B — parser da gramática da skill (formato {action, args?})
  *   C — modos FÍSICOS camada 3 (Observar/Editar/Editar+Renderizar; recusa que ensina)
  *   D — args obrigatórias pelo schema VIVO do registry (derivação, zero cópia)
@@ -119,10 +119,11 @@ function main() {
   ].find((p) => fs.existsSync(p));
   assert(bldPath !== undefined, 'M3 cadeia viva: projectContextBuilder.js no mesmo compilado (P4 = t23 reaproveitado)');
   const R = req(regPath);
-  // [merge 23ba138] fotografia ATUALIZADA na árvore merged: 47→49 — a t34
-  // adicionou visual_apply_effect + timeline_apply_transition ao registry
-  // (ambas no MUTATING_TOOLS: gates t25/snapshot/reversão cobrem a ponte).
-  assert(Array.isArray(R.GALAXYCUT_AI_TOOLS) && R.GALAXYCUT_AI_TOOLS.length === 49, 'M4 registry de partida: 49 tools (fotografia viva da base — 47 + 2 visuais da t34)');
+  // [t38] fotografia ANDOU de novo, mesma lição do merge 23ba138: a t38
+  // adicionou local_models_status (read-only — a ponte a adota pela DERIVAÇÃO
+  // VIVA sem edição manual; o que envelhece é o NÚMERO, não o código).
+  // Causa: 49→50 registry · 48→49 edição · 51→52 fixa · ping 49+3.
+  assert(Array.isArray(R.GALAXYCUT_AI_TOOLS) && R.GALAXYCUT_AI_TOOLS.length === 50, 'M4 registry de partida: 50 tools (fotografia viva — 47 + 2 visuais da t34 + local_models_status da t38, read-only)');
   assert(typeof req(bldPath).buildProjectContext === 'function', 'M5 builder real carregado: buildProjectContext é função (worklogManager import-safe em Node)');
 
   /* ---------------- A — LISTA FIXA (camada 1, derivação viva) -------------- */
@@ -132,9 +133,9 @@ function main() {
   const registryNames = R.GALAXYCUT_AI_TOOLS.map((t) => t.name);
   const derived = registryNames.filter((n) => ['system_run_command'].includes(n) !== true);
   eq(P.PONTE_EDITING_ACTIONS, derived, 'A1 PONTE_EDITING_ACTIONS === registry MENOS system_run_command (byte a byte)');
-  assert(P.PONTE_EDITING_ACTIONS.length === 48, `A2 48 tools de edição na lista (registry 49 − 1 excluída; recebi ${P.PONTE_EDITING_ACTIONS.length})`);
+  assert(P.PONTE_EDITING_ACTIONS.length === 49, `A2 49 tools de edição na lista (registry 50 − 1 excluída; recebi ${P.PONTE_EDITING_ACTIONS.length})`);
   assert(P.PONTE_META_ACTIONS.length === 3, 'A3 3 meta-ações ponte_* (ping/get_context/status)');
-  assert(P.PONTE_FIXED_ACTIONS.length === 51, `A4 lista fixa completa = 51 (48 + 3; recebi ${P.PONTE_FIXED_ACTIONS.length})`);
+  assert(P.PONTE_FIXED_ACTIONS.length === 52, `A4 lista fixa completa = 52 (49 + 3; recebi ${P.PONTE_FIXED_ACTIONS.length})`);
   assert(P.PONTE_EDITING_ACTIONS.includes('system_run_command') !== true, 'A5 system_run_command EXCLUÍDA — exclusiva do cérebro interno');
   assert(P.PONTE_FIXED_ACTIONS.includes('plan_propose') === true, 'A6 plan_propose ESTÁ na lista (47ª tool, P7 — o turno externo planeja)');
   assert(new Set(P.PONTE_FIXED_ACTIONS).size === P.PONTE_FIXED_ACTIONS.length, 'A7 zero nomes duplicados na lista fixa');
@@ -279,7 +280,7 @@ function main() {
 
   const ping = P.pontePingData('editar');
   assert(ping.ok === true && ping.data.version === P.PONTE_PROTOCOL_VERSION, 'G1 ping carrega a versão do protocolo');
-  assert(ping.data.tools === 48 && ping.data.meta === 3, 'G2 ping reporta a contagem VIVA da lista (48+3 pós-t34, deriva junto)');
+  assert(ping.data.tools === 49 && ping.data.meta === 3, 'G2 ping reporta a contagem VIVA da lista (49+3 pós-t38, deriva junto)');
   assert(ping.data.modeLabel === 'Editar' && ping.data.mode === 'editar', 'G3 ping reporta o modo atual com rótulo humano');
   assert(ping.data.boundary.includes('arquivo') && ping.data.boundary.includes('não existem'), 'G4 ping declara a fronteira por extenso (a skill externa lê isto)');
   const st5 = P.ponteStatusData({ mode: 'observar', lastSeenMs: 10_000, nowMs: 20_000, unconfirmedResults: 2 });

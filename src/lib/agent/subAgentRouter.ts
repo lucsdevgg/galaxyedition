@@ -323,6 +323,12 @@ export const LOCAL_MODELS_CATALOG: LocalModelInfo[] = [
     description: 'Baixado automaticamente pelo editor na primeira vez que você gerar legendas locais.',
   },
   {
+    // [t38] ÓBITO DA PROMESSA (padrão t22): a entry prometia detecção de corte
+    // de câmera "por análise matemática, sem IA" — mas NÃO EXISTE engine
+    // scene-detect no repo (rg zero .wasm/scenedetect; a tool local_models_status
+    // reporta 'não implementado' por inexistência). A era t39 (editor completo)
+    // promete a realidade; enquanto isso a entry não mente. Botão baixar aqui
+    // seria encenação — não há o que baixar.
     id: 'scene_detect_wasm',
     name: 'Detecção de cortes de cena (WASM)',
     category: 'scene_detection',
@@ -331,9 +337,13 @@ export const LOCAL_MODELS_CATALOG: LocalModelInfo[] = [
     downloaded: false,
     isPrimary: false,
     active: false,
-    description: 'Identifica cortes de câmera por análise matemática, sem IA.',
+    description: 'Ainda não implementado no app — previsto na era do editor completo (t39). Não há download hoje.',
   },
   {
+    // [t38] ÓBITO DA PROMESSA (padrão t22): dizia que leria títulos/caixas de
+    // texto dos frames sob demanda — zero engine OCR no repo (rg tesseract =
+    // só catálogo). Mesma verdade da scene-detect acima: t39 promete,
+    // a entry de hoje não mente.
     id: 'tesseract_ocr_offline',
     name: 'OCR de texto em vídeo',
     category: 'ocr',
@@ -342,7 +352,7 @@ export const LOCAL_MODELS_CATALOG: LocalModelInfo[] = [
     downloaded: false,
     isPrimary: false,
     active: false,
-    description: 'Lê títulos e caixas de texto dos frames quando uma tarefa exigir.',
+    description: 'Ainda não implementado no app — previsto na era do editor completo (t39). Não há download hoje.',
   },
 ];
 

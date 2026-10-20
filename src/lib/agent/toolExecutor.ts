@@ -36,6 +36,10 @@ import {
   applyTimelineTransition,
   applyCaptionPreset,
 } from './visualTools';
+// [t38] status REAL dos modelos locais — lib pura com fontes INJETÁDAS;
+// o adaptador abaixo liga localStorage/fetchProviderModels/subAgentRouter.
+import { buildLocalModelsStatus, type LocalModelsInputs } from './localModelsStatus';
+import { fetchProviderModels } from './providers';
 
 /* ------------------------------------------------------------------ */
 /* Tipos                                                               */
@@ -259,6 +263,10 @@ async function dispatchTool(ctx: ToolExecutionContext, toolName: string, params:
           return delegateTask(ctx, params);
         case 'system_run_command':
           return runSystemCommand(ctx, params);
+
+        /* ---------------- Modelos locais [t38] ---------------- */
+        case 'local_models_status':
+          return localModelsStatus();
 
         /* ---------------- Animação em código ---------------- */
         case 'code_generate_motion_graphic':
@@ -828,7 +836,68 @@ async function delegateTask(ctx: ToolExecutionContext, params: Record<string, an
       data: { result },
     };
   } catch (e: any) {
-    return { ok: false, summary: `Falha ao delegar para ${role}: ${e?.message || e}` };
+    // [t38] pedido educado no ponto da dor: quando o sub-agente roda em
+    // Ollama local e falha, o erro aponta o CAMINHO (ModelHub/terminal) em
+    // vez de deixar o usuário na mão — sem baixar nada sozinho (spec §5).
+    const isOllama = subCfg?.provider === 'ollama_local' || (!subCfg && cfg.mainDirector.provider === 'ollama_local');
+    const ollamaHint = isOllama
+      ? ' O sub-agente usa Ollama local: confira o servidor (ollama serve) e o modelo instalado em ModelHub → Modelos Locais (Verificar/Baixar), ou consulte local_models_status.'
+      : '';
+    return { ok: false, summary: `Falha ao delegar para ${role}: ${e?.message || e}.${ollamaHint}` };
+  }
+}
+
+/**
+ * [t38] local_models_status — adaptador que liga as fontes REAIS à lib
+ * pura (localModelsStatus.ts). Estado medido, zero inventado:
+ *  - localStorage do renderer (chaves REAIS: gc_whisper_ready:*,
+ *    galaxycut_settings_v1, galaxycut_api_keys — a lib deriva as chaves VIVAS);
+ *  - master config do subAgentRouter (getConfig() sempre relê, :356);
+ *  - probe Ollama = o MESMO caminho do botão Verificar do ModelHub
+ *    (fetchProviderModels → netFetch com timeout duplo da t19). EX2: se o
+ *    endpoint não responde, o status diz ISSO — fora do ar ≠ não instalado.
+ */
+async function localModelsStatus(): Promise<ToolExecutionResult> {
+  const getItem = (k: string): string | null => {
+    try {
+      return typeof window === 'undefined' ? null : window.localStorage.getItem(k);
+    } catch {
+      return null; // storage ilegível = não sei medir — a lib responde com honestidade
+    }
+  };
+
+  const cfg = subAgentRouter.getConfig();
+  const subAgents: LocalModelsInputs['subAgents'] = [
+    { role: cfg.mainDirector.role, provider: cfg.mainDirector.provider, model: cfg.mainDirector.modelName, enabled: true },
+    ...(cfg.delegatedSubAgents || []).map((s) => ({
+      role: s.role,
+      provider: s.provider,
+      model: s.modelName,
+      enabled: s.enabled !== false,
+    })),
+  ];
+
+  const listOllamaTags: LocalModelsInputs['listOllamaTags'] = async (endpoint) => {
+    const res = await fetchProviderModels({ provider: 'ollama_local', apiKeyOrEndpoint: endpoint });
+    return res.ok
+      ? { ok: true, tags: res.models.map((m) => m.id) }
+      : { ok: false, tags: [], error: res.error };
+  };
+
+  try {
+    const status = await buildLocalModelsStatus({
+      environment: desktopBridge() ? 'desktop' : 'web',
+      getItem,
+      listOllamaTags,
+      subAgents,
+    });
+    worklogManager.logDecision('local_models_status', `estado medido: ${status.summary.slice(0, 160)}`);
+    return { ok: true, summary: status.summary, data: status };
+  } catch (e: any) {
+    return {
+      ok: false,
+      summary: `Não consegui medir o estado dos modelos locais: ${e?.message || e}`,
+    };
   }
 }
 

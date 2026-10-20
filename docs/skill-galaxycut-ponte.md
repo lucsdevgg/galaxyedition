@@ -48,6 +48,9 @@ tempo real).
 - Estilo: `style_*` (DNA) · Marketing: `marketing_*` (thumbnail, metadata)
 - Memória da sessão: `memory_*` (read/write worklog, snapshots)
 - Mídia: `media_*` (import de pasta local, download de URL, busca de stock)
+- Modelos locais: `local_models_status` (leitura sem risco: estado REAL do que
+  está instalado — Ollama respondendo? quais tags? Whisper em cache? se faltar
+  algo, PEÇA ao usuário com o caminho que vem em requests; nunca finja estado)
 - Sessão e plano: `plan_*` (propose), `subagent_*` (delegate_task), `session_*`
   (ask_clarification, request_human_review, finish_and_render)
 - Meta-ações da ponte: `ponte_ping`, `ponte_get_context`, `ponte_status`

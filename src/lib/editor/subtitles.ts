@@ -38,13 +38,15 @@ const TRANSFORMERS_URL = "https://cdn.jsdelivr.net/npm/@huggingface/transformers
 // "Model outputs must contain cross attentions" (o bug que travava em 10% e
 // terminava sem legenda nenhuma). Os da Xenova foram exportados com
 // output_attentions=True e o karaokê funciona (testado com áudio real).
-const MODEL_IDS: Record<WhisperModelId, string> = {
+// [t38] exportados p/ a lib localModelsStatus DERIVAR o estado do cache
+// (fonte única — zero cópia, zero drift, molde t34 EFFECT_CATALOG).
+export const MODEL_IDS: Record<WhisperModelId, string> = {
   tiny: "Xenova/whisper-tiny",
   base: "Xenova/whisper-base",
   small: "Xenova/whisper-small",
 };
 // cadeia de fallback: pedido → base → tiny (nunca deixa o usuário na mão)
-function fallbackChain(requested: WhisperModelId): string[] {
+export function fallbackChain(requested: WhisperModelId): string[] {
   const order: WhisperModelId[] = requested === "small" ? [requested, "base", "tiny"] : requested === "tiny" ? [requested, "base"] : [requested, "tiny"];
   return order.map((m) => MODEL_IDS[m]);
 }
@@ -98,17 +100,22 @@ export function cancelTranscription() {
   if (reject) reject(new Error("cancelada pelo usuário"));
 }
 
+/** [t38] chave do cache de prontidão — exportada p/ localModelsStatus ler a MESMA chave (fonte única). */
+export function whisperReadyKey(repoId: string): string {
+  return `gc_whisper_ready:${repoId}`;
+}
+
 /** O modelo já foi baixado/carregado alguma vez? (guarda no localStorage) */
 function modelCached(repoId: string): boolean {
   try {
-    return localStorage.getItem(`gc_whisper_ready:${repoId}`) === "1";
+    return localStorage.getItem(whisperReadyKey(repoId)) === "1";
   } catch {
     return false;
   }
 }
 function markModelCached(repoId: string) {
   try {
-    localStorage.setItem(`gc_whisper_ready:${repoId}`, "1");
+    localStorage.setItem(whisperReadyKey(repoId), "1");
   } catch {
     /* noop */
   }
