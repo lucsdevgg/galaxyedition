@@ -40,6 +40,9 @@ import {
 // o adaptador abaixo liga localStorage/fetchProviderModels/subAgentRouter.
 import { buildLocalModelsStatus, type LocalModelsInputs } from './localModelsStatus';
 import { fetchProviderModels } from './providers';
+// [t43] motion graphics: spec derivado do TSX/params — o clipe de código
+// ganha desenho REAL na preview e no export (codeLayer, função pura).
+import { parseCodeLayerSpec, type CodeLayerSpec } from '../editor/codeLayer';
 
 /* ------------------------------------------------------------------ */
 /* Tipos                                                               */
@@ -65,6 +68,8 @@ export interface TimelineClipLite {
   animation?: import('../editor/types').ClipAnimation;
   text?: import('../editor/types').TextProps;
   isCaption?: boolean;
+  /** [t43] spec do motion graphic (codeLayer) — desenhado na preview e no export */
+  code?: CodeLayerSpec;
   [k: string]: any;
 }
 
@@ -756,34 +761,67 @@ function runVisualTool(
   return { ok: true, summary: verdict.summary };
 }
 
+/**
+ * [t43] Injeção de motion graphics — schema e handler alinhados (a dor real
+ * do teste: 6 falhas seguidas porque o registry exigia element_id/start_sec
+ * que o handler ignorava, e o handler exigia tsx_code que o registry não
+ * documentava). Agora: tsx_code + duration_sec obrigatórios (nos dois lados),
+ * start_sec opcional (sem = append no fim da faixa), track_index 0|1 (V2
+ * default), e o clipe ganha o spec do motion graphic — o render de export
+ * e a preview desenham de verdade (codeLayer).
+ */
 function injectCode(ctx: ToolExecutionContext, params: Record<string, any>): ToolExecutionResult {
   const code: string | undefined = params.tsx_code || params.code;
-  if (!code) return { ok: false, summary: 'Forneça tsx_code do componente Remotion.' };
+  if (!code) {
+    return {
+      ok: false,
+      summary:
+        'Forneça tsx_code (componente React/TSX: export default, useCurrentFrame p/ animar, sem Math.random/Date.now). Obrigatório junto com duration_sec.',
+    };
+  }
+
+  const spec = parseCodeLayerSpec(
+    { headline: params.headline, animation_style: params.animation_style, background: params.background },
+    code
+  );
 
   ctx.setRemotionCode(code);
 
-  const track = Number(params.track_index ?? 1); // V2 = Remotion por padrão
-  const duration = Number(params.duration_sec || 3);
+  // track de código é VISUAL: 0 (V1) ou 1 (V2, default). Fora disso → clamp honesto.
+  const rawTrack = Number(params.track_index ?? 1);
+  const track = Number.isFinite(rawTrack) ? Math.max(0, Math.min(1, rawTrack)) : 1;
+  const duration = Math.max(0.5, Number(params.duration_sec || 3));
   const clips = [...ctx.getClips()];
   const lastEnd = clips
     .filter((c) => c.trackIndex === track)
     .reduce((acc, c) => Math.max(acc, c.startSec + c.durationSec), 0);
+  // [t43] start_sec OPCIONAL e REAL: a IA escolhe o momento (default = append)
+  const start = params.start_sec != null && Number.isFinite(Number(params.start_sec))
+    ? Math.max(0, Number(params.start_sec))
+    : lastEnd;
 
   clips.push({
     id: `mg_${Date.now().toString(36).slice(-5)}`,
-    name: params.name || 'Motion graphic TSX',
+    name: params.name || spec.headline.slice(0, 40) || 'Motion graphic TSX',
     trackIndex: track,
-    startSec: lastEnd,
+    startSec: start,
     durationSec: duration,
     tsxCode: code,
-    color: 'bg-[#ede9fe] border-[#c4b5fd] text-[#5b21b6]',
+    code: spec,
+    color: 'clip-v2',
   });
   ctx.setClips(clips);
-  worklogManager.logDecision('code_inject_to_timeline_track', `Injetado em track ${track} (${duration}s)`);
+  worklogManager.logDecision(
+    'code_inject_to_timeline_track',
+    `Injetado em track ${track} (${start.toFixed(2)}s +${duration}s, template ${spec.template})`
+  );
 
+  const trackNote = Number.isFinite(rawTrack) && (rawTrack < 0 || rawTrack > 1)
+    ? ` (track_index ${rawTrack} não existe para código — usei a faixa visual V${track + 1})`
+    : '';
   return {
     ok: true,
-    summary: `Componente TSX aplicado ao estúdio Remotion e injetado na track ${track} (${duration}s).`,
+    summary: `Motion graphic aplicado ao estúdio Remotion e injetado em V${track + 1} (${start.toFixed(2)}s, ${duration}s, template ${spec.template})${trackNote}. Ele aparece NA PREVIEW e NO VÍDEO EXPORTADO (camada de código do motor).`,
   };
 }
 
@@ -982,11 +1020,22 @@ async function mediaDownloadOrStock(ctx: ToolExecutionContext, toolName: string)
   };
 }
 
-/** Alinhamento palavra por palavra — real quando há áudio decodificável, senão sub-agente com contexto. */
+/**
+ * [t43] Alinhamento palavra por palavra — AGORA com ASR REAL.
+ * O editor sempre teve Whisper word-level (subtitles.ts, return_timestamps:
+ * "word"); a tool antiga só media blocos por RMS e delegava texto pro
+ * sub-agente (o comentário "sem modelo de ASR local" estava MENTINDO).
+ * Fluxo novo: com mídia em memória → Whisper local de verdade (o modelo
+ * baixa na 1ª vez, como no editor); worker não abre/modelo não carrega →
+ * honest-fall para os blocos de fala reais (RMS) com a direção de destravo.
+ * Sem mídia → delega com contexto honesto (inalterado).
+ */
 async function generateWordSync(ctx: ToolExecutionContext, params: Record<string, any>): Promise<ToolExecutionResult> {
   const clips = ctx.getClips();
   const target = clips.find((c) => c.trackIndex === 0 && c.mediaUrl);
   const file = target ? getRegisteredFile(target.mediaUrl!) : undefined;
+  const lang = String(params.language || 'pt');
+  const maxWords = Math.max(1, Math.min(4, Number(params.words_per_batch || 2)));
 
   if (!file) {
     // sem áudio em memória: delega para o sub-agente com contexto honesto
@@ -998,21 +1047,57 @@ async function generateWordSync(ctx: ToolExecutionContext, params: Record<string
     });
   }
 
-  // com áudio em memória: extraímos os segmentos de fala reais (limitação honesta:
-  // sem modelo de ASR local, entregamos os limites de fala; o texto vem do sub-agente)
-  ctx.log(`analisando fala de "${file.name}"…`);
-  const analysis = await analyzeSilences(file, { thresholdDb: -35, minSilenceSec: 0.25, paddingSec: 0.05 });
-  if (!analysis.ok) {
-    return { ok: false, summary: `Não consegui decodificar o áudio: ${analysis.error}` };
+  // com áudio em memória: Whisper local WORD-LEVEL de verdade.
+  // Import dinâmico de propósito (lição L2): as provas que compilam o
+  // executor em Node não puxam a cadeia worker/transformers — só este
+  // caminho de runtime (que só existe no renderer) carrega o motor.
+  ctx.log(`transcrevendo "${file.name}" palavra por palavra (Whisper local)…`);
+  try {
+    const [{ transcribeFileWordSync }, { useSettings }] = await Promise.all([
+      import('../editor/subtitles'),
+      import('../editor/settings'),
+    ]);
+    const settings = useSettings.getState();
+    const model = (settings as any).whisperModel === 'small' || (settings as any).whisperModel === 'tiny'
+      ? (settings as any).whisperModel
+      : 'base';
+    const segments = await transcribeFileWordSync(file, lang, model, maxWords, (p) => {
+      if (p.stage === 'transcribe' && p.pct != null) ctx.log(`whisper: ${Math.round(p.pct * 100)}%`);
+    });
+    const words = segments.flatMap((s) =>
+      (s.words || []).map((w) => ({ w: w.w, start: Number((s.start + w.s).toFixed(3)), end: Number((s.start + w.e).toFixed(3)) }))
+    );
+    worklogManager.logDecision('subtitle_generate_word_sync', `Whisper real: ${words.length} palavras / ${segments.length} segmentos`);
+    return {
+      ok: true,
+      summary: `Transcrição word-level concluída (Whisper local): ${words.length} palavras em ${segments.length} caixinhas de até ${maxWords} palavra(s). Os tempos por palavra estão em data.words — prontos para legendas sincronizadas (subtitle_apply_preset aceita data.segments direto).`,
+      data: {
+        words,
+        segments: segments.map((s) => ({
+          text: s.text,
+          start: Number(s.start.toFixed(3)),
+          end: Number(s.end.toFixed(3)),
+          words: (s.words || []).map((w) => ({ w: w.w, s: Number(w.s.toFixed(3)), e: Number(w.e.toFixed(3)) })),
+        })),
+      },
+    };
+  } catch (e: any) {
+    // honest-fall: o ASR não abriu (worker bloqueado / modelo sem rede na
+    // 1ª vez) → entrego os limites REAIS de cada bloco de fala + a direção.
+    ctx.log(`whisper indisponível (${String(e?.message || e).slice(0, 120)}) — caindo para blocos de fala por RMS`);
+    const analysis = await analyzeSilences(file, { thresholdDb: -35, minSilenceSec: 0.25, paddingSec: 0.05 });
+    if (!analysis.ok) {
+      return { ok: false, summary: `Não consegui decodificar o áudio: ${analysis.error}` };
+    }
+    const speech = analysis.segments.filter((s) => s.speech);
+    return {
+      ok: false,
+      summary: `Whisper local não abriu (${String(e?.message || e).slice(0, 140)}). Fallback honesto: ${speech.length} blocos de fala reais em ${analysis.durationSec.toFixed(1)}s (limites por RMS, SEM tempos por palavra). Para destravar: gere legendas uma vez no Editor (painel Legendas → Gerar) ou verifique a rede — o modelo base (~80 MB) baixa na 1ª utilização e fica em cache.`,
+      data: {
+        speechBlocks: speech.map((s) => ({ start: Number(s.start.toFixed(2)), end: Number(s.end.toFixed(2)) })),
+      },
+    };
   }
-  const speech = analysis.segments.filter((s) => s.speech);
-  return {
-    ok: true,
-    summary: `Detecção de fala concluída: ${speech.length} blocos de fala em ${analysis.durationSec.toFixed(1)}s. IMPORTANTE: transcrição palavra por palavra exige ASR — no app desktop rode Whisper via system_run_command; aqui entreguei os limites reais de cada bloco.`,
-    data: {
-      speechBlocks: speech.map((s) => ({ start: Number(s.start.toFixed(2)), end: Number(s.end.toFixed(2)) })),
-    },
-  };
 }
 
 function subtitleNotImplemented(toolName: string): ToolExecutionResult {

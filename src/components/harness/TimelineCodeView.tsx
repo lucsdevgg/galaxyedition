@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useRef, useCallback } from 'react';
+import React, { useState, useMemo, useRef, useCallback, useEffect } from 'react';
 import { Layers, Play, Pause, ZoomIn, ZoomOut, Copy, Check, Gauge, Focus } from 'lucide-react';
 
 export interface TimelineClipItem {
@@ -16,6 +16,8 @@ export interface TimelineClipItem {
   speed?: number;
   zoomPct?: number;
   tsxCode?: string;
+  /** [t43] spec do motion graphic — desenhado na preview e no export (codeLayer). */
+  code?: import('@/lib/editor/codeLayer').CodeLayerSpec;
   notes?: string;
 }
 
@@ -31,12 +33,14 @@ interface TimelineCodeViewProps {
   fps?: number;
 }
 
+// [t43] cores das faixas por TOKENS (globals.css .clip-*) — um só lugar,
+// par claro/escuro (antes: pastéis hardcoded que gritavam no tema escuro).
 const TRACKS = [
-  { index: 0, name: 'V1 · Vídeo Principal', color: 'bg-[#dbe7fe] border-[#93b4fe] text-[#1e3a8a]', bar: 'bg-[#4d6bfe]' },
-  { index: 1, name: 'V2 · Remotion TSX', color: 'bg-[#ede9fe] border-[#c4b5fd] text-[#5b21b6]', bar: 'bg-[#8b5cf6]' },
-  { index: 2, name: 'T1 · Legendas', color: 'bg-[#fef3c7] border-[#fcd34d] text-[#92400e]', bar: 'bg-[#eab308]' },
-  { index: 3, name: 'A1 · Trilha (BGM)', color: 'bg-[#d1fae5] border-[#6ee7b7] text-[var(--ok-text)]', bar: 'bg-[#10b981]' },
-  { index: 4, name: 'A2 · Efeitos (SFX)', color: 'bg-[#fee2e2] border-[#fca5a5] text-[#991b1b]', bar: 'bg-[#ef4444]' },
+  { index: 0, name: 'V1 · Vídeo Principal', color: 'clip-v1', bar: 'bg-[#4d6bfe]' },
+  { index: 1, name: 'V2 · Remotion TSX', color: 'clip-v2', bar: 'bg-[#8b5cf6]' },
+  { index: 2, name: 'T1 · Legendas', color: 'clip-cap', bar: 'bg-[#eab308]' },
+  { index: 3, name: 'A1 · Trilha (BGM)', color: 'clip-a1', bar: 'bg-[#10b981]' },
+  { index: 4, name: 'A2 · Efeitos (SFX)', color: 'clip-a2', bar: 'bg-[#ef4444]' },
 ];
 
 function formatRulerLabel(sec: number): string {
@@ -71,18 +75,35 @@ export function TimelineCodeView({
   const [copied, setCopied] = useState(false);
   const [zoomLevel, setZoomLevel] = useState(1);
   const laneRef = useRef<HTMLDivElement | null>(null);
+  // [t43] drag do playhead: agulha segue o ponteiro em MOVIMENTO CONTÍNUO
+  // (antes: só onClick — a agulha "pulava" de clique em clique, a dor real
+  // do teste do usuário: "mover pausadamente").
+  const dragRef = useRef<{ dragging: boolean } | null>(null);
 
   const totalDurationSec = useMemo(
     () => Math.max(clips.reduce((acc, c) => Math.max(acc, c.startSec + c.durationSec), 0), 1),
     [clips]
   );
 
+  // [t43] largura da faixa medida AO VIVO (ResizeObserver) — antes o useMemo
+  // lia clientWidth uma vez e o pxPerSec ficava STALE após resize da janela.
+  const [laneWidth, setLaneWidth] = useState(900);
+  useEffect(() => {
+    const el = laneRef.current;
+    if (!el) return;
+    setLaneWidth(el.clientWidth || 900);
+    const ro = new ResizeObserver((entries) => {
+      for (const en of entries) setLaneWidth(en.contentRect.width || 900);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   // pixels por segundo: base 90px/s, escala com zoom; mínimo garante folga de 15%
   const pxPerSec = useMemo(() => {
-    const laneWidth = laneRef.current?.clientWidth || 900;
     const fit = laneWidth / Math.max(totalDurationSec, 1);
     return Math.max(fit, 0.02) * zoomLevel;
-  }, [totalDurationSec, zoomLevel, clips.length]);
+  }, [laneWidth, totalDurationSec, zoomLevel]);
 
   const contentWidth = Math.max(600, totalDurationSec * pxPerSec + 24);
 
@@ -122,15 +143,42 @@ export function TimelineCodeView({
     setTimeout(() => setCopied(false), 1200);
   };
 
-  // clique na área da timeline = seek (converte pixel → segundo)
-  const seekFromEvent = useCallback(
-    (e: React.MouseEvent) => {
-      if (!onSeek || !laneRef.current) return;
+  // [t43] conversão pixel → segundo com o scrollLeft DO PRÓPRIO container
+  // rolável (antes somava parentElement.scrollLeft — com scroll horizontal
+  // o clique errava o tempo).
+  const timeFromClientX = useCallback(
+    (clientX: number): number => {
+      if (!laneRef.current) return 0;
       const rect = laneRef.current.getBoundingClientRect();
-      const x = e.clientX - rect.left + (laneRef.current.parentElement?.scrollLeft || 0);
-      onSeek(Math.max(0, x / pxPerSec));
+      const x = clientX - rect.left + laneRef.current.scrollLeft;
+      return Math.max(0, x / pxPerSec);
     },
-    [onSeek, pxPerSec]
+    [pxPerSec]
+  );
+
+  // SCRUB CONTÍNUO: pointerdown → seek imediato + captura do movimento até
+  // o pointerup (a agulha acompanha o mouse/dedo quadro a quadro, sem saltos).
+  const onLanePointerDown = useCallback(
+    (e: React.PointerEvent) => {
+      if (!onSeek || e.button !== 0) return;
+      dragRef.current = { dragging: true };
+      try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* sem capture, os listeners de janela seguram o drag */ }
+      onSeek(timeFromClientX(e.clientX));
+      const onMove = (ev: PointerEvent) => {
+        if (!dragRef.current?.dragging) return;
+        onSeek(timeFromClientX(ev.clientX));
+      };
+      const onUp = () => {
+        dragRef.current = null;
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onUp);
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
+    },
+    [onSeek, timeFromClientX]
   );
 
   const playheadLeftPx = currentTime * pxPerSec;
@@ -222,9 +270,14 @@ export function TimelineCodeView({
               </div>
             </div>
 
-            {/* Track Stack com régua + playhead */}
+            {/* Track Stack com régua + playhead — scrub contínuo (t43) */}
             <div className="rounded-xl border border-[var(--b1)] bg-[var(--s0)] overflow-hidden">
-              <div className="overflow-x-auto timeline-scroll" ref={laneRef as any} onClick={seekFromEvent}>
+              <div
+                className="overflow-x-auto timeline-scroll cursor-ew-resize"
+                ref={laneRef as any}
+                style={{ touchAction: 'none' }}
+                onPointerDown={onLanePointerDown}
+              >
                 <div style={{ width: contentWidth }} className="relative">
                   {/* Régua de tempo (DISCRETA: labels 9px cinza) */}
                   <div className="relative h-6 border-b border-[var(--b1)] bg-[var(--s1)] cursor-pointer">
@@ -247,7 +300,7 @@ export function TimelineCodeView({
                   </div>
 
                   {/* Lanes */}
-                  <div className="relative cursor-pointer">
+                  <div className="relative cursor-ew-resize">
                     {TRACKS.map((track) => {
                       const trackClips = clips.filter((c) => c.trackIndex === track.index);
                       return (

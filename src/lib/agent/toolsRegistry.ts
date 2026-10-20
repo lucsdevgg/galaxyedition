@@ -242,16 +242,24 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
   {
     name: 'code_inject_to_timeline_track',
     category: 'Animação em Código',
-    description: 'Insere o elemento de código compilado diretamente na trilha de overlays da timeline',
+    // [t43] schema ↔ handler ALINHADOS (fim das 6 falhas do teste real):
+    // tsx_code é o obrigatório de verdade; element_id morreu (nunca foi lido);
+    // deviation_reason documentado AQUI (o gate do plan mode exige ao desviar).
+    description:
+      'Insere um motion graphic de código na faixa visual da timeline (V1/V2). O clipe aparece na preview E no vídeo exportado (camada de código do motor). Gere o código antes com code_generate_kinetic_typography e injete o TSX completo.',
     parameters: {
       type: 'object',
       properties: {
-        element_id: { type: 'string' },
-        start_sec: { type: 'number' },
-        duration_sec: { type: 'number' },
-        track_index: { type: 'number', default: 2 },
+        tsx_code: { type: 'string', description: 'Componente React/TSX completo (export default; anime com useCurrentFrame; sem Math.random/Date.now)' },
+        duration_sec: { type: 'number', description: 'Duração em segundos (default 3)' },
+        start_sec: { type: 'number', description: 'Início em segundos na timeline (omitir = anexa no fim da faixa)' },
+        track_index: { type: 'number', default: 1, description: 'Faixa visual: 0 = V1 (sobre o vídeo), 1 = V2 (sobreposição, default)' },
+        headline: { type: 'string', description: 'Texto exibido (opcional — se omitir, extraio do tsx_code)' },
+        animation_style: { type: 'string', enum: ['glitch_pop', 'spring_scale', 'neon_pulse'], description: 'Template do motion graphic (opcional — default: fallback com fade+scale)' },
+        name: { type: 'string', description: 'Rótulo do clipe na timeline (opcional)' },
+        deviation_reason: { type: 'string', description: 'OBRIGATÓRIO ao usar fora do passo corrente do plano aprovado: por que está desviando' },
       },
-      required: ['element_id', 'start_sec', 'duration_sec'],
+      required: ['tsx_code', 'duration_sec'],
     },
   },
 
@@ -480,7 +488,10 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
   {
     name: 'subtitle_generate_word_sync',
     category: 'Legendas & Retenção',
-    description: 'Gera transcrição alinhada palavra por palavra com marcação de tempo milissegundo',
+    // [t43] description honesta: o motor TEM Whisper word-level real — a tool
+    // usa quando há mídia em memória; sem mídia, honest-fail com direção.
+    description:
+      'Transcrição word-level com tempos por palavra (Whisper local). Requer mídia de áudio/vídeo na sessão — o modelo baixa sozinho na 1ª vez (~80 MB). Devolve segments [{text,start,end,words}] prontos para o subtitle_apply_preset',
     parameters: {
       type: 'object',
       properties: {
