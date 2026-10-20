@@ -41,6 +41,15 @@ import {
 export const PONTE_PAIRING_STORAGE_KEY = 'galaxycut_ponte_pairing';
 export const PONTE_AUDIT_TAIL_MAX = 200;
 
+/**
+ * Relay DA CASA — deploy público da conta lucasgabrieldevgg (Vercel,
+ * projeto ponte-galaxycut, fork github.com/lucasgabrieldevgg/ponte-local).
+ * Primeiro parâgrafo da fricção-zero: o usuário abre o painel e a URL já
+ * está lá — colar URL vira coisa do PASSADO (era o único campo manual que
+ * restava). Quem já usa self-host mantém a escolha salva (§6 da spec t30).
+ */
+export const PONTE_DEFAULT_RELAY_URL = 'https://ponte-galaxycut.vercel.app';
+
 export interface PontePairing {
   /** Relay da casa ou self-host (§6 — cidadão de 2ª classe CONSCIENTE). */
   relayUrl: string;
@@ -120,7 +129,7 @@ export function createPonteStore(opts?: { storage?: PonteStorageAdapter | null; 
 
   function initialPairing(): PontePairing {
     const fresh: PontePairing = {
-      relayUrl: '',
+      relayUrl: PONTE_DEFAULT_RELAY_URL,
       agentToken: null,
       operator: createPairingState(),
       mode: 'observar',
@@ -136,7 +145,11 @@ export function createPonteStore(opts?: { storage?: PonteStorageAdapter | null; 
           ? (parsed.mode as PonteMode)
           : 'observar';
       return {
-        relayUrl: typeof parsed.relayUrl === 'string' ? parsed.relayUrl : '',
+        // salvo vence (self-host consciente §6); ausente/corrompido → casa
+        relayUrl:
+          typeof parsed.relayUrl === 'string' && parsed.relayUrl.trim().length > 0
+            ? parsed.relayUrl
+            : PONTE_DEFAULT_RELAY_URL,
         agentToken: typeof parsed.agentToken === 'string' ? parsed.agentToken : null,
         operator:
           typeof parsed.operator === 'object' && parsed.operator !== null
