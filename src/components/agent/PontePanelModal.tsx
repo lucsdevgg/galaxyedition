@@ -57,7 +57,12 @@ export function PontePanelModal({ isOpen, onClose }: PontePanelModalProps) {
   const [relayInput, setRelayInput] = useState(st.pairing.relayUrl);
   const [relayError, setRelayError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  /** [t40] feedback honesto do copy quando o clipboard automático falha. */
+  const [copyNote, setCopyNote] = useState<string | null>(null);
   const [confirmUnpair, setConfirmUnpair] = useState(false); // 2 cliques, sem timer
+  /** [t40] registro do pareamento no relay (/pair) — 'reg' enquanto registra. */
+  const [pairing, setPairing] = useState<'idle' | 'reg'>('idle');
+  const [pairError, setPairError] = useState<string | null>(null);
   const blockRef = useRef<HTMLTextAreaElement>(null);
 
   if (isOpen !== true) return null;
@@ -68,28 +73,81 @@ export function PontePanelModal({ isOpen, onClose }: PontePanelModalProps) {
   const connected =
     link !== null && link.lastSeenMs !== null && Date.now() - link.lastSeenMs < PONTE_CONNECTED_WINDOW_MS;
 
-  const handleConnect = () => {
+  const handleConnect = async () => {
     if (isValidRelayUrl(relayInput) !== true) {
       setRelayError('URL do relay precisa ser https (a do relay da casa ou a do seu self-host)');
       return;
     }
     setRelayError(null);
-    // P1/P11: o novo pareamento revoga o anterior NA HORA — o aviso veio antes.
-    ponteStore.generatePairing(relayInput);
+    setPairError(null);
+    // [t40] O relay precisa CONHECER os tokens antes de qualquer poll: o
+    // pareamento nasce no app (2 tokens, §7) e é REGISTRADO no canal do
+    // relay via POST /api/ponte/pair (relay do fork lucasgabrieldevgg/
+    // ponte-local). Sem registro, o primeiro poll do app levaria 401.
+    setPairing('reg');
+    const { operatorToken, agentToken } = ponteStore.generatePairing(relayInput);
+    try {
+      const res = await fetch(`${relayInput.replace(/\/$/, '')}/api/ponte/pair`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ agentToken, operatorToken }),
+      });
+      if (res.status === 200) {
+        const b = (await res.json().catch(() => null)) as { ok?: boolean } | null;
+        if (b?.ok === true) return; // canal registrado — luz e bloco vivem agora
+      }
+      // falha honesta: pareamento NÃO funciona sem registro — desemparelha e ensina
+      ponteStore.unpair();
+      setPairError(
+        res.status === 404
+          ? 'Este relay não suporta pareamento do app (falta /api/ponte/pair). Use um relay do fork: github.com/lucasgabrieldevgg/ponte-local (deploy em 1 clique).'
+          : `O relay respondeu ${res.status} ao registrar o pareamento — confira a URL. Relays do modelo original não aceitam tokens gerados pelo app; use um relay do fork (github.com/lucasgabrieldevgg/ponte-local).`,
+      );
+    } catch {
+      ponteStore.unpair();
+      setPairError(
+        'Não consegui falar com o relay (rede/URL). Confira o endereço — ele precisa estar no ar antes de parear.',
+      );
+    } finally {
+      setPairing('idle');
+    }
   };
 
   const handleCopy = async () => {
-    if (operatorToken === null) return;
-    const block = buildFullPairingBlock(st.pairing.relayUrl, operatorToken);
+    // [t40-fix] O botão parecia morto no app empacotado: em contexto
+    // file:// (Electron) o navigator.clipboard é indefinido/lança, e o
+    // fallback antigo só SELECIONAVA sem dizer NADA ao usuário. Agora:
+    // clipboard API → seleção + execCommand('copy') → seleção com aviso
+    // explícito — SEMPRE há feedback.
+    const block = buildFullPairingBlock(st.pairing.relayUrl, operatorToken ?? '');
+    const done = (msg: string, ok: boolean) => {
+      setCopied(ok);
+      setCopyNote(msg);
+      window.setTimeout(() => setCopyNote(null), 4000);
+    };
     try {
-      await navigator.clipboard.writeText(block);
-      setCopied(true);
+      if (navigator.clipboard?.writeText != null) {
+        await navigator.clipboard.writeText(block);
+        done('Bloco copiado — cole no chat da sua IA.', true);
+        return;
+      }
     } catch {
-      // fallback honesto: seleciona o texto — o usuário copia com Ctrl+C
-      blockRef.current?.focus();
-      blockRef.current?.select();
-      setCopied(false);
+      /* cai pro fallback de verdade abaixo */
     }
+    blockRef.current?.focus();
+    blockRef.current?.select();
+    let ok = false;
+    try {
+      ok = document.execCommand('copy');
+    } catch {
+      ok = false;
+    }
+    done(
+      ok
+        ? 'Bloco copiado (método alternativo) — cole no chat da sua IA.'
+        : 'Não deu pra copiar sozinho — o bloco está SELECIONADO: pressione Ctrl+C.',
+      ok,
+    );
   };
 
   const light = connected
@@ -189,7 +247,7 @@ export function PontePanelModal({ isOpen, onClose }: PontePanelModalProps) {
                 <label className="text-xs font-medium text-[var(--t2)] block">URL do relay</label>
                 <input
                   type="url"
-                  placeholder="https://relay-da-casa … ou a URL do seu relay self-host"
+                  placeholder="https://seu-relay.vercel.app (deploy em 1 clique — veja abaixo)"
                   value={relayInput}
                   onChange={(e) => {
                     setRelayInput(e.target.value);
@@ -198,19 +256,41 @@ export function PontePanelModal({ isOpen, onClose }: PontePanelModalProps) {
                   className="w-full px-3 py-2.5 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-sm text-[var(--t1)] outline-none focus:border-[#4d6bfe] focus:ring-2 focus:ring-[#4d6bfe]/15 transition-shadow placeholder:text-[var(--t3)] font-mono"
                 />
                 {relayError !== null && <div className="text-xs text-[var(--err)]">{relayError}</div>}
-                <p className="text-[11px] text-[var(--t3)] leading-relaxed">
-                  Self-host é cidadão de segunda classe consciente: copie a pasta relay/ do modelo original pro seu
-                  deploy e cole a URL aqui. Suportado, documentado, sem promessa de SLA.
-                </p>
+                <div className="p-3 rounded-lg bg-[var(--s1)] border border-[var(--b1)] space-y-1.5">
+                  <div className="text-xs font-medium">De onde vem essa URL? (2 caminhos)</div>
+                  <p className="text-[11px] text-[var(--t2)] leading-relaxed">
+                    <b>1. Relay do fork da casa (recomendado):</b> deploy em 1 clique do{' '}
+                    <a
+                      href="https://github.com/lucasgabrieldevgg/ponte-local"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-[var(--acc-text)] hover:underline font-mono"
+                    >
+                      github.com/lucasgabrieldevvg/ponte-local
+                    </a>{' '}
+                    (fork do ponte-local de MicaelSanPedro, MIT) — botão “Deploy” no README. A URL final do seu deploy é
+                    o endereço que cola aqui.
+                  </p>
+                  <p className="text-[11px] text-[var(--t2)] leading-relaxed">
+                    <b>2. Self-host:</b> o mesmo repo roda em qualquer Node 20+ (<span className="font-mono">relay/ npm install &amp;&amp; npm start</span>).
+                    Relay é fila de mensagens em memória — nenhum arquivo seu passa por ele.
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={handleConnect}
-                className="px-4 py-2.5 rounded-lg bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] text-white text-sm font-medium transition-colors flex items-center gap-2"
+                disabled={pairing === 'reg'}
+                className="px-4 py-2.5 rounded-lg bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] disabled:opacity-60 text-white text-sm font-medium transition-colors flex items-center gap-2"
               >
                 <Radio className="w-4 h-4" />
-                <span>Conectar e gerar o bloco</span>
+                <span>{pairing === 'reg' ? 'Registrando no relay…' : 'Conectar e gerar o bloco'}</span>
               </button>
+              {pairError !== null && (
+                <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-xs text-[var(--err)] leading-relaxed">
+                  {pairError}
+                </div>
+              )}
             </div>
           ) : (
             <div className="space-y-5">
@@ -229,6 +309,9 @@ export function PontePanelModal({ isOpen, onClose }: PontePanelModalProps) {
                     <span>{copied ? 'Copiado' : 'Copiar bloco'}</span>
                   </button>
                 </div>
+                {copyNote !== null && (
+                  <div className="text-[11px] text-emerald-600 leading-relaxed">{copyNote}</div>
+                )}
                 <textarea
                   ref={blockRef}
                   readOnly

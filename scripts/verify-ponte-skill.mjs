@@ -200,6 +200,7 @@ assert(skill.includes('não o computador'), 'F4 o enunciado da fronteira por ext
 hr('P — P15/§8: LICENSE íntegra + crédito visível + nota de adaptação');
 
 assert(license.includes('MIT License') && license.includes('Copyright (c) 2026 MicaelSanPedro'), 'P1 LICENSE íntegra em docs/licenses/ponte-local-LICENSE (MIT © 2026 MicaelSanPedro, sem edição)');
+assert(SK.PONTE_SKILL_MD.includes('github.com/lucasgabrieldevgg/ponte-local') === true, 'P1b [t40] skill nomeia a FONTE VIVA (fork da casa) — a IA pode buscar a skill no repo');
 assert(license.includes('Permission is hereby granted, free of charge') && license.includes('THE SOFTWARE IS PROVIDED'), 'P2 texto MIT completo (notice preservado — juridicamente limpo)');
 assert(panelSrc.includes('MicaelSanPedro') && panelSrc.includes('ponte-local-LICENSE'), 'P3 crédito + caminho da LICENSE no PAINEL da ponte (onde o usuário vê a feature)');
 assert(hubSrc.includes('MicaelSanPedro'), 'P4 crédito no hub "Modelos & APIs" (a área de IA — 2º lugar visível; o app não tem diálogo Sobre: adaptação registrada no FEITO)');

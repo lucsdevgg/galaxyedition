@@ -165,6 +165,10 @@ app. O que transita pela internet: JSON de metadados (nomes de clipes,
 timestamps, sumários) — os arquivos de mídia NUNCA saem do PC do usuário.
 
 ---
+Fonte viva desta skill: github.com/lucasgabrieldevgg/ponte-local (fork do
+ponte-local de MicaelSanPedro, MIT). A lista de ações acima é derivada do
+registry do app — se o app crescer, o bloco colável traz a versão fresca.
+
 GalaxyCut-AI · Modo Ponte · adaptação do modelo ponte-local de
 MicaelSanPedro (MIT) — as ações de arquivo/comando do original foram
 substituídas pela superfície de edição do app.
@@ -186,4 +190,4 @@ export function buildFullPairingBlock(relayUrl: string, operatorToken: string): 
 
 /** Marca d'água do crédito — visível na UI (§8/P15): painel e config. */
 export const PONTE_CREDIT_LINE =
-  'Modo Ponte adapta o modelo ponte-local de MicaelSanPedro (MIT) — github.com/MicaelSanPedro/ponte-local';
+  'Modo Ponte adapta o modelo ponte-local de MicaelSanPedro (MIT) — github.com/micsxnn/ponte-local · skill e relay do app: github.com/lucasgabrieldevgg/ponte-local';
