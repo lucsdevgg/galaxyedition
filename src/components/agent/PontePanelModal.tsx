@@ -247,7 +247,7 @@ export function PontePanelModal({ isOpen, onClose }: PontePanelModalProps) {
                 <label className="text-xs font-medium text-[var(--t2)] block">URL do relay</label>
                 <input
                   type="url"
-                  placeholder="https://seu-relay.vercel.app (deploy em 1 clique — veja abaixo)"
+                  placeholder="https://ponte-galaxycut.vercel.app — relay da casa (já preenchido)"
                   value={relayInput}
                   onChange={(e) => {
                     setRelayInput(e.target.value);
@@ -259,21 +259,23 @@ export function PontePanelModal({ isOpen, onClose }: PontePanelModalProps) {
                 <div className="p-3 rounded-lg bg-[var(--s1)] border border-[var(--b1)] space-y-1.5">
                   <div className="text-xs font-medium">De onde vem essa URL? (2 caminhos)</div>
                   <p className="text-[11px] text-[var(--t2)] leading-relaxed">
-                    <b>1. Relay do fork da casa (recomendado):</b> deploy em 1 clique do{' '}
+                    <b>1. Relay da casa (recomendado): já vem preenchido.</b> O{' '}
+                    <span className="font-mono">ponte-galaxycut.vercel.app</span> fica no ar (deploy público do fork{' '}
                     <a
                       href="https://github.com/lucasgabrieldevgg/ponte-local"
                       target="_blank"
                       rel="noreferrer"
                       className="text-[var(--acc-text)] hover:underline font-mono"
                     >
-                      github.com/lucasgabrieldevvg/ponte-local
-                    </a>{' '}
-                    (fork do ponte-local de MicaelSanPedro, MIT) — botão “Deploy” no README. A URL final do seu deploy é
-                    o endereço que cola aqui.
+                      lucasgabrieldevgg/ponte-local
+                    </a>
+                    , fork do ponte-local de MicaelSanPedro, MIT) — nada pra configurar, é só clicar em Conectar.
                   </p>
                   <p className="text-[11px] text-[var(--t2)] leading-relaxed">
-                    <b>2. Self-host:</b> o mesmo repo roda em qualquer Node 20+ (<span className="font-mono">relay/ npm install &amp;&amp; npm start</span>).
-                    Relay é fila de mensagens em memória — nenhum arquivo seu passa por ele.
+                    <b>2. Self-host (opcional):</b> não confia no relay alheio? O mesmo repo roda em qualquer Node 20+ ({' '}
+                    <span className="font-mono">relay/ npm install &amp;&amp; npm start</span>) ou no SEU deploy Vercel
+                    (botão “Deploy” no README do fork) — cole a URL aqui. Relay é fila de mensagens em memória — nenhum
+                    arquivo seu passa por ele.
                   </p>
                 </div>
               </div>
