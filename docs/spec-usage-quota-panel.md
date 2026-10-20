@@ -85,17 +85,23 @@ extensão está livre, sem conflito com o que já entrou).
    persistência `localStorage` (`galaxycut_usage_v1`), APIs: `recordCall(model, provider,
    usage, outcome, latencyMs, thinkingTokens?)` (o 6º parâmetro consome
    `ChatResult.reasoningTokens` da t21 — coluna informativa, nunca multiplicador de
-   custo), `getSession()`, `getTotals()`, `clearAll()`, `resetSession()`.
-   Sem formatação/idioma — UI resolve.
+   custo), `getSession()`, `getTotals()`, `clearAll()`, `resetSession()` e
+   **[etapa 3]** `subscribe(listener)` — liveness da UI SEM timers: o gargalo anota,
+   o store emite, chip e painel re-renderizam na hora (Q2 em tempo real por
+   eventos, molde `planMode.subscribe`; a casa não coreografa estado com intervalo).
+   Sem formatação/idioma no store — a formatação pt é módulo puro próprio
+   (`src/lib/agent/usageFormat.ts`, etapa 3), testável em Node; a UI só renderiza.
 
 ## 5. Onde mostrar (UI)
 
 Referência Zcode: **HUD compacto sempre visível + painel completo sob demanda**.
 
 1. **Chip da sessão** no cabeçalho do `AgentCommandCenter`
-   (`src/components/harness/AgentCommandCenter.tsx`, 976 linhas na base):
-   `· 12 chamadas · 34.5k tokens · ~R$ 0,42` — tooltip com split entrada/saída.
-   Atualiza ao vivo a cada chamada. Sem custo quando Ollama: `· local`.
+   (`src/components/harness/AgentCommandCenter.tsx`): faixa HUD fixa no TOPO do painel
+   do copiloto (acima do feed, sempre visível): `· 12 chamadas · 34,5k tokens · ~R$ 0,42`
+   (pt: vírgula decimal) — tooltip com split entrada/saída (+ pensamento quando houver).
+   Atualiza ao vivo a cada chamada via `subscribe` (zero timers). Sem custo quando só
+   Ollama: `· local`; modelo sem preço honesto: `· custo —` (nunca 0,00 inventado).
 2. **Painel completo** como bloco novo do `ModelHubModal`
    (`src/components/agent/ModelHubModal.tsx`, 844 linhas) — "Uso & Custo":
    - tabela por modelo: chamadas (✓/✗/⏱), tokens in/out, tokens de pensamento (se houver),
@@ -223,6 +229,18 @@ separação → linha OCULTA (nunca zero chutado). Fecha o ciclo custo×raciocí
   **etapa 3** = chip + painel 5º tab + strings pt.
 - Rótulo de provenance no painel ("medido na resposta do provedor") — mesma gramática do
   protocolo experiment-suite (`measured`) indicado pelo líder para t12/t13.
+- **[etapa 2, implementada]** A instrumentação mora no GARGALO `chatWithTools` (um único
+  sítio de `recordCall` em todo o llmClient): diretor, sub-agentes e plan mode pagam a
+  mesma conta POR CONSTRUÇÃO (princípio 5, Q3 automático). Erro de configuração
+  pré-chamada (sem modelo/URL) NÃO é anotado — chamada que não houve não entra na conta.
+  `providers.ts` (listagem/teste de catálogo) segue NÃO instrumentado (nota acima viva).
+- **[etapa 3, implementada]** Formatação pt em `src/lib/agent/usageFormat.ts` (puro,
+  sem React/rede/timers, determinístico — vírgula decimal sem depender de ICU do
+  ambiente): o verify afirma a STRING exata ("34,5k", "R$ 30,39").
+- **[etapa 3, borda §7 dormente registrada]** "Reset de sessão do worklog → `resetSession()`":
+  a API existe e é provada, mas NÃO existe hoje gatilho de reset de sessão do worklog na
+  UI da casa — nada foi ligado a código morto (gramática EX3/t31). Quando a casa criar o
+  gatilho, a ligação é 1 linha e a prova já a cobre.
 - Prova de unidade no padrão da casa: script verify re-executável (nó puro, asserções
   contadas — molde: `verify-context-builder.mjs` 43 asserções t23, `verify-plan-mode.mjs`
   63 t24) + `rg` de zero telemetria.

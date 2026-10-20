@@ -252,6 +252,21 @@ export function createUsageStore(storage?: UsageStorage | null) {
   let session = emptySnapshot();
   let total = emptySnapshot();
 
+  // [etapa 3/Q2] observadores da UI — atualização AO VIVO sem timers: cada
+  // recordCall/resetSession/clearAll emite e o HUD (chip §5.1) e o painel
+  // (§5.2) re-renderizam na hora. A casa não usa coreografia de intervalo.
+  const listeners = new Set<() => void>();
+
+  function emit() {
+    for (const listener of [...listeners]) {
+      try {
+        listener();
+      } catch {
+        // listener com bug não pode derrubar a conta — causa isolada
+      }
+    }
+  }
+
   if (store) {
     try {
       const saved = store.getItem(STORAGE_KEY);
@@ -323,6 +338,7 @@ export function createUsageStore(storage?: UsageStorage | null) {
     record(session, p, m, usage, outcome, latencyMs, thinkingTokens);
     record(total, p, m, usage, outcome, latencyMs, thinkingTokens);
     persist();
+    emit();
   }
 
   function clone(snap: UsageSnapshot): UsageSnapshot {
@@ -344,6 +360,7 @@ export function createUsageStore(storage?: UsageStorage | null) {
   function resetSession(): void {
     session = emptySnapshot();
     persist();
+    emit();
   }
 
   /** Limpa TUDO e persiste o estado vazio (Q6: zera E sobrevive ao reload). */
@@ -358,9 +375,20 @@ export function createUsageStore(storage?: UsageStorage | null) {
       }
     }
     persist();
+    emit();
   }
 
-  return { recordCall, getSession, getTotals, resetSession, clearAll, STORAGE_KEY };
+  /** [etapa 3/Q2] Assina mudanças do store (retorna cancelamento) — o chip
+   *  §5.1 e o painel §5.2 atualizam AO VIVO a cada chamada anotada no
+   *  gargalo, SEM setInterval/setTimeout (a casa não coreografa estado). */
+  function subscribe(listener: () => void): () => void {
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  }
+
+  return { recordCall, getSession, getTotals, resetSession, clearAll, subscribe, STORAGE_KEY };
 }
 
 /** Instância do app (localStorage do browser; memória no Node/verify). */

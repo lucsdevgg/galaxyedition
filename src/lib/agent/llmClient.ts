@@ -33,6 +33,21 @@ import {
   ThinkingLevel,
 } from './thinkingLevels';
 import './thinkingSupportData';
+// [t20/J10] CONTADOR DE USO/CUSTO — ponto único de instrumentação (spec
+// t16 v2 §4): este arquivo é o gargalo por onde TODA chamada passa
+// (diretor, sub-agentes, plan mode — princípio 5: todo cérebro paga a
+// mesma conta). Extratores por protocolo + store + tabela de preços são
+// da etapa 1 (usageStore.ts) — o parser de usage mora LÁ, um por fato,
+// disjunto do parser de pensamento da t21 (contrato A2×A3).
+import {
+  usageStore,
+  extractUsageOpenAICompatible,
+  extractUsageAnthropic,
+  extractUsageGemini,
+  extractUsageOllama,
+  UsageStat,
+  CallOutcome,
+} from './usageStore';
 
 /* ------------------------------------------------------------------ */
 /* Tipos normalizados                                                  */
@@ -76,6 +91,12 @@ export interface ChatResult {
   /** [t21] tokens de raciocínio REPORTADOS pelo provedor — coluna INFORMATIVA
    *  (contrato t20: NUNCA multiplicador/soma por cima de completion_tokens). */
   reasoningTokens?: number;
+  /** [t20/J10] uso reportado pelo provedor NESTA chamada — extraído pelo
+   *  parser único por protocolo da usageStore (campos exatos da spec §4.2:
+   *  prompt/completion/total/cached). DISJUNTO de reasoning/reasoningTokens
+   *  (contrato A2×A3: um parser por fato). Provedor não reporta → ausente,
+   *  nunca estimado (regra 1). */
+  usage?: UsageStat;
 }
 
 export interface ChatRequestOptions {
@@ -162,6 +183,15 @@ export async function chatWithTools(
     return { text: '', toolCalls: [], finishReason: 'error', raw: 'Nenhuma URL/endpoint configurado.' };
   }
 
+  // [t20/J10] instrumentação do GARGALO (spec §4): a chamada começa AQUI.
+  // Latência, resultado, usage e tokens de pensamento (t21) são anotados
+  // num ÚNICO sítio ao final — válido para diretor, sub-agentes e plan mode
+  // (§7/Q3: o plano tem preço visível, nada de consumo invisível). Erros de
+  // configuração acima NÃO contam: chamada que não houve não entra na conta.
+  const startedAt = Date.now();
+
+  let outcome: CallOutcome = 'success';
+  let result: ChatResult;
   try {
     // [t11/P0] timeout hard obrigatório — sem isto o ThinkingCard gira para
     // sempre (relato R1). Default por protocolo, sobrescrevível via opts.timeoutMs.
@@ -172,32 +202,47 @@ export async function chatWithTools(
           ? DEFAULT_TIMEOUT_OLLAMA_MS
           : DEFAULT_TIMEOUT_CLOUD_MS;
 
-    if (ep.protocol === 'anthropic') return await callAnthropic(ep, messages, tools, opts, timeoutMs);
-    if (ep.protocol === 'gemini') return await callGemini(ep, messages, tools, opts, timeoutMs);
-    if (ep.protocol === 'ollama') return await callOllama(ep, messages, tools, opts, timeoutMs);
-    return await callOpenAICompatible(ep, messages, tools, opts, timeoutMs);
+    if (ep.protocol === 'anthropic') {
+      result = await callAnthropic(ep, messages, tools, opts, timeoutMs);
+    } else if (ep.protocol === 'gemini') {
+      result = await callGemini(ep, messages, tools, opts, timeoutMs);
+    } else if (ep.protocol === 'ollama') {
+      result = await callOllama(ep, messages, tools, opts, timeoutMs);
+    } else {
+      result = await callOpenAICompatible(ep, messages, tools, opts, timeoutMs);
+    }
   } catch (e: any) {
     // [t11] distinguir INTERRUPÇÃO DO USUÁRIO (Parar) de timeout/falha:
     // abort não é erro — o runtime trata como fim de turno honesto.
     if (e?.name === 'AbortError') {
-      return {
+      outcome = 'aborted';
+      result = {
         text: '',
         toolCalls: [],
         finishReason: 'error',
         raw: 'Interrompido por você.',
         aborted: true,
       };
+    } else {
+      const isTimeout = e?.name === 'TimeoutError';
+      outcome = isTimeout ? 'timeout' : 'error';
+      result = {
+        text: '',
+        toolCalls: [],
+        finishReason: 'error',
+        raw: isTimeout
+          ? 'Tempo esgotado sem resposta do provedor. Verifique a conexão ou troque de modelo em Modelos & APIs.'
+          : e?.message || String(e),
+      };
     }
-    const isTimeout = e?.name === 'TimeoutError';
-    return {
-      text: '',
-      toolCalls: [],
-      finishReason: 'error',
-      raw: isTimeout
-        ? 'Tempo esgotado sem resposta do provedor. Verifique a conexão ou troque de modelo em Modelos & APIs.'
-        : e?.message || String(e),
-    };
   }
+
+  // [t20/J10] toda chamada que passou pelo gargalo é anotada — com ou sem
+  // usage reportado (a chamada/latência/resultado contam; tokens nunca são
+  // inventados). reasoningTokens (t21) entra como coluna INFORMATIVA do
+  // pensamento — nunca no custo (contrato EX2, anti-inflação por construção).
+  usageStore.recordCall(ep.model, ep.provider, result.usage, outcome, Date.now() - startedAt, result.reasoningTokens);
+  return result;
 }
 
 /** Chat simples sem ferramentas (sub-agentes, resumos). */
@@ -410,6 +455,8 @@ async function callOpenAICompatible(
     raw: json,
     reasoning: thought.reasoning,
     reasoningTokens: thought.reasoningTokens,
+    // [t20] parser único de usage por protocolo (usageStore, campos exatos §4.2)
+    usage: extractUsageOpenAICompatible(json),
   };
 }
 
@@ -500,6 +547,8 @@ async function callOllama(
     raw: json,
     reasoning: thought.reasoning,
     reasoningTokens: thought.reasoningTokens,
+    // [t20] prompt_eval_count/eval_count no topo (parser único §4.2)
+    usage: extractUsageOllama(json),
   };
 }
 
@@ -602,6 +651,8 @@ async function callAnthropic(
     raw: json,
     reasoning: thought.reasoning,
     reasoningTokens: thought.reasoningTokens,
+    // [t20] input/output/cache_read_input_tokens (parser único §4.2)
+    usage: extractUsageAnthropic(json),
   };
 }
 
@@ -710,6 +761,9 @@ async function callGemini(
     raw: json,
     reasoning: thought.reasoning,
     reasoningTokens: thought.reasoningTokens,
+    // [t20] usageMetadata.prompt/candidates/totalTokenCount (parser único §4.2;
+    // thoughtsTokenCount fica FORA — fato do parser da t21, contrato)
+    usage: extractUsageGemini(json),
   };
 }
 

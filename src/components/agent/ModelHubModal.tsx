@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import {
   getModelsForProvider,
   subAgentRouter,
@@ -31,7 +31,19 @@ import {
   SubAgentAPIConfig,
   SubAgentRole,
 } from '@/lib/agent/types';
-import { X, Check, Search, Users, Package, Brain, Cpu, RefreshCw, Loader2, HardDrive, Server, Download } from 'lucide-react';
+import { X, Check, Search, Users, Package, Brain, Cpu, RefreshCw, Loader2, HardDrive, Server, Download, Gauge } from 'lucide-react';
+// [t20/J10] PAINEL USO & CUSTO (spec §5.2): tabela por modelo com preço
+// visível, latências p50/p95, pensamento informativo e limpeza honesta —
+// liveness via subscribe (zero timers, molde planMode), strings pt fixas.
+import { usageStore } from '@/lib/agent/usageStore';
+import {
+  usagePanelRows,
+  usageChip,
+  formatIntPt,
+  formatTokensCompact,
+  formatCostPt,
+  formatLatencyPt,
+} from '@/lib/agent/usageFormat';
 
 interface ModelHubModalProps {
   isOpen: boolean;
@@ -425,7 +437,7 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig }: 
   const [checkingOllama, setCheckingOllama] = useState(false);
   const [ollamaNote, setOllamaNote] = useState<string>('');
   const [pullingModel, setPullingModel] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'director' | 'subagents' | 'local_models' | 'thinking'>('director');
+  const [activeTab, setActiveTab] = useState<'director' | 'subagents' | 'local_models' | 'thinking' | 'usage'>('director');
   const [savedSuccess, setSavedSuccess] = useState(false);
 
   const customProviders = loadCustomProviders();
@@ -568,6 +580,7 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig }: 
             { id: 'subagents' as const, label: 'Sub-Agentes', icon: Users },
             { id: 'local_models' as const, label: 'Modelos Locais', icon: Package },
             { id: 'thinking' as const, label: 'Níveis de Thinking', icon: Brain },
+            { id: 'usage' as const, label: 'Uso & Custo', icon: Gauge },
           ].map((tab) => {
             const isActive = activeTab === tab.id;
             const Icon = tab.icon;
@@ -875,6 +888,9 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig }: 
               modelId={config.mainDirector.modelName}
             />
           )}
+
+          {/* ---------- [t20/J10] Uso & Custo (spec §5.2) ---------- */}
+          {activeTab === 'usage' && <UsagePanel />}
         </div>
 
         {/* Footer */}
@@ -903,6 +919,169 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig }: 
             </button>
           </div>
         </div>
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* [t20/J10] Painel USO & CUSTO (spec t16 v2 §5.2) — 5º tab do Hub     */
+/* ------------------------------------------------------------------ */
+
+function UsagePanel() {
+  // [Q2] liveness sem timers (molde planMode da casa): o gargalo anota a
+  // chamada no usageStore → o store emite → o painel re-renderiza AO VIVO.
+  const [, setUsageTick] = useState(0);
+  useEffect(() => usageStore.subscribe(() => setUsageTick((v) => v + 1)), []);
+  const [scope, setScope] = useState<'session' | 'total'>('session');
+  // [Q6 + molde t25] "Limpar dados" = 2 cliques SEM timer: o 1º arma, o 2º
+  // executa, "cancelar" desarma. Zera E persiste (sobrevive ao reload).
+  const [confirmClear, setConfirmClear] = useState(false);
+
+  const snap = scope === 'session' ? usageStore.getSession() : usageStore.getTotals();
+  const rows = usagePanelRows(snap);
+  const chip = usageChip(snap);
+  // [Q5] coluna de pensamento só nasce quando ALGUÉM reportou — provedor sem
+  // separação não ganha zero chutado (nunca coluna morta, nunca zero falso).
+  const anyThinking = rows.some((r) => r.thinkingTokens > 0);
+
+  const outcomeBreakdown = (o: { success: number; error: number; timeout: number; aborted: number }): string =>
+    `concluídas ${o.success} · falhas ${o.error} · timeout ${o.timeout} · interrompidas ${o.aborted}`;
+
+  return (
+    <div className="p-5 rounded-xl bg-[var(--s0)] border border-[var(--b1)] space-y-4">
+      {/* cabeçalho: título + resumo vivo + filtro + limpeza honesta */}
+      <div className="flex items-center justify-between flex-wrap gap-2">
+        <div>
+          <div className="font-semibold text-[var(--t1)]">Uso &amp; Custo por modelo</div>
+          <div className="font-mono text-[11px] text-[var(--t2)]" title={chip.tooltip}>
+            {chip.label}
+          </div>
+        </div>
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex rounded-lg border border-[var(--b1)] overflow-hidden text-xs">
+            <button
+              type="button"
+              onClick={() => setScope('session')}
+              className={`px-3 py-1.5 transition-colors ${
+                scope === 'session' ? 'bg-[var(--s2)] text-[var(--t1)] font-medium' : 'text-[var(--t2)] hover:bg-[var(--s2)]'
+              }`}
+            >
+              Sessão atual
+            </button>
+            <button
+              type="button"
+              onClick={() => setScope('total')}
+              className={`px-3 py-1.5 transition-colors ${
+                scope === 'total' ? 'bg-[var(--s2)] text-[var(--t1)] font-medium' : 'text-[var(--t2)] hover:bg-[var(--s2)]'
+              }`}
+            >
+              Acumulado total
+            </button>
+          </div>
+          {confirmClear ? (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  usageStore.clearAll();
+                  setConfirmClear(false);
+                }}
+                className="px-3 py-1.5 rounded-lg text-xs border border-red-500/50 bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors"
+              >
+                Confirmar limpeza?
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmClear(false)}
+                className="px-2 py-1.5 rounded-lg text-xs border border-[var(--b1)] bg-[var(--s0)] text-[var(--t2)] hover:bg-[var(--s2)] transition-colors"
+              >
+                cancelar
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmClear(true)}
+              disabled={rows.length === 0}
+              title={rows.length === 0 ? 'Nada registrado para limpar ainda' : 'Apaga TODOS os dados de uso e custo (sessão e acumulado) — zero persiste após recarregar'}
+              className="px-3 py-1.5 rounded-lg text-xs border border-[var(--b1)] bg-[var(--s0)] text-[var(--t2)] hover:bg-[var(--s2)] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              Limpar dados
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Q0: zero DE VERDADE, declarado — não é "—" fingindo carregamento */}
+      {rows.length === 0 ? (
+        <div className="text-sm text-[var(--t2)] leading-relaxed py-6 text-center">
+          Nenhuma chamada registrada ainda — a conta começa no primeiro turno.
+          <span className="block text-xs text-[var(--t3)] mt-1">
+            Estado zero real: 0 chamadas · 0 tokens · nada estimado, nada carregando.
+          </span>
+        </div>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="text-left text-[var(--t3)] uppercase text-[10px] tracking-wide border-b border-[var(--b1)]">
+                <th className="py-2 pr-3 font-medium">Modelo</th>
+                <th className="py-2 pr-3 font-medium">Chamadas</th>
+                <th className="py-2 pr-3 font-medium">Entrada</th>
+                <th className="py-2 pr-3 font-medium">Saída</th>
+                {anyThinking && <th className="py-2 pr-3 font-medium">Pensamento</th>}
+                <th className="py-2 pr-3 font-medium">Latência p50/p95</th>
+                <th className="py-2 font-medium">Custo (estimado)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.key} className="border-b border-[var(--b1)]/60">
+                  <td className="py-2 pr-3">
+                    <span className="block font-mono text-[var(--acc-text)]">{r.model}</span>
+                    <span className="block text-[10px] text-[var(--t3)]">{PROVIDER_LABELS[r.provider] || r.provider}</span>
+                  </td>
+                  <td className="py-2 pr-3" title={outcomeBreakdown(r.outcomes)}>
+                    <span className="text-[var(--t1)] font-medium">{formatIntPt(r.calls)}</span>
+                    <span className="block text-[10px] text-[var(--t3)]">
+                      {r.outcomes.success > 0 && <span>✓ {formatIntPt(r.outcomes.success)} </span>}
+                      {r.outcomes.error > 0 && <span>✗ {formatIntPt(r.outcomes.error)} </span>}
+                      {r.outcomes.timeout > 0 && <span>⏱ {formatIntPt(r.outcomes.timeout)} </span>}
+                      {r.outcomes.aborted > 0 && <span>⊘ {formatIntPt(r.outcomes.aborted)}</span>}
+                    </span>
+                  </td>
+                  <td className="py-2 pr-3 text-[var(--t2)]">{formatTokensCompact(r.promptTokens)}</td>
+                  <td className="py-2 pr-3 text-[var(--t2)]">{formatTokensCompact(r.completionTokens)}</td>
+                  {anyThinking && (
+                    <td className="py-2 pr-3 text-[var(--t2)]" title="Coluna informativa (nível de raciocínio, t21) — nunca entra no custo">
+                      {r.thinkingTokens > 0 ? formatTokensCompact(r.thinkingTokens) : '—'}
+                    </td>
+                  )}
+                  <td className="py-2 pr-3 text-[var(--t2)]">
+                    {r.p50 !== undefined ? formatLatencyPt(r.p50) : '—'} / {r.p95 !== undefined ? formatLatencyPt(r.p95) : '—'}
+                  </td>
+                  <td className="py-2 font-medium text-[var(--t1)]">
+                    {r.priceKind === 'priced' && <span>~{formatCostPt(r.costUSD)}</span>}
+                    {r.priceKind === 'local' && (
+                      <span title="Modelo local (Ollama) — roda na sua máquina, custo zero de API">local</span>
+                    )}
+                    {r.priceKind === 'unknown' && (
+                      <span title="Sem preço honesto na tabela local — nada de 0,00 inventado">—</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* rodapé fixo (princípio 2 sempre visível) — provenance + privacidade */}
+      <div className="text-[11px] text-[var(--t3)] leading-relaxed border-t border-[var(--b1)] pt-3">
+        Custos estimados a partir de tabela local de preços — a fatura real é do provedor. Tokens medidos na resposta de
+        cada chamada (nada estimado). O pensamento é coluna informativa e nunca entra no custo. Dados 100% locais: nada
+        sai do dispositivo.
       </div>
     </div>
   );

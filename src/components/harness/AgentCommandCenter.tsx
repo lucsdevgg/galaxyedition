@@ -14,6 +14,11 @@ import { PlanCard } from '@/components/agent/PlanCard';
 // [t25/P0] REVERTER TURNO (J6-J7) — contagem REAL de mutações do turno
 // (eventos onToolEnd × MUTATING_TOOLS) e narração no worklog.
 import { worklogManager } from '@/lib/agent/worklogManager';
+// [t20/J10] HUD da sessão (spec §5.1): a conta na cara, ao vivo — o gargalo
+// do llmClient anota cada chamada no usageStore e este chip re-renderiza na
+// hora (Q2/Q3), SEM timers (subscribe, molde planMode).
+import { usageStore } from '@/lib/agent/usageStore';
+import { usageChip } from '@/lib/agent/usageFormat';
 // [t21/P1] ThinkingBox (ex-órfã da t22) = bloco do pensamento do MODELO no
 // ThinkingCard — dois blocos rotulados: atividade do agente × pensamento real.
 import { ThinkingBox } from '@/components/agent/ThinkingBox';
@@ -157,6 +162,11 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
       }),
     []
   );
+
+  // [t20/J10] liveness do HUD sem timers (Q2: o usuário vê o turno "engordar"
+  // a conta em tempo real): o gargalo anota → o store emite → o chip re-renderiza.
+  const [, setUsageTick] = useState(0);
+  useEffect(() => usageStore.subscribe(() => setUsageTick((v) => v + 1)), []);
 
   const slashQuery = prompt.startsWith('/') ? prompt : '';
   const slashMatches = useMemo(() => filterSlashCommands(slashQuery), [slashQuery]);
@@ -517,8 +527,25 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
 
   /* ---------------- render ---------------- */
 
+  // [t20/J10] HUD da sessão (§5.1) — recalculado a cada render: o subscribe
+  // acima garante render novo a cada chamada anotada no gargalo.
+  const chip = usageChip(usageStore.getSession());
+
   return (
     <div className="flex flex-col h-full bg-[var(--s0)] text-[var(--t1)] select-none overflow-hidden font-sans">
+      {/* [t20/J10] HUD DA SESSÃO (spec §5.1): chamadas/tokens/custo do filtro
+          "sessão atual" sempre visíveis no topo do copiloto; tooltip com o
+          split entrada/saída. Q0: "· 0 chamadas · 0 tokens" é zero DE VERDADE,
+          declarado — nunca "—" fingindo carregamento. */}
+      <div className="shrink-0 flex justify-end px-5 pt-3 bg-[var(--s0)]">
+        <span
+          title={chip.tooltip}
+          className="font-mono text-[11px] text-[var(--t3)] select-none cursor-default whitespace-nowrap"
+        >
+          {chip.label}
+        </span>
+      </div>
+
       {/* Feed cronológico: cada turno na ordem real em que aconteceu */}
       <div className="flex-1 overflow-y-auto py-6 timeline-scroll select-text cursor-text">
         <div className="max-w-2xl mx-auto w-full px-5 space-y-6">
