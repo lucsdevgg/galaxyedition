@@ -376,8 +376,9 @@ async function main() {
   await waitFor(() => (relay.state.resultsById.get(cmd4.body.id) ?? []).length > 0, 'ping respondido');
   const pingBody = (relay.state.resultsById.get(cmd4.body.id) ?? []).find((r) => r.status === 200);
   assert(
-    pingBody !== undefined && pingBody.body.ok === true && pingBody.body.data.tools === 48 && pingBody.body.data.meta === 3,
-    'T7 ponte_ping serviu a lista VIVA (48 tools + 3 meta — derivação do registry na ponta da rede)'
+    // [merge c280ab6] fotografia ATUALIZADA: 48→49 — a t38 adicionou local_models_status (registry 50).
+  pingBody !== undefined && pingBody.body.ok === true && pingBody.body.data.tools === 49 && pingBody.body.data.meta === 3,
+    'T7 ponte_ping serviu a lista VIVA (49 tools + 3 meta — derivação do registry na ponta da rede)'
   );
   assert(executorCalls.length === 1, 'T8 meta-ação NÃO toca o executor (leitura pura, gates intactos)');
 
