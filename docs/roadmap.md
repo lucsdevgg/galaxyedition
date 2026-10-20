@@ -109,7 +109,7 @@ Dívidas técnicas do mapa que o roadmap absorve (dono: Fase 0 / t5): passo `out
 
 ### FASE 1.5 — Confiança contínua da base (v1.4.5+, depois do coração)
 
-O que não pode esperar a fase média mas não pode atrapalhar o t24: **t19 ✔ já no binário** (netFetch única) · **t14** (NVIDIA NIM nativo no catálogo, P2) · **t15** (downloads explícitos de Whisper/OCR/scene-detect com progresso e desinstalação, P1) · limpeza n1/n2 da revisão A2 da t18 · backlog UX (n3 botão "Reiniciar agora"). Peso mínimo, merges pequenos, sempre com revisão do líder.
+O que não pode esperar a fase média mas não pode atrapalhar o t24: **t19 ✔ já no binário** (netFetch única) · **t14** (NVIDIA NIM nativo no catálogo, P2) · **t15** (downloads explícitos de Whisper/OCR/scene-detect com progresso e desinstalação, P1) · limpeza n1/n2 da revisão A2 da t18 · backlog UX (n3 botão "Reiniciar agora") · **[t28 registro]** duas frentes herdadas do research spike t28 (vereditos em `docs/research/t28-substrato.md` §1): (a) **SSE/streaming** — migrar o loop de chat para streaming toca o race do t11 inteiro, tarefa PRÓPRIA; (b) **truncation/rolling summary** como lib pura (`agentRuntime.ts:256` manda `slice(-20)` texto inteiro sem resumo) — primeiro item da fila **Copiloto v3**, junto do b-roll por palavra-chave e edição por transcrição. Peso mínimo, merges pequenos, sempre com revisão do líder.
 
 ### MVP — "o agente edita de verdade no editor de verdade" (0–3 meses, recalibrado pela Fase 1)
 
