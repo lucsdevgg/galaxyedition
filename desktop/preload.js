@@ -75,4 +75,28 @@ contextBridge.exposeInMainWorld("galaxyDesktop", {
   pickMediaFiles: () => ipcRenderer.invoke("dialog:pick-media"),
   /** fetch sem restrições de CORS (para Ollama e provedores localhost) */
   netFetch: (url, options) => ipcRenderer.invoke("net:fetch", url, options || {}),
+
+  // ---- [t28-c] MODO PONTE — transporte no main, EXECUÇÃO no renderer ----
+  /** pede ao main para pollar o relay (o renderer mantém o pareamento/token) */
+  ponteHostStart: (cfg) => ipcRenderer.invoke("ponte:host-start", cfg),
+  /** para o transporte main-side (parada graciosa: o comando em curso termina) */
+  ponteHostStop: () => ipcRenderer.invoke("ponte:host-stop"),
+  /** estado vivo do transporte no main (running/halted/polls/dispatched/link) */
+  ponteHostStatus: () => ipcRenderer.invoke("ponte:host-status"),
+  /** o main encaminha comandos externos — o renderer executa via bridge/toolExecutor */
+  onPonteCommand: (cb) => {
+    const handler = (_ev, cmd) => cb(cmd);
+    ipcRenderer.on("ponte:command", handler);
+    return () => ipcRenderer.removeListener("ponte:command", handler);
+  },
+  /** snapshots do link empurrados pelo main (status/cursor/cadência/fresh) */
+  onPonteLink: (cb) => {
+    const handler = (_ev, snap) => cb(snap);
+    ipcRenderer.on("ponte:link", handler);
+    return () => ipcRenderer.removeListener("ponte:link", handler);
+  },
+  /** resposta do renderer ao comando encaminhado (payload §13 do bridge) */
+  ponteResult: (payload) => ipcRenderer.invoke("ponte:result", payload),
+  /** linha de auditoria JÁ FORMATADA (ponteAuditLine — token sem campo) → JSONL em userData */
+  ponteAudit: (line) => ipcRenderer.invoke("ponte:audit", line),
 });

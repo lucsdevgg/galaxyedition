@@ -30,7 +30,8 @@
       "main.js",
       "preload.js",
       "package.json",
-      "www/**/*"
+      "www/**/*",
+      "ponte/**/*"
     ],
     "linux": {
       "target": [

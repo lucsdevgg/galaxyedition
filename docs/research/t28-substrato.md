@@ -159,13 +159,57 @@ t39 as promete realidade depois** — era do "editor completo", zero dependênci
 
 ---
 
-## §3 t28-c — o seed da ponte (GO por inteiro)
+## §3 t28-c — o seed da ponte: GO por inteiro (provado em código)
 
-*(seção completa no commit 3 — o round-trip provado e o wire estrutural; a arquitetura
-medida: relayClient do A3 é a lib de transporte PURA com `step()→waitMs` e `fetchImpl`
-INJETÁVEL desenhada exatamente para o main dirigir; o pollHost (commit 2) é o host de
-loop lib-puro que o main/seed usa; a interface IPC é a §2 da spec t30:
-`ponte:command` main→renderer / `ponte:result` renderer→main, família `net:fetch` t19.)*
+A DIRETRIZ liberou o t28-c "por inteiro — a última peça da ponte no app de verdade".
+O que a medição encontrou ANTES de codar: o A3 já entregara o MOTOR (t30 commits 1-5) —
+`relayClient.ts` desenhado com `step()→waitMs` e `fetchImpl` INJETÁVEL exatamente para o
+main dirigir ("Electron main via IPC, A1" — comentário do próprio motor); o bridge (commit 3)
+com dedup por id e auditoria dupla; a interface IPC no papel (spec §2:
+`ponte:command` main→renderer / `ponte:result` renderer→main, família `net:fetch` t19).
+O trabalho do t28-c foi o que FALTAVA: o HOST de loop main-side + a prova de round-trip
+REAL + o wire estrutural no desktop.
+
+**O que entrou (3 peças, commits 2-3):**
+
+1. **`src/lib/agent/ponte/pollHost.ts`** (C2) — o HOST lib-puro do loop: dirige o
+   relayClient com `sleep` INJETADO (zero timers na lib), `executeCommand` INJETADO (no
+   main: IPC `ponte:command`→renderer; no seed: bridge direto), stop GRACIOSO (comando em
+   curso termina e posta; não-iniciados esperam o lease), 401 TERMINAL (P11),
+   executeCommand que lança → payload §13 de erro honesto, onLink com bug não mata o
+   transporte. Prova: `verify-ponte-host.mjs` **40/40**.
+2. **`scripts/build-ponte-main.mjs` + artefato `desktop/ponte/`** — o main é Node/CommonJS
+   puro e não requer TypeScript; o build compila a cadeia de TRANSPORTE
+   (pollHost→relayClient→protocol→registry vivo) para JS. O bridge fica FORA
+   deliberadamente: execução mora no renderer. `package.json` "files" embarca `ponte/**`
+   no AppImage (ritual G1-G10 chama o build antes do electron-builder).
+3. **Wire estrutural em `desktop/main.js` + `desktop/preload.js`** (C3, molde t32-C4):
+   handles `ponte:host-start/stop/status` (o renderer manda no transporte — o pareamento
+   mora nele), pushes `ponte:command`/`ponte:link`, volta `ponte:result` (resolve o
+   pendente; timeout honesto = lease 120s), sink `ponte:audit` → JSONL
+   `ponte-log.jsonl` em userData com rotação (a cauda fs que o A3 deixou registrada como
+   "do main/A1" — rt3 da t30), fetch com timeout 30s, parada graciosa no before-quit.
+   FRONTEIRA DECLARADA: o main NUNCA executa tools — zero bridge/toolExecutor no main;
+   o wire é ESTRUTURAL (nada no renderer o ativa ainda; o poller renderer-side da t30
+   segue no comando — o C5 da integração troca o fetchImpl por estes canais).
+
+**A prova do round-trip REAL** (`verify-ponte-seed.mjs`, **42/42**): relay FALSO
+`http.Server` em 127.0.0.1 real (fila+lease 400ms+seq, tokens agente/operador SEPARADOS)
++ cadeia REAL compilada + `fetch` do Node de verdade + JSONL em disco real. Provado de
+ponta a ponta: fresh/P13 (backlog pulado, zero execuções) · comando íntegro
+relay→poller→bridge→executor · `ponte_ping` servindo a lista VIVA (48 tools + 3 meta —
+derivação do registry atravessando a rede até a IA-web) · result 500 → fila
+não-confirmada → flush ANTES do próximo poll · lease reentregue → DEDUP do bridge (nunca
+dupla execução) · JSONL com campos fixos e NENHUM token (P15) · offline de verdade
+(backoff 5s exigido, erro visível) → reconexão (erro velho apaga) · 401 terminal (rede
+congelada) · contabilidade separada (5 despachos = 3 execuções + 1 meta + 1 dedup).
+
+**O que fica pro C5 (a integração, próxima parada depois do FEITO/merge):** trocar no
+renderer (AgentCommandCenter) o loop window.fetch pelo consumo dos canais
+`galaxyDesktop.ponteHostStart/onPonteCommand/ponteResult/onPonteLink` quando
+`isDesktop` — coordenado com o A3 (é o território dele no commit 4); a escalada física
+de modo segue no painel (P10, já real). O binário v1.5.0 embarca o wire + artefato; o
+J12 do Luke assina a ponte funcionando de ponta a ponta com o relay da casa no ar.
 
 ---
 
