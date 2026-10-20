@@ -23,16 +23,25 @@
  * no registry nem no IndexedDB.
  */
 
-import type { MediaMeta, Track, Clip, ProjectMeta } from "./types";
+import type { MediaMeta, Track, Clip, ProjectMeta, ClipEffect, Transition, ClipAnimation, TextProps } from "./types";
 import type { LauncherMediaItem } from "../agent/mediaFile";
 import { getRegisteredFile } from "../agent/mediaFile";
 import { registry } from "./media";
 import { useProject } from "./store";
+// [t34] posição global das legendas — mesma convenção do SubtitleDialog
+// (captionPos ?? {x:0, y:0.62}); posLock fica false pra legenda seguir a global.
+import { useSettings } from "./settings";
 
 /**
  * Clip da timeline do harness (tipo ESTRUTURAL — compatível com
  * TimelineClipItem de components/harness/TimelineCodeView sem importar
  * component: lib de editor não depende de UI, e o mesmo shape entra aqui).
+ *
+ * [t34] campos visuais: os mesmos campos do Clip REAL que o render lê
+ * (render.ts: effects → applyPostEffects, transitionIn → activeTransition,
+ * animation → drawFrame, text+isCaption → trilha de legendas). A tool do
+ * agente escreve aqui; sem este carry a preview não desenharia e a tool
+ * seria teatro (emenda t34: "nada de formato paralelo").
  */
 export interface HarnessClip {
   id: string;
@@ -46,6 +55,11 @@ export interface HarnessClip {
   zoomPct?: number;
   tsxCode?: string;
   notes?: string;
+  effects?: ClipEffect[];
+  transitionIn?: Transition;
+  animation?: ClipAnimation;
+  text?: TextProps;
+  isCaption?: boolean;
 }
 
 /* ------------------------------------------------------------------ */
@@ -126,6 +140,54 @@ function toEditorClip(c: HarnessClip, mediaId: string): Clip {
     volume: 1,
     muted: false,
     enhance: false,
+    // [t34] carry visual — os campos que o render lê (emenda: sem isso a
+    // preview não desenha e a tool mente estruturalmente):
+    // zoomPct do punch-in vira scale (fix adjacente: punch-in morria na ponte)
+    ...(c.zoomPct && c.zoomPct >= 100 ? { scale: c.zoomPct / 100 } : {}),
+    ...(c.effects && c.effects.length ? { effects: c.effects } : {}),
+    ...(c.transitionIn ? { transitionIn: c.transitionIn } : {}),
+    ...(c.animation ? { animation: c.animation } : {}),
+  };
+}
+
+/**
+ * [t34] Clipe de LEGENDA do harness → Clip text do editor. Legenda não
+ * precisa de mídia/blob (o exportEngine só exige blob pra vídeo/imagem,
+ * l.301 do filtro `needed`) — a mesma convenção do SubtitleDialog:
+ * posição da captionPos global (posLock false), isCaption true, conteúdo
+ * já vem no TextProps do visualTools.
+ */
+function toEditorCaptionClip(c: HarnessClip): Clip {
+  const pos = useSettings.getState().captionPos ?? { x: 0, y: 0.62 };
+  return {
+    id: `hclip_${fnv1a(c.id + ":caption")}`,
+    kind: "text",
+    trackId: editorTrackId(c.trackIndex),
+    start: Math.max(0, c.startSec),
+    duration: c.durationSec,
+    inPoint: 0,
+    outPoint: c.durationSec,
+    x: pos.x,
+    y: pos.y,
+    posLock: false,
+    isCaption: true,
+    scale: 1,
+    rotation: 0,
+    opacity: 1,
+    brightness: 1,
+    contrast: 1,
+    saturation: 1,
+    blur: 0,
+    hue: 0,
+    sepia: 0,
+    grayscale: 0,
+    speed: 1,
+    fadeIn: 0,
+    fadeOut: 0,
+    volume: 1,
+    muted: false,
+    enhance: false,
+    ...(c.text ? { text: c.text } : {}),
   };
 }
 
@@ -172,15 +234,24 @@ export function buildEditorState(
   }
 
   // ---- trilhas usadas pelos clipes PONTEADOS (clip TSX que fica de fora
-  // não ganha track órfã — track sem clipe é ruído no motor) ----
+  // não ganha track órfã — track sem clipe é ruído no motor). [t34] clipes
+  // de LEGENDA também usam trilha (T1): contam pros usedTracks. ----
+  const isCaptionClip = (c: HarnessClip) =>
+    c.isCaption === true || (!!c.text && !c.mediaUrl && !c.tsxCode);
   const bridged: { c: HarnessClip; meta: MediaMeta }[] = [];
+  const captions: HarnessClip[] = [];
   for (const c of clips) {
+    if (isCaptionClip(c)) {
+      captions.push(c); // [t34] legenda não exige mídia/blob — vira Clip text
+      continue;
+    }
     if (!c.mediaUrl) continue; // warning adiante (abaixo)
     const meta = mediaByUrl.get(c.mediaUrl);
     if (meta) bridged.push({ c, meta });
   }
   const usedTracks = new Set<number>();
   for (const { c } of bridged) usedTracks.add(Math.max(0, Math.min(4, c.trackIndex)));
+  for (const c of captions) usedTracks.add(Math.max(0, Math.min(4, c.trackIndex)));
   const tracks: Track[] = [...usedTracks]
     .sort((a, b) => a - b)
     .map((i) => ({
@@ -191,11 +262,12 @@ export function buildEditorState(
       hidden: false,
     }));
 
-  // ---- clipes: só o que tem mídia REAL; o resto vira warning honesto ----
+  // ---- clipes: mídia real ponteada + legendas text; o resto vira warning honesto ----
   const editorClips: Clip[] = [];
   const bridgedIds = new Set(bridged.map((b) => b.c.id));
+  const captionIds = new Set(captions.map((c) => c.id));
   for (const c of clips) {
-    if (bridgedIds.has(c.id)) continue;
+    if (bridgedIds.has(c.id) || captionIds.has(c.id)) continue;
     if (!c.mediaUrl) {
       warnings.push(
         `“${c.name}” (trilha ${c.trackIndex + 1}) não entrou no export: é um clipe de código Remotion/TSX — o motor atual exporta mídia real (vídeo/imagem/áudio), não renderiza TSX.`,
@@ -210,6 +282,9 @@ export function buildEditorState(
     const clip = toEditorClip(c, meta.id);
     clip.kind = meta.kind; // video/image/audio conforme a mídia REAL
     editorClips.push(clip);
+  }
+  for (const c of captions) {
+    editorClips.push(toEditorCaptionClip(c));
   }
 
   if (editorClips.length === 0 && clips.length > 0) {

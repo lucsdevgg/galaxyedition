@@ -29,6 +29,13 @@ import {
   getRegisteredFile,
   AudioSegment,
 } from './mediaFile';
+// [t34] lib pura das tools visuais: efeitos/transições/animações/preset de
+// legenda derivados VIVOS dos catálogos do motor (editor/types read-only).
+import {
+  applyClipEffect,
+  applyTimelineTransition,
+  applyCaptionPreset,
+} from './visualTools';
 
 /* ------------------------------------------------------------------ */
 /* Tipos                                                               */
@@ -45,6 +52,15 @@ export interface TimelineClipLite {
   tsxCode?: string;
   notes?: string;
   mediaUrl?: string;
+  // [t34] campos visuais que o Clip REAL tem e o render lê — a tool escreve
+  // aqui, a ponte t32 (toEditorClip, estendida na t34) carrega pro motor:
+  // effects (applyPostEffects), transitionIn (activeTransition), animation
+  // (drawTextLayer/drawFrame), text+isCaption (trilha de legendas).
+  effects?: import('../editor/types').ClipEffect[];
+  transitionIn?: import('../editor/types').Transition;
+  animation?: import('../editor/types').ClipAnimation;
+  text?: import('../editor/types').TextProps;
+  isCaption?: boolean;
   [k: string]: any;
 }
 
@@ -278,6 +294,10 @@ async function dispatchTool(ctx: ToolExecutionContext, toolName: string, params:
           return applyPunchIn(ctx, params);
         case 'visual_apply_color_grading':
           return mediaAnalysisRequired('color grading (pipeline de render de vídeo)');
+        case 'visual_apply_effect':
+          return runVisualTool(ctx, 'visual_apply_effect', applyClipEffect, params);
+        case 'timeline_apply_transition':
+          return runVisualTool(ctx, 'timeline_apply_transition', applyTimelineTransition, params);
 
         /* ---------------- Áudio ---------------- */
         case 'audio_insert_sfx':
@@ -294,7 +314,12 @@ async function dispatchTool(ctx: ToolExecutionContext, toolName: string, params:
         /* ---------------- Legendas ---------------- */
         case 'subtitle_generate_word_sync':
           return generateWordSync(ctx, params);
+        // [t34] subtitle_apply_preset é REAL agora: cria clipes de legenda a
+        // partir de segments, restyla os existentes da T1 ou desliga com
+        // 'none' — o estilo visual vive no Clip.text (TextProps) e o render
+        // desenha (drawTextLayer). As outras duas seguem honest-fail.
         case 'subtitle_apply_preset':
+          return runVisualTool(ctx, 'subtitle_apply_preset', applyCaptionPreset, params);
         case 'subtitle_highlight_keywords':
         case 'subtitle_insert_retention_emojis':
           return subtitleNotImplemented(toolName);
@@ -701,6 +726,26 @@ function applyPunchIn(ctx: ToolExecutionContext, params: Record<string, any>): T
   worklogManager.logDecision('visual_apply_punch_in', params.reason || `Punch-in ${zoom}%`);
 
   return { ok: true, summary: `Punch-in de ${zoom}% aplicado ao clipe ${params.clip_id}.` };
+}
+
+/**
+ * [t34] Adapter das tools visuais: a lib pura devolve veredito + lista nova
+ * de clipes; aqui o veredito vira mutação real (setClips) + registro de
+ * decisão. Honest-fail NUNCA muta — só devolve o motivo com direção.
+ */
+function runVisualTool(
+  ctx: ToolExecutionContext,
+  toolName: string,
+  fn: (clips: TimelineClipLite[], params: Record<string, any>) => { ok: boolean; summary: string; clips?: TimelineClipLite[] },
+  params: Record<string, any>,
+): ToolExecutionResult {
+  const verdict = fn(ctx.getClips(), params);
+  if (verdict.ok !== true || !verdict.clips) {
+    return { ok: false, summary: verdict.summary };
+  }
+  ctx.setClips(verdict.clips as TimelineClipLite[]);
+  worklogManager.logDecision(toolName, verdict.summary.split('\n')[0].slice(0, 200));
+  return { ok: true, summary: verdict.summary };
 }
 
 function injectCode(ctx: ToolExecutionContext, params: Record<string, any>): ToolExecutionResult {

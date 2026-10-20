@@ -53,10 +53,15 @@ export function effectDisplayName(type: string): string {
 
 export interface VisualClip {
   id: string;
-  name?: string;
-  trackIndex?: number;
-  startSec?: number;
-  durationSec?: number;
+  name: string;
+  trackIndex: number;
+  startSec: number;
+  durationSec: number;
+  speed?: number;
+  zoomPct?: number;
+  tsxCode?: string;
+  notes?: string;
+  mediaUrl?: string;
   [k: string]: any;
 }
 
@@ -335,13 +340,16 @@ export function applyCaptionPreset(
     }
     const next = [...clips];
     for (const s of segs) {
+      // convenção do editor (SubtitleDialog.applySegments): content é o texto
+      // do segmento, uppercased quando o pedido pede (TextProps.uppercase)
+      const content = textProps.uppercase ? s.text.toUpperCase() : s.text;
       next.push({
         id: `cap_${Date.now().toString(36)}_${Math.floor(Math.random() * 1e6).toString(36)}`,
         name: s.text.slice(0, 24),
         trackIndex: CAPTION_TRACK_INDEX,
         startSec: s.start,
         durationSec: Math.max(0.1, s.end - s.start),
-        text: textProps,
+        text: { ...textProps, content },
         isCaption: true,
       });
     }

@@ -1,14 +1,31 @@
 /**
- * GalaxyCut AI — Tools & Skills Registry (46 Official MCP Tools with General Subagents & System Execution)
+ * GalaxyCut AI — Tools & Skills Registry (49 Official MCP Tools with General Subagents & System Execution)
  */
 
 // [t32/P1] schema honesto: enums DERIVADOS do exportPresetMap (fonte única do t29) —
 // zero 120fps/h265/prores/generate_thumbnail no catálogo do LLM.
 import { SUPPORTED_FPS, mapExportPreset, type ExportPresetCodec } from '../editor/exportPresetMap';
+// [t34] enums DERIVADOS VIVOS dos catálogos do motor (mesma lei da t32): o que
+// o LLM vê e o que o render desenha são o MESMO array por construção.
+import {
+  EFFECT_CATALOG,
+  TRANSITIONS,
+  ANIMATIONS_IN,
+  CAPTION_PRESETS,
+} from '../editor/types';
 
 const REAL_CODEC_ENUM: ExportPresetCodec[] = (['h264', 'h265', 'prores', 'webm', 'mkv', 'audio_only'] as ExportPresetCodec[])
   .filter((c) => mapExportPreset({ resolution: '1080p', fps: 30, codec: c }).supported);
 const REAL_FPS_ENUM: number[] = [...SUPPORTED_FPS];
+
+/** [t34] 25 efeitos reais do motor (EFFECT_CATALOG, render.ts applyPostEffects). */
+const REAL_EFFECT_ENUM: string[] = EFFECT_CATALOG.map((e) => e.type);
+/** [t34] 10 transições reais (TRANSITIONS, render.ts activeTransition). */
+const REAL_TRANSITION_ENUM: string[] = TRANSITIONS.map((t) => t.type).filter((t) => t !== 'none');
+/** [t34] 17 animações de entrada reais (ANIMATIONS_IN, ClipAnimation.inType). */
+const REAL_ANIM_IN_ENUM: string[] = ANIMATIONS_IN.map((a) => a.type).filter((a) => a !== 'none');
+/** [t34] 12 presets de legenda reais (CAPTION_PRESETS) + 'none' para desligar. */
+const REAL_CAPTION_PRESET_ENUM: string[] = [...CAPTION_PRESETS.map((p) => p.id), 'none'];
 
 export interface ToolDefinition {
   name: string;
@@ -272,6 +289,41 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
     },
   },
   {
+    name: 'visual_apply_effect',
+    category: 'Efeitos & Transições',
+    description: `Aplica um dos ${REAL_EFFECT_ENUM.length} efeitos visuais REAIS do motor (shake, glitch, vhs, glow, noir, tealOrange, filmGrain, cyberpunk…) num clipe — desenha no preview e no export`,
+    parameters: {
+      type: 'object',
+      properties: {
+        clip_id: { type: 'string', description: 'ID do clipe alvo' },
+        effect: { type: 'string', enum: REAL_EFFECT_ENUM, description: 'Efeito do catálogo real do motor' },
+        intensity: { type: 'number', default: 1, description: '0..2 (1 = padrão)' },
+        speed: { type: 'number', default: 1, description: '0.1..3 (1 = normal)' },
+        start: { type: 'number', default: 0, description: 'Início relativo ao clipe em segundos' },
+        duration: { type: 'number', description: 'Duração do efeito em segundos (omitir = clipe inteiro)' },
+        reason: { type: 'string', description: 'Motivo editorial (por que este efeito aqui)' },
+      },
+      required: ['clip_id', 'effect'],
+    },
+  },
+  {
+    name: 'timeline_apply_transition',
+    category: 'Efeitos & Transições',
+    description: `Aplica transição de junção (dissolve, fade, slide, wipe, zoom, flash, blurIn) na entrada de um clipe, ou animação de entrada (zoomIn, spinIn, popIn, typewriter…) quando não há clipe anterior na trilha`,
+    parameters: {
+      type: 'object',
+      properties: {
+        clip_id: { type: 'string', description: 'ID do clipe alvo' },
+        kind: { type: 'string', enum: ['transition', 'entrance_animation'], default: 'transition', description: 'transition = junção com o clipe anterior; entrance_animation = anima a entrada do próprio clipe' },
+        transition: { type: 'string', enum: REAL_TRANSITION_ENUM, description: 'Transição real do catálogo (kind=transition)' },
+        animation: { type: 'string', enum: REAL_ANIM_IN_ENUM, description: 'Animação de entrada real (kind=entrance_animation)' },
+        duration: { type: 'number', default: 0.5, description: 'Duração em segundos (clamp: transição até 50% do clipe; animação 0.1..3)' },
+        reason: { type: 'string', description: 'Motivo editorial' },
+      },
+      required: ['clip_id'],
+    },
+  },
+  {
     name: 'visual_add_overlay_sticker',
     category: 'Visão & B-Roll',
     description: 'Insere imagem, sticker ou meme transparente sobre o vídeo com som sincronizado',
@@ -439,12 +491,17 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
   {
     name: 'subtitle_apply_preset',
     category: 'Legendas & Retenção',
-    description: 'Aplica modelo visual de legenda ou desativa legendas se solicitado pelo usuário',
+    description: `Aplica um dos ${REAL_CAPTION_PRESET_ENUM.length - 1} presets visuais REAIS de legenda (seca, karaoke-suave, amarelo/TikTok, box-word, hormozi, typewriterStyle, cinema-box, comic, neon-glow, karaoke-verde, minimal, vermelho) — cria clipes de legenda a partir de segments, estiliza os existentes, ou desliga com 'none'`,
     parameters: {
       type: 'object',
       properties: {
-        preset_id: { type: 'string', enum: ['none', 'amarelao', 'mrbeast', 'hormozi', 'neon_glow', 'cyberpunk', 'clean_box', 'minimal_white', 'custom'] },
-        custom_style_rules: { type: 'object' },
+        preset_id: { type: 'string', enum: REAL_CAPTION_PRESET_ENUM, description: 'Preset real do catálogo de legendas (ou none para desligar)' },
+        segments: {
+          type: 'array',
+          description: 'Legendas a criar: [{text, start, end}] em segundos — use os tempos do subtitle_generate_word_sync/transcrição',
+          items: { type: 'object', properties: { text: { type: 'string' }, start: { type: 'number' }, end: { type: 'number' } }, required: ['text', 'start', 'end'] },
+        },
+        custom_style_rules: { type: 'object', description: 'Overrides de estilo por cima do preset (chaves de TextProps, ex: size, color)' },
       },
       required: ['preset_id'],
     },
