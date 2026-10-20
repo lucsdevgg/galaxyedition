@@ -6,6 +6,9 @@ import { checkForUpdate } from '@/lib/editor/updater';
 import { useUpdatePrompt } from '@/components/editor/UpdateDialog';
 import { APP_VERSION } from '@/lib/editor/version';
 import { LauncherMediaItem, probeMediaFiles } from '@/lib/agent/mediaFile';
+// [t30/P0] Modo Ponte no launcher: caminho de primeira classe ao lado do BYOK —
+// "não tem API key? conecte a IA que você já usa". Sem tom de modo inferior.
+import { PontePanelModal } from '@/components/agent/PontePanelModal';
 import {
   Plus,
   Layers,
@@ -17,6 +20,7 @@ import {
   X,
   FileVideo,
   Cpu,
+  Radio,
   Sparkles,
   Check,
   Pencil,
@@ -48,6 +52,7 @@ export function ProjectLauncherHub({
   onCheckUpdates,
 }: ProjectLauncherHubProps) {
   const [isCreatingModalOpen, setIsCreatingModalOpen] = useState(false);
+  const [isPonteOpen, setIsPonteOpen] = useState(false);
   const [projectName, setProjectName] = useState('Edição Sem Título');
   const [aspectRatio, setAspectRatio] = useState<'16:9' | '9:16' | '1:1' | '4:5' | '21:9' | 'custom'>('16:9');
   const [fps, setFps] = useState(60);
@@ -243,7 +248,23 @@ export function ProjectLauncherHub({
               <Cpu className="w-4 h-4 text-[var(--t2)]" />
               <span>Modelo: {configuredPrimaryModel}</span>
             </button>
+
+            {/* [t30/P0] primeira classe ao lado do BYOK — zero constrangimento */}
+            <button
+              type="button"
+              onClick={() => setIsPonteOpen(true)}
+              className="px-4 py-2.5 rounded-lg bg-[var(--s0)] hover:bg-[var(--s2)] text-[var(--t1)] text-sm transition-colors border border-[var(--b1)] flex items-center gap-2"
+              title="Não tem API key? Conecte a IA que você já usa."
+            >
+              <Radio className="w-4 h-4 text-[var(--t2)]" />
+              <span>Modo Ponte</span>
+            </button>
           </div>
+
+          {/* [t30/P0] o convite literal da spec F0: não é modo de emergência */}
+          <p className="text-xs text-[var(--t3)]">
+            Não tem API key? Conecte a IA que você já usa e ganhe um Diretor no editor — plano visível, gates e reversão.
+          </p>
         </div>
 
         {/* Recent Projects Section */}
@@ -304,6 +325,10 @@ export function ProjectLauncherHub({
           )}
         </section>
       </main>
+
+      {/* [t30/P0] painel da ponte no launcher: pareamento (P1) e status —
+          os comandos executam com o editor aberto (painel avisa na hora certa) */}
+      <PontePanelModal isOpen={isPonteOpen} onClose={() => setIsPonteOpen(false)} />
 
       {/* Modal: Criar Nova Edição */}
       {isCreatingModalOpen && (

@@ -102,6 +102,20 @@ O resultado sai em `desktop/release/` (AppImage + `latest-linux.yml`).
 
 ---
 
+## 🌉 Modo Ponte — adaptação do ponte-local
+
+O **Modo Ponte** (conecte a IA que você já usa, sem API key) adapta o modelo do
+[ponte-local](https://github.com/MicaelSanPedro/ponte-local) de **MicaelSanPedro**
+(MIT © 2026): o transporte (relay + poller de saída só, tokens por pareamento,
+fila com lease, fresh no religamento) é o molde original; a superfície mudou por
+decisão de produto — **as 21 ações de arquivo e o `run_command` do original foram
+substituídos pela superfície de edição do app** (as tools do registry, com gates,
+plano e reversão). A LICENSE íntegra acompanha em
+[`docs/licenses/ponte-local-LICENSE`](docs/licenses/ponte-local-LICENSE) e o
+crédito é visível no produto (painel do Modo Ponte e hub de Modelos & APIs).
+
+---
+
 ## 🔒 License & Repository
 
 - **Repository**: Private (`lucasgabrieldevgg/galaxycut-ai`)

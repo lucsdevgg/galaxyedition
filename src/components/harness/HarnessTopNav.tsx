@@ -21,6 +21,7 @@ import {
   RefreshCw,
   CheckCircle2,
   Sparkles,
+  Radio,
 } from 'lucide-react';
 
 interface HarnessTopNavProps {
@@ -29,6 +30,8 @@ interface HarnessTopNavProps {
   activeView: 'harness' | 'media' | 'timeline' | 'remotion' | 'style_dna' | 'terminal' | 'worklogs';
   onSelectView: (view: 'harness' | 'media' | 'timeline' | 'remotion' | 'style_dna' | 'terminal' | 'worklogs') => void;
   onOpenModelHub: () => void;
+  /** [t30/P0] abre o painel do Modo Ponte (entrada de 1ª classe ao lado do BYOK). */
+  onOpenPonte: () => void;
   onOpenExport: () => void;
   onReturnToLauncher?: () => void;
   agentStatus: 'idle' | 'thinking' | 'executing' | 'paused';
@@ -43,6 +46,7 @@ export function HarnessTopNav({
   activeView,
   onSelectView,
   onOpenModelHub,
+  onOpenPonte,
   onOpenExport,
   onReturnToLauncher,
   agentStatus,
@@ -201,6 +205,17 @@ export function HarnessTopNav({
           ) : (
             <span>Configurar Modelo</span>
           )}
+        </button>
+
+        {/* [t30/P0] Modo Ponte — a IA que você já usa, direto do chat web,
+            ao lado do BYOK com o MESMO peso (sem tom de emergência). */}
+        <button
+          onClick={onOpenPonte}
+          className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs transition-all btn-tactile border bg-[var(--s0)] hover:bg-[var(--s2)] border-[var(--b1)] text-[var(--t1)]"
+          title="Modo Ponte — conecte a IA que você já usa (sem API key)"
+        >
+          <Radio className="w-3.5 h-3.5 text-[var(--t2)]" />
+          <span>Ponte</span>
         </button>
 
         {/* Agent Status Pill */}

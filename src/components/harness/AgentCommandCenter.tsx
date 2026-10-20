@@ -2,8 +2,8 @@
 
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { AgentChatMessage, AgentClarificationQuestion } from '@/lib/agent/types';
-import { AgentRuntime, AgentRuntimeEvents } from '@/lib/agent/agentRuntime';
-import { ToolExecutionContext } from '@/lib/agent/toolExecutor';
+import { AgentRuntime, AgentRuntimeEvents, runSubAgentOnce } from '@/lib/agent/agentRuntime';
+import { ToolExecutionContext, createToolExecutor } from '@/lib/agent/toolExecutor';
 import { SLASH_COMMANDS, filterSlashCommands, SlashCommand } from '@/lib/agent/slashCommands';
 import { skillsListingForChat } from '@/lib/agent/skills';
 import { approveGate, approveRecentGates, looksLikeApproval } from '@/lib/agent/toolExecutor';
@@ -19,6 +19,15 @@ import { worklogManager } from '@/lib/agent/worklogManager';
 // hora (Q2/Q3), SEM timers (subscribe, molde planMode).
 import { usageStore } from '@/lib/agent/usageStore';
 import { usageChip } from '@/lib/agent/usageFormat';
+// [t30/C3-C4] MODO PONTE — dois cérebros, UMA superfície: o turno EXTERNO
+// atravessa o MESMO createToolExecutor (gates t24, snapshots t25, plan P7) e
+// vira um ChatTurn IGUAL ao interno (cards, clarificação, plano, reversão).
+// O poller/bridge são libs PURAS (commits 1-3); AQUI vive só o HOST renderer
+// que dirige a cadência — o A1 puxa pro main/IPC pós-t28 (spec §2).
+import { ponteStore } from '@/lib/agent/ponte/ponteStore';
+import { createPontePoller } from '@/lib/agent/ponte/relayClient';
+import { createPonteBridge } from '@/lib/agent/ponte/bridge';
+import { resultPayload, type PonteExternalCommand, type PonteResultPayload } from '@/lib/agent/ponte/protocol';
 // [t21/P1] ThinkingBox (ex-órfã da t22) = bloco do pensamento do MODELO no
 // ThinkingCard — dois blocos rotulados: atividade do agente × pensamento real.
 import { ThinkingBox } from '@/components/agent/ThinkingBox';
@@ -169,7 +178,13 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
 
   const runtimeRef = useRef<AgentRuntime | null>(null);
   const toolContextRef = useRef(toolContext);
-  toolContextRef.current = toolContext; // a cada render, o runtime vê o estado mais fresco
+  // [t30/rt] sync pós-render (react-hooks/refs): o runtime/executor lê o ref
+  // na HORA DA CHAMADA (nunca durante render), então a frescorância "a cada
+  // render o runtime vê o estado mais fresco" continua idêntica — só a
+  // atribuição mudou de lugar (era durante a renderização, regra nova proíbe).
+  useEffect(() => {
+    toolContextRef.current = toolContext;
+  });
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const runningTurnIdRef = useRef<string | null>(null);
@@ -197,6 +212,210 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
   // a conta em tempo real): o gargalo anota → o store emite → o chip re-renderiza.
   const [, setUsageTick] = useState(0);
   useEffect(() => usageStore.subscribe(() => setUsageTick((v) => v + 1)), []);
+
+  /* ---------------- [t30/C3-C4] HOST DA PONTE — turno externo ----------------- */
+
+  // O RENDERER é o host da cadência HOJE: a lib é PURA (step() devolve waitMs
+  // e o HOST dorme — commit 2); o A1 puxa o poller pro main/IPC pós-t28
+  // (spec §2) e este bloco encolhe pro wire dele. O setTimeout abaixo agenda
+  // o POLL REAL (o waitMs que a lib mandou), não coreografia — a família D9
+  // não mora aqui, e src/lib/agent/ponte segue ZERO timers por construção.
+  const [, setPonteTick] = useState(0);
+  useEffect(() => ponteStore.subscribe(() => setPonteTick((v) => v + 1)), []);
+
+  // espelhos frescos pro loop — sync PÓS-render (react-hooks/refs: a leitura
+  // dos refs em render é proibida; o efeito roda a cada commit e o loop só
+  // lê os refs na hora da chamada, então a frescorância é a mesma)
+  const isRunningRef = useRef(isRunning);
+  const onStatusRef = useRef(onStatusChange);
+  const askClarPonteRef = useRef<(q: {
+    question: string;
+    options: { label: string; value: string }[];
+    allowCustom: boolean;
+    gateKey?: string;
+  }) => void>(() => {});
+
+  // P6: o gate da ponte abre NO APP, ancorado no turno externo corrente —
+  // a MESMA interceptação do modo interno, um só vocabulário de card.
+  // (inlined o corpo do updateRunningTurn: a closure não pode ler a
+  //  declaração que vem depois — setTurns/runningTurnIdRef já existem aqui)
+  useEffect(() => {
+    isRunningRef.current = isRunning;
+    onStatusRef.current = onStatusChange;
+    askClarPonteRef.current = (q) => {
+      const turnId = runningTurnIdRef.current;
+      if (turnId === null) return;
+      setTurns((prev) => {
+        const idx = prev.findIndex((t) => t.id === turnId);
+        if (idx < 0) return prev;
+        const next = [...prev];
+        next[idx] = {
+          ...next[idx],
+          clarification: {
+            id: `q_${Date.now()}`,
+            question: q.question,
+            category: 'custom',
+            options: q.options.map((o, i) => ({ id: `opt_${i}`, label: o.label, dataPayload: { value: o.value } })),
+            allowCustomText: q.allowCustom,
+            customTextPlaceholder: 'Resposta personalizada…',
+            gateKey: q.gateKey,
+          },
+        };
+        return next;
+      });
+    };
+  });
+
+  const ponteBridgeRef = useRef<ReturnType<typeof createPonteBridge> | null>(null);
+  const runExternalTurnRef = useRef<(cmd: PonteExternalCommand) => Promise<PonteResultPayload>>(
+    async () => resultPayload(0, { ok: false, error: 'host da ponte não ativo' }),
+  );
+
+  /** Um comando externo = UM turno com cards reais (P5/P7/P8/P14). */
+  const runExternalTurn = async (cmd: PonteExternalCommand): Promise<PonteResultPayload> => {
+    const bridge = ponteBridgeRef.current;
+    if (bridge === null) return resultPayload(cmd.id, { ok: false, error: 'host da ponte não ativo' });
+    // [t25/J6] snapshot pré-turno externo — a MESMA âncora do "Reverter turno"
+    const snapId = worklogManager.saveSnapshot(`ponte: comando #${cmd.id} (${cmd.action})`, toolContextRef.current.getClips());
+    const turnId = `turn_${Date.now()}`; // id na gramática J6 (revertTurn extrai o ts)
+    runningTurnIdRef.current = turnId;
+    setTurns((prev) => [
+      ...prev,
+      {
+        id: turnId,
+        userText: `[ponte] comando #${cmd.id} · ${cmd.action}`,
+        status: 'running',
+        thinkingSteps: ['comando recebido da IA externa pela ponte'],
+        modelThoughts: [],
+        thinkingLevel: 'off' as ThinkingLevel, // cérebro externo: o pensamento é DELE, não nosso
+        subagents: [],
+        tools: [{ key: `ponte_${cmd.id}`, name: cmd.action, params: cmd.args, status: 'running' }],
+        revertSnapshotId: snapId,
+      },
+    ]);
+    setIsThinkingOpen(true);
+    setIsRunning(true);
+    onStatusRef.current?.('executing');
+    // P7: quem propôs o plano pendente foi o cérebro EXTERNO — o Aprovar da UI
+    // precisa saber que NÃO dispara turno interno (a IA-web envia os passos).
+    if (cmd.action === 'plan_propose') ponteStore.markPlanOrigin('ponte');
+
+    const payload = await bridge.executeExternalCommand({ action: cmd.action, args: cmd.args }, cmd.id);
+    const summary = (() => {
+      if (payload.ok !== true) return payload.error ?? 'falhou';
+      const d = payload.data as { summary?: string } | null | undefined;
+      return typeof d?.summary === 'string' ? d.summary : 'ok';
+    })();
+    setTurns((prev) =>
+      prev.map((t) => {
+        if (t.id !== turnId) return t;
+        const mutated = payload.ok === true && MUTATING_TOOLS.has(cmd.action);
+        return {
+          ...t,
+          status: 'done',
+          turnMutated: mutated || t.turnMutated === true,
+          tools: t.tools.map((c) =>
+            c.key === `ponte_${cmd.id}`
+              ? { ...c, status: payload.ok === true ? 'success' : 'failed', result: summary, durationMs: payload.durationMs }
+              : c,
+          ),
+          finalMessage: payload.ok === true ? summary : `✗ ${summary}`,
+        };
+      }),
+    );
+    runningTurnIdRef.current = null;
+    setIsRunning(false);
+    onStatusRef.current?.('idle');
+    ponteStore.recordCommandResult({ id: cmd.id, action: cmd.action, ok: payload.ok === true, atMs: Date.now() });
+    return payload;
+  };
+  // sync PÓS-render (react-hooks/refs): o loop lê na hora da chamada
+  useEffect(() => {
+    runExternalTurnRef.current = runExternalTurn;
+  });
+
+  // ciclo de vida do host: sobe com o pareamento, MORRE com unpair/unmount —
+  // a chave muda só quando pareamento/URL mudam (tick de status não remonta).
+  const pontePairingKey = `${ponteStore.getState().pairing.relayUrl}|${ponteStore.getState().pairing.agentToken ?? ''}`;
+  const ponteHostRef = useRef<{ agentToken: string; stop: () => void } | null>(null);
+  useEffect(() => {
+    const st = ponteStore.getState();
+    const token = st.pairing.agentToken;
+    const url = st.pairing.relayUrl;
+    if (token === null || url.length === 0) return; // sem pareamento: efeito colateral ZERO
+    if (ponteHostRef.current !== null && ponteHostRef.current.agentToken === token) return; // mesmo pareamento: loop já vivo
+
+    // (re)monta o host pro pareamento corrente — o MESMO executor do interno:
+    // gates t24, orçamento do plano, snapshots por passo J7 e desvio EX3 vivem
+    // DENTRO dele; a ponte não reimplementa nada (invariante da spec §0).
+    const executor = createToolExecutor({
+      getClips: (...a) => toolContextRef.current.getClips(...a),
+      setClips: (...a) => toolContextRef.current.setClips(...a),
+      log: (...a) => toolContextRef.current.log(...a),
+      openExport: () => toolContextRef.current.openExport(),
+      setRemotionCode: (c) => toolContextRef.current.setRemotionCode(c),
+      getMediaLibrary: () => toolContextRef.current.getMediaLibrary?.() ?? [],
+      addMedia: (items) => toolContextRef.current.addMedia?.(items),
+      seekTo: (t) => toolContextRef.current.seekTo?.(t),
+      getActiveMediaInfo: () =>
+        toolContextRef.current.getActiveMediaInfo?.() ?? { currentTimeSec: 0, isPlaying: false, activeClipId: null },
+      askClarification: (q) => askClarPonteRef.current(q), // P6: o gate abre NO APP
+      // sub-agente = o MESMO cérebro de delegação (sem key: falha honesta do provider)
+      runSubAgent: (role, task, context) => runSubAgentOnce(role, task, context),
+    });
+    ponteBridgeRef.current = createPonteBridge({
+      mode: () => ponteStore.getState().pairing.mode, // camada 3 física, viva
+      executor,
+      getContextCtx: () => toolContextRef.current, // P4: o builder do t23, getters ref-frescos
+      link: () => {
+        const s = ponteStore.getState().link;
+        return { lastSeenMs: s?.lastSeenMs ?? null, unconfirmedResults: s?.unconfirmedResults ?? 0 };
+      },
+      getPlanPhase: () => planMode.phase(), // a IA lê a aprovação no ponte_status
+      preflight: () => {
+        const s = ponteStore.getState().pairing;
+        if (s.paused === true) return 'execução pausada pelo usuário no app — retome no painel da ponte';
+        if (isRunningRef.current === true) return 'turno interno em execução — reenvie quando ele terminar';
+        return null;
+      },
+      auditLine: (line) => ponteStore.recordAuditLine(line), // camada 5: JSONL (o fs é do main/A1)
+      logDecision: (tool, reason) => worklogManager.logDecision(tool, reason), // EX2: worklog da sessão
+    });
+    const poller = createPontePoller({
+      relayUrl: url,
+      agentToken: token,
+      fetchImpl: (u, init) => window.fetch(u, init), // renderer hoje; main = net:fetch do A1
+    });
+
+    // holder de objeto: narrowing literal de closure não atravessa await (strict)
+    const halt = { flag: false };
+    const halted = (): boolean => halt.flag;
+    let timer = 0;
+    const loop = async () => {
+      while (halt.flag !== true) {
+        const outcome = await poller.step();
+        ponteStore.recordLink(outcome.snapshot); // P3/P12/P13: o painel lê o REAL
+        for (const cmd of outcome.commands) {
+          if (halted() === true) break;
+          const payload = await runExternalTurnRef.current(cmd);
+          await poller.postResult(payload); // U3-U5: resultado antes do próximo poll
+        }
+        if (outcome.halted === true) break; // 401: pareamento morto (P11) — para de pollar
+        const wait = Math.max(250, outcome.waitMs);
+        await new Promise<void>((resolve) => {
+          timer = window.setTimeout(resolve, wait);
+        });
+      }
+    };
+    void loop();
+    const stop = () => {
+      halt.flag = true;
+      window.clearTimeout(timer);
+    };
+    ponteHostRef.current = { agentToken: token, stop };
+    return stop;
+  }, [pontePairingKey]);
+
 
   const slashQuery = prompt.startsWith('/') ? prompt : '';
   const slashMatches = useMemo(() => filterSlashCommands(slashQuery), [slashQuery]);
@@ -580,6 +799,12 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
 
     // a pergunta foi respondida: remove o card e, se era um gate aprovado,
     // registra a aprovação para a reexecução da ferramenta
+
+    // [t30/P6] se a pergunta veio de um turno EXTERNO, a resposta do usuário
+    // aprova o gate e NARRA no worklog (a IA lê via ponte_get_context e
+    // reenvia com confirmed:true) — NÃO disparamos turno interno: seria o
+    // cérebro errado (ou puro ruído de erro sem API key).
+    let answeredPonte = { value: false };
     setTurns((prev) =>
       prev.map((t) => {
         if (looksLikeApproval(answer)) {
@@ -587,9 +812,16 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
           // mesmo sem gate_key na pergunta, a resposta positiva destrava a operação
           approveRecentGates();
         }
+        if (t.clarification === undefined) return t;
+        if (t.userText.startsWith('[ponte]')) {
+          answeredPonte.value = true;
+          worklogManager.logDecision('ponte_clarification', `usuário respondeu no app: "${answer}"`);
+          return { ...t, clarification: undefined, approvalChip: `Usuário respondeu: ${answer.slice(0, 120)}` };
+        }
         return t.clarification ? { ...t, clarification: undefined } : t;
       })
     );
+    if (answeredPonte.value === true) return;
     runPrompt(answer);
   };
 
@@ -599,10 +831,33 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
    *  aprovada: o passo 5 do J12 é "assistir sem tocar em nada"). */
   const handlePlanApprove = () => {
     const r = planMode.approve();
-    if (!r.ok) return;
+    if (r.ok !== true) return;
     const v = planMode.buildView();
-    if (!v) return;
+    if (v === null) return;
     const n = v.plan.steps.length;
+    // [t30/P7] plano proposto pelo cérebro EXTERNO: aprovar LIBERA a máquina —
+    // os passos chegam pela ponte UM A UM (a skill ensina a ler planPhase no
+    // ponte_status). NÃO disparamos turno interno: sem API key seria ruído de
+    // erro; com key, seria o cérebro ERRADO executando o plano do outro.
+    if (ponteStore.getState().planOrigin === 'ponte') {
+      ponteStore.markPlanOrigin(null);
+      setTurns((prev) => {
+        const idx = [...prev].reverse().findIndex((t) => t.planId === v.plan.id);
+        if (idx < 0) return prev;
+        const i = prev.length - 1 - idx;
+        const next = [...prev];
+        next[i] = {
+          ...next[i],
+          approvalChip: `Plano aprovado — ${n} passo${n > 1 ? 's' : ''} · a IA externa envia os passos pela ponte`,
+        };
+        return next;
+      });
+      worklogManager.logDecision(
+        'plan_approved',
+        `[ponte] usuário aprovou o plano externo (${n} passos) — os comandos dos passos vêm pela ponte`,
+      );
+      return;
+    }
     // turno sintético: chip de aprovação no chat + diretiva para o LLM
     const turnId = `turn_${Date.now()}`;
     runningTurnIdRef.current = turnId;
@@ -635,6 +890,9 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
   };
 
   const handlePlanReject = (reason?: string) => {
+    // [t30/P7] rejeição de plano externo limpa a origem (o próximo plan_propose
+    // renova) — a IA lê a fase "idle" pelo ponte_status e re-proponha com o motivo.
+    if (ponteStore.getState().planOrigin === 'ponte') ponteStore.markPlanOrigin(null);
     planMode.reject(reason);
   };
 
