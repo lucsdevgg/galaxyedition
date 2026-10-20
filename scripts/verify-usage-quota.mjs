@@ -594,7 +594,22 @@ async function main() {
   assert(accSrc.includes('usageChip(usageStore.getSession())'), 'U1 chip §5.1: HUD lê a SESSÃO ao vivo no topo do copiloto');
   assert(accSrc.includes('usageStore.subscribe(() => setUsageTick'), 'U2 Q2: liveness por subscribe (eventos, molde planMode — zero polling)');
   assert((accSrc.match(/setInterval\s*\(/g) || []).length === 0, 'U3 AgentCommandCenter: zero setInterval');
-  assert((accSrc.match(/setTimeout\s*\(/g) || []).length === 0, 'U4 AgentCommandCenter: zero setTimeout no arquivo INTEIRO (nível t25 do A1 preservado pelo meu diff)');
+  // [t30/emenda da minha própria prova] o guarda era "zero absoluto" (nível
+  // t25 do A1, preservado pelo diff da t20); a frente t30 (também minha, com
+  // diretriz do líder: "o host dirige a cadência") ganhou O agendador do
+  // poller da ponte no renderer — a lib é timer-free POR CONSTRUÇÃO e o
+  // window.setTimeout dorme o waitMs que a lib devolve (agenda real).
+  // Contado e NOMEADO: exatamente 1, na linha do poller — qualquer OUTRO
+  // timer que aparecer neste arquivo falha AQUI (o espírito t25 segue).
+  const accTimers = accSrc.match(/setTimeout\s*\(/g) || [];
+  assert(
+    accTimers.length === 1,
+    `U4 AgentCommandCenter: exatamente 1 setTimeout (o agendador do poller da ponte, t30/C4) — zero coreografia (${accTimers.length} encontrados)`,
+  );
+  assert(
+    accSrc.includes('timer = window.setTimeout(resolve, wait)'),
+    'U4b o timer ÚNICO é o waitMs devolvido pela lib (step()/waitMs — o host dorme, molde commit 2)',
+  );
   assert(accSrc.includes('HUD DA SESSÃO'), 'U5 chip com rótulo de provenance [t20] no fonte (rastreável na revisão)');
 
   const hubSrc = fs.readFileSync(path.join(repoRoot, 'src', 'components', 'agent', 'ModelHubModal.tsx'), 'utf8');

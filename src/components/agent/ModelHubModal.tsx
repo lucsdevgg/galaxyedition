@@ -601,6 +601,20 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig }: 
           })}
         </div>
 
+        {/* [t30/P0+P15] Modo Ponte ao lado do BYOK: primeira classe na área de
+            IA + crédito MicaelSanPedro onde o usuário vê a feature (§8: os
+            DOIS lugares visíveis — painel da ponte e este hub; a LICENSE
+            íntegra acompanha em docs/licenses/). */}
+        <div className="px-6 pt-4">
+          <div className="p-3 rounded-xl bg-[var(--s1)] border border-[var(--b1)]">
+            <p className="text-xs text-[var(--t2)] leading-relaxed">
+              <b className="text-[var(--t1)]">Não tem API key?</b> Use o <b>Modo Ponte</b>: conecte a IA que você já
+              usa (chat da web) para dirigir o editor pelo mesmo cérebro de gates e reversão — botão “Ponte” no topo do
+              editor. · Ponte Local por <b>MicaelSanPedro</b> (MIT).
+            </p>
+          </div>
+        </div>
+
         {/* Tab Content */}
         <div className="p-6 overflow-y-auto space-y-6 flex-1 text-sm timeline-scroll">
           {/* ---------- Diretor ---------- */}

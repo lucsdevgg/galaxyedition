@@ -11,6 +11,9 @@ import { RemotionCodeStudio, SessionRemotionProduction } from '@/components/agen
 import { StyleDnaPanel } from './StyleDnaPanel';
 import { StyleDnaStudioModal } from '@/components/agent/StyleDnaStudioModal';
 import { ModelHubModal } from '@/components/agent/ModelHubModal';
+// [t30/C4] painel do Modo Ponte — pareamento, luz verde, modos, auditoria,
+// trânsito honesto e crédito (P0/P1/P3/P10-P15/EX3) — lê o ponteStore.
+import { PontePanelModal } from '@/components/agent/PontePanelModal';
 import { ExportHubModal } from '@/components/agent/ExportHubModal';
 // [t32] ponte harness→motor de export: a timeline local vira estado do motor
 // (registry de blobs com os Files originais + snapshot no useProject) ANTES
@@ -98,6 +101,9 @@ export function AgentHarnessWorkspace({
   // [t32] resultado da última sincronização da ponte (avisos honestos pro usuário)
   const [bridgeResult, setBridgeResult] = useState<SyncResult | null>(null);
   const [isStyleDnaOpen, setIsStyleDnaOpen] = useState(false);
+  // [t30] painel da ponte (o host do poller vive no AgentCommandCenter —
+  // onde o turno externo vira cards; aqui só abrimos o painel)
+  const [isPonteOpen, setIsPonteOpen] = useState(false);
 
   // Video State
   const [aspectRatio, setAspectRatio] = useState<'16:9' | '9:16' | '1:1' | '4:5' | '21:9'>(
@@ -377,6 +383,7 @@ export function AgentHarnessWorkspace({
           }
         }}
         onOpenModelHub={() => setIsModelHubOpen(true)}
+        onOpenPonte={() => setIsPonteOpen(true)}
         onOpenExport={openExportWithBridge}
         onReturnToLauncher={onReturnToLauncher}
         agentStatus={agentStatus}
@@ -677,6 +684,8 @@ export function AgentHarnessWorkspace({
       </main>
 
       {/* Global Modals & Dialogs */}
+      {/* [t30/C4] painel do Modo Ponte — funciona com e sem pareamento ativo */}
+      <PontePanelModal isOpen={isPonteOpen} onClose={() => setIsPonteOpen(false)} />
       <ModelHubModal
         isOpen={isModelHubOpen}
         onClose={() => {
