@@ -191,15 +191,20 @@ function main() {
   assert(dossier.includes('Decisão: LUKE (t31-B)') === true, 'C3: decisão marcada como do Luke (t31-B)');
 
   /* ---------------- F — disciplina da casa ---------------- */
-  hr('F — disciplina (t29 viva, zero setTimeout novo, whitelist)');
+  hr('F — disciplina (t33 viva, zero setTimeout novo, whitelist)');
 
+  // [t33] A REALIDADE MUDOU COM PALAVRA DO LUKE (decisão t31-B, 20/10:
+  // "pode existir export manual mesmo"): o ExportDialog foi PORTADO com
+  // trigger real — a asserção de AUSÊNCIA vira asserção de MONTAGEM HONESTA
+  // (import + estado com dono + sem o setExportOpen morto da v7.6). A
+  // disciplina não é "não muda nunca": é PROVA ACOMPANHA A REALIDADE.
   assert(
-    shellSrc.includes('<ExportDialog') === false && shellSrc.includes('setExportOpen') === false,
-    'F: t29 segue verde — montagem do ExportDialog continua demolida no EditorShell'
+    shellSrc.includes('<ExportDialog') === true && shellSrc.includes('setExportDialogOpen') === true,
+    'F: t33 viva — ExportDialog MONTADO com estado de abertura REAL (portado por decisão t31-B)'
   );
   assert(
-    shellSrc.includes('[t29] import do ExportDialog REMOVIDO') === true,
-    'F: comentário-óbito da t29 preservado'
+    shellSrc.includes('setExportOpen') === false,
+    'F: o setExportOpen morto da v7.6 segue MORTO (a abertura tem dono novo)'
   );
 
   const typesNoTimer = read('src/lib/agent/types.ts');
