@@ -24,7 +24,8 @@
   renderer) e, no desktop, sem restrição de CORS — pronto para ser a base.
 - **A skill research do Luke** traz o método (6 estágios, 12 tipos de pesquisa,
   3 profundidades) e o catálogo free-first. O que NÃO transportamos direto:
-  APIs pagas (fase 2), MCP servers, scraping — ver não-metas.
+  APIs pagas (ver §5 — liberadas pelo Luke em 20/10 como opcional-com-chave),
+  MCP servers, scraping — ver não-metas.
 
 ## 1. Fontes da primeira versão (sem chave, free-first)
 
@@ -80,10 +81,23 @@
   cache hit na 2ª chamada, honest-fail com lista quando tudo cai, formato
   fato×síntese distinguível, citação presente, zero regressão das irmãs.
 
-## 5. Não-metas (fase 2, só com palavra do Luke)
+## 5. APIs com chave (liberadas pelo Luke) e não-metas
 
-- APIs pagas com chave (Tavily, Brave, Exa, Serper, Perplexity da lista dele) —
-  a estrutura de providers da primeira versão já as acomoda depois.
+**[Emenda 20/10 — palavra do Luke:** *"se o agente conseguir pesquisar sem
+usar api ok, se não, pode usar elas"**.
+
+- Free-first PERMANECE como caminho padrão: as fontes do §1 cobrem o caso do
+  canal sem chave e sem custo.
+- **Camada opcional com chave (fase 1):** as APIs da skill research do Luke
+  (Tavily, Brave, Exa, SerpAPI, Serper, Perplexity) ficam DISPONÍVEIS na
+  estrutura de fontes; são usadas só quando (a) o usuário registrou a chave nos
+  settings do app E (b) as fontes grátis não derem conta (fallback
+  hierárquico: grátis → paga-com-chave → honest-fail com lacuna declarada).
+- **Zero gasto silencioso** (espelho da t20): sem chave registrada, nenhuma
+  URL paga é chamada — o verify assevera isso.]
+
+Não-metas:
+
 - GDELT, Open Library, World Bank (no catálogo dele, fora do caso de uso do
   canal) — entram por demanda.
 - MCP servers, scraping, RSS — não.
