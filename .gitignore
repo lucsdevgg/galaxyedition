@@ -51,6 +51,7 @@ next-env.d.ts
 !/scripts/verify-usage-quota.mjs
 !/scripts/verify-dead-code.mjs
 !/scripts/verify-ponte-protocol.mjs
+!/scripts/verify-ponte-relay.mjs
 
 # desktop: binários e build ficam fora (CI gera)
 /desktop/node_modules/
