@@ -59,6 +59,8 @@ next-env.d.ts
 !/scripts/gen-ponte-skill-doc.mjs
 !/scripts/verify-ponte-host.mjs
 !/scripts/verify-ponte-seed.mjs
+!/scripts/verify-t43-motion.mjs
+!/scripts/verify-t43-experiencia.mjs
 !/scripts/build-ponte-main.mjs
 
 # desktop: binários e build ficam fora (CI gera)

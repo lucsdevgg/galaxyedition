@@ -226,14 +226,14 @@ async function main() {
   if (failures.length) {
     console.log(`✗ ${failures.length} FALHA(S):`);
     failures.forEach((f) => console.log('  - ' + f));
-    process.exit(1);
+    process.exitCode = 1;
   }
   console.log(`[t32-verify] ponte harness→motor verificada em Node puro (prova reproduzível).`);
 }
 
 main().catch((e) => {
   console.error('[t32-verify] ERRO FATAL:', e);
-  process.exit(1);
+  process.exitCode = 1;
 }).finally(() => {
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {}
 });
