@@ -53,6 +53,8 @@ next-env.d.ts
 !/scripts/verify-ponte-protocol.mjs
 !/scripts/verify-ponte-relay.mjs
 !/scripts/verify-ponte-bridge.mjs
+!/scripts/verify-ponte-skill.mjs
+!/scripts/gen-ponte-skill-doc.mjs
 
 # desktop: binários e build ficam fora (CI gera)
 /desktop/node_modules/

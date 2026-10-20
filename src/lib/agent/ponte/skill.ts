@@ -17,10 +17,10 @@
  * externa entra com a busca web que JÁ tem; as tools research_web_search do
  * app são opcionais. Registrado aqui literalmente.
  *
- * A skill NOMEIA a ação proibida (system_run_command) UMA vez, como
+ * A skill NOMEIA a ação proibida de comando de sistema UMA vez, como
  * documentação da fronteira permanente (spec §3) — o mesmo direito de
  * nomear-o-que-exclui da derivação (rt1/N6): o valor não vive aqui, a
- * fronteira sim.
+ * fronteira sim (e somente dentro do TEXTO da skill, nunca no código).
  */
 
 import { buildPairingBlock } from './protocol';
@@ -79,8 +79,8 @@ tempo real).
 - Estilo: \`style_*\` (DNA) · Marketing: \`marketing_*\` (thumbnail, metadata)
 - Memória da sessão: \`memory_*\` (read/write worklog, snapshots)
 - Mídia: \`media_*\` (import de pasta local, download de URL, busca de stock)
-- Sessão: \`plan_propose\`, \`subagent_delegate_task\`,
-  \`session_ask_clarification\`, \`session_request_human_review\`
+- Sessão e plano: \`plan_*\` (propose), \`subagent_*\` (delegate_task), \`session_*\`
+  (ask_clarification, request_human_review, finish_and_render)
 - Meta-ações da ponte: \`ponte_ping\`, \`ponte_get_context\`, \`ponte_status\`
 
 A lista é derivada do registry do app e ACOMPANHA ele sozinha: a contagem
@@ -112,9 +112,7 @@ editor, não o computador.
 3. **Nunca afirme ação que não executou.** Só declare o que o result diz.
    Se falhou, diga que falhou e leia o \`error\` — ele sempre ensina o
    caminho.
-4. **PESQUISA: se você tem busca web própria, use-a livremente para o
-   roteiro e os fatos — as tools research_web_search do app são
-   opcionais.** Você entra com o que JÁ tem; a ponte só opera o editor.
+4. PESQUISA: se você tem busca web própria, use-a livremente para o roteiro e os fatos — as tools research_web_search do app são opcionais. Você entra com o que JÁ tem; a ponte só opera o editor.
 5. **Contexto antes de planejar.** \`ponte_get_context\` em cada plano
    novo — o estado muda entre comandos e o builder é a única fonte.
 6. **Um comando por vez de qualidade.** Comandos pequenos e legíveis; o
