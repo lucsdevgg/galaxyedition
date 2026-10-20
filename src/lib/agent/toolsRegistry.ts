@@ -1,5 +1,6 @@
 /**
- * GalaxyCut AI — Tools & Skills Registry (49 Official MCP Tools with General Subagents & System Execution)
+ * GalaxyCut AI — Tools & Skills Registry (50 Official MCP Tools with General Subagents & System Execution)
+ * [t38] local_models_status é a 50ª: estado REAL dos modelos locais (read-only).
  */
 
 // [t32/P1] schema honesto: enums DERIVADOS do exportPresetMap (fonte única do t29) —
@@ -761,6 +762,26 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
       required: [],
     },
   },
+  // -------------------------------------------------------------
+  // 11. MODELOS LOCAIS NA MÃO DA IA (1 TOOL) — [t38]
+  // Read-only: fora dos MUTATING_TOOLS — leitura livre em planning/executing,
+  // e a ponte a adota sozinha pela derivação viva (menos system_run_command).
+  // -------------------------------------------------------------
+  {
+    name: 'local_models_status',
+    category: 'Modelos Locais',
+    description:
+      'Enumera o estado REAL dos modelos locais do usuário: Ollama (endpoint responde? quais tags instaladas?), ' +
+      'Whisper (tamanho selecionado, tamanhos em cache, qual rodaria de fato pela cadeia de fallback) e capacidades ' +
+      'previstas sem engine hoje (scene-detect WASM e OCR: não implementado no app ainda). Zero estado inventado: ' +
+      'o que não pode ser medido é dito com honestidade. O campo requests traz pedidos possíveis com o CAMINHO exato ' +
+      '(ModelHub, Legendas, terminal) — use-o para PEDIR ao usuário; NUNCA baixe nada por conta própria sem o usuário pedir.',
+    parameters: {
+      type: 'object',
+      properties: {},
+    },
+  },
+
   // -------------------------------------------------------------
   // [t24/P0] PLAN MODE — a 47ª tool: o plano entra pelo catálogo
   // (precedente session_ask_clarification: tool de diálogo com

@@ -17,7 +17,7 @@
  *        PRESERVA o conteúdo da legenda (bug do placeholder apanhado aqui)
  *   C2 — REGISTRY runtime: os enums das 3 defs são EXATAMENTE os arrays da
  *        lib (deep-eq — zero cópia), descrições com contagens interpoladas,
- *        o enum mentiroso amarelao/mrbeast/clean_box MORTO, header 49
+ *        o enum mentiroso amarelao/mrbeast/clean_box MORTO, header 50
  *   C3 — GATE t25 + EXECUTOR: as 3 tools em MUTATING_TOOLS, roteamento
  *        real toolExecutor→lib por nome, L1 (veredito === explícito),
  *        zero setTimeout no território novo
@@ -255,7 +255,9 @@ async function main() {
   const regSrc = srcOf(path.join('src', 'lib', 'agent', 'toolsRegistry.ts'));
   assert(!regSrc.includes("'amarelao'") && !regSrc.includes("'mrbeast'") && !regSrc.includes("'clean_box'"), "enum mentiroso morto: 'amarelao'/'mrbeast'/'clean_box' zerados no registry (o 'mrbeast_fast' do pacing é OUTRO valor, achado adjacente registrado no FEITO)");
   assert(defCap.parameters.properties.segments && deepEq(defCap.parameters.properties.segments.items.required, ['text', 'start', 'end']), 'segments documentado no registry com shape {text,start,end}');
-  assert(regSrc.includes('49 Official'), 'header do registry honesto: 49 tools pela medida');
+  // [t38] header andou 49→50 (local_models_status, read-only): a prova
+  // acompanha a realidade, mesma lição do fc9f41f.
+  assert(regSrc.includes('50 Official'), 'header do registry honesto: 50 tools pela medida');
 
   await partTwo({ V, PM, B, SP, SK });
 }

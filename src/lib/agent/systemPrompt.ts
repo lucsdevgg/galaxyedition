@@ -148,6 +148,25 @@ padrão) e limpo > barulho.`;
 }
 
 /**
+ * [t38] Bloco da CONSCIÊNCIA DE MODELOS LOCAIS — REGRA estática, zero estado
+ * assado no prompt (estado assado apodrece; o REAL vem da tool na hora da
+ * consulta — princípio 4 da spec t38). O verify-local-models.mjs assere as
+ * frases-chave em runtime (C3).
+ */
+function localModelsRuleBlock(): string {
+  return `
+
+## Modelos locais — meça antes de usar
+Antes de delegar tarefas que dependem de modelos locais (transcrição offline, visão local,
+LLM local via Ollama) ou de recomendar um, consulte a tool \`local_models_status\`: ela mede o
+estado REAL do que o usuário tem (Ollama respondendo? tags instaladas? Whisper em cache?) —
+nunca presuma. Se o que você precisa não estiver disponível, PEÇA ao usuário com o caminho
+exato devolvido em \`requests\` (ModelHub → Modelos Locais, painel de Legendas, terminal) —
+nunca baixe nada por conta própria sem o usuário pedir. Nunca finja que algo está instalado:
+fora do ar NÃO é não instalado, e "não implementado no app ainda" é uma resposta válida.`;
+}
+
+/**
  * Monta o system prompt completo com catálogo de skills e contexto ESTÁTICO
  * do projeto (nome, proporção, fps, ambiente).
  *
@@ -177,5 +196,7 @@ export function buildSystemPrompt(opts: {
 
   // [t34] a camada visual entra depois do protocolo e antes do contexto da
   // sessão — capabilities primeiro, estado do turno por último (recência t23).
-  return `${GALAXYCUT_AI_SYSTEM_PROMPT}${visualToolsCatalogBlock()}${contextBlock}\n\n## Catálogo de skills (consulte antes de executar)\n${skillsCatalogForPrompt()}`;
+  // [t38] a regra de modelos locais entra logo após a camada visual: capability
+  // estática, zero estado dinâmico (o REAL vive na tool, não no prompt).
+  return `${GALAXYCUT_AI_SYSTEM_PROMPT}${visualToolsCatalogBlock()}${localModelsRuleBlock()}${contextBlock}\n\n## Catálogo de skills (consulte antes de executar)\n${skillsCatalogForPrompt()}`;
 }
