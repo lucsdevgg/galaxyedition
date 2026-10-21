@@ -99,14 +99,17 @@ function capStr(s: string | undefined | null, max: number): string {
 
 function buildMediaSection(media: LauncherMediaItem[], cap: number): { text: string; truncated: boolean } {
   if (!media.length) {
-    return { text: '### Mídia importada\nNenhuma mídia importada nesta sessão — use media_import_local_folder ou media_download_from_url quando precisar.\n', truncated: false };
+    return { text: '### Mídia importada\nNenhuma mídia importada nesta sessão — use media_import_local_folder ou media_search_stock_assets + media_download_from_url quando precisar.\n', truncated: false };
   }
   const lines: string[] = media.map((m) => {
     const dim = m.width && m.height ? ` · ${m.width}×${m.height}` : '';
     const dur = typeof m.durationSec === 'number' ? ` · ${fmtSec(m.durationSec)}s` : '';
     const size = m.size ? ` · ${(m.size / 1024 / 1024).toFixed(1)} MB` : '';
     const src = m.localPath ? ' · local' : m.objectUrl ? ' · sessão' : '';
-    return `- ${capStr(m.name, 40)} · ${m.kind}${dur}${dim}${size}${src}`;
+    // [t36] etiqueta de direitos junto da mídia de stock — a IA SABE o que
+    // é CC0/Pexels/domínio público quando corta (o nome também carrega).
+    const rights = m.license ? ` · licença ${m.license}${m.stockProvider ? ` (${m.stockProvider})` : ''}` : '';
+    return `- ${capStr(m.name, 40)} · ${m.kind}${dur}${dim}${size}${src}${rights}`;
   });
   let truncated = false;
   let out = lines;
@@ -120,12 +123,20 @@ function buildMediaSection(media: LauncherMediaItem[], cap: number): { text: str
   return { text: header + out.join('\n') + truncLine, truncated };
 }
 
-function buildTimelineSection(clips: TimelineClipLite[], cap: number): { text: string; truncated: boolean } {
+function buildTimelineSection(clips: TimelineClipLite[], cap: number, media: LauncherMediaItem[] = []): { text: string; truncated: boolean } {
   if (!clips.length) {
     return {
       text: '### Timeline\nTimeline vazia — nada montado ainda (nenhum corte ou adição foi feita até aqui).\n',
       truncated: false,
     };
+  }
+  // [t36] etiqueta de direitos JUNTO DO CLIPE: clipe → objectUrl → mídia de
+  // stock → licença (o nome do clipe também carrega o rótulo no insert).
+  const rightsByObjUrl = new Map<string, string>();
+  for (const m of media) {
+    if (m.objectUrl && m.license) {
+      rightsByObjUrl.set(m.objectUrl, ` · licença ${m.license}`);
+    }
   }
   const trackIdxs = Array.from(new Set(clips.map((c) => (typeof c.trackIndex === 'number' ? c.trackIndex : 0)))).sort((a, b) => a - b);
   const totalDur = clips.reduce((acc, c) => Math.max(acc, (c.startSec || 0) + (c.durationSec || 0)), 0);
@@ -143,7 +154,8 @@ function buildTimelineSection(clips: TimelineClipLite[], cap: number): { text: s
       const zoom = c.zoomPct && c.zoomPct !== 100 ? ` · zoom ${c.zoomPct}%` : '';
       const hasCode = c.tsxCode ? ' · [código TSX no estúdio]' : '';
       const notes = c.notes ? ` · nota: ${capStr(c.notes, 80)}` : '';
-      rows.push(`  ${fmtSec(c.startSec)}→${fmtSec(end)} (${fmtSec(c.durationSec)}s) ${capStr(c.name || c.id, 40)}${speed}${zoom}${hasCode}${notes}`);
+      const rights = c.mediaUrl ? rightsByObjUrl.get(c.mediaUrl) ?? '' : '';
+      rows.push(`  ${fmtSec(c.startSec)}→${fmtSec(end)} (${fmtSec(c.durationSec)}s) ${capStr(c.name || c.id, 40)}${speed}${zoom}${hasCode}${notes}${rights}`);
     }
   }
   let truncated = false;
@@ -252,7 +264,7 @@ export function buildProjectContext(opts: {
     400, // mínimo p/ uma timeline mínima honesta (cabeçalho + 1 linha)
     Math.floor(budgetChars * (1 - SHARE_MEDIA - SHARE_WORKLOG - SHARE_MISC)) + leftoverFromMisc + Math.max(0, Math.floor(budgetChars * (SHARE_MEDIA + SHARE_WORKLOG) - fixedUsed))
   );
-  const timelineRes = buildTimelineSection(clips, timelineCap);
+  const timelineRes = buildTimelineSection(clips, timelineCap, media);
 
   const header = '## Estado real do projeto (neste turno — nada disto é simulado)\n';
   const footer = `Orçamento do bloco: ${fixedUsed + timelineRes.text.length + header.length} chars (~${estimateTokens(fixedUsed + timelineRes.text.length + header.length)} tokens, teto ${estimateTokens(budgetChars)}).\n`;

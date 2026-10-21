@@ -27,8 +27,18 @@ import {
   LauncherMediaItem,
   analyzeSilences,
   getRegisteredFile,
+  probeMediaFile,
   AudioSegment,
 } from './mediaFile';
+// [t36] STOCK DE BANDEJA — o ouro do editor (stockClient: busca com
+// relevância + PT→EN + tolerância por fonte; download com timeout) ligado
+// à IA. Lib PURA (zero imports próprios — Node-safe para as provas).
+import {
+  StockItem,
+  searchStock,
+  downloadStockFile,
+  resolveIaFile,
+} from '../editor/stockClient';
 // [t34] lib pura das tools visuais: efeitos/transições/animações/preset de
 // legenda derivados VIVOS dos catálogos do motor (editor/types read-only).
 import {
@@ -349,9 +359,14 @@ async function dispatchTool(ctx: ToolExecutionContext, toolName: string, params:
           };
 
         /* ---------------- Mídia ---------------- */
+        // [t36] STOCK DE BANDEJA: busca e download REAIS no stockClient do
+        // editor — a etiqueta de direitos (criador + licença) viaja com o
+        // asset da busca até o clipe. O caminho antigo honest-fail (que
+        // sugeria o ytgrap demolido na t31-A) MORREU aqui.
         case 'media_download_from_url':
+          return downloadStockAsset(ctx, params);
         case 'media_search_stock_assets':
-          return mediaDownloadOrStock(ctx, toolName);
+          return searchStockAssets(ctx, params);
         case 'media_import_local_folder':
           return importLocalMedia(ctx, params);
 
@@ -1005,18 +1020,268 @@ async function importLocalMedia(ctx: ToolExecutionContext, params: Record<string
   };
 }
 
-async function mediaDownloadOrStock(ctx: ToolExecutionContext, toolName: string): Promise<ToolExecutionResult> {
-  const bridge = desktopBridge();
-  if (bridge?.runCommand) {
-    // desktop: ytgrap e wget/curl podem estar disponíveis
+/* ------------------------------------------------------------------ */
+/* [t36] STOCK DE BANDEJA — o ouro do editor (stockClient) na mão da  */
+/* IA: busca REAL com etiqueta de direitos por resultado e download   */
+/* REAL do arquivo escolhido pra dentro da biblioteca.                */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Achados de stock da SESSÃO (url da busca → item + tipo). O download
+ * valida contra este mapa: "o arquivo escolhido" é um resultado da busca
+ * que a IA acabou de fazer. URL fora do mapa → honest-fail (o caminho
+ * YouTube/redes é NÃO-META da diretriz t36 — pendente decisão do usuário;
+ * não baixo URL arbitrária por conta própria).
+ */
+const stockSessionItems = new Map<string, { item: StockItem; type: 'video' | 'image' | 'music' | 'sfx' }>();
+
+/** categoria da tool (registry, plural) → tipo do stockClient (singular). */
+const STOCK_CATEGORY: Record<string, 'video' | 'image' | 'music' | 'sfx'> = {
+  videos: 'video',
+  photos: 'image',
+  musics: 'music',
+  sfx: 'sfx',
+};
+
+/**
+ * Código de licença legível — derivação ÚNICA do campo do StockItem
+ * (normLicense: cc0|by|by-nc|unknown; Pexels/Pixabay gravam o próprio nome
+ * da licença — mapeio honesto, o mesmo vocabulário do stockClient).
+ * EX4: nada de campo copiado na mão; este é o único ponto do rótulo.
+ */
+function licenseCode(raw: string): string {
+  if (raw === 'cc0') return 'CC0';
+  if (raw === 'by') return 'CC-BY';
+  if (raw === 'by-nc') return 'CC-BY-NC';
+  if (raw === 'pexels') return 'Pexels License';
+  if (raw === 'pixabay') return 'Pixabay License';
+  return 'licença não declarada';
+}
+
+/** Etiqueta de direitos completa: licença + fonte (o que o Luke pediu). */
+function stockRightsLabel(item: StockItem): string {
+  return `${licenseCode(item.license)} · ${item.provider}`;
+}
+
+/** Extensão honesta em cascata: MIME baixado → extensão da URL da fonte →
+ *  tipo buscado (o MIME às vezes vem vazio/genérico; a URL da fonte é a
+ *  palavra dela mesma sobre o container). */
+function extForStock(blobType: string, fileUrl: string, type: 'video' | 'image' | 'music' | 'sfx'): string {
+  const mime = (blobType || '').toLowerCase();
+  if (mime.includes('webm')) return 'webm';
+  if (mime.includes('ogg') || mime.includes('oga')) return 'ogg';
+  if (mime.includes('mpeg') || mime.includes('mp3')) return 'mp3';
+  if (mime.includes('wav')) return 'wav';
+  if (mime.includes('flac')) return 'flac';
+  if (mime.includes('png')) return 'png';
+  if (mime.includes('webp')) return 'webp';
+  if (mime.includes('jpeg')) return 'jpg';
+  if (mime.includes('gif')) return 'gif';
+  if (mime.includes('mp4') || mime.includes('mpeg4')) return 'mp4';
+  if (mime.includes('quicktime')) return 'mov';
+  const fromUrl = /\.(webm|mp4|m4v|mov|mkv|mp3|ogg|oga|wav|flac|png|jpe?g|webp|gif)(?:[?#]|$)/i.exec(fileUrl);
+  if (fromUrl) return fromUrl[1].toLowerCase().replace('jpeg', 'jpg').replace('m4v', 'mp4');
+  if (type === 'music' || type === 'sfx') return 'mp3';
+  if (type === 'image') return 'jpg';
+  return 'mp4';
+}
+
+/**
+ * Fontes abertas × excluídas por falta de chave — derivado do tipo + das
+ * chaves presentes (escopo 4 da diretriz: sem chave, DIZ quais ficaram
+ * de fora; zero promessa muda).
+ */
+function stockSourceReport(type: 'video' | 'image' | 'music' | 'sfx', pexelsKey?: string, pixabayKey?: string): { open: string; excluded: string[] } {
+  const open =
+    type === 'image'
+      ? 'Openverse, Wikimedia Commons'
+      : type === 'video'
+      ? 'Wikimedia Commons, Internet Archive'
+      : type === 'music'
+      ? 'Openverse, Internet Archive'
+      : 'Openverse (Freesound)';
+  const excluded: string[] = [];
+  if (type === 'video' && pexelsKey === undefined) excluded.push('Pexels (sem chave do usuário)');
+  if ((type === 'video' || type === 'image') && pixabayKey === undefined) excluded.push('Pixabay (sem chave do usuário)');
+  return { open, excluded };
+}
+
+async function searchStockAssets(ctx: ToolExecutionContext, params: Record<string, any>): Promise<ToolExecutionResult> {
+  const q = String(params.query ?? '').trim();
+  const category = String(params.category ?? '').trim().toLowerCase();
+  const type = STOCK_CATEGORY[category];
+  if (!q) {
+    return { ok: false, summary: 'Busca de stock precisa de um termo (query) — diga o que procura (ex.: "drone cidade ao amanhecer").' };
+  }
+  if (type === undefined) {
+    return { ok: false, summary: `Categoria "${category}" inválida para stock — use videos, photos, musics ou sfx.` };
+  }
+
+  // Chaves do usuário (se tiver) — import DINÂMICO: a cadeia Node das
+  // provas não puxa zustand/localStorage (molde generateWordSync, lição L2).
+  let pexelsKey: string | undefined;
+  let pixabayKey: string | undefined;
+  try {
+    const { useSettings } = await import('../editor/settings');
+    const keys = (useSettings.getState() as { keys?: { pexels?: string; pixabay?: string } }).keys;
+    pexelsKey = keys?.pexels || undefined;
+    pixabayKey = keys?.pixabay || undefined;
+  } catch {
+    /* settings indisponível neste ambiente → só fontes abertas; o relatório abaixo é honesto sobre isso */
+  }
+
+  ctx.log(`buscando stock: "${q}" (${category})…`);
+  let searched: { results: StockItem[]; translated: string | null };
+  try {
+    searched = await searchStock({ q, type, pexelsKey, pixabayKey });
+  } catch (e: any) {
+    return { ok: false, summary: `Busca de stock falhou (${String(e?.message || e).slice(0, 120)}) — cada fonte tem timeout de 9s e queda de uma não derruba as outras; tente de novo em instantes ou com outro termo.` };
+  }
+  const { results, translated } = searched;
+  const report = stockSourceReport(type, pexelsKey, pixabayKey);
+
+  if (results.length === 0) {
     return {
       ok: false,
-      summary: `Para downloads no desktop, prefiro system_run_command com o binário instalado (ex.: ytgrap). Forneça a URL e eu monto o comando.`,
+      summary:
+        `Nenhum asset de stock encontrado para "${q}"${translated ? ` (buscado como "${translated}")` : ''}. ` +
+        `Fontes consultadas: ${report.open}${report.excluded.length ? ` — ficaram fora: ${report.excluded.join(', ')}` : ''}. ` +
+        'Tente um termo mais simples ou em inglês, ou outra categoria.',
     };
   }
+
+  // registra os achados da sessão — o download valida contra este mapa
+  for (const it of results) {
+    stockSessionItems.set(it.url, { item: it, type });
+  }
+
+  worklogManager.logDecision(
+    'media_search_stock_assets',
+    `stock "${q}" (${category}): ${results.length} resultados${translated ? ` [PT→EN: "${translated}"]` : ''}`
+  );
+
   return {
-    ok: false,
-    summary: `Download de mídia não está disponível nesta sessão do harness web. Importe pela aba Mídia ou pelo launcher.`,
+    ok: true,
+    summary:
+      `${results.length} assets de "${q}"${translated ? ` (buscado como "${translated}")` : ''} — cada um com criador e licença (a etiqueta de direitos que o usuário pediu). ` +
+      `Passe a url do escolhido para media_download_from_url. ` +
+      `Fontes: ${report.open}${report.excluded.length ? ` · ficaram fora: ${report.excluded.join(', ')}` : ''}.`,
+    data: {
+      results: results.map((it) => ({
+        title: it.title,
+        provider: it.provider,
+        duration_sec: it.duration,
+        width: it.width,
+        height: it.height,
+        creator: it.creator,
+        license: licenseCode(it.license),
+        rights_label: stockRightsLabel(it),
+        url: it.url,
+        id: it.id,
+      })),
+      translated: translated ?? undefined,
+      open_sources: report.open,
+      excluded_sources: report.excluded,
+    },
+  };
+}
+
+async function downloadStockAsset(ctx: ToolExecutionContext, params: Record<string, any>): Promise<ToolExecutionResult> {
+  const url = String(params.url ?? '').trim();
+  if (!url) {
+    return { ok: false, summary: 'Download de stock precisa da url — use a url de um resultado da media_search_stock_assets desta sessão.' };
+  }
+
+  const found = stockSessionItems.get(url);
+  if (!found) {
+    return {
+      ok: false,
+      summary:
+        'Esta url não vem de uma busca de stock desta sessão — só baixo assets escolhidos na media_search_stock_assets (a etiqueta de direitos viaja com eles). ' +
+        'Para YouTube/redes sociais: o download AUTOMATIZADO está pendente de decisão do usuário (não faço por conta própria) — no desktop, o caminho honesto segue sendo system_run_command com o binário instalado (ex.: ytgrap), se o usuário pedir. ' +
+        'Faça a busca de stock primeiro e escolha um resultado.',
+    };
+  }
+  const { item, type } = found;
+  if (!ctx.addMedia) {
+    return { ok: false, summary: 'Biblioteca de mídia não disponível nesta sessão — o download precisa da biblioteca do harness (aba Mídia).' };
+  }
+
+  // Internet Archive: a url da busca é a PÁGINA do item — resolve o
+  // arquivo real (o próprio stockClient declara "resolvido depois via
+  // resolveIaFile" no mapeamento de iaVideos/iaAudio).
+  let fileUrl = item.url;
+  if (/^https?:\/\/archive\.org\/details\//.test(fileUrl)) {
+    const iaId = fileUrl.split('/details/')[1]?.split(/[/?#]/)[0] || item.id.replace(/^ia-/, '');
+    try {
+      ctx.log(`resolvendo arquivo do Internet Archive (${iaId})…`);
+      const resolved = await resolveIaFile(iaId);
+      fileUrl = resolved.url;
+    } catch (e: any) {
+      return { ok: false, summary: `Item do Internet Archive sem arquivo utilizável (${String(e?.message || e).slice(0, 120)}) — escolha outro resultado da busca.` };
+    }
+  }
+
+  ctx.log(`baixando "${item.title}"…`);
+  let blob: Blob;
+  try {
+    blob = await downloadStockFile(fileUrl);
+  } catch (e: any) {
+    return { ok: false, summary: `Download falhou (${String(e?.message || e).slice(0, 120)}) — a fonte tem timeout de 30s; tente outro resultado ou de novo em instantes.` };
+  }
+  if (blob.size === 0) {
+    return { ok: false, summary: 'A fonte devolveu arquivo vazio (0 bytes) — tente outro resultado da busca.' };
+  }
+
+  // Nome com ETIQUETA: a licença viaja no nome (herda pro clipe quando o
+  // usuário insere na timeline) E nos campos estruturados (derivação viva
+  // que o projectContextBuilder mostra junto do clipe — cinto E suspensório).
+  const ext = extForStock((blob as Blob & { type?: string }).type, fileUrl, type);
+  const baseName = (item.title || 'asset')
+    .replace(/\.[a-z0-9]{2,5}$/i, '') // título de fonte pode vir com extensão — tira pra não dobrar
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 60);
+  const name = `${baseName} [${stockRightsLabel(item)}].${ext}`;
+  const file = new File([blob], name, { type: blob.type || undefined });
+
+  // Probe REAL: duração/dimensões medidas do arquivo baixado + registro no
+  // fileRegistry (word-sync e export enxergam a mídia na sequência) — a
+  // mesma máquina do import, estendida com o probe (molde importLocalMedia).
+  const probed = await probeMediaFile(file);
+  const media: LauncherMediaItem = {
+    ...probed,
+    name,
+    license: licenseCode(item.license),
+    creator: item.creator,
+    stockProvider: item.provider,
+  };
+  ctx.addMedia([media]);
+  worklogManager.logDecision(
+    'media_download_from_url',
+    `stock baixado: ${name} (${(blob.size / 1024 / 1024).toFixed(1)} MB, ${stockRightsLabel(item)})`
+  );
+
+  const mb = (blob.size / 1024 / 1024).toFixed(1);
+  return {
+    ok: true,
+    summary:
+      `"${item.title}" baixado (${mb} MB) e adicionado à biblioteca com etiqueta de direitos: ${stockRightsLabel(item)}${item.creator ? ` · criador: ${item.creator}` : ''}. ` +
+      'O nome do arquivo carrega a licença (ela viaja para o clipe quando inserido na timeline). ' +
+      'CC-BY/CC-BY-NC exigem atribuição ao criador — mantenha a etiqueta no vídeo final. ' +
+      'Insira na timeline pelo botão da aba Mídia; a transcrição word-sync e o export já enxergam o arquivo.',
+    data: {
+      name,
+      size_bytes: blob.size,
+      kind: media.kind,
+      duration_sec: media.durationSec ?? item.duration,
+      width: media.width ?? item.width,
+      height: media.height ?? item.height,
+      license: licenseCode(item.license),
+      rights_label: stockRightsLabel(item),
+      creator: item.creator,
+      provider: item.provider,
+    },
   };
 }
 

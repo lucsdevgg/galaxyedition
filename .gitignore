@@ -61,6 +61,7 @@ next-env.d.ts
 !/scripts/verify-ponte-seed.mjs
 !/scripts/verify-t43-motion.mjs
 !/scripts/verify-t43-experiencia.mjs
+!/scripts/verify-t36-stock-ia.mjs
 !/scripts/build-ponte-main.mjs
 
 # desktop: binários e build ficam fora (CI gera)
@@ -93,3 +94,4 @@ android/captures/
 # process.exit antigo impedia o finally de limpar quando havia falha)
 .t32verify-*/
 .t43verify-*/
+.t36verify-*/

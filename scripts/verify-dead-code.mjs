@@ -121,9 +121,15 @@ function main() {
     toolExec.includes('ytgrap') === true && toolExec.includes('system_run_command') === true,
     'C1: menção ao BINÁRIO ytgrap via system_run_command PRESERVADA no toolExecutor (caminho real)'
   );
+  // [t36] fotografia atualizada com causa: a categoria "Mídia & Downloader (ytgrap)"
+  // morreu porque prometia o que a tool nunca fez (download YouTube/redes é
+  // pendente de decisão do usuário); a família agora é Mídia & Stock — busca
+  // e download REAIS de stock + import local. O caminho honesto do ytgrap no
+  // desktop (system_run_command, caminho real da t31-A) segue PRESERVADO na
+  // menção acima — a prova acompanha a realidade (molde fc9f41f/t33).
   assert(
-    toolsReg.includes("'Mídia & Downloader (ytgrap)'") === true,
-    'C1: categorias honestas do toolsRegistry preservadas'
+    toolsReg.includes("'Mídia & Stock'") === true && toolsReg.includes("'Mídia & Downloader (ytgrap)'") === false,
+    'C1: categoria honesta do toolsRegistry pós-t36 (Mídia & Stock — o nome antigo prometia o downloader demolido; caminho ytgrap real segue no system_run_command)'
   );
 
   /* ---------------- C2 — settings mortos ---------------- */

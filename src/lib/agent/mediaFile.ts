@@ -28,6 +28,14 @@ export interface LauncherMediaItem {
   height?: number;
   /** No desktop (Electron), caminho absoluto do arquivo na máquina. */
   localPath?: string;
+  /** [t36] etiqueta de direitos de mídia de stock (CC0/CC-BY/CC-BY-NC...) —
+  *  derivada do StockItem (derivação viva); o projectContextBuilder mostra
+  *  junto do clipe — a IA SABE o que corta. */
+  license?: string;
+  /** [t36] criador/autor do asset de stock (atribuição CC-BY vive aqui). */
+  creator?: string;
+  /** [t36] fonte do stock (Openverse, Wikimedia, Internet Archive, Pexels...). */
+  stockProvider?: string;
 }
 
 /* ------------------------------------------------------------------ */

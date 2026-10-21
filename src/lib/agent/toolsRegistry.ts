@@ -585,12 +585,18 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
   },
 
   // -------------------------------------------------------------
-  // 8. MÍDIA & DOWNLOADER YTPGRAP (3 TOOLS)
+  // 8. MÍDIA & STOCK (3 TOOLS)
+  // [t36] o ouro do editor (stockClient) ligado à IA: busca com
+  // etiqueta de direitos (criador + licença por resultado) e download
+  // do asset escolhido pra dentro da biblioteca. A categoria antiga
+  // ("Mídia & Downloader (ytgrap)") prometia o binário demolido na
+  // t31-A — nome honesto agora. Contagem FICA 50 (fotografia viva).
   // -------------------------------------------------------------
   {
     name: 'media_download_from_url',
-    category: 'Mídia & Downloader (ytgrap)',
-    description: 'Baixa mídias da web (YouTube, TikTok, Reels, Drive) para a pasta do projeto',
+    category: 'Mídia & Stock',
+    description:
+      'Baixa para a biblioteca do projeto um asset de stock escolhido na media_search_stock_assets (entra com etiqueta de licença no nome — CC0/CC-BY etc.). Download de YouTube/redes sociais está pendente de decisão do usuário',
     parameters: {
       type: 'object',
       properties: {
@@ -603,8 +609,9 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
   },
   {
     name: 'media_search_stock_assets',
-    category: 'Mídia & Downloader (ytgrap)',
-    description: 'Pesquisa mídias gratuitas de alta qualidade (vídeos, fotos, músicas e efeitos)',
+    category: 'Mídia & Stock',
+    description:
+      'Pesquisa mídias gratuitas com etiqueta de direitos por resultado (criador e licença: CC0/CC-BY/CC-BY-NC) — vídeos, fotos, músicas e efeitos das fontes abertas (Openverse, Wikimedia Commons, Internet Archive) e Pexels/Pixabay quando o usuário tem chave configurada',
     parameters: {
       type: 'object',
       properties: {
@@ -616,7 +623,7 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
   },
   {
     name: 'media_import_local_folder',
-    category: 'Mídia & Downloader (ytgrap)',
+    category: 'Mídia & Stock',
     description: 'Importa arquivos e pastas locais para a biblioteca de edição',
     parameters: {
       type: 'object',
