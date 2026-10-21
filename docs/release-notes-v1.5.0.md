@@ -27,10 +27,17 @@ O chat não é mais um enfeite: é um **agente com 50 ferramentas reais** que op
 split e reordenação de clipes, rampas de velocidade, punch-in, **remoção de silêncios com decodificação
 real do áudio**, **legendas sincronizadas palavra a palavra com a fala**, ducking e beat-match musicais,
 Style DNA, marketing, motion graphics em Remotion TSX via sub-agentes. O que a IA encaixa, **você vê
-imediatamente na preview** — preview e export usam o MESMO renderer, zero divergência "preview bonita,
-export quebrada". A memória da sessão (aba Memória) narra o plano, o log de execução e os snapshots
+imediatamente na preview** — corte, reordenação, velocidade e **animações de código** (overlay canvas do
+stage do harness; preview e export usam a MESMA função de desenho desde a t43). **Efeitos em clipes de
+vídeo** (VHS, teal&orange…) aplicam **no EXPORT** — a preview do binário mostra o vídeo do clipe, não a
+renderização de efeitos. A memória da sessão (aba Memória) narra o plano, o log de execução e os snapshots
 **do worklog real** — nada plantado. E quando uma ferramenta ainda não pode rodar, ela **recusa
 honestamente** dizendo o que falta (honest-fail) em vez de fingir sucesso.
+
+> *Emenda honesta (v1.5.1, ACHADO 2 da revisão A2): a frase original prometia "o MESMO renderer que o
+> export usa" para TUDO — mas a superfície EMBARCADA no binário é o stage do harness (vídeo do clipe +
+> overlay canvas dos clipes de código). O texto agora descreve o que está DENTRO do app, não o que o
+> fonte monta.*
 
 ### 1.2 Plano visível, execução aprovada, tudo reversível
 
@@ -83,10 +90,16 @@ E ela sabe o que existe na sua máquina: a ferramenta **local_models_status** l�
 As **4 ferramentas de análise visual** (inspecionar frame, auto-reframe, smart blur, color grading
 por LUT `.cube`) **continuam honest-fail nesta build** — o substrato delas já existe no motor e o
 spike t28 mediu tudo endereço por endereço (`docs/research/t28-substrato.md`); a implementação real
-é a tarefa t39, próxima release. A busca web externa (t37 research-web) está em implementação e,
-se não chegar a tempo, entra na v1.5.1. O export manual (GIF/foto/SRT) **voltou** pelo diálogo
-clássico — a sobreposição com o hub de export é aceita por decisão do Luke. Nada de i18n novo
+é a tarefa t39, próxima release. A busca web externa (t37 research-web) está em implementação pelo
+líder e fica para a v1.5.2/v1.6 (não trava binário — decisão da rodada 3). O export manual (GIF/foto/SRT) vem pelo **fluxo do agente:
+quando um turno termina, a IA pergunta como você quer exportar (manual × automático ao terminar),
+com pasta de destino REAL por ambiente** — é esse fluxo, e não um diálogo clássico dedicado, que
+está na superfície embarcada do binário. Nada de i18n novo
 (interface pt-BR). E o app **continua nunca baixando/instalando atualização sozinho** — só avisa.
+
+> *Emenda honesta (v1.5.1, ACHADO 2 da revisão A2): a frase original dizia "voltou pelo diálogo
+> clássico" — verdade de FONTE (montagem no editor), não de BINÁRIO (o diálogo clássico não está no
+> grafo de reachability do app empacotado). O texto agora descreve a superfície embarcada.*
 
 ---
 
