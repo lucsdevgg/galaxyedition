@@ -29,6 +29,10 @@ import {
   getRegisteredFile,
   AudioSegment,
 } from './mediaFile';
+// [t36] STOCK DE BANDEJA — o ouro do editor (stockClient: busca com
+// relevância + PT→EN + tolerância por fonte) ligado à IA. Lib PURA
+// (zero imports próprios — Node-safe para as provas).
+import { StockItem, searchStock } from '../editor/stockClient';
 // [t34] lib pura das tools visuais: efeitos/transições/animações/preset de
 // legenda derivados VIVOS dos catálogos do motor (editor/types read-only).
 import {
@@ -349,9 +353,14 @@ async function dispatchTool(ctx: ToolExecutionContext, toolName: string, params:
           };
 
         /* ---------------- Mídia ---------------- */
+        // [t36] STOCK DE BANDEJA: a BUSCA é REAL no stockClient do editor —
+        // a etiqueta de direitos (criador + licença) viaja com cada
+        // resultado. O download do escolhido chega no commit 2 desta série
+        // (o caminho antigo honest-fail segue valendo para ele até lá).
         case 'media_download_from_url':
-        case 'media_search_stock_assets':
           return mediaDownloadOrStock(ctx, toolName);
+        case 'media_search_stock_assets':
+          return searchStockAssets(ctx, params);
         case 'media_import_local_folder':
           return importLocalMedia(ctx, params);
 
@@ -1005,7 +1014,153 @@ async function importLocalMedia(ctx: ToolExecutionContext, params: Record<string
   };
 }
 
+/* ------------------------------------------------------------------ */
+/* [t36] STOCK DE BANDEJA — o ouro do editor (stockClient) na mão da  */
+/* IA: busca REAL com etiqueta de direitos por resultado e download   */
+/* REAL do arquivo escolhido pra dentro da biblioteca.                */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Achados de stock da SESSÃO (url da busca → item + tipo). O download
+ * valida contra este mapa: "o arquivo escolhido" é um resultado da busca
+ * que a IA acabou de fazer. URL fora do mapa → honest-fail (o caminho
+ * YouTube/redes é NÃO-META da diretriz t36 — pendente decisão do usuário;
+ * não baixo URL arbitrária por conta própria).
+ */
+const stockSessionItems = new Map<string, { item: StockItem; type: 'video' | 'image' | 'music' | 'sfx' }>();
+
+/** categoria da tool (registry, plural) → tipo do stockClient (singular). */
+const STOCK_CATEGORY: Record<string, 'video' | 'image' | 'music' | 'sfx'> = {
+  videos: 'video',
+  photos: 'image',
+  musics: 'music',
+  sfx: 'sfx',
+};
+
+/**
+ * Código de licença legível — derivação ÚNICA do campo do StockItem
+ * (normLicense: cc0|by|by-nc|unknown; Pexels/Pixabay gravam o próprio nome
+ * da licença — mapeio honesto, o mesmo vocabulário do stockClient).
+ * EX4: nada de campo copiado na mão; este é o único ponto do rótulo.
+ */
+function licenseCode(raw: string): string {
+  if (raw === 'cc0') return 'CC0';
+  if (raw === 'by') return 'CC-BY';
+  if (raw === 'by-nc') return 'CC-BY-NC';
+  if (raw === 'pexels') return 'Pexels License';
+  if (raw === 'pixabay') return 'Pixabay License';
+  return 'licença não declarada';
+}
+
+/** Etiqueta de direitos completa: licença + fonte (o que o Luke pediu). */
+function stockRightsLabel(item: StockItem): string {
+  return `${licenseCode(item.license)} · ${item.provider}`;
+}
+
+/**
+ * Fontes abertas × excluídas por falta de chave — derivado do tipo + das
+ * chaves presentes (escopo 4 da diretriz: sem chave, DIZ quais ficaram
+ * de fora; zero promessa muda).
+ */
+function stockSourceReport(type: 'video' | 'image' | 'music' | 'sfx', pexelsKey?: string, pixabayKey?: string): { open: string; excluded: string[] } {
+  const open =
+    type === 'image'
+      ? 'Openverse, Wikimedia Commons'
+      : type === 'video'
+      ? 'Wikimedia Commons, Internet Archive'
+      : type === 'music'
+      ? 'Openverse, Internet Archive'
+      : 'Openverse (Freesound)';
+  const excluded: string[] = [];
+  if (type === 'video' && pexelsKey === undefined) excluded.push('Pexels (sem chave do usuário)');
+  if ((type === 'video' || type === 'image') && pixabayKey === undefined) excluded.push('Pixabay (sem chave do usuário)');
+  return { open, excluded };
+}
+
+async function searchStockAssets(ctx: ToolExecutionContext, params: Record<string, any>): Promise<ToolExecutionResult> {
+  const q = String(params.query ?? '').trim();
+  const category = String(params.category ?? '').trim().toLowerCase();
+  const type = STOCK_CATEGORY[category];
+  if (!q) {
+    return { ok: false, summary: 'Busca de stock precisa de um termo (query) — diga o que procura (ex.: "drone cidade ao amanhecer").' };
+  }
+  if (type === undefined) {
+    return { ok: false, summary: `Categoria "${category}" inválida para stock — use videos, photos, musics ou sfx.` };
+  }
+
+  // Chaves do usuário (se tiver) — import DINÂMICO: a cadeia Node das
+  // provas não puxa zustand/localStorage (molde generateWordSync, lição L2).
+  let pexelsKey: string | undefined;
+  let pixabayKey: string | undefined;
+  try {
+    const { useSettings } = await import('../editor/settings');
+    const keys = (useSettings.getState() as { keys?: { pexels?: string; pixabay?: string } }).keys;
+    pexelsKey = keys?.pexels || undefined;
+    pixabayKey = keys?.pixabay || undefined;
+  } catch {
+    /* settings indisponível neste ambiente → só fontes abertas; o relatório abaixo é honesto sobre isso */
+  }
+
+  ctx.log(`buscando stock: "${q}" (${category})…`);
+  let searched: { results: StockItem[]; translated: string | null };
+  try {
+    searched = await searchStock({ q, type, pexelsKey, pixabayKey });
+  } catch (e: any) {
+    return { ok: false, summary: `Busca de stock falhou (${String(e?.message || e).slice(0, 120)}) — cada fonte tem timeout de 9s e queda de uma não derruba as outras; tente de novo em instantes ou com outro termo.` };
+  }
+  const { results, translated } = searched;
+  const report = stockSourceReport(type, pexelsKey, pixabayKey);
+
+  if (results.length === 0) {
+    return {
+      ok: false,
+      summary:
+        `Nenhum asset de stock encontrado para "${q}"${translated ? ` (buscado como "${translated}")` : ''}. ` +
+        `Fontes consultadas: ${report.open}${report.excluded.length ? ` — ficaram fora: ${report.excluded.join(', ')}` : ''}. ` +
+        'Tente um termo mais simples ou em inglês, ou outra categoria.',
+    };
+  }
+
+  // registra os achados da sessão — o download valida contra este mapa
+  for (const it of results) {
+    stockSessionItems.set(it.url, { item: it, type });
+  }
+
+  worklogManager.logDecision(
+    'media_search_stock_assets',
+    `stock "${q}" (${category}): ${results.length} resultados${translated ? ` [PT→EN: "${translated}"]` : ''}`
+  );
+
+  return {
+    ok: true,
+    summary:
+      `${results.length} assets de "${q}"${translated ? ` (buscado como "${translated}")` : ''} — cada um com criador e licença (a etiqueta de direitos que o usuário pediu). ` +
+      `Passe a url do escolhido para media_download_from_url. ` +
+      `Fontes: ${report.open}${report.excluded.length ? ` · ficaram fora: ${report.excluded.join(', ')}` : ''}.`,
+    data: {
+      results: results.map((it) => ({
+        title: it.title,
+        provider: it.provider,
+        duration_sec: it.duration,
+        width: it.width,
+        height: it.height,
+        creator: it.creator,
+        license: licenseCode(it.license),
+        rights_label: stockRightsLabel(it),
+        url: it.url,
+        id: it.id,
+      })),
+      translated: translated ?? undefined,
+      open_sources: report.open,
+      excluded_sources: report.excluded,
+    },
+  };
+}
+
 async function mediaDownloadOrStock(ctx: ToolExecutionContext, toolName: string): Promise<ToolExecutionResult> {
+  // [t36/1] caminho PROVISÓRIO: a busca de stock já é REAL (commit 1); o
+  // download do asset escolhido chega no commit 2 desta série. Até lá, o
+  // honest-fail original segue — sem número inventado, sem promessa muda.
   const bridge = desktopBridge();
   if (bridge?.runCommand) {
     // desktop: ytgrap e wget/curl podem estar disponíveis
