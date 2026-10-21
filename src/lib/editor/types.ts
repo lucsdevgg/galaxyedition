@@ -370,6 +370,21 @@ export interface Clip {
   keyframes?: Keyframe[]; // CapCut Keyframes (losangos ◆)
   animation?: ClipAnimation; // Animações de Entrada / Saída / Combo
   effects?: ClipEffect[]; // Efeitos Visuais Contínuos (Shake, Glitch, VHS, RGB, etc.)
+  /** [t39] LUT .cube parseada (visual_apply_color_grading com lut_content) —
+   *  o drawMediaLayer aplica por pixel (preview≡export, uma verdade só). */
+  lut?: ClipLut;
+  /** [t39] marcador do grading aplicado pela IA (preset + intensidade) —
+   *  o look em si vive nos campos de cor REAIS acima (brightness/contrast/
+   *  saturation/hue/sepia/grayscale), este campo é procedência. */
+  colorGrade?: { preset: string; intensity: number };
+}
+
+/** [t39] LUT 3D no clipe (parser honesto do .cube — visualTools.parseCubeLut). */
+export interface ClipLut {
+  size: number; // N de LUT_3D_SIZE (tabela N³ entradas RGB)
+  table: number[]; // N³ × 3 valores 0..1
+  domainMin?: [number, number, number];
+  domainMax?: [number, number, number];
 }
 
 export interface Track {
