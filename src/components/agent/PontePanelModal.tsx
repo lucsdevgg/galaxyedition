@@ -91,6 +91,10 @@ export function PontePanelModal({ isOpen, onClose }: PontePanelModalProps) {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ agentToken, operatorToken }),
+        // [t44] relay em blackhole não pendura a porta: sem isto o botão fica
+        // em 'reg' por 1-2min esperando um TCP que nunca volta (achado do A3
+        // na revisão t40). 10s basta para um relay vivo responder /pair.
+        signal: AbortSignal.timeout(10_000),
       });
       if (res.status === 200) {
         const b = (await res.json().catch(() => null)) as { ok?: boolean } | null;
@@ -103,10 +107,15 @@ export function PontePanelModal({ isOpen, onClose }: PontePanelModalProps) {
           ? 'Este relay não suporta pareamento do app (falta /api/ponte/pair). Use um relay do fork: github.com/lucasgabrieldevgg/ponte-local (deploy em 1 clique).'
           : `O relay respondeu ${res.status} ao registrar o pareamento — confira a URL. Relays do modelo original não aceitam tokens gerados pelo app; use um relay do fork (github.com/lucasgabrieldevgg/ponte-local).`,
       );
-    } catch {
+    } catch (err) {
       ponteStore.unpair();
+      // [t44] TimeoutError = o relay recebeu mas não respondeu em 10s;
+      // o resto continua sendo rede/URL (DNS, TLS, conexão recusada).
+      const timedOut = err instanceof DOMException && err.name === 'TimeoutError';
       setPairError(
-        'Não consegui falar com o relay (rede/URL). Confira o endereço — ele precisa estar no ar antes de parear.',
+        timedOut
+          ? 'O relay não respondeu em 10s — parece fora do ar ou inalcançável. Confira o endereço antes de parear.'
+          : 'Não consegui falar com o relay (rede/URL). Confira o endereço — ele precisa estar no ar antes de parear.',
       );
     } finally {
       setPairing('idle');
