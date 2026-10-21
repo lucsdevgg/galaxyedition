@@ -46,11 +46,6 @@ import {
   Volume2,
   VolumeX,
   Film,
-  Layers,
-  Code2,
-  FileText,
-  Terminal,
-  Dna,
 } from 'lucide-react';
 
 interface AgentHarnessWorkspaceProps {
@@ -65,7 +60,6 @@ export function AgentHarnessWorkspace({
   onOpenModelSettings,
 }: AgentHarnessWorkspaceProps) {
   const [activeView, setActiveView] = useState<WorkspaceView>('harness');
-  const [rightInspectorTab, setRightInspectorTab] = useState<'timeline' | 'remotion' | 'style_dna' | 'worklogs' | 'terminal'>('timeline');
   const [agentStatus, setAgentStatus] = useState<'idle' | 'thinking' | 'executing' | 'paused'>('idle');
   const [agentConfig, setAgentConfig] = useState(subAgentRouter.getConfig());
   const [projectName, setProjectName] = useState(projectData.projectName || 'Edição Sem Título');
@@ -549,9 +543,18 @@ export function AgentHarnessWorkspace({
       <main className="flex-1 overflow-hidden relative bg-[var(--s0)]">
         {/* as views ficam SEMPRE montadas e alternam com 'hidden' — trocar de
             aba não perde mais a conversa do chat nem o estado das outras telas */}
-        <div className={activeView === 'harness' ? 'h-full grid grid-cols-12 overflow-hidden' : 'hidden'}>
-            {/* Left Column: Autonomous Agent Task Runner (6 cols) */}
-            <div className="col-span-6 border-r border-[var(--b1)] bg-[var(--s0)] overflow-hidden flex flex-col">
+        {/* [t45/C4] harness vira pilha CapCut/DaVinci: [chat | stage] em cima,
+            banda de TIMELINE FULL-WIDTH embaixo. O inspector-tab do quadrante
+            morre (era duplicação das views full); a TimelineCodeView da banda
+            recebe os MESMOS handlers — os comportamentos t46 (beginClipDrag,
+            allowedTracks, teclado, snap) vivem DENTRO do componente e são
+            preservados POR CONSTRUÇÃO (herda, não reescreve). */}
+        <div className={activeView === 'harness' ? 'h-full flex flex-col overflow-hidden' : 'hidden'}>
+          {/* Linha superior: chat (50% do workspace) + stage (coluna inteira —
+              herda a altura que era do inspector morto) */}
+          <div className="flex-1 flex min-h-0 overflow-hidden">
+            {/* Left Column: Autonomous Agent Task Runner */}
+            <div className="w-1/2 border-r border-[var(--b1)] bg-[var(--s0)] overflow-hidden flex flex-col">
               <AgentCommandCenter
                 toolContext={toolContext}
                 project={{
@@ -564,10 +567,9 @@ export function AgentHarnessWorkspace({
               />
             </div>
 
-            {/* Right Column: Dual Workstation Stage (6 cols) */}
-            <div className="col-span-6 flex flex-col h-full bg-[var(--s0)] overflow-hidden">
-              {/* Top Half: Real Video Preview Stage & Timecode */}
-              <div className="h-[46%] border-b border-[var(--b1)] bg-[var(--s1)] flex flex-col overflow-hidden relative">
+            {/* Right Column: Real Video Preview Stage & Timecode — agora a
+                coluna INTEIRA (era 46% da metade direita) */}
+            <div className="flex-1 min-w-0 bg-[var(--s1)] flex flex-col overflow-hidden relative">
                 {/* Stage Header */}
                 <div className="px-4 py-2 border-b border-[var(--b1)] bg-[var(--s0)] flex items-center justify-between text-xs shrink-0">
                   <div className="flex items-center gap-2">
@@ -690,101 +692,30 @@ export function AgentHarnessWorkspace({
                 </div>
               </div>
 
-              {/* Bottom Half: Tabbed Studio Workstation Inspector */}
-              <div className="flex-1 flex flex-col overflow-hidden bg-[var(--s0)]">
-                {/* Inspector Tabs Switcher */}
-                <div className="px-4 py-1.5 border-b border-[var(--b1)] bg-[var(--s0)] flex items-center gap-1 shrink-0 text-xs">
-                  {[
-                    { id: 'timeline' as const, label: 'Timeline as Code', icon: Layers },
-                    { id: 'remotion' as const, label: 'Remotion TSX', icon: Code2 },
-                    { id: 'style_dna' as const, label: 'Style DNA', icon: Dna },
-                    { id: 'worklogs' as const, label: 'Sessão', icon: FileText },
-                    { id: 'terminal' as const, label: 'Terminal', icon: Terminal },
-                  ].map((tab) => {
-                    const isActive = rightInspectorTab === tab.id;
-                    const Icon = tab.icon;
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() => setRightInspectorTab(tab.id)}
-                        className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs transition-all btn-tactile ${
-                          isActive
-                            ? 'bg-[var(--acc-soft)] text-[var(--acc-text)] font-medium border border-[var(--acc-border)]'
-                            : 'text-[var(--t2)] hover:text-[var(--t1)] hover:bg-[var(--s2)] border border-transparent'
-                        }`}
-                      >
-                        <Icon className="w-3 h-3" />
-                        <span>{tab.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Tab Content Display */}
-                <div className="flex-1 overflow-hidden">
-                  {rightInspectorTab === 'timeline' && (
-                    <TimelineCodeView
-                      clips={timelineClips}
-                      currentTime={currentTimeSec}
-                      onSeek={seekTo}
-                      isPlaying={isPlaying}
-                      onTogglePlay={togglePlay}
-                      onUpdateClip={(updated) => {
-                        setTimelineClips((prev) =>
-                          prev.map((c) => (c.id === updated.id ? updated : c))
-                        );
-                      }}
-                      onAddClip={(newClip) => {
-                        setTimelineClips((prev) => [...prev, newClip]);
-                      }}
-                      onDeleteClip={(clipId) => {
-                        setTimelineClips((prev) => prev.filter((c) => c.id !== clipId));
-                      }}
-                    />
-                  )}
-
-                  {rightInspectorTab === 'remotion' && (
-                    <RemotionCodeStudio
-                      externalCode={remotionCode}
-                      sessionProductions={remotionProductions}
-                      onSessionProduction={({ code, prompt }) =>
-                        registerRemotionProduction({
-                          id: `prod_${Date.now().toString(36)}_sp${remotionProductions.length}`,
-                          code,
-                          origin: 'studio-prompt',
-                          prompt,
-                          at: Date.now(),
-                        })
-                      }
-                      onInsertToTimeline={insertRemotionToTimeline}
-                      onGenerateCode={async (prompt) =>
-                        runSubAgentOnce(
-                          'motion_graphics_coder',
-                          `Gere um componente Remotion TSX para: ${prompt}. Retorne APENAS o código TSX completo (export function + export default), sem explicações.`,
-                          ''
-                        )
-                      }
-                    />
-                  )}
-
-                  {rightInspectorTab === 'style_dna' && (
-                    <StyleDnaPanel
-                      onApplyStyle={(style) => {
-                        console.log('Applied Style DNA:', style);
-                      }}
-                    />
-                  )}
-
-                  {rightInspectorTab === 'worklogs' && <SessionWorklogViewer onRollback={handleSnapshotRestore} />}
-
-                  {rightInspectorTab === 'terminal' && (
-                    <TerminalConsole externalLines={terminalLines} sessionKey={projectData.projectName} />
-                  )}
-                </div>
-              </div>
-            </div>
           </div>
+
+          {/* [t45/C4] BANDA DE TIMELINE FULL-WIDTH no rodapé do harness — padrão
+              CapCut/DaVinci. A MESMA TimelineCodeView da t43/t46 com os MESMOS
+              handlers: seleção/mover/trim/faixa/delete/nudge (clamp por categoria)
+              vivem DENTRO do componente — herda, não reescreve. O scrub de agulha
+              livre e o pxPerSec ao vivo seguem intocados (must-not-change §3). */}
+          <div className="h-[264px] shrink-0 border-t border-[var(--b1)] bg-[var(--s0)] overflow-hidden">
+            <TimelineCodeView
+              clips={timelineClips}
+              currentTime={currentTimeSec}
+              onSeek={seekTo}
+              isPlaying={isPlaying}
+              onTogglePlay={togglePlay}
+              onUpdateClip={(updated) => {
+                setTimelineClips((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+              }}
+              onAddClip={(newClip) => setTimelineClips((prev) => [...prev, newClip])}
+              onDeleteClip={(clipId) => {
+                setTimelineClips((prev) => prev.filter((c) => c.id !== clipId));
+              }}
+            />
+          </div>
+        </div>
 
         {/* Biblioteca de Mídia do projeto (persistente) */}
         <div className={activeView === 'media' ? 'h-full bg-[var(--s0)]' : 'hidden'}>
