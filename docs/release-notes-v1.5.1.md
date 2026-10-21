@@ -26,7 +26,8 @@ pareamento ativar (sem 401 no primeiro poll, com rollback honesto e mensagens qu
 **relay da casa** (`ponte-galaxycut.vercel.app`, fork público `lucasgabrieldevgg/ponte-local`) virou
 o **endpoint default** — em produção e persistente (RTDB, sobrevive a redeploy). A skill ganhou a
 fonte viva (o repo do fork) e o crédito atualizado: adaptado do **ponte-local de MicaelSanPedro (MIT)**,
-repo atual de **micsxnn** — LICENSE íntegra dentro do app.
+repo atual de **micsxnn** — crédito e URLs (original + fork) no app e na skill; o arquivo físico de
+LICENSE fica fora do asar nesta família de builds (dívida menor declarada — igual à família v1.5.0).
 
 ### 1.2 O feedback real do Luke virou conserto (t43)
 
@@ -144,7 +145,7 @@ buildou assina como verificação interna; o teste de verdade é o §2 (J12).
 | G7 | Provas na árvore **+ superfície no BINÁRIO** | **Dois números, duas verdades**: (a) suite de provas re-executada na árvore do build (asserções, zero falhas) + `tsc --noEmit` exit 0 + `next build` exit 0; (b) gates de **conteúdo extraído do www/asar** — o que o gate confere é o que está DENTRO do binário (superfície embarcada), não o que o fonte monta | pipeline + extração do AppImage (re-executável) |
 | G8 | Versionamento consistente | `changelog.json` 1.5.1 → `sync-version.mjs` → `desktop/package.json` 1.5.1 → AppImage nomeado 1.5.1 → `latest-linux.yml` 1.5.1 → `www/version.json` 1.5.1 | pipeline + pós-publish |
 | G9 | Sem regressão de edição/export | Fluxo clássico intacto; export longo não morto pelo watchdog; export manual pelo fluxo do agente (pergunta manual×auto, pasta real) | T7 + código (t33/t29) |
-| G10 | Ponte embarcada honesta | Artefato `ponte/` + wire main-side DENTRO do asar (estrutural, dormant — declarado); skill autocontida; token nunca logado; crédito MicaelSanPedro/URL micsxnn + LICENSE MIT; **e nesta build: copy fricção-zero + relay da casa default + /pair antes de ativar** (t40/t41) | inspeção do asar + T2/T3 |
+| G10 | Ponte embarcada honesta | Artefato `ponte/` + wire main-side DENTRO do asar (estrutural, dormant — declarado); skill autocontida; token nunca logado; crédito MicaelSanPedro + URL nova micsxnn no app e na skill (LICENSE física fora do asar — dívida declarada); **e nesta build: copy fricção-zero + relay da casa default + /pair antes de ativar** (t40/t41) | inspeção do asar + T2/T3 |
 
 ---
 
@@ -153,8 +154,9 @@ buildou assina como verificação interna; o teste de verdade é o §2 (J12).
 1. **Cadeia encadeada (1 comando)**: `npm run build:desktop` = sync-version 1.5.1 → `next build`
    (typecheck bloqueante) → `sync-www` fail-loud → `build-ponte-main.mjs` (falha ALTO sem o artefato
    da ponte) → electron-builder → `GalaxyCut-AI-1.5.1.AppImage`.
-2. **Base**: `agZ/fase-1` @ `ca81313` + branch `ag1/v151-release` (4 commits lineares: C1a entrada
-   1.5.0 re-aplicada · C1b emenda §1.1/§1.6 · C2 passo da ponte · C3 entrada 1.5.1 + este doc).
+2. **Base**: `agZ/fase-1` @ `ca81313` + branch `ag1/v151-release` (5 commits lineares: C1a entrada
+   1.5.0 re-aplicada · C1b emenda §1.1/§1.6 · C2 passo da ponte · C3 entrada 1.5.1 + este doc ·
+   C4 retificação §1.3/LICENSE — dívida menor declarada).
    Suite completo re-executado na árvore do build ANTES de empacotar; o sha256 novo é o que vale.
 3. Publicar release **v1.5.1** no repo `galaxycut-ai-releases` com §1/§2 deste doc como corpo;
    assets `GalaxyCut-AI-1.5.1.AppImage` + `latest-linux.yml` (formato das v1.4.1–v1.5.0).
@@ -194,4 +196,6 @@ vindo do 1.4.4 vê a 1.5.0 E a 1.5.1 (histórico cumulativo verdadeiro, sem salt
   pós-v1.5.1, não bloqueia binário.
 - **Música de fundo/ducking no motor** (pedido do Luke no teste): frente candidata, sem designado.
 - Menores: `chatSimple` dormente (decisão líder t31-B), wizard com provider Ponte (1 linha,
-  território wizard), padronização `exit(1)`→`exitCode=1` nas 17 provas antigas (L4).
+  território wizard), padronização `exit(1)`→`exitCode=1` nas 17 provas antigas (L4),
+  **LICENSE física do ponte-local fora do asar** (crédito e URLs estão; o arquivo não — embarcar é
+  território do `files[]` do electron-builder, decisão líder/A2).

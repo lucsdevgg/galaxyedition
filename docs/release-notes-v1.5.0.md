@@ -60,8 +60,10 @@ gates, mesmo plano, mesma reversão — **dois cérebros, uma superfície**. A s
 dentro do bloco colável (autocontida), o trânsito é declarado por extenso (**JSON de metadados;
 mídia nunca**), o pareamento é **revogável a qualquer momento** (desemparelhar em 2 cliques) e
 toda ação externa é **auditada em dobro** (linha de auditoria + decision no worklog — visível na
-aba Memória). Crédito: adaptado do projeto ponte-local de MicaelSanPedro (MIT), com LICENSE
-íntegra dentro do app. O transporte pelo processo main do desktop está **embarcado e estrutural**
+aba Memória). Crédito: adaptado do projeto ponte-local de **MicaelSanPedro (MIT)**, repo atual de
+micsxnn — o crédito e as URLs (original + fork público `lucasgabrieldevgg/ponte-local`) viajam no
+app e na skill; o arquivo físico de LICENSE fica fora do asar nesta família de builds (dívida menor
+registrada, retificada na v1.5.1 — a frase original prometia "LICENSE íntegra dentro do app"). O transporte pelo processo main do desktop está **embarcado e estrutural**
 nesta build (wire + artefato dentro do binário), com o loop vivo hoje no renderer — a ativação
 plena do lado main é o primeiro item pós-release (C5), registrada sem promessa muda.
 
