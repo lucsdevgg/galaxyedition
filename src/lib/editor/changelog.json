@@ -1,6 +1,34 @@
 {
-  "version": "1.5.0",
+  "version": "1.5.1",
   "entries": [
+    {
+      "version": "1.5.1",
+      "date": "2026-10-21",
+      "items": [
+        "PAIRING THAT ACTUALLY WORKS: the Copy button now really copies in the packaged app (Electron file:// was silently killing it — three fallback layers, always with visible feedback), the relay registration happens BEFORE pairing activates (no more 401 on first poll), and the house relay is now the default endpoint in production — pair with the web AI you already use in one paste",
+        "MOTION GRAPHICS REALLY RENDER IN THE EXPORTED VIDEO: code clips (glitch pop, spring scale, neon pulse) are now drawn as pure deterministic canvas functions — the preview overlay and the export use the SAME drawing function, and the playhead became a free needle you can scrub continuously",
+        "THE AI KNOWS WHAT ITS TOOLS RETURNED: a protocol bug was throwing away tool results (Gemini matched responses by the wrong name; Ollama flattened the turn) — results now reach the model again, so it stops acting as if nothing happened",
+        "WORD-SYNCED CAPTIONS WITH REAL WHISPER: the caption tool now uses the editor's actual word-level transcription (return_timestamps:'word') instead of fake silence-block heuristics; local models gained a full lifecycle (download now / clear cache, real status measured by the actual key)",
+        "STOCK MEDIA ON A SILVER PLATTER, WITH RIGHTS LABELS: the AI can now search real stock libraries (Wikimedia Commons, Openverse, Internet Archive, Pexels/Pixabay with keys) and download the chosen file straight into the library — creator and license travel from search to clip name to the turn context, so the AI knows what is CC0, CC-BY or Pexels when it cuts",
+        "HONEST PREVIEW & EXPORT DESCRIPTIONS: the release notes now describe the surface actually shipped inside the binary — video-clip effects apply at export time, the manual export flows through the agent's end-of-turn question with a real destination folder"
+      ],
+      "items_pt": [
+        "PAREAMENTO QUE FUNCIONA DE VERDADE: o botão Copiar agora copia mesmo no app empacotado (o file:// do Electron o matava em silêncio — 3 camadas de fallback, sempre com feedback visível), o registro no relay acontece ANTES de o pareamento ativar (sem 401 no primeiro poll) e o relay da casa virou o endpoint default em produção — emparelhe com a IA web que você já usa numa colada só",
+        "MOTION GRAPHICS SAEM DE VERDADE NO VÍDEO EXPORTADO: clipes de código (glitch pop, spring scale, neon pulse) viraram funções canvas puras e determinísticas — o overlay da preview e o export usam a MESMA função de desenho, e a agulha do playhead virou livre, com scrub contínuo de verdade",
+        "A IA SABE O QUE SUAS TOOLS RETORNARAM: um bug de protocolo jogava fora o resultado das ferramentas (Gemini casava a resposta pelo nome errado; Ollama achatava o turno) — o resultado agora volta a chegar no modelo, que para de agir como se nada tivesse acontecido",
+        "LEGENDAS WORD-SYNC COM WHISPER DE VERDADE: a tool de legendas usa a transcrição word-level real do editor (return_timestamps:'word') em vez de heurística falsa de blocos de silêncio; os modelos locais ganharam ciclo de vida completo (baixar agora / limpar cache, estado real medido pela chave real)",
+        "STOCK DE BANDEJA COM ETIQUETA DE DIREITOS: a IA busca em bibliotecas reais (Wikimedia Commons, Openverse, Internet Archive, Pexels/Pixabay com chaves) e baixa o arquivo escolhido direto pra biblioteca — criador e licença viajam da busca pro nome do clipe e pro contexto do turno, então a IA sabe o que é CC0, CC-BY ou Pexels quando corta",
+        "PREVIEW E EXPORT DESCRITOS COM HONESTIDADE: as notas de release agora descrevem a superfície de fato embarcada no binário — efeitos em clipes de vídeo aplicam no export, e o export manual flui pela pergunta de fim de turno do agente com pasta de destino real"
+      ],
+      "items_es": [
+        "EMPAREJAMIENTO QUE FUNCIONA DE VERDAD: el botón Copiar ahora copia de verdad en la app empaquetada (el file:// del Electron lo mataba en silencio — 3 capas de fallback, siempre con feedback visible), el registro en el relay ocurre ANTES de que el emparejamiento se active (sin 401 en el primer poll) y el relay de la casa pasó a ser el endpoint por defecto en producción — empareja con la IA web que ya usas en un solo pegado",
+        "MOTION GRAPHICS SALEN DE VERDAD EN EL VÍDEO EXPORTADO: los clips de código (glitch pop, spring scale, neon pulse) se volvieron funciones canvas puras y deterministas — el overlay de la vista previa y la exportación usan la MISMA función de dibujo, y la aguja del playhead se volvió libre, con scrub continuo de verdad",
+        "LA IA SABE LO QUE SUS TOOLS DEVOLVIERON: un bug de protocolo tiraba el resultado de las herramientas (Gemini casaba la respuesta por el nombre equivocado; Ollama aplanaba el turno) — el resultado ahora vuelve a llegar al modelo, que deja de actuar como si nada hubiera pasado",
+        "SUBTÍTULOS WORD-SYNC CON WHISPER DE VERDAD: la tool de subtítulos usa la transcripción word-level real del editor (return_timestamps:'word') en vez de heurística falsa de bloques de silencio; los modelos locales ganaron ciclo de vida completo (descargar ahora / limpiar caché, estado real medido por la llave real)",
+        "STOCK EN BANDEJA CON ETIQUETA DE DERECHOS: la IA busca en bibliotecas reales (Wikimedia Commons, Openverse, Internet Archive, Pexels/Pixabay con llaves) y descarga el archivo elegido directo a la biblioteca — creador y licencia viajan de la búsqueda al nombre del clip y al contexto del turno, así la IA sabe qué es CC0, CC-BY o Pexels cuando corta",
+        "VISTA PREVIA Y EXPORTACIÓN DESCRITAS CON HONESTIDAD: las notas de release ahora describen la superficie de verdad embarcada en el binario — los efectos en clips de vídeo aplican al exportar, y la exportación manual fluye por la pregunta de fin de turno del agente con carpeta de destino real"
+      ]
+    },
     {
       "version": "1.5.0",
       "date": "2026-10-21",
