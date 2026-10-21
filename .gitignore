@@ -60,6 +60,7 @@ next-env.d.ts
 !/scripts/verify-ponte-host.mjs
 !/scripts/verify-ponte-seed.mjs
 !/scripts/verify-t43-motion.mjs
+!/scripts/verify-t46-hotfix.mjs
 !/scripts/verify-t43-experiencia.mjs
 !/scripts/verify-t36-stock-ia.mjs
 !/scripts/build-ponte-main.mjs

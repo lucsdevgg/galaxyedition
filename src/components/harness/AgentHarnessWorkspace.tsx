@@ -22,6 +22,13 @@ import { syncHarnessToEditorState, type SyncResult } from '@/lib/editor/harnessE
 // [t43] motion graphics na PREVIEW: mesma função pura do export (codeLayer) —
 // o que você vê no stage é o que sai no vídeo (fim da prévia ilustrativa mentirosa).
 import { drawCodeLayer, parseCodeLayerSpec, type CodeLayerSpec } from '@/lib/editor/codeLayer';
+// [t46] legendas na PRÉVIA: o MESMO caminho do export (drawCaptionFrame do
+// render.ts + toEditorCaptionClip da ponte) — a dor de campo "as legendas que
+// ele colocou não aparecem no vídeo" morre aqui: prévia e export desenham
+// pela MESMA função, uma verdade só. Idem imagens de b-roll em V2.
+import { drawCaptionFrame } from '@/lib/editor/render';
+import { toEditorCaptionClip, type HarnessClip } from '@/lib/editor/harnessExportBridge';
+import type { Clip } from '@/lib/editor/types';
 // [t25/F] wire do botão honesto-morto da Memória: o "Restaurar" da aba
 // timeline_snapshots/ acorda com restauro REAL + falha honesta (J6 "Onde ver").
 import { worklogManager } from '@/lib/agent/worklogManager';
@@ -120,6 +127,12 @@ export function AgentHarnessWorkspace({
   const rafRef = useRef<number>(0);
   // [t43] canvas overlay da preview: desenha os clipes de código no tempo corrente
   const overlayRef = useRef<HTMLCanvasElement | null>(null);
+  // [t46] mini-prévia da aba Timeline: compõe vídeo + imagens + código + legendas
+  // num canvas único (o <video> principal fica montado no stage escondido —
+  // drawImage funciona com display:none, desde que readyState ≥ 2).
+  const miniRef = useRef<HTMLCanvasElement | null>(null);
+  // [t46] cache de <img> pros b-rolls de imagem (objectUrl → HTMLImageElement)
+  const imgCacheRef = useRef(new Map<string, HTMLImageElement>());
 
   // Biblioteca de mídia do projeto (aba Mídia) — não some mais após a criação
   const [mediaItems, setMediaItems] = useState<MediaItem[]>(projectData.mediaFiles || []);
@@ -148,7 +161,73 @@ export function AgentHarnessWorkspace({
     [timelineClips]
   );
 
-  // [t43] PREVIEW DOS MOTION GRAPHICS — desenha os clipes de código ativos no
+  // [t46] A CAMADA DE COMPOSIÇÃO DA PRÉVIA — desenha no ctx (já no espaço do
+  // canvas): b-roll de IMAGEM por faixa (V1 fundo, V2 sobreposição), motion
+  // graphics (codeLayer) e LEGENDAS (drawCaptionFrame = o caminho exato do
+  // export). Espelha a ordem do drawFrame: V1 → V2 → texto POR CIMA. A mesma
+  // função serve o overlay do stage principal e a mini-prévia da aba Timeline.
+  const drawPreviewLayers = useCallback(
+    (ctx: CanvasRenderingContext2D, w: number, h: number, t: number) => {
+      // 1) b-roll de imagem por faixa de vídeo (primeiro clipe ativo da faixa,
+      // mesma regra do drawFrame) — V1 primeiro (fundo), V2 por cima
+      for (const trackIdx of [0, 1]) {
+        const img = timelineClips.find(
+          (c) =>
+            c.trackIndex === trackIdx &&
+            c.mediaUrl &&
+            (c.mediaKind === 'image' || /\.(png|jpe?g|webp|gif|avif|bmp)(\?|$)/i.test(c.mediaUrl)) &&
+            t >= c.startSec &&
+            t < c.startSec + c.durationSec,
+        );
+        if (!img) continue;
+        let cached = imgCacheRef.current.get(img.mediaUrl!);
+        if (!cached) {
+          cached = new Image();
+          cached.src = img.mediaUrl!;
+          imgCacheRef.current.set(img.mediaUrl!, cached);
+        }
+        if (!cached.complete || cached.naturalWidth === 0) continue; // ainda carregando — próximo tick desenha
+        // cover-fit: b-roll ocupa o frame inteiro (é O visual daquele trecho)
+        const scale = Math.max(w / cached.naturalWidth, h / cached.naturalHeight);
+        const dw = cached.naturalWidth * scale;
+        const dh = cached.naturalHeight * scale;
+        ctx.drawImage(cached, (w - dw) / 2, (h - dh) / 2, dw, dh);
+      }
+      // 2) motion graphics — mesma drawCodeLayer do export (primeiro ativo por faixa)
+      for (const trackIdx of [0, 1]) {
+        const c = timelineClips.find(
+          (cl) =>
+            cl.trackIndex === trackIdx &&
+            (cl.code || cl.tsxCode) &&
+            t >= cl.startSec &&
+            t < cl.startSec + cl.durationSec,
+        );
+        if (!c) continue;
+        const spec: CodeLayerSpec = c.code ?? parseCodeLayerSpec(undefined, c.tsxCode);
+        drawCodeLayer(ctx, w, h, spec, t - c.startSec, c.durationSec);
+      }
+      // 3) legendas — MESMO desenho do export (toEditorCaptionClip + drawCaptionFrame)
+      const captionClips = timelineClips.filter(
+        (c) => (c.isCaption === true || (!!c.text && !c.mediaUrl && !c.tsxCode)) && t >= c.startSec && t < c.startSec + c.durationSec,
+      );
+      if (captionClips.length > 0) {
+        const converted: Clip[] = captionClips.map((c) =>
+          toEditorCaptionClip({
+            ...c,
+            trackIndex: 2,
+            startSec: c.startSec,
+            durationSec: c.durationSec,
+          } as HarnessClip),
+        );
+        drawCaptionFrame(ctx, w, h, converted[0], t, converted);
+      }
+    },
+    [timelineClips],
+  );
+
+  // [t43] PREVIEW DOS MOTION GRAPHICS — desenha os clipes ativos no
+  // [t46] AGORA TAMBÉM LEGENDAS E IMAGENS (drawPreviewLayers) — o overlay
+  // deixa de ser só-código: o usuário VÊ a legenda que a IA criou.
   // tempo corrente com a MESMA drawCodeLayer do export (uma verdade só).
   // Redesenha a cada mudança de tempo/clipes: durante o play o currentTimeSec
   // já anda por rAF; pausado, o frame é estático (redesenho desnecessário).
@@ -166,14 +245,42 @@ export function AgentHarnessWorkspace({
     const ctx = cv.getContext('2d');
     if (!ctx) return;
     ctx.clearRect(0, 0, w, h);
-    const actives = timelineClips
-      .filter((c) => (c.code || c.tsxCode) && currentTimeSec >= c.startSec && currentTimeSec < c.startSec + c.durationSec)
-      .sort((a, b) => a.trackIndex - b.trackIndex); // V1 embaixo, V2 por cima (mesma ordem do drawFrame)
-    for (const c of actives) {
-      const spec: CodeLayerSpec = c.code ?? parseCodeLayerSpec(undefined, c.tsxCode);
-      drawCodeLayer(ctx, w, h, spec, currentTimeSec - c.startSec, c.durationSec);
+    drawPreviewLayers(ctx, w, h, currentTimeSec);
+  }, [timelineClips, currentTimeSec, drawPreviewLayers]);
+
+  // [t46] MINI-PRÉVIA da aba Timeline — "na aba timeline devia mostrar a
+  // prévia do vídeo em algum canto" (pedido de campo). Compõe TUDO num
+  // canvas: frame do <video> principal + imagens + código + legendas. O
+  // vídeo principal fica montado (as views alternam com 'hidden'), então o
+  // drawImage dele funciona mesmo com o stage fora de vista.
+  useEffect(() => {
+    const cv = miniRef.current;
+    if (!cv) return;
+    const w = cv.clientWidth || 1;
+    const h = cv.clientHeight || 1;
+    if (!w || !h) return;
+    if (cv.width !== w || cv.height !== h) {
+      cv.width = w;
+      cv.height = h;
     }
-  }, [timelineClips, currentTimeSec]);
+    const ctx = cv.getContext('2d');
+    if (!ctx) return;
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, w, h);
+    const v = videoRef.current;
+    // frame do vídeo (cover-fit) — só se tem dados decodificados
+    if (v && v.readyState >= 2 && v.videoWidth > 0) {
+      const scale = Math.max(w / v.videoWidth, h / v.videoHeight);
+      const dw = v.videoWidth * scale;
+      const dh = v.videoHeight * scale;
+      try {
+        ctx.drawImage(v, (w - dw) / 2, (h - dh) / 2, dw, dh);
+      } catch {
+        /* frame não disponível neste instante — fundo preto honesto */
+      }
+    }
+    drawPreviewLayers(ctx, w, h, currentTimeSec);
+  }, [timelineClips, currentTimeSec, drawPreviewLayers, activeView]);
 
   // [t32] A PONTE: sincroniza mídia+timeline do harness no motor de export.
   // Chamada em TODA abertura do Hub — tool do agente e botão do usuário, uma
@@ -617,6 +724,9 @@ export function AgentHarnessWorkspace({
                       onAddClip={(newClip) => {
                         setTimelineClips((prev) => [...prev, newClip]);
                       }}
+                      onDeleteClip={(clipId) => {
+                        setTimelineClips((prev) => prev.filter((c) => c.id !== clipId));
+                      }}
                     />
                   )}
 
@@ -676,7 +786,12 @@ export function AgentHarnessWorkspace({
         </div>
 
         {/* Dedicated Full Views (persistentes — mesmo motivo do chat) */}
-        <div className={activeView === 'timeline' ? 'h-full bg-[var(--s0)]' : 'hidden'}>
+        {/* [t46] View Timeline de tela cheia AGORA com PRÉVIA no canto — o
+            pedido de campo: "na aba superior timeline devia mostrar a prévia
+            do vídeo em algum canto". Canvas único que compõe frame do vídeo
+            + b-roll de imagem + motion graphics + legendas (drawPreviewLayers). */}
+        <div className={activeView === 'timeline' ? 'h-full bg-[var(--s0)] flex' : 'hidden'}>
+          <div className="flex-1 min-w-0">
             <TimelineCodeView
               clips={timelineClips}
               currentTime={currentTimeSec}
@@ -687,7 +802,46 @@ export function AgentHarnessWorkspace({
                 setTimelineClips((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
               }}
               onAddClip={(newClip) => setTimelineClips((prev) => [...prev, newClip])}
+              onDeleteClip={(clipId) => {
+                setTimelineClips((prev) => prev.filter((c) => c.id !== clipId));
+              }}
             />
+          </div>
+          <aside className="w-64 shrink-0 border-l border-[var(--b1)] bg-[var(--s1)] flex flex-col gap-3 p-3 overflow-y-auto timeline-scroll">
+            <div className="flex items-center gap-1.5 text-xs">
+              <Film className="w-3.5 h-3.5 text-[var(--t2)]" />
+              <span className="text-[12px] font-medium text-[var(--t1)]">Prévia</span>
+              <span className="ml-auto font-mono text-[10px] text-[var(--t3)] tabular-nums">
+                {formatTimecode(currentTimeSec)} / {formatTimecode(totalDurationSec)}
+              </span>
+            </div>
+            <div
+              style={{
+                aspectRatio:
+                  aspectRatio === '16:9' ? '16 / 9'
+                  : aspectRatio === '9:16' ? '9 / 16'
+                  : aspectRatio === '1:1' ? '1 / 1'
+                  : aspectRatio === '4:5' ? '4 / 5'
+                  : '21 / 9',
+              }}
+              className="w-full rounded-xl border border-[var(--b2)] bg-black overflow-hidden relative"
+            >
+              <canvas ref={miniRef} className="absolute inset-0 w-full h-full" />
+            </div>
+            <div className="flex items-center justify-center">
+              <button
+                type="button"
+                onClick={togglePlay}
+                className="w-8 h-8 rounded-full bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] text-white flex items-center justify-center transition-colors btn-tactile"
+                title="Reproduzir / Pausar (Espaço)"
+              >
+                {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
+              </button>
+            </div>
+            <p className="text-[10px] text-[var(--t3)] leading-relaxed">
+              Composição ao vivo: vídeo, imagens, motion graphics e legendas — a mesma pilha do export.
+            </p>
+          </aside>
         </div>
 
         <div className={activeView === 'remotion' ? 'h-full bg-[var(--s0)]' : 'hidden'}>
