@@ -63,7 +63,14 @@ try {
   console.log(`[t29-verify] lib pura compilada em ${tmp} (${Date.now() - t0} ms)`);
 
   const req = createRequire(import.meta.url);
-  const lib = req(path.join(tmp, 'exportPresetMap.js'));
+  // t39 (A2): render.ts passou a importar ../agent/visualTools (applyLutToRgba) — a cadeia
+  // de imports ultrapassa src/lib/editor e o rootDir comum inferido sobe para src/lib,
+  // deslocando o emitido para {tmp}/editor/exportPresetMap.js. Procuramos onde o tsc
+  // REALMENTE emitiu em vez de presumir a raiz (a prova continua executando a lib real).
+  const outPath = [path.join(tmp, 'exportPresetMap.js'), path.join(tmp, 'editor', 'exportPresetMap.js')]
+    .find((p) => fs.existsSync(p));
+  if (!outPath) throw new Error(`[t29-verify] exportPresetMap.js não foi emitido em ${tmp} (nem raiz nem editor/)`);
+  const lib = req(outPath);
 
   const {
     mapExportPreset,
