@@ -1,6 +1,37 @@
 {
-  "version": "1.5.1",
+  "version": "1.5.2",
   "entries": [
+    {
+      "version": "1.5.2",
+      "date": "2026-10-21",
+      "items": [
+        "THE MODEL HUB CRASH IS DEAD: opening “Modelos & APIs” in v1.5.1 tripped a React hooks violation (the local-models auto-probe ran after the modal's early return), trapping the app in a “Recuperação de Sessão” crash loop — on the home screen AND inside projects. The hook now mounts before the early return; the hub just opens",
+        "EXPORT Z-ORDER FIXED: the bridge emitted tracks bottom-up while the renderer composes top-down, so everything on V2 (motion graphics, b-roll) rendered UNDER the base video — invisible in the exported file even when the preview looked right. The bridge now speaks the store's convention (text first, video and audio descending): overlays actually overlay",
+        "CAPTIONS NOW SHOW IN THE PREVIEW: the harness overlay only drew code clips, so AI-generated captions were invisible on the stage (the export drew them, the preview didn't). Captions and image b-roll now go through the exact same drawing path as the export — preview≡export by construction",
+        "A TIMELINE YOU CAN ACTUALLY EDIT: clip selection, drag with 50 ms snap, edge-trim handles, track change with category clamping (captions can't land on video lanes), delete (Del/Backspace/button) and arrow-key nudge (Shift = 1 s) — the continuous scrub stays intact. The timeline stops being a showcase and becomes an instrument",
+        "MINI-PREVIEW IN THE TIMELINE TAB: a live canvas composites the main video, images, motion graphics and captions in the corner of the Timeline tab — you finally see what you're cutting while you arrange it",
+        "CAPTION POSITION, THE LITERAL ASK (“legendas secas acima da cabeça do personagem”): subtitle_apply_preset accepts position — 'top' (upper third, ideal for 9:16 Shorts with a centered face), 'center', 'bottom', or a top-fraction string like '0.18' — with per-clip posLock, carried through the bridge, and documented in the tool schema so the AI discovers the capability on its own",
+        "PAIRING POLISH: the /pair call in the connection flow now fails in 10 seconds with an honest message (“didn't answer in 10s — looks down”) instead of hanging 1–2 minutes on a dead relay, and the production relay now reports its skipped backlog so the web AI can resend what matters"
+      ],
+      "items_pt": [
+        "O CRASH DO HUB DE MODELOS MORREU: abrir “Modelos & APIs” no v1.5.1 derrubava o app numa violação de hooks do React (a auto-sondagem de modelos locais rodava depois do early-return do modal) e prendia tudo num loop de “Recuperação de Sessão” — na home E dentro do projeto. O hook agora monta antes do early-return; o hub simplesmente abre",
+        "Z-ORDER DO EXPORT CONSERTADO: a ponte emitia as faixas de baixo pra cima enquanto o renderizador compõe de cima pra baixo — tudo na V2 (motion graphics, b-roll) saía POR BAIXO do vídeo base no arquivo exportado (invisível, embora a prévia parecesse certa). A ponte agora fala a convenção do store (texto primeiro, vídeo e áudio descendentes): overlay desenha POR CIMA de verdade",
+        "LEGENDAS APARECEM NA PRÉVIA: o overlay do harness só desenhava clipes de código — as legendas criadas pela IA ficavam invisíveis no stage (o export desenhava, a prévia não). Legendas e b-roll de imagem agora passam pelo MESMO caminho de desenho do export — preview≡export por construção",
+        "UMA TIMELINE QUE SE EDITA DE VERDADE: seleção de clipe, arrasto com snap de 50 ms, trim pelas alças das bordas, troca de faixa com clamp por categoria (legenda não vai pra faixa de vídeo), delete (Del/Backspace/botão) e nudge pelas setas (Shift = 1 s) — o scrub contínuo segue intacto. A timeline deixa de ser vitrine e vira instrumento",
+        "MINI-PRÉVIA na aba Timeline: um canvas vivo compõe o vídeo principal + imagens + motion graphics + legendas no canto da aba Timeline — você finalmente vê o que está cortando enquanto organiza",
+        "POSIÇÃO DAS LEGENDAS, O PEDIDO LITERAL (“legendas secas acima da cabeça do personagem”): subtitle_apply_preset aceita position — 'top'/'acima' (terço superior, ideal pra Shorts 9:16 com rosto no centro), 'center', 'bottom' ou fração do topo como string (ex.: '0.18') — com posLock por clipe, carry na ponte e schema documentado: a IA descobre a capability sozinha",
+        "POLIMENTO DO PAREAMENTO: o /pair do fluxo de conexão agora falha em 10 segundos com mensagem honesta (“não respondeu em 10s — parece fora do ar”) em vez de pendurar 1–2 minutos num relay morto; e o relay de produção agora confessa o backlog descartado (skipped) pra IA web reenviar o que importa"
+      ],
+      "items_es": [
+        "EL CRASH DEL HUB DE MODELOS MURIÓ: abrir “Modelos & APIs” en v1.5.1 tiraba la app con una violación de hooks de React (la auto-sonda de modelos locales corría después del early-return del modal) y la atrapaba en un bucle de “Recuperación de Sesión” — en el home Y dentro del proyecto. El hook ahora se monta antes del early-return; el hub simplemente abre",
+        "Z-ORDER DEL EXPORT ARREGLADO: el puente emitía las pistas de abajo hacia arriba mientras el renderizador compone de arriba hacia abajo — todo en V2 (motion graphics, b-roll) salía POR DEBAJO del vídeo base en el archivo exportado (invisible, aunque la previa parecía correcta). El puente ahora habla la convención del store (texto primero, vídeo y audio descendentes): el overlay dibuja ENCIMA de verdad",
+        "LOS SUBTÍTULOS APARECEN EN LA VISTA PREVIA: el overlay del harness solo dibujaba clips de código — los subtítulos creados por la IA quedaban invisibles en el escenario (el export los dibujaba, la previa no). Subtítulos y b-roll de imagen ahora pasan por el MISMO camino de dibujo del export — preview≡export por construcción",
+        "UNA TIMELINE QUE SE EDITA DE VERDAD: selección de clip, arrastre con snap de 50 ms, recorte por las asas de los bordes, cambio de pista con clamp por categoría (un subtítulo no cae en pista de vídeo), delete (Supr/Backspace/botón) y nudge con flechas (Shift = 1 s) — el scrub continuo sigue intacto. La timeline deja de ser escaparate y se vuelve instrumento",
+        "MINI-PREVIA en la pestaña Timeline: un canvas vivo compone el vídeo principal + imágenes + motion graphics + subtítulos en la esquina de la pestaña Timeline — por fin ves lo que estás cortando mientras lo organizas",
+        "POSICIÓN DE LOS SUBTÍTULOS, EL PEDIDO LITERAL (“subtítulos secos arriba de la cabeza del personaje”): subtitle_apply_preset acepta position — 'top' (tercio superior, ideal para Shorts 9:16 con rostro centrado), 'center', 'bottom' o fracción del tope como string (ej.: '0.18') — con posLock por clip, carry en el puente y schema documentado: la IA descubre la capability sola",
+        "PULIDO DEL PAREO: el /pair del flujo de conexión ahora falla en 10 segundos con mensaje honesto (“no respondió en 10s — parece caído”) en vez de colgar 1–2 minutos en un relay muerto; y el relay de producción ahora confiesa el backlog descartado (skipped) para que la IA web reenvíe lo que importa"
+      ]
+    },
     {
       "version": "1.5.1",
       "date": "2026-10-21",
