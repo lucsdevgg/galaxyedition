@@ -4,6 +4,8 @@ import React, { useState, useRef, useCallback, useMemo, useEffect } from 'react'
 import { HarnessTopNav } from './HarnessTopNav';
 import { AgentCommandCenter } from './AgentCommandCenter';
 import { TimelineCodeView, TimelineClipItem } from './TimelineCodeView';
+import { WorkspaceRail, WORKSPACE_VIEWS } from './WorkspaceRail';
+import type { WorkspaceView } from './WorkspaceRail';
 import { SessionWorklogViewer } from './SessionWorklogViewer';
 import { TerminalConsole } from './TerminalConsole';
 import { MediaLibraryPanel, MediaItem } from './MediaLibraryPanel';
@@ -62,7 +64,7 @@ export function AgentHarnessWorkspace({
   onReturnToLauncher,
   onOpenModelSettings,
 }: AgentHarnessWorkspaceProps) {
-  const [activeView, setActiveView] = useState<'harness' | 'media' | 'timeline' | 'remotion' | 'style_dna' | 'terminal' | 'worklogs'>('harness');
+  const [activeView, setActiveView] = useState<WorkspaceView>('harness');
   const [rightInspectorTab, setRightInspectorTab] = useState<'timeline' | 'remotion' | 'style_dna' | 'worklogs' | 'terminal'>('timeline');
   const [agentStatus, setAgentStatus] = useState<'idle' | 'thinking' | 'executing' | 'paused'>('idle');
   const [agentConfig, setAgentConfig] = useState(subAgentRouter.getConfig());
@@ -473,6 +475,22 @@ export function AgentHarnessWorkspace({
     return () => window.removeEventListener('keydown', onKey);
   }, [togglePlay]);
 
+  // [t45/C3] atalhos de vista ⌘/Ctrl+1..7 — WIRED de verdade (antes eram só
+  // rótulo no topnav). A ordem vem da MESMA tabela da rail (WORKSPACE_VIEWS).
+  // No desktop (Electron) não há competição; na web o preventDefault pede
+  // precedência ao browser quando possível (registro no spec §2/F3).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+      const n = Number.parseInt(e.key, 10);
+      if (!Number.isInteger(n) || n < 1 || n > WORKSPACE_VIEWS.length) return;
+      e.preventDefault();
+      setActiveView(WORKSPACE_VIEWS[n - 1]);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   // Contexto real de ferramentas para o agente diretor
   const toolContext: Omit<ToolExecutionContext, 'runSubAgent'> = useMemo(
     () => ({
@@ -509,19 +527,12 @@ export function AgentHarnessWorkspace({
 
   return (
     <div className="flex flex-col h-screen w-screen bg-[var(--s0)] text-[var(--t1)] font-sans select-none overflow-hidden">
-      {/* Top Navigation Bar with HUD & Updater status */}
+      {/* Top Navigation Bar with HUD & Updater status — [t45/C3] o seletor
+          de vistas MOROU pra rail esquerda; o topnav fica no design limpo
+          da t43: [marca/projeto · status · ⚙ · Exportar] */}
       <HarnessTopNav
         currentModel={agentConfig.mainDirector.modelName}
         provider={agentConfig.mainDirector.provider}
-        activeView={activeView}
-        onSelectView={(v) => {
-          if (v === 'style_dna') {
-            setRightInspectorTab('style_dna');
-            setActiveView('harness');
-          } else {
-            setActiveView(v);
-          }
-        }}
         onOpenModelHub={() => setIsModelHubOpen(true)}
         onOpenPonte={() => setIsPonteOpen(true)}
         onOpenExport={openExportWithBridge}
@@ -531,7 +542,10 @@ export function AgentHarnessWorkspace({
         onUpdateProjectName={setProjectName}
       />
 
-      {/* Main Workspace Body */}
+      {/* Main Workspace Body — [t45/C3] rail esquerda paga o próprio espaço
+          (w-12); o chat mantém a largura que tinha */}
+      <div className="flex flex-1 overflow-hidden">
+      <WorkspaceRail activeView={activeView} onSelectView={setActiveView} />
       <main className="flex-1 overflow-hidden relative bg-[var(--s0)]">
         {/* as views ficam SEMPRE montadas e alternam com 'hidden' — trocar de
             aba não perde mais a conversa do chat nem o estado das outras telas */}
@@ -872,10 +886,22 @@ export function AgentHarnessWorkspace({
             <SessionWorklogViewer onRollback={handleSnapshotRestore} />
         </div>
 
+        {/* [t45/C3] Style DNA deixa de ser caso especial de prop e vira VIEW de
+            verdade — mesma máquina das outras 6. O painel continua o MESMO
+            componente da t43 (StyleDnaPanel); só o endereço muda. */}
+        <div className={activeView === 'style_dna' ? 'h-full bg-[var(--s0)]' : 'hidden'}>
+            <StyleDnaPanel
+              onApplyStyle={(style) => {
+                console.log('Applied Style DNA:', style);
+              }}
+            />
+        </div>
+
         <div className={activeView === 'terminal' ? 'h-full bg-[var(--s0)]' : 'hidden'}>
             <TerminalConsole externalLines={terminalLines} sessionKey={projectData.projectName} />
         </div>
       </main>
+      </div>
 
       {/* Global Modals & Dialogs */}
       {/* [t30/C4] painel do Modo Ponte — funciona com e sem pareamento ativo */}
