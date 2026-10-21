@@ -22,6 +22,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { ponteStore, isValidRelayUrl, type PonteState } from '@/lib/agent/ponte/ponteStore';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
   PONTE_CONNECTED_WINDOW_MS,
   PONTE_MODE_LABEL,
@@ -179,13 +180,23 @@ export function PontePanelModal({ isOpen, onClose }: PontePanelModalProps) {
       : 'nenhum contato ainda';
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/25 flex items-center justify-center p-4 select-none">
-      <div className="w-full max-w-2xl bg-[var(--s0)] border border-[var(--b1)] rounded-2xl overflow-hidden shadow-[0_16px_50px_rgba(20,30,70,0.14)] flex flex-col text-[var(--t1)]">
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      {/* [t45/C5] Onda 1 shadcn: overlay manual → radix Dialog (portal, foco
+          preso, ESC e clique-fora de graça; d2: zero pacote novo) */}
+      <DialogContent
+        showCloseButton={false}
+        className="w-full max-w-2xl bg-[var(--s0)] border border-[var(--b1)] rounded-2xl overflow-hidden shadow-[0_16px_50px_rgba(20,30,70,0.14)] flex flex-col gap-0 p-0 text-[var(--t1)] select-none animate-in fade-in duration-200"
+      >
         {/* Header */}
-        <div className="px-6 py-4 border-b border-[var(--b1)] flex items-center justify-between">
+        <DialogHeader className="px-6 py-4 border-b border-[var(--b1)] flex flex-row items-center justify-between space-y-0">
           <div className="flex items-center gap-2.5">
             <Radio className="w-4 h-4 text-[var(--t2)]" />
-            <h3 className="text-[15px] font-semibold">Modo Ponte</h3>
+            <DialogTitle className="text-[15px] font-semibold">Modo Ponte</DialogTitle>
             <span className="text-xs text-[var(--t2)]">— conecte a IA que você já usa</span>
           </div>
           <button
@@ -195,7 +206,7 @@ export function PontePanelModal({ isOpen, onClose }: PontePanelModalProps) {
           >
             <X className="w-4 h-4" />
           </button>
-        </div>
+        </DialogHeader>
 
         <div className="p-6 space-y-5 overflow-y-auto max-h-[78vh] timeline-scroll">
           {/* Status strip (P3/P12): lastSeen REAL, janela de 15 s, zero animação */}
@@ -262,7 +273,7 @@ export function PontePanelModal({ isOpen, onClose }: PontePanelModalProps) {
                     setRelayInput(e.target.value);
                     setRelayError(null);
                   }}
-                  className="w-full px-3 py-2.5 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-sm text-[var(--t1)] outline-none focus:border-[#4d6bfe] focus:ring-2 focus:ring-[#4d6bfe]/15 transition-shadow placeholder:text-[var(--t3)] font-mono"
+                  className="w-full px-3 py-2.5 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-sm text-[var(--t1)] outline-none focus:border-[var(--gc-blue)] focus:ring-2 focus:ring-[var(--gc-blue)]/15 transition-shadow placeholder:text-[var(--t3)] font-mono"
                 />
                 {relayError !== null && <div className="text-xs text-[var(--err)]">{relayError}</div>}
                 <div className="p-3 rounded-lg bg-[var(--s1)] border border-[var(--b1)] space-y-1.5">
@@ -292,7 +303,7 @@ export function PontePanelModal({ isOpen, onClose }: PontePanelModalProps) {
                 type="button"
                 onClick={handleConnect}
                 disabled={pairing === 'reg'}
-                className="px-4 py-2.5 rounded-lg bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] disabled:opacity-60 text-white text-sm font-medium transition-colors flex items-center gap-2"
+                className="px-4 py-2.5 rounded-lg bg-[var(--gc-blue)] hover:bg-[var(--gc-blue-hover)] disabled:opacity-60 text-white text-sm font-medium transition-colors flex items-center gap-2"
               >
                 <Radio className="w-4 h-4" />
                 <span>{pairing === 'reg' ? 'Registrando no relay…' : 'Conectar e gerar o bloco'}</span>
@@ -352,7 +363,7 @@ export function PontePanelModal({ isOpen, onClose }: PontePanelModalProps) {
                       onClick={() => ponteStore.setMode(m.id)}
                       className={`p-2.5 rounded-lg border text-center transition-colors ${
                         st.pairing.mode === m.id
-                          ? 'bg-[var(--acc-soft)] border-[#4d6bfe] text-[var(--acc-text)]'
+                          ? 'bg-[var(--acc-soft)] border-[var(--gc-blue)] text-[var(--acc-text)]'
                           : 'bg-[var(--s0)] border-[var(--b1)] text-[var(--t1)] hover:border-[var(--acc-border)]'
                       }`}
                     >
@@ -445,7 +456,7 @@ export function PontePanelModal({ isOpen, onClose }: PontePanelModalProps) {
             Os comandos executam com o editor aberto — a ponte nunca degrada o app.
           </div>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

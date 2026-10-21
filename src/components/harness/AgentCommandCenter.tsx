@@ -1012,7 +1012,7 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
                 }}
                 className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors ${
                   active
-                    ? 'bg-[var(--acc-soft)] border-[var(--gc-accent)] text-[var(--t1)]'
+                    ? 'bg-[var(--acc-soft)] border-[var(--gc-blue)] text-[var(--t1)]'
                     : 'bg-[var(--s2)] border-[var(--b1)] text-[var(--t3)] hover:text-[var(--t2)]'
                 }`}
               >
@@ -1096,7 +1096,7 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
               {/* 5. RESPOSTA FINAL — sempre embaixo, após tudo que a produziu */}
               {turn.finalMessage && (
                 <div className="flex gap-3 items-start">
-                  <div className="w-7 h-7 rounded-full bg-[#4d6bfe] text-white flex items-center justify-center shrink-0 text-[10px] font-semibold">
+                  <div className="w-7 h-7 rounded-full bg-[var(--gc-blue)] text-white flex items-center justify-center shrink-0 text-[10px] font-semibold">
                     GC
                   </div>
                   <div className="flex-1 pt-1 text-sm text-[var(--t1)] leading-relaxed whitespace-pre-wrap">
@@ -1241,7 +1241,7 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
             />
           )}
 
-          <div className="rounded-2xl border border-[var(--b2)] bg-[var(--s0)] focus-within:border-[#4d6bfe] focus-within:ring-2 focus-within:ring-[#4d6bfe]/15 transition-all shadow-[0_2px_8px_rgba(20,30,70,0.04)] overflow-hidden">
+          <div className="rounded-2xl border border-[var(--b2)] bg-[var(--s0)] focus-within:border-[var(--gc-blue)] focus-within:ring-2 focus-within:ring-[var(--gc-blue)]/15 transition-all shadow-[0_2px_8px_rgba(20,30,70,0.04)] overflow-hidden">
             <textarea
               ref={inputRef}
               rows={2}
@@ -1304,7 +1304,7 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
                   type="button"
                   onClick={() => runPrompt(prompt)}
                   disabled={!prompt.trim()}
-                  className="w-8 h-8 rounded-full bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] disabled:bg-[var(--b2)] text-white flex items-center justify-center transition-all btn-tactile"
+                  className="w-8 h-8 rounded-full bg-[var(--gc-blue)] hover:bg-[var(--gc-blue-hover)] disabled:bg-[var(--b2)] text-white flex items-center justify-center transition-all btn-tactile"
                   title="Executar"
                 >
                   <ArrowUp className="w-4 h-4" />
@@ -1361,7 +1361,7 @@ function EmptyState({ onQuickAction }: { onQuickAction: (cmd: string) => void })
   return (
     <div className="flex flex-col items-center justify-center text-center py-12 space-y-6">
       <div className="w-11 h-11 rounded-full bg-[var(--acc-soft)] border border-[var(--acc-border)] flex items-center justify-center">
-        <Bot className="w-5 h-5 text-[#4d6bfe]" />
+        <Bot className="w-5 h-5 text-[var(--gc-blue)]" />
       </div>
 
       <div className="space-y-1.5">
@@ -1384,7 +1384,7 @@ function EmptyState({ onQuickAction }: { onQuickAction: (cmd: string) => void })
               className="p-3.5 rounded-xl border border-[var(--b1)] bg-[var(--s0)] hover:bg-[var(--s1)] hover:border-[var(--acc-border)] transition-all text-[var(--t1)] btn-tactile group text-left"
             >
               <div className="flex items-center gap-2 mb-1">
-                <Icon className="w-4 h-4 text-[#4d6bfe]" />
+                <Icon className="w-4 h-4 text-[var(--gc-blue)]" />
                 <span className="font-mono text-xs font-medium text-[var(--acc-text)]">{action.cmd}</span>
               </div>
               <span className="text-[13px] font-medium text-[var(--t1)] block leading-tight">
@@ -1487,7 +1487,7 @@ function ToolCardView({ card }: { card: ActiveToolCard }) {
     <div className="rounded-xl border border-[var(--b1)] bg-[var(--s0)] overflow-hidden text-sm shadow-[0_1px_3px_rgba(20,30,70,0.04)]">
       <div className="px-4 py-2.5 bg-[var(--s2)] border-b border-[var(--b1)] flex items-center justify-between">
         <div className="flex items-center gap-2 text-[var(--t1)] min-w-0">
-          <Wrench className="w-3.5 h-3.5 text-[#4d6bfe] shrink-0" />
+          <Wrench className="w-3.5 h-3.5 text-[var(--gc-blue)] shrink-0" />
           <span className="font-mono font-medium text-[13px] text-[var(--acc-text)] truncate">{card.name}</span>
         </div>
         <div className="flex items-center gap-2 text-[var(--t2)] text-xs shrink-0">
@@ -1617,13 +1617,13 @@ function ClarificationCard({
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && answerDraft.trim()) onAnswer(answerDraft.trim());
               }}
-              className="flex-1 px-3 py-2 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-sm text-[var(--t1)] outline-none focus:border-[#4d6bfe] placeholder:text-[var(--t3)]"
+              className="flex-1 px-3 py-2 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-sm text-[var(--t1)] outline-none focus:border-[var(--gc-blue)] placeholder:text-[var(--t3)]"
             />
             <button
               type="button"
               disabled={!answerDraft.trim()}
               onClick={() => onAnswer(answerDraft.trim())}
-              className="px-3 py-2 rounded-lg bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] disabled:bg-[var(--b2)] text-white text-xs font-medium transition-all"
+              className="px-3 py-2 rounded-lg bg-[var(--gc-blue)] hover:bg-[var(--gc-blue-hover)] disabled:bg-[var(--b2)] text-white text-xs font-medium transition-all"
             >
               Enviar
             </button>

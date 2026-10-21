@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import {
   getModelsForProvider,
   subAgentRouter,
@@ -262,7 +263,7 @@ function ModelSearchPicker({
                 placeholder="ex: claude-sonnet-4-5, gpt-4o-2024-11-20"
                 value={customInput}
                 onChange={(e) => setCustomInput(e.target.value)}
-                className="flex-1 px-2.5 py-1.5 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-[var(--t1)] text-xs outline-none focus:border-[#4d6bfe] transition-colors placeholder:text-[var(--t3)]"
+                className="flex-1 px-2.5 py-1.5 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-[var(--t1)] text-xs outline-none focus:border-[var(--gc-blue)] transition-colors placeholder:text-[var(--t3)]"
               />
               <button
                 type="button"
@@ -274,7 +275,7 @@ function ModelSearchPicker({
                     setCustomInput('');
                   }
                 }}
-                className="px-3 py-1.5 rounded-lg bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] disabled:bg-[var(--b2)] text-white text-xs font-medium transition-all"
+                className="px-3 py-1.5 rounded-lg bg-[var(--gc-blue)] hover:bg-[var(--gc-blue-hover)] disabled:bg-[var(--b2)] text-white text-xs font-medium transition-all"
               >
                 Aplicar
               </button>
@@ -307,7 +308,7 @@ function ModelOption({
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-1.5 font-medium">
           <span className="text-[13px]">{model.name}</span>
-          {isSelected && <Check className="w-3.5 h-3.5 text-[#4d6bfe]" />}
+          {isSelected && <Check className="w-3.5 h-3.5 text-[var(--gc-blue)]" />}
         </div>
         <div className="flex items-center gap-1">
           <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--s2)] text-[var(--t2)] border border-[var(--b1)]">
@@ -466,13 +467,13 @@ function PonteProviderCard() {
               setRelayInput(e.target.value);
               setRelayError(null);
             }}
-            className="w-full px-3 py-2 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-[13px] text-[var(--t1)] outline-none focus:border-[#4d6bfe] placeholder:text-[var(--t3)] font-mono"
+            className="w-full px-3 py-2 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-[13px] text-[var(--t1)] outline-none focus:border-[var(--gc-blue)] placeholder:text-[var(--t3)] font-mono"
           />
           {relayError !== null && <div className="text-xs text-[var(--err)]">{relayError}</div>}
           <button
             type="button"
             onClick={handleConnect}
-            className="px-4 py-2 rounded-lg bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] text-white text-xs font-medium transition-colors flex items-center gap-2"
+            className="px-4 py-2 rounded-lg bg-[var(--gc-blue)] hover:bg-[var(--gc-blue-hover)] text-white text-xs font-medium transition-colors flex items-center gap-2"
           >
             <Radio className="w-3.5 h-3.5" />
             <span>Conectar e gerar o bloco</span>
@@ -637,7 +638,7 @@ function ThinkingLevelSelector({
                 ok === false
                   ? 'opacity-40 cursor-not-allowed bg-[var(--s0)] border-[var(--b1)]'
                   : level === t.id
-                    ? 'bg-[var(--acc-soft)] border-[#4d6bfe] cursor-pointer'
+                    ? 'bg-[var(--acc-soft)] border-[var(--gc-blue)] cursor-pointer'
                     : 'bg-[var(--s0)] border-[var(--b1)] hover:border-[var(--acc-border)] cursor-pointer'
               }`}
             >
@@ -1019,16 +1020,27 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig, fo
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/25 p-4 animate-in fade-in duration-200">
-      <div className="w-full max-w-3xl rounded-2xl bg-[var(--s0)] border border-[var(--b1)] shadow-[0_16px_50px_rgba(20,30,70,0.14)] overflow-hidden flex flex-col max-h-[88vh] text-[var(--t1)]">
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      {/* [t45/C5] Onda 1 shadcn: overlay manual → radix Dialog (portal, foco
+          preso, ESC e clique-fora de graça; d2: zero pacote novo) — o hub de
+          1.756 linhas migra SÓ a camada de overlay; conteúdo/visual intactos. */}
+      <DialogContent
+        showCloseButton={false}
+        className="w-full max-w-3xl rounded-2xl bg-[var(--s0)] border border-[var(--b1)] shadow-[0_16px_50px_rgba(20,30,70,0.14)] overflow-hidden flex flex-col max-h-[88vh] text-[var(--t1)] gap-0 p-0 animate-in fade-in duration-200"
+      >
         {/* Header */}
         <div className="px-6 py-4 border-b border-[var(--b1)] flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-lg bg-[var(--acc-soft)] border border-[var(--acc-border)] flex items-center justify-center">
-              <Cpu className="w-5 h-5 text-[#4d6bfe]" />
+              <Cpu className="w-5 h-5 text-[var(--gc-blue)]" />
             </div>
             <div>
-              <h2 className="text-[15px] font-semibold">Central de IA e Sub-Agentes</h2>
+              <DialogTitle className="text-[15px] font-semibold">Central de IA e Sub-Agentes</DialogTitle>
               <p className="text-xs text-[var(--t2)] mt-0.5">
                 Diretor, sub-agentes especializados, modelos locais e nível de raciocínio
               </p>
@@ -1059,7 +1071,7 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig, fo
                 onClick={() => setActiveTab(tab.id)}
                 className={`py-3 border-b-2 transition-all whitespace-nowrap flex items-center gap-1.5 ${
                   isActive
-                    ? 'border-[#4d6bfe] text-[var(--acc-text)]'
+                    ? 'border-[var(--gc-blue)] text-[var(--acc-text)]'
                     : 'border-transparent text-[var(--t2)] hover:text-[var(--t1)]'
                 }`}
               >
@@ -1150,7 +1162,7 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig, fo
                         updateDirector({ provider: newProv, customProviderId: undefined, modelName: defaultModels[0]?.id || '' });
                       }
                     }}
-                    className="w-full px-3 py-2.5 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-[var(--t1)] focus:border-[#4d6bfe] outline-none text-[13px]"
+                    className="w-full px-3 py-2.5 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-[var(--t1)] focus:border-[var(--gc-blue)] outline-none text-[13px]"
                   >
                     {Object.entries(PROVIDER_LABELS).map(([k, label]) => (
                       <option key={k} value={k}>
@@ -1185,7 +1197,7 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig, fo
                       }
                       value={directorApiKeyValue(config.mainDirector)}
                       onChange={(e) => updateDirector({ apiKey: e.target.value })}
-                      className="w-full px-3 py-2.5 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-[var(--t1)] focus:border-[#4d6bfe] outline-none text-[13px] placeholder:text-[var(--t3)]"
+                      className="w-full px-3 py-2.5 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-[var(--t1)] focus:border-[var(--gc-blue)] outline-none text-[13px] placeholder:text-[var(--t3)]"
                     />
                   </div>
                 )}
@@ -1237,7 +1249,7 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig, fo
                           ? 'A Ponte é o cérebro único do Diretor — não é roteável por função (não-meta da t35). Funções dedicadas seguem precisando de um provedor real.'
                           : `Aplica ${directorDesc()} em todos os sub-agentes com modelo dedicado — quem herdava continua herdando (mesmo efeito)`
                       }
-                      className="px-3.5 py-2 rounded-lg bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] disabled:bg-[var(--b2)] disabled:cursor-not-allowed disabled:hover:bg-[var(--b2)] text-white text-xs font-medium transition-colors"
+                      className="px-3.5 py-2 rounded-lg bg-[var(--gc-blue)] hover:bg-[var(--gc-blue-hover)] disabled:bg-[var(--b2)] disabled:cursor-not-allowed disabled:hover:bg-[var(--b2)] text-white text-xs font-medium transition-colors"
                     >
                       Usar este modelo em todas as funções
                     </button>
@@ -1332,7 +1344,7 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig, fo
                         <button
                           type="button"
                           onClick={() => updateSub({ enabled: !enabled })}
-                          className={`relative w-10 h-5.5 rounded-full transition-colors ${enabled ? 'bg-[#4d6bfe]' : 'bg-[var(--b2)]'}`}
+                          className={`relative w-10 h-5.5 rounded-full transition-colors ${enabled ? 'bg-[var(--gc-blue)]' : 'bg-[var(--b2)]'}`}
                           style={{ height: 22 }}
                           title={enabled ? 'Desativar modelo dedicado (usa o Diretor)' : 'Ativar modelo dedicado para esta função'}
                         >
@@ -1364,7 +1376,7 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig, fo
                                   updateSub({ provider: newProv, customProviderId: undefined, modelName: list[0]?.id || '' });
                                 }
                               }}
-                              className="w-full px-3 py-2 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-[var(--t1)] text-[13px] outline-none focus:border-[#4d6bfe]"
+                              className="w-full px-3 py-2 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-[var(--t1)] text-[13px] outline-none focus:border-[var(--gc-blue)]"
                             >
                               {Object.entries(PROVIDER_LABELS).map(([k, label]) => (
                                 <option key={k} value={k}>
@@ -1386,7 +1398,7 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig, fo
                               placeholder="Vazio = chave do Diretor"
                               value={current.apiKey || ''}
                               onChange={(e) => updateSub({ apiKey: e.target.value })}
-                              className="w-full px-3 py-2 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-[var(--t1)] text-[13px] outline-none focus:border-[#4d6bfe] placeholder:text-[var(--t3)]"
+                              className="w-full px-3 py-2 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-[var(--t1)] text-[13px] outline-none focus:border-[var(--gc-blue)] placeholder:text-[var(--t3)]"
                             />
                           </div>
                         </div>
@@ -1475,7 +1487,7 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig, fo
                             onClick={downloadWhisper}
                             disabled={whisperBusy}
                             title="Baixa o modelo de transcrição agora (~80 MB, fica em cache no app)"
-                            className="px-3 py-1.5 rounded-lg bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] disabled:opacity-60 text-white text-xs font-medium transition-colors flex items-center gap-1.5"
+                            className="px-3 py-1.5 rounded-lg bg-[var(--gc-blue)] hover:bg-[var(--gc-blue-hover)] disabled:opacity-60 text-white text-xs font-medium transition-colors flex items-center gap-1.5"
                           >
                             {whisperBusy ? (
                               <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Baixando…</>
@@ -1499,7 +1511,7 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig, fo
                             type="button"
                             onClick={() => pullModel(m.ollamaTag!)}
                             disabled={pullingModel !== null}
-                            className="px-3 py-1.5 rounded-lg bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] disabled:opacity-60 text-white text-xs font-medium transition-colors flex items-center gap-1.5"
+                            className="px-3 py-1.5 rounded-lg bg-[var(--gc-blue)] hover:bg-[var(--gc-blue-hover)] disabled:opacity-60 text-white text-xs font-medium transition-colors flex items-center gap-1.5"
                           >
                             {pullingModel === m.ollamaTag ? (
                               <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Baixando…</>
@@ -1581,14 +1593,14 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig, fo
             </button>
             <button
               onClick={handleSave}
-              className="px-5 py-2 rounded-lg bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] text-white text-sm font-medium transition-colors"
+              className="px-5 py-2 rounded-lg bg-[var(--gc-blue)] hover:bg-[var(--gc-blue-hover)] text-white text-sm font-medium transition-colors"
             >
               Salvar Configurações
             </button>
           </div>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 

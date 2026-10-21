@@ -82,7 +82,7 @@ export function StyleDnaPanel({ onApplyStyle }: StyleDnaPanelProps) {
           {/* YouTube Style Extractor */}
           <div className="p-3.5 rounded-xl bg-[var(--s0)] border border-[var(--b1)] space-y-2.5">
             <div className="flex items-center gap-2 text-[13px] font-medium text-[var(--t1)]">
-              <Video className="w-4 h-4 text-[#4d6bfe]" />
+              <Video className="w-4 h-4 text-[var(--gc-blue)]" />
               <span>Desconstruir URL de vídeo</span>
             </div>
 
@@ -92,13 +92,13 @@ export function StyleDnaPanel({ onApplyStyle }: StyleDnaPanelProps) {
                 placeholder="https://youtube.com/watch?v=…"
                 value={youtubeUrl}
                 onChange={(e) => setYoutubeUrl(e.target.value)}
-                className="flex-1 px-3 py-2 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-[var(--t1)] placeholder:text-[var(--t3)] outline-none focus:border-[#4d6bfe] focus:ring-2 focus:ring-[#4d6bfe]/15 transition-shadow text-[13px]"
+                className="flex-1 px-3 py-2 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-[var(--t1)] placeholder:text-[var(--t3)] outline-none focus:border-[var(--gc-blue)] focus:ring-2 focus:ring-[var(--gc-blue)]/15 transition-shadow text-[13px]"
               />
               <button
                 type="button"
                 onClick={handleAnalyzeYoutube}
                 disabled={!youtubeUrl.trim()}
-                className="px-3 py-2 rounded-lg bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] disabled:bg-[#d5dae3] text-white font-medium text-xs transition-all btn-tactile shrink-0"
+                className="px-3 py-2 rounded-lg bg-[var(--gc-blue)] hover:bg-[var(--gc-blue-hover)] disabled:bg-[var(--b2)] text-white font-medium text-xs transition-all btn-tactile shrink-0"
               >
                 'Extrair'
               </button>
@@ -125,13 +125,13 @@ export function StyleDnaPanel({ onApplyStyle }: StyleDnaPanelProps) {
                     onClick={() => handleApply(style)}
                     className={`p-3 rounded-xl border cursor-pointer transition-all btn-tactile ${
                       isSel
-                        ? 'bg-[var(--s0)] border-[#4d6bfe] shadow-[0_1px_3px_rgba(20,30,70,0.06)]'
+                        ? 'bg-[var(--s0)] border-[var(--gc-blue)] shadow-[0_1px_3px_rgba(20,30,70,0.06)]'
                         : 'bg-[var(--s0)] border-[var(--b1)] hover:border-[var(--acc-border)]'
                     }`}
                   >
                     <div className="flex items-center justify-between mb-0.5 gap-2">
                       <span className={`font-medium truncate text-[13px] ${isSel ? 'text-[var(--acc-text)]' : 'text-[var(--t1)]'}`}>{style.styleName}</span>
-                      <span className="text-[10px] font-mono text-[#4d6bfe] shrink-0">
+                      <span className="text-[10px] font-mono text-[var(--gc-blue)] shrink-0">
                         {style.pacing.targetAvgShotDurationSec}s/corte
                       </span>
                     </div>
@@ -154,7 +154,7 @@ export function StyleDnaPanel({ onApplyStyle }: StyleDnaPanelProps) {
             <button
               type="button"
               onClick={() => handleApply(selectedStyle)}
-              className="px-4 py-1.5 rounded-lg bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] text-white font-medium text-xs transition-all btn-tactile"
+              className="px-4 py-1.5 rounded-lg bg-[var(--gc-blue)] hover:bg-[var(--gc-blue-hover)] text-white font-medium text-xs transition-all btn-tactile"
             >
               Aplicar à Edição
             </button>
@@ -163,7 +163,7 @@ export function StyleDnaPanel({ onApplyStyle }: StyleDnaPanelProps) {
           {/* Pacing Breakdown */}
           <div className="space-y-2.5">
             <div className="flex items-center gap-2 text-[13px] font-medium text-[var(--t1)]">
-              <Sliders className="w-4 h-4 text-[#4d6bfe]" />
+              <Sliders className="w-4 h-4 text-[var(--gc-blue)]" />
               <span>Ritmo e cortes de cena</span>
             </div>
 
@@ -190,7 +190,7 @@ export function StyleDnaPanel({ onApplyStyle }: StyleDnaPanelProps) {
           {/* Sound Design Breakdown */}
           <div className="space-y-2.5">
             <div className="flex items-center gap-2 text-[13px] font-medium text-[var(--t1)]">
-              <Volume2 className="w-4 h-4 text-[#4d6bfe]" />
+              <Volume2 className="w-4 h-4 text-[var(--gc-blue)]" />
               <span>Áudio e auto-ducking</span>
             </div>
 

@@ -66,7 +66,7 @@ function StepStateIcon({ state }: { state: PlanStep['state'] }) {
     case 'done_deviation':
       return <GitBranch className="w-3.5 h-3.5 text-amber-500 shrink-0" />;
     case 'running':
-      return <Loader2 className="w-3.5 h-3.5 text-[#4d6bfe] shrink-0 animate-spin" />;
+      return <Loader2 className="w-3.5 h-3.5 text-[var(--gc-blue)] shrink-0 animate-spin" />;
     case 'failed':
       return <XCircle className="w-3.5 h-3.5 text-[var(--err)] shrink-0" />;
     case 'reverted':
@@ -91,7 +91,7 @@ export function PlanCard({ view, busy, onApprove, onReject, onEdit, onRevertStep
   const statusChip = useMemo(() => {
     if (plan.status === 'proposed') return { label: 'aguardando sua aprovação', cls: 'text-amber-300 border-amber-500/40 bg-amber-500/10' };
     if (plan.status === 'approved') return { label: 'aprovado', cls: 'text-emerald-300 border-emerald-500/40 bg-emerald-500/10' };
-    if (plan.status === 'executing') return { label: `em execução — ${progressLine}`, cls: 'text-[#4d6bfe] border-[#4d6bfe]/40 bg-[#4d6bfe]/10' };
+    if (plan.status === 'executing') return { label: `em execução — ${progressLine}`, cls: 'text-[var(--gc-blue)] border-[var(--gc-blue)]/40 bg-[var(--gc-blue)]/10' };
     if (plan.status === 'done') return { label: `concluído — ${progressLine}`, cls: 'text-emerald-300 border-emerald-500/40 bg-emerald-500/10' };
     return { label: `rejeitado — ${plan.rejectedReason || 'sem motivo'}`, cls: 'text-zinc-400 border-[var(--b2)] bg-[var(--s2)]' };
   }, [plan, progressLine]);
@@ -163,7 +163,7 @@ export function PlanCard({ view, busy, onApprove, onReject, onEdit, onRevertStep
                       value={editDraft[i]?.action || ''}
                       onChange={(e) => setEditDraft((d) => d.map((x, j) => (j === i ? { ...x, action: e.target.value } : x)))}
                       placeholder="ação"
-                      className="flex-1 px-2 py-1 rounded border border-[var(--b2)] bg-[var(--s1)] text-xs text-[var(--t1)] outline-none focus:border-[#4d6bfe]"
+                      className="flex-1 px-2 py-1 rounded border border-[var(--b2)] bg-[var(--s1)] text-xs text-[var(--t1)] outline-none focus:border-[var(--gc-blue)]"
                     />
                   </div>
                   <div className="flex gap-1.5">
@@ -171,27 +171,27 @@ export function PlanCard({ view, busy, onApprove, onReject, onEdit, onRevertStep
                       value={editDraft[i]?.tool || ''}
                       onChange={(e) => setEditDraft((d) => d.map((x, j) => (j === i ? { ...x, tool: e.target.value } : x)))}
                       placeholder="tool"
-                      className="w-56 px-2 py-1 rounded border border-[var(--b2)] bg-[var(--s1)] font-mono text-[11px] text-[var(--t1)] outline-none focus:border-[#4d6bfe]"
+                      className="w-56 px-2 py-1 rounded border border-[var(--b2)] bg-[var(--s1)] font-mono text-[11px] text-[var(--t1)] outline-none focus:border-[var(--gc-blue)]"
                     />
                     <input
                       value={editDraft[i]?.target || ''}
                       onChange={(e) => setEditDraft((d) => d.map((x, j) => (j === i ? { ...x, target: e.target.value } : x)))}
                       placeholder="alvo (opcional)"
-                      className="flex-1 px-2 py-1 rounded border border-[var(--b2)] bg-[var(--s1)] text-xs text-[var(--t1)] outline-none focus:border-[#4d6bfe]"
+                      className="flex-1 px-2 py-1 rounded border border-[var(--b2)] bg-[var(--s1)] text-xs text-[var(--t1)] outline-none focus:border-[var(--gc-blue)]"
                     />
                   </div>
                   <input
                     value={editDraft[i]?.doneCriterion || ''}
                     onChange={(e) => setEditDraft((d) => d.map((x, j) => (j === i ? { ...x, doneCriterion: e.target.value } : x)))}
                     placeholder="critério de pronto observável"
-                    className="w-full px-2 py-1 rounded border border-[var(--b2)] bg-[var(--s1)] text-xs text-[var(--t1)] outline-none focus:border-[#4d6bfe]"
+                    className="w-full px-2 py-1 rounded border border-[var(--b2)] bg-[var(--s1)] text-xs text-[var(--t1)] outline-none focus:border-[var(--gc-blue)]"
                   />
                   <textarea
                     value={editDraft[i]?.paramsJson || ''}
                     onChange={(e) => setEditDraft((d) => d.map((x, j) => (j === i ? { ...x, paramsJson: e.target.value } : x)))}
                     placeholder='params JSON — ex.: {"threshold_db": -32, "expected_removed_pct": 28}'
                     rows={2}
-                    className="w-full px-2 py-1 rounded border border-[var(--b2)] bg-[var(--s1)] font-mono text-[10px] text-[var(--t1)] outline-none focus:border-[#4d6bfe]"
+                    className="w-full px-2 py-1 rounded border border-[var(--b2)] bg-[var(--s1)] font-mono text-[10px] text-[var(--t1)] outline-none focus:border-[var(--gc-blue)]"
                   />
                 </div>
               ) : (
@@ -225,7 +225,7 @@ export function PlanCard({ view, busy, onApprove, onReject, onEdit, onRevertStep
                         </div>
                       )}
                       {s.state === 'running' && (
-                        <div className="flex items-center gap-1.5 mt-1 text-[11px] text-[#4d6bfe]">
+                        <div className="flex items-center gap-1.5 mt-1 text-[11px] text-[var(--gc-blue)]">
                           <Play className="w-3 h-3" />
                           <span>executando agora…</span>
                         </div>
@@ -357,7 +357,7 @@ export function PlanCard({ view, busy, onApprove, onReject, onEdit, onRevertStep
           <button
             type="button"
             onClick={saveEdit}
-            className="px-3.5 py-2 rounded-lg bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] text-white text-sm font-semibold transition-all btn-tactile"
+            className="px-3.5 py-2 rounded-lg bg-[var(--gc-blue)] hover:bg-[var(--gc-blue-hover)] text-white text-sm font-semibold transition-all btn-tactile"
           >
             Salvar edição
           </button>
@@ -384,7 +384,7 @@ export function PlanCard({ view, busy, onApprove, onReject, onEdit, onRevertStep
         </div>
       )}
       {phase === 'executing' && plan.status !== 'done' && (
-        <div className="px-4 py-2.5 border-t border-[var(--b1)] text-xs text-[#4d6bfe] flex items-center gap-1.5">
+        <div className="px-4 py-2.5 border-t border-[var(--b1)] text-xs text-[var(--gc-blue)] flex items-center gap-1.5">
           <Loader2 className="w-3 h-3 animate-spin" />
           {progressLine} — os estados acima vêm das ferramentas reais em execução
         </div>

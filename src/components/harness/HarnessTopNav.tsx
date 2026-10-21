@@ -10,14 +10,7 @@ import { useTheme } from '@/lib/theme';
 import {
   ArrowLeft,
   Cpu,
-  Layers,
-  Code2,
-  FileText,
-  Terminal,
-  Dna,
   Download,
-  Bot,
-  Clapperboard,
   RefreshCw,
   Radio,
   Settings,
@@ -28,8 +21,6 @@ import {
 interface HarnessTopNavProps {
   currentModel: string;
   provider: AIProvider;
-  activeView: 'harness' | 'media' | 'timeline' | 'remotion' | 'style_dna' | 'terminal' | 'worklogs';
-  onSelectView: (view: 'harness' | 'media' | 'timeline' | 'remotion' | 'style_dna' | 'terminal' | 'worklogs') => void;
   onOpenModelHub: () => void;
   /** [t30/P0] abre o painel do Modo Ponte (entrada de 1ª classe ao lado do BYOK). */
   onOpenPonte: () => void;
@@ -44,8 +35,6 @@ interface HarnessTopNavProps {
 export function HarnessTopNav({
   currentModel,
   provider,
-  activeView,
-  onSelectView,
   onOpenModelHub,
   onOpenPonte,
   onOpenExport,
@@ -111,15 +100,9 @@ export function HarnessTopNav({
     }
   };
 
-  const navTabs = [
-    { id: 'harness' as const, label: 'Runner', icon: Bot, shortcut: '⌘1' },
-    { id: 'media' as const, label: 'Mídia', icon: Clapperboard, shortcut: '⌘2' },
-    { id: 'timeline' as const, label: 'Timeline', icon: Layers, shortcut: '⌘3' },
-    { id: 'remotion' as const, label: 'Remotion', icon: Code2, shortcut: '⌘4' },
-    { id: 'style_dna' as const, label: 'Style DNA', icon: Dna, shortcut: '⌘5' },
-    { id: 'worklogs' as const, label: 'Memória', icon: FileText, shortcut: '⌘6' },
-    { id: 'terminal' as const, label: 'Terminal', icon: Terminal, shortcut: '⌘7' },
-  ];
+  // [t45/C3] navTabs central MORREU — o seletor de vistas agora é a rail
+  // esquerda (WorkspaceRail), com atalhos ⌘/Ctrl+1..7 wired. O topnav fica
+  // no design limpo da t43: [marca/projeto · status · ⚙ · Exportar].
 
   return (
     <header className="h-12 border-b border-[var(--b1)] bg-[var(--s0)] px-4 flex items-center justify-between shrink-0 select-none text-[var(--t1)] z-30">
@@ -136,7 +119,7 @@ export function HarnessTopNav({
         )}
 
         <div className="flex items-center gap-1.5 shrink-0">
-          <div className="w-5 h-5 rounded-md bg-[#4d6bfe] flex items-center justify-center">
+          <div className="w-5 h-5 rounded-md bg-[var(--gc-blue)] flex items-center justify-center">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
               <path d="M20 24 V 10 M 15 24 V 4 M 10 24 v-9 M 5 24 V 8" transform="scale(0.85) translate(2, 0)" />
             </svg>
@@ -155,27 +138,9 @@ export function HarnessTopNav({
         />
       </div>
 
-      {/* Center: Workstation Tab Switcher */}
-      <nav className="flex items-center bg-[var(--s2)] p-0.5 rounded-lg gap-0.5">
-        {navTabs.map((tab) => {
-          const isActive = activeView === tab.id;
-          const Icon = tab.icon;
-          return (
-            <button
-              key={tab.id}
-              onClick={() => onSelectView(tab.id)}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs transition-all btn-tactile ${
-                isActive
-                  ? 'bg-[var(--s0)] text-[var(--t1)] font-medium shadow-[0_1px_2px_rgba(20,30,70,0.08)]'
-                  : 'text-[var(--t2)] hover:text-[var(--t1)]'
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5" />
-              <span>{tab.label}</span>
-            </button>
-          );
-        })}
-      </nav>
+      {/* [t45/C3] o cluster central de tabs morreu — as vistas moram na rail
+          esquerda; o centro do topnav fica LIMPO (respiração da marca) */}
+      <div className="flex-1" aria-hidden="true" />
 
       {/* Right: status · menu de config (⚙) · Export — [t43] um cluster só */}
       <div className="flex items-center gap-2">
@@ -184,12 +149,12 @@ export function HarnessTopNav({
           <span
             className={`w-1.5 h-1.5 rounded-full ${
               agentStatus === 'idle'
-                ? 'bg-[#b9c0cc]'
+                ? 'bg-[var(--t3)]'
                 : agentStatus === 'thinking'
-                ? 'bg-[#d97706] animate-pulse'
+                ? 'bg-[var(--warn)] animate-pulse'
                 : agentStatus === 'executing'
-                ? 'bg-[#16a34a] animate-pulse'
-                : 'bg-[#e5484d]'
+                ? 'bg-[var(--ok)] animate-pulse'
+                : 'bg-[var(--err)]'
             }`}
           />
           <span>
@@ -272,7 +237,7 @@ export function HarnessTopNav({
                 disabled={isCheckingUpdate}
                 className="w-full px-3 py-2.5 flex items-center gap-2.5 hover:bg-[var(--s2)] text-left transition-colors disabled:opacity-60"
               >
-                <RefreshCw className={`w-4 h-4 shrink-0 ${isCheckingUpdate ? 'animate-spin text-[#4d6bfe]' : 'text-[var(--t2)]'}`} />
+                <RefreshCw className={`w-4 h-4 shrink-0 ${isCheckingUpdate ? 'animate-spin text-[var(--gc-blue)]' : 'text-[var(--t2)]'}`} />
                 <span className="min-w-0">
                   <span className="block text-[13px] text-[var(--t1)] font-medium">Atualizações</span>
                   <span className="block text-[11px] text-[var(--t2)]">
@@ -291,7 +256,7 @@ export function HarnessTopNav({
         {/* Export CTA Button */}
         <button
           onClick={onOpenExport}
-          className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] text-white text-xs font-medium transition-all btn-tactile"
+          className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[var(--gc-blue)] hover:bg-[var(--gc-blue-hover)] text-white text-xs font-medium transition-all btn-tactile"
         >
           <Download className="w-3.5 h-3.5" />
           <span>Exportar</span>

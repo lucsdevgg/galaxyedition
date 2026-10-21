@@ -80,6 +80,23 @@
   --err: #e5484d;
   --err-soft: #fef2f2;
 
+  /* [t45] superfícies FIXAS — NÃO seguem tema, cada uma com o porquê
+     (docs/spec-ui-fase2.md §2/F2). Valores iguais em :root e .dark por DESIGN:
+     são janelas escuras por natureza (filme, console, cognição) e identidade. */
+  --stage-canvas: #1c1d21;            /* palco de vídeo / player: filme é escuro nos dois temas */
+  --term-bg: #242526;                 /* TerminalConsole: janela de console sempre escura */
+  --term-head: #1e1f20;
+  --term-border: #333438;
+  --term-text: #d4d4d4;
+  --term-dim: #9b9ea7;
+  --term-faint: #5b5e66;
+  --term-blue: #7ea0ff;
+  --term-green: #6fd59a;
+  --cog-surface: rgb(7 7 10 / 0.95); /* vidro de cognição (ThinkingBox/Takeover) — alpha embutida */
+  --brand-bg: #050507;               /* identidade da marca (BrandLogoAI) — fixa como um PNG */
+  --brand-purple: #A855F7;
+  --brand-cyan: #06B6D4;
+
   /* [t43] tokens de clipe/faixa da timeline — um só lugar, par claro/escuro
      (antes: 6 strings pastéis hardcoded que gritavam no tema escuro). */
   --clip-v1-bg: #dbe7fe;   --clip-v1-border: #93b4fe;  --clip-v1-text: #1e3a8a;

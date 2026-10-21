@@ -186,7 +186,7 @@ export function ProjectLauncherHub({
       {/* Top Navbar */}
       <header className="h-14 border-b border-[var(--b1)] bg-[var(--s0)] px-6 flex items-center justify-between shrink-0">
         <div className="flex items-center gap-2.5">
-          <div className="w-6 h-6 rounded-md bg-[#4d6bfe] flex items-center justify-center">
+          <div className="w-6 h-6 rounded-md bg-[var(--gc-blue)] flex items-center justify-center">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
               <path d="M20 24 V 10 M 15 24 V 4 M 10 24 v-9 M 5 24 V 8" transform="scale(0.85) translate(2, 0)" />
             </svg>
@@ -237,7 +237,7 @@ export function ProjectLauncherHub({
             <button
               type="button"
               onClick={() => setIsCreatingModalOpen(true)}
-              className="px-5 py-2.5 rounded-lg bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] text-white text-sm font-medium transition-colors flex items-center gap-2"
+              className="px-5 py-2.5 rounded-lg bg-[var(--gc-blue)] hover:bg-[var(--gc-blue-hover)] text-white text-sm font-medium transition-colors flex items-center gap-2"
             >
               <Plus className="w-4 h-4" />
               <span>Nova Edição</span>
@@ -369,7 +369,7 @@ export function ProjectLauncherHub({
                   placeholder="Ex: Corte YouTube #01, Reel TikTok…"
                   value={projectName}
                   onChange={(e) => setProjectName(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-sm text-[var(--t1)] outline-none focus:border-[#4d6bfe] focus:ring-2 focus:ring-[#4d6bfe]/15 transition-shadow placeholder:text-[var(--t3)]"
+                  className="w-full px-3 py-2.5 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-sm text-[var(--t1)] outline-none focus:border-[var(--gc-blue)] focus:ring-2 focus:ring-[var(--gc-blue)]/15 transition-shadow placeholder:text-[var(--t3)]"
                 />
               </div>
 
@@ -392,7 +392,7 @@ export function ProjectLauncherHub({
                       onClick={() => setAspectRatio(fmt.id as any)}
                       className={`p-2.5 rounded-lg border text-center transition-colors ${
                         aspectRatio === fmt.id
-                          ? 'bg-[var(--acc-soft)] border-[#4d6bfe] text-[var(--acc-text)]'
+                          ? 'bg-[var(--acc-soft)] border-[var(--gc-blue)] text-[var(--acc-text)]'
                           : 'bg-[var(--s0)] border-[var(--b1)] text-[var(--t1)] hover:border-[var(--acc-border)]'
                       }`}
                     >
@@ -419,7 +419,7 @@ export function ProjectLauncherHub({
                   title="Clique para escolher arquivos (ou arraste para cá)"
                   className={`p-6 rounded-xl border border-dashed text-center transition-colors cursor-pointer ${
                     isDragging
-                      ? 'border-[#4d6bfe] bg-[var(--acc-soft)] text-[var(--acc-text)]'
+                      ? 'border-[var(--gc-blue)] bg-[var(--acc-soft)] text-[var(--acc-text)]'
                       : 'border-[var(--b2)] bg-[var(--s1)] text-[var(--t2)] hover:border-[var(--acc-border)]'
                   }`}
                 >
@@ -473,7 +473,7 @@ export function ProjectLauncherHub({
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-lg bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] text-white text-sm font-medium transition-colors flex items-center gap-1.5"
+                  className="px-4 py-2 rounded-lg bg-[var(--gc-blue)] hover:bg-[var(--gc-blue-hover)] text-white text-sm font-medium transition-colors flex items-center gap-1.5"
                 >
                   <span>Iniciar Edição</span>
                   <ArrowRight className="w-4 h-4" />

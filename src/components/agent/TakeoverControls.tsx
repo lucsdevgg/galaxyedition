@@ -44,7 +44,7 @@ export function TakeoverControls({
   if (!isRunning && !canRevert) return null; // nada pra frear nem reverter: some
 
   return (
-    <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-[#09090d]/95 border border-purple-500/40 shadow-[0_10px_30px_rgba(0,0,0,0.8),0_0_20px_rgba(168,85,247,0.2)] backdrop-blur-xl animate-in fade-in slide-in-from-bottom-3 duration-200">
+    <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-[var(--cog-surface)] border border-purple-500/40 shadow-[0_10px_30px_rgba(0,0,0,0.8),0_0_20px_rgba(168,85,247,0.2)] backdrop-blur-xl animate-in fade-in slide-in-from-bottom-3 duration-200">
       {/* Status indicator — REAL: rodando ou não */}
       <div className="flex items-center gap-2.5 pr-2 border-r border-zinc-800">
         <span
