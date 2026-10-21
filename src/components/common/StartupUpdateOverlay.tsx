@@ -82,7 +82,7 @@ export function StartupUpdateOverlay() {
       <div className="w-[min(420px,88vw)] rounded-2xl border border-[var(--b1)] bg-[var(--s1)] p-7 shadow-lg">
         {/* marca + título */}
         <div className="flex items-center gap-2.5 mb-5">
-          <div className="w-8 h-8 rounded-lg bg-[#4d6bfe] flex items-center justify-center shrink-0">
+          <div className="w-8 h-8 rounded-lg bg-[var(--gc-blue)] flex items-center justify-center shrink-0">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
               <path d="M20 24 V 10 M 15 24 V 4 M 10 24 v-9 M 5 24 V 8" transform="scale(0.85) translate(2, 0)" />
             </svg>
@@ -99,7 +99,7 @@ export function StartupUpdateOverlay() {
           <div className="space-y-2.5">
             <div className="flex items-center justify-between text-[12px]">
               <span className="flex items-center gap-1.5 text-[var(--t2)]">
-                <svg className="animate-spin h-3.5 w-3.5 text-[#4d6bfe]" viewBox="0 0 24 24" fill="none">
+                <svg className="animate-spin h-3.5 w-3.5 text-[var(--gc-blue)]" viewBox="0 0 24 24" fill="none">
                   <circle className="opacity-20" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" />
                   <path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
                 </svg>
@@ -111,7 +111,7 @@ export function StartupUpdateOverlay() {
             {/* barra de progresso */}
             <div className="h-2 rounded-full bg-[var(--s2)] overflow-hidden border border-[var(--b1)]">
               <div
-                className="h-full rounded-full bg-[#4d6bfe] transition-[width] duration-300 ease-out"
+                className="h-full rounded-full bg-[var(--gc-blue)] transition-[width] duration-300 ease-out"
                 style={{ width: `${Math.max(2, pct)}%` }}
               />
             </div>

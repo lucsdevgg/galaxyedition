@@ -240,7 +240,7 @@ export function RemotionCodeStudio({
       <div className="px-5 py-3 border-b border-[var(--b1)] bg-[var(--s0)] flex items-center justify-between shrink-0">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-lg bg-[var(--acc-soft)] border border-[var(--acc-border)] flex items-center justify-center">
-            <Code2 className="w-4 h-4 text-[#4d6bfe]" />
+            <Code2 className="w-4 h-4 text-[var(--gc-blue)]" />
           </div>
           <div>
             <h3 className="text-sm font-semibold text-[var(--t1)] flex items-center gap-2">
@@ -258,7 +258,7 @@ export function RemotionCodeStudio({
         {onInsertToTimeline && (
           <button
             onClick={handleInsert}
-            className="px-4 py-2 rounded-lg bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] text-white text-xs font-medium transition-colors flex items-center gap-2"
+            className="px-4 py-2 rounded-lg bg-[var(--gc-blue)] hover:bg-[var(--gc-blue-hover)] text-white text-xs font-medium transition-colors flex items-center gap-2"
           >
             {insertSuccess ? (
               <span className="flex items-center gap-1.5">
@@ -281,19 +281,19 @@ export function RemotionCodeStudio({
 
       {/* AI Prompt Input Bar */}
       <div className="p-3 border-b border-[var(--b1)] bg-[var(--s1)] flex items-center gap-2">
-        <Sparkles className="w-3.5 h-3.5 text-[#4d6bfe] shrink-0" />
+        <Sparkles className="w-3.5 h-3.5 text-[var(--gc-blue)] shrink-0" />
         <input
           type="text"
           placeholder="Peça ao Agente Coder (Ex: crie um contador de inscritos neon com som de glitch)…"
           value={aiPrompt}
           onChange={(e) => setAiPrompt(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && handleGenerateAiCode()}
-          className="flex-1 bg-[var(--s0)] border border-[var(--b2)] focus:border-[#4d6bfe] rounded-lg px-3 py-2 text-sm text-[var(--t1)] outline-none placeholder:text-[var(--t3)] transition-colors"
+          className="flex-1 bg-[var(--s0)] border border-[var(--b2)] focus:border-[var(--gc-blue)] rounded-lg px-3 py-2 text-sm text-[var(--t1)] outline-none placeholder:text-[var(--t3)] transition-colors"
         />
         <button
           onClick={handleGenerateAiCode}
           disabled={isGenerating || !aiPrompt.trim()}
-          className="px-3.5 py-2 rounded-lg bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] disabled:bg-[var(--b2)] text-white text-xs font-medium transition-all flex items-center gap-1.5 shrink-0"
+          className="px-3.5 py-2 rounded-lg bg-[var(--gc-blue)] hover:bg-[var(--gc-blue-hover)] disabled:bg-[var(--b2)] text-white text-xs font-medium transition-all flex items-center gap-1.5 shrink-0"
         >
           {isGenerating ? 'Gerando…' : 'Gerar código com IA'}
         </button>
@@ -363,7 +363,7 @@ export function RemotionCodeStudio({
                 onClick={() => handleSelectTemplate(tmpl)}
                 className={`p-3 rounded-xl border cursor-pointer transition-all ${
                   selectedTemplate.id === tmpl.id && sourceKind === 'library'
-                    ? 'bg-[var(--s0)] border-[#4d6bfe] shadow-[0_1px_3px_rgba(20,30,70,0.06)]'
+                    ? 'bg-[var(--s0)] border-[var(--gc-blue)] shadow-[0_1px_3px_rgba(20,30,70,0.06)]'
                     : 'bg-[var(--s0)] border-[var(--b1)] hover:border-[var(--acc-border)]'
                 }`}
               >
@@ -385,7 +385,7 @@ export function RemotionCodeStudio({
         <div className="col-span-5 border-r border-[var(--b1)] bg-[var(--s2)] flex flex-col">
           <div className="px-4 py-1.5 bg-[var(--s2)] border-b border-[var(--b1)] text-[11px] text-[var(--t2)] font-mono flex items-center justify-between">
             <span>Editor React / TSX</span>
-            <span className="text-[#4d6bfe]">Remotion 4.0</span>
+            <span className="text-[var(--gc-blue)]">Remotion 4.0</span>
           </div>
           <div className="px-4 py-1 border-b border-[var(--b1)] bg-[var(--s2)]">
             <span className={`text-[10px] px-2 py-0.5 rounded-full border font-medium ${sourceBadge.cls}`}>
@@ -406,7 +406,7 @@ export function RemotionCodeStudio({
             PRÉVIA ILUSTRATIVA — não é o render real
           </div>
 
-          <div className="w-full aspect-video rounded-xl bg-[#1e1f20] border border-[var(--b1)] flex items-center justify-center relative shadow-[0_4px_16px_rgba(20,30,70,0.10)] overflow-hidden">
+          <div className="w-full aspect-video rounded-xl bg-[var(--stage-canvas)] border border-[var(--b1)] flex items-center justify-center relative shadow-[0_4px_16px_rgba(20,30,70,0.10)] overflow-hidden">
             {/* A prévia ilustrativa só existe para os 4 templates curados —
                 para código do agente ela seria mentira, então não desenhamos. */}
             {sourceKind === 'library' && selectedTemplate.id === 'neon_lower_third' && (

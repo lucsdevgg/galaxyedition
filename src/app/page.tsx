@@ -61,7 +61,7 @@ class ClientErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySta
                 this.setState({ hasError: false, error: null });
                 window.location.reload();
               }}
-              className="w-full py-2.5 rounded-lg bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] text-white text-sm font-medium transition-all btn-tactile"
+              className="w-full py-2.5 rounded-lg bg-[var(--gc-blue)] hover:bg-[var(--gc-blue-hover)] text-white text-sm font-medium transition-all btn-tactile"
             >
               Restaurar Estúdio
             </button>
@@ -100,7 +100,7 @@ export default function Page() {
     return (
       <div className="flex h-screen w-full items-center justify-center bg-[var(--s0)] select-none">
         <div className="flex flex-col items-center gap-4">
-          <div className="h-7 w-7 animate-spin rounded-full border-2 border-[#4d6bfe] border-t-transparent" />
+          <div className="h-7 w-7 animate-spin rounded-full border-2 border-[var(--gc-blue)] border-t-transparent" />
           <p className="text-sm text-[var(--t2)]">Carregando GalaxyCut AI…</p>
         </div>
       </div>

@@ -71,7 +71,7 @@ export function MediaLibraryPanel({ media, onAddMedia, onInsertToTimeline, isOnT
           type="button"
           onClick={() => inputRef.current?.click()}
           disabled={probing > 0}
-          className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] text-white text-[13px] font-medium transition-colors disabled:opacity-60"
+          className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[var(--gc-blue)] hover:bg-[var(--gc-blue-hover)] text-white text-[13px] font-medium transition-colors disabled:opacity-60"
         >
           {probing > 0 ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
           {probing > 0 ? `Lendo ${probing}…` : 'Adicionar mídias'}
@@ -144,7 +144,7 @@ export function MediaLibraryPanel({ media, onAddMedia, onInsertToTimeline, isOnT
                   <button
                     type="button"
                     onClick={() => onInsertToTimeline(m)}
-                    className="mt-auto inline-flex items-center justify-center gap-1.5 h-7 rounded-lg border border-[var(--b2)] hover:border-[#4d6bfe] hover:text-[#4d6bfe] text-[var(--t1)] text-xs font-medium transition-colors"
+                    className="mt-auto inline-flex items-center justify-center gap-1.5 h-7 rounded-lg border border-[var(--b2)] hover:border-[var(--gc-blue)] hover:text-[var(--gc-blue)] text-[var(--t1)] text-xs font-medium transition-colors"
                   >
                     <Plus className="w-3.5 h-3.5" /> {onTimeline ? 'Inserir de novo' : 'Inserir na timeline'}
                   </button>

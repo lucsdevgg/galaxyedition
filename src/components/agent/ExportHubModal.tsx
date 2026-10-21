@@ -199,7 +199,7 @@ export function ExportHubModal({ isOpen, onClose }: ExportHubModalProps) {
                   onClick={() => setSettings({ ...settings, resolution: res.id as any })}
                   className={`p-2.5 rounded-xl border text-left transition-all ${
                     settings.resolution === res.id
-                      ? 'bg-[var(--acc-soft)] border-[#4d6bfe] text-[var(--acc-text)]'
+                      ? 'bg-[var(--acc-soft)] border-[var(--gc-blue)] text-[var(--acc-text)]'
                       : 'bg-[var(--s0)] border-[var(--b1)] text-[var(--t1)] hover:border-[var(--acc-border)]'
                   }`}
                 >
@@ -231,7 +231,7 @@ export function ExportHubModal({ isOpen, onClose }: ExportHubModalProps) {
               <select
                 value={settings.fps}
                 onChange={(e) => setSettings({ ...settings, fps: Number(e.target.value) as any })}
-                className="w-full px-3 py-2.5 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-[var(--t1)] focus:border-[#4d6bfe] outline-none text-[13px]"
+                className="w-full px-3 py-2.5 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-[var(--t1)] focus:border-[var(--gc-blue)] outline-none text-[13px]"
               >
                 <option value={24}>24 FPS (Cinematográfico)</option>
                 <option value={30}>30 FPS (Padrão Web)</option>
@@ -245,7 +245,7 @@ export function ExportHubModal({ isOpen, onClose }: ExportHubModalProps) {
               <select
                 value={settings.codec}
                 onChange={(e) => setSettings({ ...settings, codec: e.target.value as PresetSettings['codec'] })}
-                className="w-full px-3 py-2.5 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-[var(--t1)] focus:border-[#4d6bfe] outline-none text-[13px]"
+                className="w-full px-3 py-2.5 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-[var(--t1)] focus:border-[var(--gc-blue)] outline-none text-[13px]"
               >
                 {/* [t29] catálogo da lib (UMA fonte de verdade) — não suportados
                     ficam VISÍVEIS mas desabilitados com o motivo (J11: anunciar o limite) */}
@@ -273,7 +273,7 @@ export function ExportHubModal({ isOpen, onClose }: ExportHubModalProps) {
                 type="text"
                 value={settings.filename}
                 onChange={(e) => setSettings({ ...settings, filename: e.target.value })}
-                className="w-full px-3 py-2 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-[var(--t1)] font-mono text-xs outline-none focus:border-[#4d6bfe] transition-colors"
+                className="w-full px-3 py-2 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-[var(--t1)] font-mono text-xs outline-none focus:border-[var(--gc-blue)] transition-colors"
               />
             </div>
             <p className="text-[10px] text-[var(--t2)] flex items-center gap-1.5">
@@ -297,11 +297,11 @@ export function ExportHubModal({ isOpen, onClose }: ExportHubModalProps) {
                 {/* antes do primeiro evento do motor: sem número — nunca % inventado */}
                 <span>{phase === 'preparing' && progress === 0 ? '—' : `${Math.round(progress * 100)}%`}</span>
               </div>
-              <div className="w-full h-2 rounded-full bg-[#dbe7fe] overflow-hidden">
+              <div className="w-full h-2 rounded-full bg-[var(--acc-soft)] overflow-hidden">
                 {phase === 'preparing' && progress === 0 ? (
-                  <div className="h-full w-1/3 bg-[#4d6bfe] animate-pulse" />
+                  <div className="h-full w-1/3 bg-[var(--gc-blue)] animate-pulse" />
                 ) : (
-                  <div className="h-full bg-[#4d6bfe] transition-all duration-200" style={{ width: `${Math.round(progress * 100)}%` }} />
+                  <div className="h-full bg-[var(--gc-blue)] transition-all duration-200" style={{ width: `${Math.round(progress * 100)}%` }} />
                 )}
               </div>
               {stageInfo && (
@@ -360,7 +360,7 @@ export function ExportHubModal({ isOpen, onClose }: ExportHubModalProps) {
           <button
             onClick={handleExportNow}
             disabled={isExporting}
-            className="px-5 py-2 rounded-lg bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] text-white text-sm font-medium transition-colors flex items-center gap-2 disabled:opacity-60"
+            className="px-5 py-2 rounded-lg bg-[var(--gc-blue)] hover:bg-[var(--gc-blue-hover)] text-white text-sm font-medium transition-colors flex items-center gap-2 disabled:opacity-60"
           >
             <Download className="w-4 h-4" />
             <span>{isExporting ? 'Renderizando…' : 'Exportar Vídeo Agora'}</span>

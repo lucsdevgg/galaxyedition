@@ -15,7 +15,7 @@ export function BrandLogoAI({ className = '', size = 'md' }: BrandLogoAIProps) {
     <div className={`flex items-center gap-2.5 select-none ${className}`}>
       {/* Black Obsidian + Cosmic Neon Glyph (< / > + Cut Blade) */}
       <div
-        className="relative flex items-center justify-center rounded-xl bg-[#050507] border border-purple-500/30 shadow-[0_0_20px_rgba(168,85,247,0.25)] overflow-hidden"
+        className="relative flex items-center justify-center rounded-xl bg-[var(--brand-bg)] border border-purple-500/30 shadow-[0_0_20px_rgba(168,85,247,0.25)] overflow-hidden"
         style={{ width: iconSize, height: iconSize }}
       >
         <div className="absolute inset-0 bg-gradient-to-br from-purple-600/20 via-transparent to-cyan-500/20 pointer-events-none" />
@@ -43,15 +43,15 @@ export function BrandLogoAI({ className = '', size = 'md' }: BrandLogoAIProps) {
           {/* Video Cutting Blade */}
           <path
             d="M18 6L14 26"
-            stroke="#06B6D4"
+            style={{ stroke: 'var(--brand-cyan)' }}
             strokeWidth="2.5"
             strokeLinecap="round"
           />
-          <circle cx="16" cy="16" r="2.5" fill="#A855F7" />
+          <circle cx="16" cy="16" r="2.5" style={{ fill: 'var(--brand-purple)' }} />
           <defs>
             <linearGradient id="purpleCyanGrad" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse">
-              <stop stopColor="#A855F7" />
-              <stop offset="1" stopColor="#06B6D4" />
+              <stop style={{ stopColor: 'var(--brand-purple)' }} />
+              <stop offset="1" style={{ stopColor: 'var(--brand-cyan)' }} />
             </linearGradient>
           </defs>
         </svg>

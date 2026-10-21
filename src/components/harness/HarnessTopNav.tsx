@@ -136,7 +136,7 @@ export function HarnessTopNav({
         )}
 
         <div className="flex items-center gap-1.5 shrink-0">
-          <div className="w-5 h-5 rounded-md bg-[#4d6bfe] flex items-center justify-center">
+          <div className="w-5 h-5 rounded-md bg-[var(--gc-blue)] flex items-center justify-center">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
               <path d="M20 24 V 10 M 15 24 V 4 M 10 24 v-9 M 5 24 V 8" transform="scale(0.85) translate(2, 0)" />
             </svg>
@@ -184,12 +184,12 @@ export function HarnessTopNav({
           <span
             className={`w-1.5 h-1.5 rounded-full ${
               agentStatus === 'idle'
-                ? 'bg-[#b9c0cc]'
+                ? 'bg-[var(--t3)]'
                 : agentStatus === 'thinking'
-                ? 'bg-[#d97706] animate-pulse'
+                ? 'bg-[var(--warn)] animate-pulse'
                 : agentStatus === 'executing'
-                ? 'bg-[#16a34a] animate-pulse'
-                : 'bg-[#e5484d]'
+                ? 'bg-[var(--ok)] animate-pulse'
+                : 'bg-[var(--err)]'
             }`}
           />
           <span>
@@ -272,7 +272,7 @@ export function HarnessTopNav({
                 disabled={isCheckingUpdate}
                 className="w-full px-3 py-2.5 flex items-center gap-2.5 hover:bg-[var(--s2)] text-left transition-colors disabled:opacity-60"
               >
-                <RefreshCw className={`w-4 h-4 shrink-0 ${isCheckingUpdate ? 'animate-spin text-[#4d6bfe]' : 'text-[var(--t2)]'}`} />
+                <RefreshCw className={`w-4 h-4 shrink-0 ${isCheckingUpdate ? 'animate-spin text-[var(--gc-blue)]' : 'text-[var(--t2)]'}`} />
                 <span className="min-w-0">
                   <span className="block text-[13px] text-[var(--t1)] font-medium">Atualizações</span>
                   <span className="block text-[11px] text-[var(--t2)]">
@@ -291,7 +291,7 @@ export function HarnessTopNav({
         {/* Export CTA Button */}
         <button
           onClick={onOpenExport}
-          className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] text-white text-xs font-medium transition-all btn-tactile"
+          className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[var(--gc-blue)] hover:bg-[var(--gc-blue-hover)] text-white text-xs font-medium transition-all btn-tactile"
         >
           <Download className="w-3.5 h-3.5" />
           <span>Exportar</span>

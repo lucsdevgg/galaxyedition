@@ -595,7 +595,7 @@ export function AgentHarnessWorkspace({
                           ? '4 / 5'
                           : '21 / 9',
                     }}
-                    className="max-h-full max-w-full rounded-xl border border-[var(--b2)] bg-[#1c1d21] flex flex-col items-center justify-center relative overflow-hidden shadow-[0_4px_16px_rgba(20,30,70,0.10)]"
+                    className="max-h-full max-w-full rounded-xl border border-[var(--b2)] bg-[var(--stage-canvas)] flex flex-col items-center justify-center relative overflow-hidden shadow-[0_4px_16px_rgba(20,30,70,0.10)]"
                   >
                     {activeVideoClip?.mediaUrl ? (
                       <video
@@ -615,10 +615,10 @@ export function AgentHarnessWorkspace({
                     ) : (
                       <>
                         <div className="text-center p-4 space-y-1.5 select-none">
-                          <span className="text-xs font-mono font-medium text-[#d4d4d4] block">
+                          <span className="text-xs font-mono font-medium text-[var(--t1)] block">
                             Composição Principal [{aspectRatio}]
                           </span>
-                          <p className="text-[11px] text-[#9b9ea7] font-mono">
+                          <p className="text-[11px] text-[var(--t2)] font-mono">
                             {timelineClips.length > 0
                               ? `${timelineClips.length} clipes mapeados — sem preview de vídeo (mídia estrutural)`
                               : 'Aguardando render da IA ou mídia importada'}
@@ -643,7 +643,7 @@ export function AgentHarnessWorkspace({
                         <button
                           type="button"
                           onClick={togglePlay}
-                          className="w-7 h-7 rounded-full bg-white/95 hover:bg-white text-[#1c1d21] flex items-center justify-center transition-colors btn-tactile shadow-sm"
+                          className="w-7 h-7 rounded-full bg-white/95 hover:bg-white text-[var(--stage-canvas)] flex items-center justify-center transition-colors btn-tactile shadow-sm"
                           title="Reproduzir / Pausar (Espaço)"
                         >
                           {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
@@ -832,7 +832,7 @@ export function AgentHarnessWorkspace({
               <button
                 type="button"
                 onClick={togglePlay}
-                className="w-8 h-8 rounded-full bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] text-white flex items-center justify-center transition-colors btn-tactile"
+                className="w-8 h-8 rounded-full bg-[var(--gc-blue)] hover:bg-[var(--gc-blue-hover)] text-white flex items-center justify-center transition-colors btn-tactile"
                 title="Reproduzir / Pausar (Espaço)"
               >
                 {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}

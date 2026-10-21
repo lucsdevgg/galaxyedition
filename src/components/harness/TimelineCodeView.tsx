@@ -46,11 +46,11 @@ interface TimelineCodeViewProps {
 // [t43] cores das faixas por TOKENS (globals.css .clip-*) — um só lugar,
 // par claro/escuro (antes: pastéis hardcoded que gritavam no tema escuro).
 const TRACKS = [
-  { index: 0, name: 'V1 · Vídeo Principal', color: 'clip-v1', bar: 'bg-[#4d6bfe]' },
-  { index: 1, name: 'V2 · Remotion TSX', color: 'clip-v2', bar: 'bg-[#8b5cf6]' },
-  { index: 2, name: 'T1 · Legendas', color: 'clip-cap', bar: 'bg-[#eab308]' },
-  { index: 3, name: 'A1 · Trilha (BGM)', color: 'clip-a1', bar: 'bg-[#10b981]' },
-  { index: 4, name: 'A2 · Efeitos (SFX)', color: 'clip-a2', bar: 'bg-[#ef4444]' },
+  { index: 0, name: 'V1 · Vídeo Principal', color: 'clip-v1', bar: 'bg-[var(--gc-blue)]' },
+  { index: 1, name: 'V2 · Remotion TSX', color: 'clip-v2', bar: 'bg-[var(--clip-v2-border)]' },
+  { index: 2, name: 'T1 · Legendas', color: 'clip-cap', bar: 'bg-[var(--clip-cap-border)]' },
+  { index: 3, name: 'A1 · Trilha (BGM)', color: 'clip-a1', bar: 'bg-[var(--clip-a1-border)]' },
+  { index: 4, name: 'A2 · Efeitos (SFX)', color: 'clip-a2', bar: 'bg-[var(--clip-a2-border)]' },
 ];
 
 function formatRulerLabel(sec: number): string {
@@ -400,7 +400,7 @@ export function TimelineCodeView({
                   type="button"
                   onClick={onTogglePlay}
                   disabled={!onTogglePlay}
-                  className="w-7 h-7 rounded-lg bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] disabled:opacity-40 text-white flex items-center justify-center transition-colors btn-tactile"
+                  className="w-7 h-7 rounded-lg bg-[var(--gc-blue)] hover:bg-[var(--gc-blue-hover)] disabled:opacity-40 text-white flex items-center justify-center transition-colors btn-tactile"
                   title="Reproduzir / Pausar (Espaço)"
                 >
                   {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 ml-0.5" />}
@@ -459,7 +459,7 @@ export function TimelineCodeView({
                     ))}
                     {/* marcador do playhead na régua */}
                     <div style={{ left: playheadLeftPx }} className="absolute top-0 h-full flex items-center pointer-events-none">
-                      <div className="w-0 h-0 border-l-[5px] border-r-[5px] border-b-[7px] border-l-transparent border-r-transparent border-b-[#4d6bfe] -translate-x-[5px]" />
+                      <div className="w-0 h-0 border-l-[5px] border-r-[5px] border-b-[7px] border-l-transparent border-r-transparent border-b-[var(--gc-blue)] -translate-x-[5px]" />
                     </div>
                   </div>
 
@@ -491,7 +491,7 @@ export function TimelineCodeView({
                                     onPointerDown={(e) => beginClipDrag(e, clip, 'move')}
                                     className={`absolute top-1 bottom-1 rounded-md px-1.5 flex items-center gap-1 overflow-hidden text-[10px] border transition-shadow ${track.color} ${
                                       isSelected
-                                        ? 'ring-2 ring-[#4d6bfe] ring-offset-1 ring-offset-[var(--s1)] shadow-[0_0_0_3px_rgba(77,107,254,0.18)] z-[5]'
+                                        ? 'ring-2 ring-[var(--gc-blue)] ring-offset-1 ring-offset-[var(--s1)] shadow-[0_0_0_3px_rgba(77,107,254,0.18)] z-[5]'
                                         : 'hover:shadow-[0_0_0_2px_var(--acc-soft)]'
                                     }`}
                                   >
@@ -500,12 +500,12 @@ export function TimelineCodeView({
                                       <>
                                         <span
                                           onPointerDown={(e) => beginClipDrag(e, clip, 'trimL')}
-                                          className="absolute left-0 top-0 bottom-0 w-1.5 cursor-ew-resize bg-[#4d6bfe]/70 rounded-l-md"
+                                          className="absolute left-0 top-0 bottom-0 w-1.5 cursor-ew-resize bg-[var(--gc-blue)]/70 rounded-l-md"
                                           title="Trimar início"
                                         />
                                         <span
                                           onPointerDown={(e) => beginClipDrag(e, clip, 'trimR')}
-                                          className="absolute right-0 top-0 bottom-0 w-1.5 cursor-ew-resize bg-[#4d6bfe]/70 rounded-r-md"
+                                          className="absolute right-0 top-0 bottom-0 w-1.5 cursor-ew-resize bg-[var(--gc-blue)]/70 rounded-r-md"
                                           title="Trimar fim"
                                         />
                                       </>
@@ -545,10 +545,10 @@ export function TimelineCodeView({
                     {/* PLAYHEAD — a agulha que atravessa todas as faixas */}
                     <div
                       style={{ left: playheadLeftPx }}
-                      className="absolute top-0 bottom-0 w-px bg-[#4d6bfe] pointer-events-none z-10"
+                      className="absolute top-0 bottom-0 w-px bg-[var(--gc-blue)] pointer-events-none z-10"
                     >
-                      <div className="absolute -top-0.5 -translate-x-1/2 w-2 h-2 rounded-full bg-[#4d6bfe] shadow-[0_0_4px_rgba(77,107,254,0.6)]" />
-                      <div className="absolute top-0 bottom-0 w-3 -translate-x-1/2 bg-[#4d6bfe]/10" />
+                      <div className="absolute -top-0.5 -translate-x-1/2 w-2 h-2 rounded-full bg-[var(--gc-blue)] shadow-[0_0_4px_rgba(77,107,254,0.6)]" />
+                      <div className="absolute top-0 bottom-0 w-3 -translate-x-1/2 bg-[var(--gc-blue)]/10" />
                     </div>
                   </div>
                 </div>

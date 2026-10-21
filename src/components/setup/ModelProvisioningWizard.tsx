@@ -254,7 +254,7 @@ export function ModelProvisioningWizard({ onComplete, isInitialSetup = true }: M
       {/* Top Navbar */}
       <header className="h-14 border-b border-[var(--b1)] bg-[var(--s0)] px-6 flex items-center justify-between shrink-0">
         <div className="flex items-center gap-2.5">
-          <div className="w-6 h-6 rounded-md bg-[#4d6bfe] flex items-center justify-center">
+          <div className="w-6 h-6 rounded-md bg-[var(--gc-blue)] flex items-center justify-center">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
               <path d="M20 24 V 10 M 15 24 V 4 M 10 24 v-9 M 5 24 V 8" transform="scale(0.85) translate(2, 0)" />
             </svg>
@@ -269,7 +269,7 @@ export function ModelProvisioningWizard({ onComplete, isInitialSetup = true }: M
           <button
             type="button"
             onClick={handleSaveAndContinue}
-            className="px-4 py-1.5 rounded-lg bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] text-white text-sm font-medium transition-colors flex items-center gap-1.5"
+            className="px-4 py-1.5 rounded-lg bg-[var(--gc-blue)] hover:bg-[var(--gc-blue-hover)] text-white text-sm font-medium transition-colors flex items-center gap-1.5"
           >
             <span>Concluir Configuração</span>
             <ArrowRight className="w-4 h-4" />
@@ -425,7 +425,7 @@ export function ModelProvisioningWizard({ onComplete, isInitialSetup = true }: M
                   }
                   value={currentKey()}
                   onChange={(e) => setKeyFor(selectedProvider, e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-sm text-[var(--t1)] outline-none focus:border-[#4d6bfe] focus:ring-2 focus:ring-[#4d6bfe]/15 transition-shadow placeholder:text-[var(--t3)]"
+                  className="w-full px-3 py-2.5 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-sm text-[var(--t1)] outline-none focus:border-[var(--gc-blue)] focus:ring-2 focus:ring-[var(--gc-blue)]/15 transition-shadow placeholder:text-[var(--t3)]"
                 />
 
                 {activeFetch.status === 'error' && (
@@ -444,7 +444,7 @@ export function ModelProvisioningWizard({ onComplete, isInitialSetup = true }: M
                   </h4>
                 </div>
 
-                <div className="flex items-center gap-2 px-3 py-2.5 rounded-lg border border-[var(--b2)] bg-[var(--s0)] focus-within:border-[#4d6bfe] focus-within:ring-2 focus-within:ring-[#4d6bfe]/15 transition-shadow">
+                <div className="flex items-center gap-2 px-3 py-2.5 rounded-lg border border-[var(--b2)] bg-[var(--s0)] focus-within:border-[var(--gc-blue)] focus-within:ring-2 focus-within:ring-[var(--gc-blue)]/15 transition-shadow">
                   <Search className="w-4 h-4 text-[var(--t3)] shrink-0" />
                   <input
                     type="text"
@@ -649,7 +649,7 @@ function ModelCard({
       onClick={onSelect}
       className={`p-4 rounded-xl border text-left cursor-pointer transition-colors btn-tactile ${
         isCurrent
-          ? 'bg-[var(--acc-soft)] border-[#4d6bfe]'
+          ? 'bg-[var(--acc-soft)] border-[var(--gc-blue)]'
           : 'bg-[var(--s0)] border-[var(--b1)] hover:border-[var(--acc-border)]'
       }`}
     >
@@ -661,7 +661,7 @@ function ModelCard({
         >
           {model.name}
         </span>
-        {isCurrent && <Check className="w-4 h-4 text-[#4d6bfe] shrink-0" />}
+        {isCurrent && <Check className="w-4 h-4 text-[var(--gc-blue)] shrink-0" />}
       </div>
       <div className="flex items-center gap-2 text-xs text-[var(--t2)]">
         <span className="font-mono truncate">{model.id}</span>
@@ -698,7 +698,7 @@ function ManualModelInput({
           placeholder="ex: deepseek-chat, gpt-4o-2024-11-20, llama3.3:70b"
           value={value}
           onChange={(e) => setValue(e.target.value)}
-          className="flex-1 px-2.5 py-1.5 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-[var(--t1)] text-xs outline-none focus:border-[#4d6bfe] transition-colors placeholder:text-[var(--t3)]"
+          className="flex-1 px-2.5 py-1.5 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-[var(--t1)] text-xs outline-none focus:border-[var(--gc-blue)] transition-colors placeholder:text-[var(--t3)]"
         />
         <button
           type="button"
@@ -709,7 +709,7 @@ function ManualModelInput({
               setValue('');
             }
           }}
-          className="px-3 py-1.5 rounded-lg bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] disabled:bg-[var(--b2)] text-white text-xs font-medium transition-all"
+          className="px-3 py-1.5 rounded-lg bg-[var(--gc-blue)] hover:bg-[var(--gc-blue-hover)] disabled:bg-[var(--b2)] text-white text-xs font-medium transition-all"
         >
           Aplicar
         </button>
@@ -795,7 +795,7 @@ function AddProviderForm({
             placeholder="ex.: LM Studio, vLLM local, Together AI"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="w-full px-3 py-2.5 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-sm text-[var(--t1)] outline-none focus:border-[#4d6bfe] focus:ring-2 focus:ring-[#4d6bfe]/15 transition-shadow placeholder:text-[var(--t3)]"
+            className="w-full px-3 py-2.5 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-sm text-[var(--t1)] outline-none focus:border-[var(--gc-blue)] focus:ring-2 focus:ring-[var(--gc-blue)]/15 transition-shadow placeholder:text-[var(--t3)]"
           />
         </div>
 
@@ -806,7 +806,7 @@ function AddProviderForm({
           <select
             value={protocol}
             onChange={(e) => setProtocol(e.target.value as CustomProviderProtocol)}
-            className="w-full px-3 py-2.5 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-sm text-[var(--t1)] outline-none focus:border-[#4d6bfe] transition-colors"
+            className="w-full px-3 py-2.5 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-sm text-[var(--t1)] outline-none focus:border-[var(--gc-blue)] transition-colors"
           >
             {Object.entries(PROTOCOL_LABELS).map(([k, label]) => (
               <option key={k} value={k}>
@@ -831,7 +831,7 @@ function AddProviderForm({
             }
             value={baseUrl}
             onChange={(e) => setBaseUrl(e.target.value)}
-            className="w-full px-3 py-2.5 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-sm text-[var(--t1)] outline-none focus:border-[#4d6bfe] focus:ring-2 focus:ring-[#4d6bfe]/15 transition-shadow placeholder:text-[var(--t3)] font-mono text-[13px]"
+            className="w-full px-3 py-2.5 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-sm text-[var(--t1)] outline-none focus:border-[var(--gc-blue)] focus:ring-2 focus:ring-[var(--gc-blue)]/15 transition-shadow placeholder:text-[var(--t3)] font-mono text-[13px]"
           />
           <p className="text-xs text-[var(--t2)] mt-1.5 leading-relaxed">
             {protocol === 'ollama'
@@ -853,7 +853,7 @@ function AddProviderForm({
             placeholder="sk-… (deixe vazio se o serviço não exigir)"
             value={apiKey}
             onChange={(e) => setApiKey(e.target.value)}
-            className="w-full px-3 py-2.5 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-sm text-[var(--t1)] outline-none focus:border-[#4d6bfe] focus:ring-2 focus:ring-[#4d6bfe]/15 transition-shadow placeholder:text-[var(--t3)]"
+            className="w-full px-3 py-2.5 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-sm text-[var(--t1)] outline-none focus:border-[var(--gc-blue)] focus:ring-2 focus:ring-[var(--gc-blue)]/15 transition-shadow placeholder:text-[var(--t3)]"
           />
         </div>
 
@@ -900,7 +900,7 @@ function AddProviderForm({
           type="button"
           disabled={!canSave}
           onClick={handleSave}
-          className="px-5 py-2 rounded-lg bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] disabled:bg-[var(--b2)] disabled:cursor-not-allowed text-white text-sm font-medium transition-all flex items-center gap-1.5"
+          className="px-5 py-2 rounded-lg bg-[var(--gc-blue)] hover:bg-[var(--gc-blue-hover)] disabled:bg-[var(--b2)] disabled:cursor-not-allowed text-white text-sm font-medium transition-all flex items-center gap-1.5"
         >
           <Plus className="w-4 h-4" />
           Adicionar provedor

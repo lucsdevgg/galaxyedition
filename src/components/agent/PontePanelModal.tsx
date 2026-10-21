@@ -262,7 +262,7 @@ export function PontePanelModal({ isOpen, onClose }: PontePanelModalProps) {
                     setRelayInput(e.target.value);
                     setRelayError(null);
                   }}
-                  className="w-full px-3 py-2.5 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-sm text-[var(--t1)] outline-none focus:border-[#4d6bfe] focus:ring-2 focus:ring-[#4d6bfe]/15 transition-shadow placeholder:text-[var(--t3)] font-mono"
+                  className="w-full px-3 py-2.5 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-sm text-[var(--t1)] outline-none focus:border-[var(--gc-blue)] focus:ring-2 focus:ring-[var(--gc-blue)]/15 transition-shadow placeholder:text-[var(--t3)] font-mono"
                 />
                 {relayError !== null && <div className="text-xs text-[var(--err)]">{relayError}</div>}
                 <div className="p-3 rounded-lg bg-[var(--s1)] border border-[var(--b1)] space-y-1.5">
@@ -292,7 +292,7 @@ export function PontePanelModal({ isOpen, onClose }: PontePanelModalProps) {
                 type="button"
                 onClick={handleConnect}
                 disabled={pairing === 'reg'}
-                className="px-4 py-2.5 rounded-lg bg-[#4d6bfe] hover:bg-[var(--gc-blue-hover)] disabled:opacity-60 text-white text-sm font-medium transition-colors flex items-center gap-2"
+                className="px-4 py-2.5 rounded-lg bg-[var(--gc-blue)] hover:bg-[var(--gc-blue-hover)] disabled:opacity-60 text-white text-sm font-medium transition-colors flex items-center gap-2"
               >
                 <Radio className="w-4 h-4" />
                 <span>{pairing === 'reg' ? 'Registrando no relay…' : 'Conectar e gerar o bloco'}</span>
@@ -352,7 +352,7 @@ export function PontePanelModal({ isOpen, onClose }: PontePanelModalProps) {
                       onClick={() => ponteStore.setMode(m.id)}
                       className={`p-2.5 rounded-lg border text-center transition-colors ${
                         st.pairing.mode === m.id
-                          ? 'bg-[var(--acc-soft)] border-[#4d6bfe] text-[var(--acc-text)]'
+                          ? 'bg-[var(--acc-soft)] border-[var(--gc-blue)] text-[var(--acc-text)]'
                           : 'bg-[var(--s0)] border-[var(--b1)] text-[var(--t1)] hover:border-[var(--acc-border)]'
                       }`}
                     >

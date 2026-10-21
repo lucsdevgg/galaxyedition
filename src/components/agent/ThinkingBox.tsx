@@ -41,7 +41,7 @@ export function ThinkingBox({
   );
 
   return (
-    <div className="rounded-xl border border-purple-500/30 bg-[#07070a]/95 backdrop-blur-md text-xs shadow-lg transition-all">
+    <div className="rounded-xl border border-purple-500/30 bg-[var(--cog-surface)] backdrop-blur-md text-xs shadow-lg transition-all">
       <div className="flex items-center justify-between px-3 py-2">
         <div className="flex items-center gap-2">
           <span className="text-[11px] font-semibold text-purple-300">Pensamento do modelo</span>
