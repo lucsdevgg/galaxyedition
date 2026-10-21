@@ -271,6 +271,66 @@ export interface CaptionSegment {
   end: number;
 }
 
+/* ------------------------------------------------------------------ */
+/* [t46] Posição vertical da legenda — o pedido real do usuário: "legendas  */
+/* secas ACIMA DA CABEÇA do personagem". O editor tem UMA posição global   */
+/* (captionPos, padrão y 0.62 = rodapé); agora o pedido da IA pode travar   */
+/* a posição NA CLIPE (posLock) — mesma semântica do Clip.posLock que o     */
+/* render já respeita (effectiveCaptionPos). Fração é do TOPO do frame     */
+/* (intuitiva pra IA e humano); a conversão pra convenção do editor         */
+/* (y: -1=topo, 0=centro, 0.62=padrão) vive SÓ aqui.                        */
+/* ------------------------------------------------------------------ */
+
+export const CAPTION_POSITION_PRESETS: Record<string, number> = {
+  top: 0.18, // acima da cabeça (rosto centro-superior em Shorts 9:16)
+  acima: 0.18,
+  above_head: 0.18,
+  center: 0.5,
+  meio: 0.5,
+  middle: 0.5,
+  bottom: 0.81, // ≈ o padrão global do editor (y 0.62)
+  baixo: 0.81,
+  embaixo: 0.81,
+};
+
+/** Resolve o param position → {fracTop, yEditor} ou null (não especificado).
+ *  Inválido devolve 'invalid' pra o caller recusar ensinando (EX2). */
+export function resolveCaptionPosition(
+  position: unknown
+): { fracTop: number; yEditor: number; label: string } | 'invalid' | null {
+  if (position === undefined || position === null || position === '') return null;
+  let fracTop: number | null = null;
+  let label = '';
+  if (typeof position === 'number' && Number.isFinite(position)) {
+    fracTop = position;
+    label = `${(position * 100).toFixed(0)}% do topo`;
+  } else if (typeof position === 'string') {
+    const key = position.trim().toLowerCase();
+    if (key in CAPTION_POSITION_PRESETS) {
+      fracTop = CAPTION_POSITION_PRESETS[key];
+      label = key;
+    } else if (/^[0-9.]+$/.test(key)) {
+      fracTop = Number(key);
+      label = `${key} do topo`;
+    }
+  }
+  if (fracTop === null) return 'invalid';
+  if (fracTop < 0.02 || fracTop > 0.98) return 'invalid'; // margem: legenda inteira visível
+  // fração do TOPO → convenção do editor (drawTextLayer: cy = H/2 + y*H/2)
+  return { fracTop, yEditor: (fracTop - 0.5) * 2, label };
+}
+
+/** Aplica a posição resolvida num clipe de legenda (mutação local do objeto). */
+function applyCaptionPosition(
+  clip: VisualClip,
+  pos: { fracTop: number; yEditor: number; label: string } | null
+): void {
+  if (pos === null) return;
+  clip.x = 0;
+  clip.y = pos.yEditor;
+  clip.posLock = true;
+}
+
 export function buildCaptionTextProps(
   preset: CaptionPreset,
   overrides?: Record<string, any>,
@@ -319,6 +379,17 @@ export function applyCaptionPreset(
     };
   }
 
+  // [t46] posição vertical — 'top' = acima da cabeça (pedido real do teste
+  // de campo). Inválida = recusa honesta que ensina os valores (EX2).
+  const pos = resolveCaptionPosition(params.position);
+  if (pos === 'invalid') {
+    return {
+      ok: false,
+      summary:
+        `position "${String(params.position)}" não é uma posição válida. Use 'top' (acima da cabeça), 'center', 'bottom', ou uma fração 0.02–0.98 do TOPO do frame (ex: 0.18).`,
+    };
+  }
+
   const textProps = buildCaptionTextProps(preset, params.custom_style_rules);
 
   // segments [{text,start,end}] = criação: word-sync/sub-agente entregam os
@@ -343,7 +414,7 @@ export function applyCaptionPreset(
       // convenção do editor (SubtitleDialog.applySegments): content é o texto
       // do segmento, uppercased quando o pedido pede (TextProps.uppercase)
       const content = textProps.uppercase ? s.text.toUpperCase() : s.text;
-      next.push({
+      const clip: VisualClip = {
         id: `cap_${Date.now().toString(36)}_${Math.floor(Math.random() * 1e6).toString(36)}`,
         name: s.text.slice(0, 24),
         trackIndex: CAPTION_TRACK_INDEX,
@@ -351,14 +422,17 @@ export function applyCaptionPreset(
         durationSec: Math.max(0.1, s.end - s.start),
         text: { ...textProps, content },
         isCaption: true,
-      });
+      };
+      applyCaptionPosition(clip, pos);
+      next.push(clip);
     }
     return {
       ok: true,
       clips: next,
       summary:
         `Preset "${preset.name}" aplicado: ${segs.length} clipes de legenda criados na trilha T1 ` +
-        `(${segs[0].start.toFixed(2)}s a ${segs[segs.length - 1].end.toFixed(2)}s).`,
+        `(${segs[0].start.toFixed(2)}s a ${segs[segs.length - 1].end.toFixed(2)}s)` +
+        (pos ? ` — posição ${pos.label} (${Math.round(pos.fracTop * 100)}% do topo, travada por clipe).` : '.'),
     };
   }
 
@@ -393,11 +467,15 @@ export function applyCaptionPreset(
       !overrideContent && typeof prev.text?.content === 'string'
         ? prev.text.content
         : textProps.content;
-    next[i] = { ...prev, text: { ...textProps, content: preserved }, isCaption: true };
+    const updated: VisualClip = { ...prev, text: { ...textProps, content: preserved }, isCaption: true };
+    applyCaptionPosition(updated, pos);
+    next[i] = updated;
   }
   return {
     ok: true,
     clips: next,
-    summary: `Preset "${preset.name}" aplicado a ${captionIdx.length} clipes de legenda existentes na trilha T1.`,
+    summary:
+      `Preset "${preset.name}" aplicado a ${captionIdx.length} clipes de legenda existentes na trilha T1` +
+      (pos ? ` — posição ${pos.label} (${Math.round(pos.fracTop * 100)}% do topo, travada por clipe).` : '.'),
   };
 }

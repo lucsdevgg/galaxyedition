@@ -514,6 +514,11 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
           items: { type: 'object', properties: { text: { type: 'string' }, start: { type: 'number' }, end: { type: 'number' } }, required: ['text', 'start', 'end'] },
         },
         custom_style_rules: { type: 'object', description: 'Overrides de estilo por cima do preset (chaves de TextProps, ex: size, color)' },
+        position: {
+          type: 'string',
+          description:
+            "Posição vertical das legendas: 'top' (acima da cabeça do personagem — ideal p/ Shorts 9:16 com rosto no centro), 'center', 'bottom' (padrão do editor), ou fração do TOPO do frame como string (ex: '0.18'). Trava a posição nos clipes desta chamada; sem o parâmetro segue a posição global do editor.",
+        },
       },
       required: ['preset_id'],
     },

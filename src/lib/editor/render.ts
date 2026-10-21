@@ -91,17 +91,37 @@ export function drawFrame(
   if (textTrack && !textTrack.hidden) {
     const raw = clips.find((x) => x.trackId === textTrack.id && x.start <= t + 0.0001 && x.start + x.duration > t - 0.0001 && x.kind === "text");
     if (raw?.text) {
-      // posição efetiva: legenda sem "posição própria" segue a posição global de todas
-      const c = effectiveCaptionPos(raw);
-      const trans = activeTransition(c, clips, t);
-      if (trans) {
-        const prevRaw = prevClip(clips, c);
-        const prev = prevRaw ? effectiveCaptionPos(prevRaw) : null;
-        drawTextTransition(ctx, W, H, c, prev, trans.p, trans.type, t);
-      } else {
-        drawTextLayer(ctx, W, H, c, t, { alpha: c.opacity * fadeEnvelope(c, t) });
-      }
+      drawCaptionFrame(ctx, W, H, raw, t, clips);
     }
+  }
+}
+
+/**
+ * [t46] Desenha UM clipe de legenda no tempo t — o MESMO caminho do drawFrame
+ * (effectiveCaptionPos → transição → drawTextLayer), EXTRAÍDO pra a prévia do
+ * harness usar: preview≡export por construção, não por cópia. A prévia monta
+ * um Clip mínimo (harnessExportBridge) e chama isto aqui. `allClips` (opcional)
+ * habilita transição de junção com a legenda anterior — o drawFrame passa a
+ * timeline inteira; a prévia passa as legendas convertidas.
+ */
+export function drawCaptionFrame(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  raw: Clip,
+  t: number,
+  allClips?: Clip[]
+) {
+  // posição efetiva: legenda sem "posição própria" segue a posição global de todas
+  const c = effectiveCaptionPos(raw);
+  const pool = allClips !== undefined ? allClips : [c];
+  const trans = activeTransition(c, pool, t);
+  if (trans) {
+    const prevRaw = prevClip(pool, c);
+    const prev = prevRaw ? effectiveCaptionPos(prevRaw) : null;
+    drawTextTransition(ctx, W, H, c, prev, trans.p, trans.type, t);
+  } else {
+    drawTextLayer(ctx, W, H, c, t, { alpha: c.opacity * fadeEnvelope(c, t) });
   }
 }
 

@@ -814,6 +814,31 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig, fo
     setBatchReport({ mode: 'herdam', lines });
   };
 
+  // [t46] CRASH FIX — Rules of Hooks: este useEffect vivia DEPOIS do
+  // `if (!isOpen) return null;` abaixo (veio da t43): com o hub fechado ele
+  // não registrava, ao abrir o hook a MAIS explodia com "Rendered more
+  // hooks than during the previous render" → ErrorBoundary → "Recuperação
+  // de Sessão" em LOOP na home E dentro do projeto (o usuário não conseguia
+  // mais abrir Modelos & APIs — bug reproduzido no browser pelo líder).
+  // Aqui ele roda em TODA renderização, incondicional — o corpo já se guarda
+  // com `if (!isOpen)` / `if (activeTab !== 'local_models')`. Os handlers
+  // (refreshWhisperRow/checkOllama) são consts definidos abaixo do early
+  // return; o closure só os toca DEPOIS da renderização completa (com o hub
+  // aberto eles sempre existem — com ele fechado o guarda sai antes).
+  useEffect(() => {
+    if (!isOpen) {
+      localModelsAutoChecked.current = false; // nova abertura = nova sondagem
+      return;
+    }
+    if (activeTab !== 'local_models') return;
+    refreshWhisperRow();
+    if (!localModelsAutoChecked.current) {
+      localModelsAutoChecked.current = true;
+      checkOllama();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- dispara na entrada da aba, 1×/abertura
+  }, [isOpen, activeTab]);
+
   if (!isOpen) return null;
 
   const handleSave = () => {
@@ -968,23 +993,6 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig, fo
     // [t43] o Verificar mede TAMBÉM o Whisper (chave real do cache do editor)
     refreshWhisperRow();
   };
-
-  // [t43] ao ENTRAR na aba Modelos Locais: mede o Whisper na hora e sonda o
-  // Ollama uma vez por abertura do hub — o usuário vê estado medido sem
-  // precisar adivinhar qual botão aperta (a dor: "não sei se aparecem").
-  useEffect(() => {
-    if (!isOpen) {
-      localModelsAutoChecked.current = false; // nova abertura = nova sondagem
-      return;
-    }
-    if (activeTab !== 'local_models') return;
-    refreshWhisperRow();
-    if (!localModelsAutoChecked.current) {
-      localModelsAutoChecked.current = true;
-      checkOllama();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- dispara na entrada da aba, 1×/abertura
-  }, [isOpen, activeTab]);
 
   /** Baixa um modelo local — de verdade no app desktop (ollama pull via IPC). */
   const pullModel = async (modelTag: string) => {

@@ -65,6 +65,16 @@ export interface HarnessClip {
   animation?: ClipAnimation;
   text?: TextProps;
   isCaption?: boolean;
+  /** [t46] posição da legenda quando o pedido da IA especifica ('top' etc.) —
+   *  posLock=true trava na própria clipe em vez de seguir a captionPos global
+   *  (mesma semântica do Clip.posLock do editor / effectiveCaptionPos). */
+  x?: number;
+  y?: number;
+  posLock?: boolean;
+  /** [t46] kind REAL da mídia (video|image|audio) — usado pela prévia do
+   *  harness pra saber o que desenhar no overlay (imagens de b-roll em V2)
+   *  e pela ponte pra conferir o meta.kind da biblioteca. */
+  mediaKind?: 'video' | 'image' | 'audio';
 }
 
 /* ------------------------------------------------------------------ */
@@ -200,9 +210,16 @@ function toEditorCodeClip(c: HarnessClip): Clip {
  * l.301 do filtro `needed`) — a mesma convenção do SubtitleDialog:
  * posição da captionPos global (posLock false), isCaption true, conteúdo
  * já vem no TextProps do visualTools.
+ *
+ * [t46] exportada: a PREVIA do harness usa este MESMO conversor + o
+ * drawCaptionFrame do render.ts — a legenda que o usuário vê na prévia é
+ * desenhada pelo caminho EXATO do export (uma verdade só).
  */
-function toEditorCaptionClip(c: HarnessClip): Clip {
-  const pos = useSettings.getState().captionPos ?? { x: 0, y: 0.62 };
+export function toEditorCaptionClip(c: HarnessClip): Clip {
+  // [t46] posição: o pedido explícito da IA (position do subtitle_apply_preset)
+  // VENCE com posLock — sem ele, segue a posição global (convenção intacta).
+  const global = useSettings.getState().captionPos ?? { x: 0, y: 0.62 };
+  const hasOwn = c.posLock === true && typeof c.y === 'number' && Number.isFinite(c.y);
   return {
     id: `hclip_${fnv1a(c.id + ":caption")}`,
     kind: "text",
@@ -211,9 +228,9 @@ function toEditorCaptionClip(c: HarnessClip): Clip {
     duration: c.durationSec,
     inPoint: 0,
     outPoint: c.durationSec,
-    x: pos.x,
-    y: pos.y,
-    posLock: false,
+    x: hasOwn ? (c.x as number) : global.x,
+    y: hasOwn ? (c.y as number) : global.y,
+    posLock: hasOwn,
     isCaption: true,
     scale: 1,
     rotation: 0,
@@ -302,8 +319,17 @@ export function buildEditorState(
   for (const { c } of bridged) usedTracks.add(Math.max(0, Math.min(4, c.trackIndex)));
   for (const c of captions) usedTracks.add(Math.max(0, Math.min(4, c.trackIndex)));
   for (const c of codeClips) usedTracks.add(Math.max(0, Math.min(1, c.trackIndex))); // código mora em V1/V2;
+  // [t46] Z-ORDER FIX — a convenção do store do editor (store.ts:207-215) é
+  // TEXTO primeiro, vídeo DESCENDENTE (V3→V1) e áudio DESCENDENTE (A3→A1);
+  // o drawFrame faz `.reverse()` contando com ela pra desenhar V1 no fundo e
+  // as sobreposições POR CIMA. A ponte emitia ascendente puro [V1, V2] → o
+  // reverse virava [V2, V1] → V2 desenhada ABAIXO da V1: motion graphics e
+  // b-roll de V2 ficavam INVISÍVEIS no vídeo exportado (apareciam só na
+  // prévia, que desenha por cima — a mesma dor do 1º teste real, por outra
+  // causa). Agora a ponte fala a MESMA ordem do editor: uma verdade só.
+  const kindRank = (i: number): number => (i === 2 ? 0 : i <= 1 ? 1 : 2); // texto < vídeo < áudio
   const tracks: Track[] = [...usedTracks]
-    .sort((a, b) => a - b)
+    .sort((a, b) => kindRank(a) - kindRank(b) || b - a)
     .map((i) => ({
       id: editorTrackId(i),
       kind: harnessTrackKind(i),

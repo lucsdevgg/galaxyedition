@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useRef, useCallback, useEffect } from 'react';
-import { Layers, Play, Pause, ZoomIn, ZoomOut, Copy, Check, Gauge, Focus } from 'lucide-react';
+import { Layers, Play, Pause, ZoomIn, ZoomOut, Copy, Check, Gauge, Focus, Trash2 } from 'lucide-react';
 
 export interface TimelineClipItem {
   id: string;
@@ -19,6 +19,14 @@ export interface TimelineClipItem {
   /** [t43] spec do motion graphic — desenhado na preview e no export (codeLayer). */
   code?: import('@/lib/editor/codeLayer').CodeLayerSpec;
   notes?: string;
+  /** [t46] legenda: TextProps + posição travada (position do subtitle_apply_preset). */
+  text?: import('@/lib/editor/types').TextProps;
+  isCaption?: boolean;
+  x?: number;
+  y?: number;
+  posLock?: boolean;
+  /** [t46] kind REAL da mídia — preview decide o que desenha no overlay. */
+  mediaKind?: 'video' | 'image' | 'audio';
 }
 
 interface TimelineCodeViewProps {
@@ -29,6 +37,8 @@ interface TimelineCodeViewProps {
   onSeek?: (timeSec: number) => void;
   onUpdateClip?: (clip: TimelineClipItem) => void;
   onAddClip?: (clip: TimelineClipItem) => void;
+  /** [t46] deletar o clipe selecionado (Del/botão) — sem isto a timeline é só leitura. */
+  onDeleteClip?: (clipId: string) => void;
   aspectRatio?: string;
   fps?: number;
 }
@@ -68,6 +78,7 @@ export function TimelineCodeView({
   onSeek,
   onUpdateClip,
   onAddClip,
+  onDeleteClip,
   aspectRatio = '16:9',
   fps = 60,
 }: TimelineCodeViewProps) {
@@ -75,10 +86,76 @@ export function TimelineCodeView({
   const [copied, setCopied] = useState(false);
   const [zoomLevel, setZoomLevel] = useState(1);
   const laneRef = useRef<HTMLDivElement | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
   // [t43] drag do playhead: agulha segue o ponteiro em MOVIMENTO CONTÍNUO
   // (antes: só onClick — a agulha "pulava" de clique em clique, a dor real
   // do teste do usuário: "mover pausadamente").
   const dragRef = useRef<{ dragging: boolean } | null>(null);
+
+  /* ---------------- [t46] CONTROLE REAL DOS ELEMENTOS ----------------
+   * A dor de campo: "não consigo controlar os elementos que estão na
+   * timeline". Os props onUpdateClip/onAddClip existiam desde a t22 mas
+   * NUNCA foram ligados — a timeline era vitrine. Agora: selecionar (clique),
+   * mover (arrastar o corpo), trimar (alças das bordas), trocar de faixa
+   * (arrasto vertical com clamp por categoria), deletar (Del ou botão) e
+   * nudge (setas). Sem onUpdateClip/onDeleteClip a vista volta a ser só
+   * leitura — honesta, nunca teatro. */
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selectedClip = useMemo(() => clips.find((c) => c.id === selectedId) ?? null, [clips, selectedId]);
+  const editable = onUpdateClip !== undefined;
+  const clipDragRef = useRef<{
+    mode: 'move' | 'trimL' | 'trimR';
+    id: string;
+    grabOffsetSec: number;
+    origStart: number;
+    origDur: number;
+  } | null>(null);
+
+  /** Faixas permitidas por categoria (mover legenda pra faixa de vídeo
+   * esconderia o texto no render — o clamp impede o tiro no pé). */
+  const allowedTracks = useCallback((c: TimelineClipItem): number[] => {
+    const isCap = c.isCaption === true || (!!c.text && !c.mediaUrl && !c.tsxCode);
+    if (isCap) return [2];
+    if (c.tsxCode || c.code) return [0, 1];
+    if (c.mediaKind === 'audio') return [3, 4];
+    return [0, 1]; // mídia de vídeo/imagem (padrão da criação)
+  }, []);
+
+  const SNAP = 0.05; // grade de 50ms — fluido sem ficar escorregadio
+  const snap = (v: number) => Math.max(0, Math.round(v / SNAP) * SNAP);
+
+  // teclado: Del apaga, Esc solta, setas fazem nudge — só quando ESTA vista
+  // está visível (as duas instâncias ficam montadas com 'hidden')
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+      const el = rootRef.current;
+      if (!el || el.offsetParent === null) return; // display:none = invisível
+      if (e.key === 'Escape') {
+        setSelectedId(null);
+        return;
+      }
+      if (!selectedClip) return;
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (onDeleteClip) {
+          e.preventDefault();
+          onDeleteClip(selectedClip.id);
+          setSelectedId(null);
+        }
+        return;
+      }
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        if (!editable) return;
+        e.preventDefault();
+        const step = e.shiftKey ? 1 : 0.1;
+        const dir = e.key === 'ArrowLeft' ? -1 : 1;
+        onUpdateClip!({ ...selectedClip, startSec: Math.max(0, selectedClip.startSec + dir * step) });
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selectedClip, onDeleteClip, editable, onUpdateClip]);
 
   const totalDurationSec = useMemo(
     () => Math.max(clips.reduce((acc, c) => Math.max(acc, c.startSec + c.durationSec), 0), 1),
@@ -161,6 +238,7 @@ export function TimelineCodeView({
   const onLanePointerDown = useCallback(
     (e: React.PointerEvent) => {
       if (!onSeek || e.button !== 0) return;
+      setSelectedId(null); // clique na pista = scrub — solta a seleção (o clipe faz stopPropagation)
       dragRef.current = { dragging: true };
       try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* sem capture, os listeners de janela seguram o drag */ }
       onSeek(timeFromClientX(e.clientX));
@@ -183,8 +261,74 @@ export function TimelineCodeView({
 
   const playheadLeftPx = currentTime * pxPerSec;
 
+  /* [t46] drag dos ELEMENTOS — definido AQUI (depois do pxPerSec) porque lê
+   * a escala viva; corpo = mover, alças = trim, vertical = trocar faixa
+   * (com clamp por categoria). stopPropagation: drag de clipe NUNCA vira
+   * scrub da pista. */
+  const beginClipDrag = useCallback(
+    (e: React.PointerEvent, clip: TimelineClipItem, mode: 'move' | 'trimL' | 'trimR') => {
+      if (!editable || e.button !== 0) {
+        setSelectedId(clip.id); // mesmo sem edição, o clique seleciona (inspeção)
+        return;
+      }
+      e.stopPropagation();
+      setSelectedId(clip.id);
+      const laneEl = laneRef.current;
+      const rect = laneEl?.getBoundingClientRect();
+      const grabSec =
+        laneEl && rect ? Math.max(0, (e.clientX - rect.left + laneEl.scrollLeft) / pxPerSec) : clip.startSec;
+      clipDragRef.current = {
+        mode,
+        id: clip.id,
+        grabOffsetSec: mode === 'move' ? Math.max(0, grabSec - clip.startSec) : 0,
+        origStart: clip.startSec,
+        origDur: clip.durationSec,
+      };
+      try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* window listeners seguram */ }
+      const px = pxPerSec;
+      const onMove = (ev: PointerEvent) => {
+        const d = clipDragRef.current;
+        if (!d) return;
+        const el = laneRef.current;
+        const r = el?.getBoundingClientRect();
+        if (!el || !r) return;
+        const secAt = (ev.clientX - r.left + el.scrollLeft) / px;
+        const cur = clips.find((c) => c.id === d.id);
+        if (!cur) return;
+        if (d.mode === 'move') {
+          const nextStart = snap(secAt - d.grabOffsetSec);
+          // troca de faixa vertical com clamp por categoria
+          const laneH = 44; // h-11 por faixa (mesma medida do render)
+          const hovered = Math.floor((ev.clientY - r.top) / laneH);
+          const allowed = allowedTracks(cur);
+          const target = allowed.includes(hovered) ? hovered : cur.trackIndex;
+          onUpdateClip!({ ...cur, startSec: nextStart, trackIndex: target });
+        } else if (d.mode === 'trimL') {
+          const maxStart = d.origStart + d.origDur - 0.1;
+          const nextStart = Math.min(snap(secAt), maxStart);
+          const delta = nextStart - d.origStart;
+          onUpdateClip!({ ...cur, startSec: Math.max(0, nextStart), durationSec: Math.max(0.1, d.origDur - delta) });
+        } else {
+          const dur = Math.max(0.1, snap(secAt) - cur.startSec);
+          onUpdateClip!({ ...cur, durationSec: dur });
+        }
+      };
+      const onUp = () => {
+        clipDragRef.current = null;
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onUp);
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- pxPerSec/clips lidos vivos no closure por render
+    [editable, onUpdateClip, pxPerSec, clips, allowedTracks, snap]
+  );
+
   return (
-    <div className="h-full flex flex-col bg-[var(--s0)] overflow-hidden select-none font-sans">
+    <div ref={rootRef} className="h-full flex flex-col bg-[var(--s0)] overflow-hidden select-none font-sans">
       {/* View Switcher Header */}
       <div className="px-4 py-2 border-b border-[var(--b1)] bg-[var(--s0)] flex items-center justify-between shrink-0">
         <div className="flex items-center gap-2">
@@ -194,9 +338,29 @@ export function TimelineCodeView({
           <span className="text-[11px] text-[var(--t3)] font-mono tabular-nums">
             duração {formatDurationShort(totalDurationSec)}
           </span>
+          {selectedClip && (
+            <span className="text-[10px] text-[var(--acc-text)] font-mono truncate max-w-[220px]" title={selectedClip.name}>
+              · selecionado: {selectedClip.name}
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
+          {/* [t46] deletar o selecionado — botão visível (Del/Backspace também) */}
+          {selectedClip && onDeleteClip && (
+            <button
+              type="button"
+              onClick={() => {
+                onDeleteClip(selectedClip.id);
+                setSelectedId(null);
+              }}
+              className="px-2 py-1 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/40 text-[var(--err)] text-xs font-medium flex items-center gap-1.5 transition-colors btn-tactile"
+              title="Deletar clipe selecionado (Del)"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Deletar</span>
+            </button>
+          )}
           {/* Mode Tabs */}
           <div className="flex items-center bg-[var(--s2)] p-0.5 rounded-lg border border-[var(--b1)] gap-0.5 text-xs">
             <button
@@ -318,17 +482,38 @@ export function TimelineCodeView({
                                 const width = Math.max(3, clip.durationSec * pxPerSec);
                                 const showName = width > 70;
                                 const showDuration = width > 34;
+                                const isSelected = clip.id === selectedId;
                                 return (
                                   <div
                                     key={clip.id}
-                                    style={{ left, width }}
-                                    title={`${clip.name} · ${formatDurationShort(clip.durationSec)}${clip.speed ? ` · ${clip.speed}x` : ''}${clip.zoomPct ? ` · zoom ${clip.zoomPct}%` : ''}${clip.notes ? ` · ${clip.notes}` : ''}`}
-                                    className={`absolute top-1 bottom-1 rounded-md px-1.5 flex items-center gap-1 overflow-hidden text-[10px] border transition-shadow hover:shadow-[0_0_0_2px_var(--acc-soft)] ${track.color}`}
+                                    style={{ left, width, cursor: editable ? (isSelected ? 'grab' : 'pointer') : 'default' }}
+                                    title={`${clip.name} · ${formatDurationShort(clip.durationSec)}${clip.speed ? ` · ${clip.speed}x` : ''}${clip.zoomPct ? ` · zoom ${clip.zoomPct}%` : ''}${clip.notes ? ` · ${clip.notes}` : ''}${editable ? ' · arraste para mover, alças para trimar, Del para deletar' : ''}`}
+                                    onPointerDown={(e) => beginClipDrag(e, clip, 'move')}
+                                    className={`absolute top-1 bottom-1 rounded-md px-1.5 flex items-center gap-1 overflow-hidden text-[10px] border transition-shadow ${track.color} ${
+                                      isSelected
+                                        ? 'ring-2 ring-[#4d6bfe] ring-offset-1 ring-offset-[var(--s1)] shadow-[0_0_0_3px_rgba(77,107,254,0.18)] z-[5]'
+                                        : 'hover:shadow-[0_0_0_2px_var(--acc-soft)]'
+                                    }`}
                                   >
-                                    {showName && (
-                                      <span className="truncate font-medium leading-none">{clip.name}</span>
+                                    {/* [t46] alças de trim — visíveis no selecionado */}
+                                    {isSelected && editable && (
+                                      <>
+                                        <span
+                                          onPointerDown={(e) => beginClipDrag(e, clip, 'trimL')}
+                                          className="absolute left-0 top-0 bottom-0 w-1.5 cursor-ew-resize bg-[#4d6bfe]/70 rounded-l-md"
+                                          title="Trimar início"
+                                        />
+                                        <span
+                                          onPointerDown={(e) => beginClipDrag(e, clip, 'trimR')}
+                                          className="absolute right-0 top-0 bottom-0 w-1.5 cursor-ew-resize bg-[#4d6bfe]/70 rounded-r-md"
+                                          title="Trimar fim"
+                                        />
+                                      </>
                                     )}
-                                    <span className="ml-auto flex items-center gap-1 shrink-0">
+                                    {showName && (
+                                      <span className="truncate font-medium leading-none pointer-events-none">{clip.name}</span>
+                                    )}
+                                    <span className="ml-auto flex items-center gap-1 shrink-0 pointer-events-none">
                                       {clip.speed && clip.speed !== 1 && (
                                         <span className="inline-flex items-center gap-0.5 px-1 py-px rounded bg-black/10 text-[9px] font-mono leading-none">
                                           <Gauge className="w-2.5 h-2.5" />{clip.speed}x
