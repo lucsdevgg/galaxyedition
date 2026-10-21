@@ -64,6 +64,9 @@ next-env.d.ts
 !/scripts/verify-t43-experiencia.mjs
 !/scripts/verify-t36-stock-ia.mjs
 !/scripts/build-ponte-main.mjs
+!/scripts/verify-t39-honest-fails.mjs
+!/scripts/fixtures/
+!/scripts/fixtures/lut-s2.cube
 
 # desktop: binários e build ficam fora (CI gera)
 /desktop/node_modules/

@@ -356,11 +356,14 @@ export function applyCaptionPreset(
   // 'none' = pedido legítimo de desligar (o registry sempre prometeu isso):
   // remove os clipes de legenda da T1. Sem clipes de legenda, responde honesto.
   if (presetId === 'none') {
-    const antes = clips.filter((c) => num(c.trackIndex, 0) === CAPTION_TRACK_INDEX && c.text).length;
+    // [t39] stickers de overlay (visual_add_overlay_sticker / retention
+    // emojis) NÃO são legendas — desligar legenda não pode apagá-los.
+    const isLegend = (c: VisualClip) => num(c.trackIndex, 0) === CAPTION_TRACK_INDEX && c.text && !c.sticker;
+    const antes = clips.filter(isLegend).length;
     if (antes === 0) {
       return { ok: false, summary: 'Não há clipes de legenda na timeline para remover (trilha T1 vazia).' };
     }
-    const next = clips.filter((c) => !(num(c.trackIndex, 0) === CAPTION_TRACK_INDEX && c.text));
+    const next = clips.filter((c) => !isLegend(c));
     return {
       ok: true,
       clips: next,
@@ -439,7 +442,7 @@ export function applyCaptionPreset(
   // sem segments: restyla os clipes de legenda que JÁ existem na T1
   const captionIdx = clips
     .map((c, i) => ({ c, i }))
-    .filter(({ c }) => num(c.trackIndex, 0) === CAPTION_TRACK_INDEX && c.text)
+    .filter(({ c }) => num(c.trackIndex, 0) === CAPTION_TRACK_INDEX && c.text && !c.sticker) // [t39] sticker não é legenda
     .map(({ i }) => i);
   if (captionIdx.length === 0) {
     return {
@@ -477,5 +480,629 @@ export function applyCaptionPreset(
     summary:
       `Preset "${preset.name}" aplicado a ${captionIdx.length} clipes de legenda existentes na trilha T1` +
       (pos ? ` — posição ${pos.label} (${Math.round(pos.fracTop * 100)}% do topo, travada por clipe).` : '.'),
+  };
+}
+
+/* ================================================================== */
+/* [t39/C1] COLOR GRADING 5/5 REAL + .cube LUT                         */
+/*                                                                    */
+/* Os 5 presets prometidos no registry viram transformações de cor     */
+/* REAIS escritas nos campos que o Clip do motor JÁ TEM e o render JÁ  */
+/* compõe (brightness/contrast/saturation/hue/sepia/grayscale →        */
+/* buildEvaluatedFilter → ctx.filter — preview≡export pela mesma via  */
+/* do punch-in/efeitos). Zero pipeline novo, zero formato paralelo.    */
+/*                                                                    */
+/* .cube: parser LUT_3D honesto (SIZE + TABLE), intensidade            */
+/* interpolada, parse-erro = honest-fail com direção — nunca finge.    */
+/* A tabela parseada viaja no clipe (lut) e o render a aplica por      */
+/* pixel (render.ts, caminho aditivo guardado).                        */
+/* ================================================================== */
+
+export interface GradeTransform {
+  brightness?: number; // 1 = neutro
+  contrast?: number;
+  saturation?: number;
+  hue?: number; // graus
+  sepia?: number; // 0..1
+  grayscale?: number; // 0..1
+}
+
+export interface GradePreset {
+  id: string;
+  label: string;
+  transform: GradeTransform;
+  note: string;
+}
+
+/** Os 5 presets do registry (enum ↔ realidade, padrão REAL_CODEC_ENUM). */
+export const GRADE_PRESETS: GradePreset[] = [
+  {
+    id: 'teal_orange',
+    label: 'Teal & Orange',
+    transform: { brightness: 1.02, contrast: 1.08, saturation: 1.35, hue: -12, sepia: 0.18 },
+    note: 'sombras frias / pele quente (look blockbuster)',
+  },
+  {
+    id: 'cyberpunk',
+    label: 'Cyberpunk Neon',
+    transform: { brightness: 0.95, contrast: 1.2, saturation: 1.8, hue: -35 },
+    note: 'frio elétrico, alto contraste (tech/noite)',
+  },
+  {
+    id: 'warm_cinema',
+    label: 'Cinema Quente',
+    transform: { brightness: 1.04, contrast: 1.06, saturation: 1.12, sepia: 0.28, hue: 6 },
+    note: 'dourado nostálgico (vlog/palestra)',
+  },
+  {
+    id: 'clean_punch',
+    label: 'Clean Punch',
+    transform: { brightness: 1.06, contrast: 1.22, saturation: 1.28 },
+    note: 'claro e socado (tela/UX/tutorials)',
+  },
+  {
+    id: 'black_white_high_contrast',
+    label: 'P&B Alto Contraste',
+    transform: { grayscale: 1, contrast: 1.35, brightness: 1.02 },
+    note: 'preto-e-branco dramático (documentário)',
+  },
+];
+
+export const GRADE_PRESET_IDS: string[] = GRADE_PRESETS.map((g) => g.id);
+
+const GRADE_INTENSITY_DEFAULT = 0.8;
+
+/** Interpola a transformação pela intensidade: 0 = neutro, 0.8 = look
+ *  desenhado, até 2 = exagerado. Multiplicativos lerp em torno de 1;
+ *  0..1 e graus escalam direto. */
+export function scaleGradeTransform(t: GradeTransform, intensity: number): Required<GradeTransform> {
+  const s = clamp(num(intensity, GRADE_INTENSITY_DEFAULT), 0, 2) / GRADE_INTENSITY_DEFAULT;
+  const mult = (v?: number) => 1 + ((v ?? 1) - 1) * s;
+  const zeroOne = (v?: number) => (v ?? 0) * s;
+  return {
+    brightness: mult(t.brightness),
+    contrast: mult(t.contrast),
+    saturation: mult(t.saturation),
+    hue: (t.hue ?? 0) * s,
+    sepia: zeroOne(t.sepia),
+    grayscale: zeroOne(t.grayscale),
+  };
+}
+
+/* ---------------- .cube LUT (parser honesto) ---------------- */
+
+export interface ParsedCubeLut {
+  size: number; // N de LUT_3D_SIZE (tabela N³ entradas)
+  table: number[]; // N³ × 3, ordem red-first (convenção Adobe .cube)
+  domainMin: [number, number, number];
+  domainMax: [number, number, number];
+}
+
+/** Parser .cube honesto: LUT_3D_SIZE + DOMAIN_* + tabela N³×3.
+ *  Qualquer desvio (sem SIZE, size<2, tabela incompleta, valor não
+ *  numérico) vira Error COM DIREÇÃO — o caller devolve honest-fail. */
+export function parseCubeLut(text: string): ParsedCubeLut {
+  let size = 0;
+  let domainMin: [number, number, number] = [0, 0, 0];
+  let domainMax: [number, number, number] = [1, 1, 1];
+  const table: number[] = [];
+  for (const rawLine of String(text).split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#') || line.startsWith('TITLE')) continue;
+    if (line.startsWith('LUT_3D_SIZE')) {
+      const n = Number(line.split(/\s+/)[1]);
+      if (!Number.isInteger(n) || n < 2 || n > 129) {
+        throw new Error(`LUT_3D_SIZE inválido ("${line}") — use N entre 2 e 129 (linhas da tabela = N³).`);
+      }
+      size = n;
+      continue;
+    }
+    if (line.startsWith('LUT_1D_SIZE')) {
+      throw new Error('Isto é uma LUT 1D — a tool aplica LUT_3D (.cube com LUT_3D_SIZE).');
+    }
+    if (line.startsWith('DOMAIN_MIN')) {
+      domainMin = line.split(/\s+/).slice(1, 4).map(Number) as [number, number, number];
+      continue;
+    }
+    if (line.startsWith('DOMAIN_MAX')) {
+      domainMax = line.split(/\s+/).slice(1, 4).map(Number) as [number, number, number];
+      continue;
+    }
+    const parts = line.split(/\s+/);
+    if (parts.length === 3) {
+      const rgb = parts.map(Number);
+      if (rgb.some((v) => !Number.isFinite(v))) {
+        throw new Error(`Linha da tabela não numérica ("${line.slice(0, 40)}") — o .cube precisa de N³ linhas com R G B.`);
+      }
+      table.push(rgb[0], rgb[1], rgb[2]);
+    }
+  }
+  if (size === 0) {
+    throw new Error('O arquivo não declara LUT_3D_SIZE — o formato .cube suportado é LUT 3D (Adobe/Resolve).');
+  }
+  const expected = size * size * size * 3;
+  if (table.length !== expected) {
+    throw new Error(`Tabela incompleta: ${table.length / 3} entradas de ${size * size * size} (N³ de LUT_3D_SIZE).`);
+  }
+  return { size, table, domainMin, domainMax };
+}
+
+/** Aplica a LUT 3D por pixel (trilinear) com mistura por intensidade.
+ *  rgba in/out = mesma forma (Uint8ClampedArray do getImageData ou
+ *  equivalente) — puro, provável em Node. intensity 1 = LUT cheia. */
+export function applyLutToRgba(rgba: Uint8ClampedArray | number[], lut: ParsedCubeLut, intensity: number): void {
+  const mix = clamp(intensity, 0, 1);
+  if (mix <= 0) return;
+  const { size, table } = lut;
+  const max = size - 1;
+  const n = rgba.length;
+  for (let i = 0; i < n; i += 4) {
+    const r = rgba[i] / 255,
+      g = rgba[i + 1] / 255,
+      b = rgba[i + 2] / 255;
+    const fx = r * max,
+      fy = g * max,
+      fz = b * max;
+    const x0 = Math.min(max, Math.floor(fx)),
+      y0 = Math.min(max, Math.floor(fy)),
+      z0 = Math.min(max, Math.floor(fz));
+    const x1 = Math.min(max, x0 + 1),
+      y1 = Math.min(max, y0 + 1),
+      z1 = Math.min(max, z0 + 1);
+    const dx = fx - x0,
+      dy = fy - y0,
+      dz = fz - z0;
+    const at = (x: number, y: number, z: number, c: number) =>
+      table[((z * size + y) * size + x) * 3 + c];
+    for (let c = 0; c < 3; c++) {
+      const c00 = at(x0, y0, z0, c) * (1 - dx) + at(x1, y0, z0, c) * dx;
+      const c01 = at(x0, y1, z0, c) * (1 - dx) + at(x1, y1, z0, c) * dx;
+      const c10 = at(x0, y0, z1, c) * (1 - dx) + at(x1, y0, z1, c) * dx;
+      const c11 = at(x0, y1, z1, c) * (1 - dx) + at(x1, y1, z1, c) * dx;
+      const c0 = c00 * (1 - dy) + c01 * dy;
+      const c1 = c10 * (1 - dy) + c11 * dy;
+      const mapped = c0 * (1 - dz) + c1 * dz;
+      const orig = rgba[i + c];
+      rgba[i + c] = Math.round(orig + (mapped * 255 - orig) * mix);
+    }
+  }
+}
+
+/* ---------------- tool: visual_apply_color_grading ---------------- */
+
+const isGradeableClip = (c: VisualClip) =>
+  !c.text && !c.tsxCode && (num(c.trackIndex, 0) === 0 || num(c.trackIndex, 0) === 1);
+
+function gradeClip(clip: VisualClip, fields: Required<GradeTransform>, lut: ParsedCubeLut | null, intensity: number, presetId: string): VisualClip {
+  return {
+    ...clip,
+    brightness: fields.brightness,
+    contrast: fields.contrast,
+    saturation: fields.saturation,
+    hue: fields.hue,
+    sepia: fields.sepia,
+    grayscale: fields.grayscale,
+    colorGrade: { preset: presetId, intensity },
+    ...(lut ? { lut } : {}),
+  };
+}
+
+export function applyColorGrading(clips: VisualClip[], params: Record<string, any>): VisualVerdict {
+  const presetId = String(params.preset ?? params.preset_id ?? '').trim();
+  const intensity = num(params.intensity, GRADE_INTENSITY_DEFAULT);
+
+  // LUT .cube: conteúdo INLINE é o caminho honesto do harness — caminho de
+  // arquivo local não é legível aqui (leitura de fs é do app desktop).
+  const lutText = typeof params.lut_content === 'string' ? params.lut_content : null;
+  const lutPath = typeof params.lut_path === 'string' && params.lut_path.trim() ? params.lut_path : null;
+  let lut: ParsedCubeLut | null = null;
+
+  // alvo: clip_id único, ou TODOS os clipes visuais de V1/V2
+  const id = params.clip_id != null ? String(params.clip_id) : null;
+  let targets: number[] = [];
+  if (id) {
+    const idx = clips.findIndex((c) => c.id === id);
+    if (idx < 0 || !isGradeableClip(clips[idx])) {
+      const vis = clips.filter(isGradeableClip).map((c) => c.id).join(', ') || '(nenhum clipe visual)';
+      return {
+        ok: false,
+        summary: `Clipe "${id}" não existe ou não é um clipe visual (legenda/código não recebe grading). Ids reais: ${vis}. Ou omita clip_id para aplicar o look a TODOS os clipes de vídeo/imagen.`,
+      };
+    }
+    targets = [idx];
+  } else {
+    targets = clips.map((c, i) => (isGradeableClip(c) ? i : -1)).filter((i) => i >= 0);
+    if (targets.length === 0) {
+      return {
+        ok: false,
+        summary: 'Nenhum clipe de vídeo/imagen na timeline para receber grading — importe mídia primeiro (V1/V2).',
+      };
+    }
+  }
+
+  // 'none' = pedido legítimo de REMOVER o grading (neutraliza os campos reais)
+  if (presetId === 'none') {
+    const next = [...clips];
+    for (const i of targets) {
+      const prev = next[i] as Record<string, any>;
+      const cleaned: Record<string, any> = {
+        ...prev,
+        brightness: 1, contrast: 1, saturation: 1, hue: 0, sepia: 0, grayscale: 0,
+      };
+      delete cleaned.lut;
+      delete cleaned.colorGrade;
+      next[i] = cleaned as unknown as VisualClip;
+    }
+    return { ok: true, clips: next, summary: `Grading removido de ${targets.length} clipe(s) — cor neutra.` };
+  }
+
+  if (lutPath && !lutText) {
+    return {
+      ok: false,
+      summary:
+        `Não consigo ler arquivos locais neste ambiente (lut_path "${lutPath.slice(0, 40)}…"). ` +
+        'Cole o CONTEÚDO do .cube no parâmetro lut_content — o parser real (LUT_3D_SIZE + tabela) faz o resto — ou use um dos 5 presets.',
+    };
+  }
+  if (lutText) {
+    try {
+      lut = parseCubeLut(lutText);
+    } catch (e: any) {
+      return {
+        ok: false,
+        summary: `.cube inválido: ${String(e?.message || e)} — confira o arquivo e cole o texto completo em lut_content.`,
+      };
+    }
+  }
+
+  const preset = GRADE_PRESETS.find((p) => p.id === presetId);
+  if (!preset && !lut) {
+    return {
+      ok: false,
+      summary:
+        `Preset "${presetId}" fora do catálogo. Os ${GRADE_PRESETS.length} reais: ${GRADE_PRESET_IDS.join(', ')} — ` +
+        `ou 'none' para remover o grading, ou lut_content com um .cube 3D completo.`,
+    };
+  }
+
+  const fields = preset ? scaleGradeTransform(preset.transform, intensity) : { brightness: 1, contrast: 1, saturation: 1, hue: 0, sepia: 0, grayscale: 0 };
+  const label = preset ? preset.label : 'LUT .cube (arquivo próprio)';
+  const next = [...clips];
+  for (const i of targets) next[i] = gradeClip(next[i], fields, lut, intensity, preset ? preset.id : 'lut');
+
+  const quantos = targets.length;
+  return {
+    ok: true,
+    clips: next,
+    summary:
+      `Color grading "${label}" aplicado a ${quantos} clipe(s)${preset ? ` (${preset.note})` : ''} — ` +
+      `transformação REAL nos campos de cor do clipe, desenhada no preview e no export (intensity ${intensity}).` +
+      (lut ? ` LUT ${lut.size}³ aplicada por pixel no render.` : ''),
+  };
+}
+
+/* ================================================================== */
+/* [t39/C2] STICKER emoji→PNG + RETENTION EMOJIS                       */
+/*                                                                    */
+/* O sticker é um clipe OVERLAY de texto na T1 (drawTextLayer já       */
+/* desenha glyphs de emoji — zero engine novo) com posição travada     */
+/* (posLock, a mesma convenção t46 das legendas). O PNG via canvas 2D  */
+/* (fonte INJETÁVEL, padrão t38) é a prévia viva que viaja no data da   */
+/* tool; sem canvas (harness Node) o clipe segue real — quem desenha é */
+/* o render do app. Stickers são MARCADOS (sticker:true) e sobrevivem  */
+/* ao 'none' das legendas — desligar legenda não apaga sticker.         */
+/* ================================================================== */
+
+export const STICKER_CATALOG: Record<string, string> = {
+  fire: '🔥', fogo: '🔥',
+  rocket: '🚀', foguete: '🚀',
+  money: '💰', dinheiro: '💰',
+  heart: '❤️', coracao: '❤️',
+  laughing: '😂', risada: '😂',
+  star: '⭐', estrela: '⭐',
+  mind_blown: '🤯', explosao_mental: '🤯',
+  hundred: '💯', cem: '💯',
+  clap: '👏', palmas: '👏',
+  party: '🎉', festa: '🎉',
+  eyes: '👀', olhos: '👀',
+  check: '✅', certo: '✅',
+  arrow_up: '📈', subindo: '📈',
+  warning: '⚠️', atencao: '⚠️',
+};
+
+export const STICKER_NAMES: string[] = Object.keys(STICKER_CATALOG);
+
+/** Position do registry (center/bottom_right/top_left/free) → x/y do
+ *  editor (-1..1, convenção do drawTextLayer). */
+export const STICKER_POSITIONS: Record<string, { x: number; y: number }> = {
+  center: { x: 0, y: 0 },
+  bottom_right: { x: 0.62, y: 0.52 },
+  top_left: { x: -0.62, y: -0.52 },
+};
+
+export interface StickerRenderResult {
+  dataUrl: string;
+  w: number;
+  h: number;
+  glyph: string;
+}
+
+/** Desenha o glyph num canvas 2D (FONTE INJETÁVEL — renderer passa
+ *  document.createElement, prova passa canvas falso) e devolve PNG
+ *  dataURL. Sem makeCanvas → null honesto (o caller não inventa). */
+export function renderStickerDataUrl(
+  glyph: string,
+  opts: { size?: number } = {},
+  makeCanvas?: (w: number, h: number) => { ctx: CanvasRenderingContext2D; canvas: { toDataURL: () => string } } | null,
+): StickerRenderResult | null {
+  if (!makeCanvas) return null;
+  const sizePx = clamp(num(opts.size, 256), 64, 1024);
+  try {
+    const made = makeCanvas(sizePx, sizePx);
+    if (!made) return null;
+    const ctx = made.ctx;
+    ctx.clearRect(0, 0, sizePx, sizePx);
+    ctx.font = `${Math.round(sizePx * 0.72)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(glyph, sizePx / 2, sizePx / 2);
+    return { dataUrl: made.canvas.toDataURL(), w: sizePx, h: sizePx, glyph };
+  } catch {
+    return null; // canvas falhou (headless sem fonte emoji, etc.) — honesto
+  }
+}
+
+export interface StickerClip extends VisualClip {
+  sticker: true;
+}
+
+function stickerId(prefix: string): string {
+  return `${prefix}_${Date.now().toString(36)}_${Math.floor(Math.random() * 1e6).toString(36)}`;
+}
+
+/** tool: visual_add_overlay_sticker — emoji REAL na T1, posicionado. */
+export function addOverlaySticker(
+  clips: VisualClip[],
+  params: Record<string, any>,
+  makeCanvas?: Parameters<typeof renderStickerDataUrl>[2],
+): VisualVerdict {
+  const rawName = String(params.sticker_name ?? params.emoji ?? '').trim();
+  if (!rawName) {
+    return {
+      ok: false,
+      summary: 'Informe sticker_name — um dos nomes reais do catálogo ou o próprio emoji (ex.: "fire" ou "🔥").',
+    };
+  }
+  const glyph = STICKER_CATALOG[rawName.toLowerCase()] ?? (/^\p{Extended_Pictographic}{1,2}(\uFE0F)?$/u.test(rawName) ? rawName : null);
+  if (!glyph) {
+    return {
+      ok: false,
+      summary:
+        `Sticker "${rawName}" não existe. Nomes reais: ${STICKER_NAMES.join(', ')} — ou passe o emoji literal (🔥 🚀 💰 …).`,
+    };
+  }
+
+  const position = String(params.position ?? 'center').trim().toLowerCase();
+  const pos = STICKER_POSITIONS[position];
+  let x = pos?.x ?? 0;
+  let y = pos?.y ?? 0;
+  if (!pos && position === 'free') {
+    x = clamp(num(params.x, 0), -1, 1);
+    y = clamp(num(params.y, 0), -1, 1);
+  } else if (!pos) {
+    return {
+      ok: false,
+      summary: `position "${position}" inválida — use center, bottom_right, top_left, ou free com x/y (-1..1).`,
+    };
+  }
+
+  const start = Math.max(0, num(params.start_timestamp ?? params.start, 0));
+  const duration = Math.max(0.2, num(params.duration, 2));
+
+  const clip: StickerClip = {
+    id: stickerId('stk'),
+    name: `sticker ${glyph}`,
+    trackIndex: CAPTION_TRACK_INDEX, // T1: overlay textual desenhado POR CIMA do vídeo
+    startSec: start,
+    durationSec: duration,
+    text: {
+      ...defaultTextProps(),
+      content: glyph,
+      size: 120,
+      bg: '', // sticker não tem caixa de legenda
+      strokeW: 0,
+      shadow: true,
+      highlight: false,
+      uppercase: false,
+    },
+    isCaption: true,
+    posLock: true,
+    x,
+    y,
+    sticker: true,
+  };
+
+  const png = renderStickerDataUrl(glyph, { size: 256 }, makeCanvas);
+  const next = [...clips, clip];
+  return {
+    ok: true,
+    clips: next,
+    summary:
+      `Sticker ${glyph} (${rawName}) inserido em ${start.toFixed(2)}s por ${duration.toFixed(2)}s na posição ${position}` +
+      (png ? ` — PNG de prévia gerado (${png.w}×${png.h}px, disponível em data.preview_png).` : ' — desenhado pelo drawTextLayer no preview e no export (a mesma função).'),
+    ...(png ? { dataUrl: png.dataUrl } : {}),
+  } as VisualVerdict;
+}
+
+/* ---------------- tool: subtitle_insert_retention_emojis ---------------- */
+
+/** Padrões de keyword (molde do highlight_keywords): dinheiro, número, emoção. */
+const KEYWORD_MONEY = /(dinheiro|grana|caro|barato|lucro|fatur|mil|h?[aã]o mil|d[oó]lar|real\b|renda|investir)/i;
+const KEYWORD_NUMBER = /\d/;
+const KEYWORD_EMOTION = /(insan\w*|louc\w*|impression\w*|incr[ií]vel|absurd\w*|nunca|sempre|impressiona\w*|crazy|wow|uau|nossa|s[eé]rio\??!|amei|odei\w*|medo|amanh[aã]|urgente|proibid\w*|secreto\w*)/i;
+
+const RETENTION_EMOJI: [RegExp, string][] = [
+  [KEYWORD_MONEY, '💰'],
+  [KEYWORD_NUMBER, '🔢'],
+  [KEYWORD_EMOTION, '🤯'],
+];
+
+const DENSITY_RATE: Record<string, number> = { light: 0.25, medium: 0.5, heavy: 0.8 };
+
+export interface RetentionWord { w: string; start: number; end: number }
+
+/** tool: retention_emojis REAL — emojis NO TEMPO DA PALAVRA (sobre o
+ *  word-sync da t43). words [{w,start,end}] = os tempos que o
+ *  subtitle_generate_word_sync devolveu; sem words, usa os inícios dos
+ *  clipes de legenda (honesto, com nota). */
+export function insertRetentionEmojis(clips: VisualClip[], params: Record<string, any>): VisualVerdict {
+  const density = String(params.density ?? 'medium').toLowerCase();
+  const rate = DENSITY_RATE[density];
+  if (!rate) {
+    return { ok: false, summary: `density "${density}" inválida — use light, medium ou heavy.` };
+  }
+
+  // words podem vir soltos (param) ou embutidos nos clipes de legenda (t43 style)
+  let words: RetentionWord[] = [];
+  if (Array.isArray(params.words)) {
+    words = (params.words as any[])
+      .map((w) => ({ w: String(w?.w ?? w?.word ?? ''), start: num(w?.start, NaN), end: num(w?.end, NaN) }))
+      .filter((w) => w.w && Number.isFinite(w.start));
+  } else {
+    for (const c of clips) {
+      if (num(c.trackIndex, 0) === CAPTION_TRACK_INDEX && c.text?.content && !c.sticker) {
+        const tw = (c.text as any).words as { w?: string; s?: number; e?: number }[] | undefined;
+        if (Array.isArray(tw) && tw.length) {
+          for (const w of tw) {
+            const s = num(w?.s, NaN);
+            if (w?.w && Number.isFinite(s)) {
+              words.push({ w: String(w.w), start: s, end: Number.isFinite(num(w?.e, NaN)) ? num(w?.e, NaN) : s + 0.4 });
+            }
+          }
+        } else {
+          words.push({ w: String(c.text.content), start: num(c.startSec, 0), end: num(c.startSec, 0) + num(c.durationSec, 1) });
+        }
+      }
+    }
+  }
+
+  if (words.length === 0) {
+    return {
+      ok: false,
+      summary:
+        'Sem tempos por palavra para ancoraar os emojis. Rode subtitle_generate_word_sync primeiro e passe os tempos em words [{w,start,end}] ' +
+        '(ou crie as legendas com subtitle_apply_preset antes — aí uso os inícios dos clipes de legenda).',
+    };
+  }
+
+  // keywords casadas → (emoji, tempo) — sequência temporal, densidade na taxa
+  const hits: { emoji: string; t: number; word: string }[] = [];
+  for (const w of words) {
+    for (const [re, emoji] of RETENTION_EMOJI) {
+      if (re.test(w.w)) {
+        hits.push({ emoji, t: w.start, word: w.w });
+        break;
+      }
+    }
+  }
+  if (hits.length === 0) {
+    return {
+      ok: false,
+      summary:
+        `${words.length} palavras varridas e NENHUMA keyword de impacto (dinheiro/número/emoção) — emojis de retenção sem palavra forte virariam ruído. ` +
+        'Considere ajustar o roteiro; as keywords fortes (grana, números, "insano"…) carregam o emoji.',
+    };
+  }
+
+  // determinístico na ordem temporal + taxa da density
+  hits.sort((a, b) => a.t - b.t);
+  const keep = Math.max(1, Math.round(hits.length * rate));
+  const chosen = hits.slice(0, keep);
+
+  const next = [...clips];
+  let inserted = 0;
+  for (const h of chosen) {
+    const clip: StickerClip = {
+      id: stickerId('ret'),
+      name: `retention ${h.emoji} (${h.word.slice(0, 12)})`,
+      trackIndex: CAPTION_TRACK_INDEX,
+      startSec: Math.max(0, h.t),
+      durationSec: 0.8,
+      text: {
+        ...defaultTextProps(),
+        content: h.emoji,
+        size: 96,
+        bg: '',
+        strokeW: 0,
+        shadow: true,
+        highlight: false,
+        uppercase: false,
+      },
+      isCaption: true,
+      posLock: true,
+      x: 0.55,
+      y: 0.42, // acima das legendas do rodapé, sem cobrir o rosto central
+      sticker: true,
+    };
+    next.push(clip);
+    inserted++;
+  }
+
+  return {
+    ok: true,
+    clips: next,
+    summary:
+      `${inserted} emoji(s) de retenção inseridos NO TEMPO DA PALAVRA (${density}: ${keep}/${hits.length} keywords casadas — dinheiro/número/emoção) ` +
+      `como overlays flutuantes na T1 (${chosen[0].t.toFixed(2)}s…${chosen[chosen.length - 1].t.toFixed(2)}s). Fonte dos tempos: ${Array.isArray(params.words) ? 'words do word-sync' : 'clipes de legenda'}.`,
+  };
+}
+
+/* ================================================================== */
+/* [t39/C3] B-ROLL REAL — o clipe da V2 a partir do stock da t36        */
+/* (busca/download são do stockClient, AQUI só o clip-shaping puro)    */
+/* ================================================================== */
+
+/** Escolhe o asset: IMAGEM primeiro (pedido literal do Luke, 2×), depois
+ *  vídeo. Retorna null se a busca não tem nada usável. */
+export function chooseBrollAsset<T extends { type?: string }>(results: T[]): T | null {
+  const image = results.find((r) => r?.type === 'image') ?? null;
+  if (image) return image;
+  return results.find((r) => r?.type === 'video' || r?.type === undefined) ?? null;
+}
+
+/** Clipe REAL de b-roll na V2 a partir da mídia baixada (t36):
+ *  mediaUrl = objectUrl registrado, mediaKind viaja (prévia acende
+ *  grátis — dica t46), etiqueta de direitos no nome. */
+export function buildBrollClip(
+  clips: VisualClip[],
+  media: { objectUrl?: string; kind?: 'video' | 'image' | 'audio'; name?: string; durationSec?: number },
+  params: Record<string, any>,
+): VisualVerdict {
+  if (!media?.objectUrl) {
+    return { ok: false, summary: 'O asset baixado não registrou objectUrl na biblioteca — refaça o download (media_download_from_url) e tente de novo.' };
+  }
+  const kind = media.kind === 'image' ? 'image' : media.kind === 'audio' ? 'audio' : 'video';
+  if (kind === 'audio') {
+    return { ok: false, summary: 'O asset escolhido é ÁUDIO — b-roll precisa ser imagen ou vídeo. Busque na categoria photos ou videos.' };
+  }
+  const track = clamp(num(params.track_index, 1), 0, 1); // V2 default; V1 aceito
+  const start = Math.max(0, num(params.start_timestamp ?? params.start_sec, 0));
+  const duration = Math.max(0.3, num(params.duration, kind === 'image' ? 3 : 0));
+  const clip: VisualClip = {
+    id: stickerId('brl'),
+    name: media.name || 'b-roll',
+    trackIndex: track,
+    startSec: start,
+    durationSec: duration,
+    mediaUrl: media.objectUrl,
+    mediaKind: kind,
+    ...(kind === 'image' ? { scale: 1.03 } : {}), // leve Ken Burns anti-slide (skill l.92)
+  };
+  return {
+    ok: true,
+    clips: [...clips, clip],
+    summary:
+      `B-roll ${kind === 'image' ? 'de IMAGEM' : 'de vídeo'} "${clip.name}" inserido na ${track === 1 ? 'V2' : 'V1'} em ${start.toFixed(2)}s por ${duration.toFixed(2)}s ` +
+      `(mediaKind '${kind}' no clipe — a prévia acende e o export desenha por cima da faixa de baixo). A etiqueta de direitos viaja no nome.`,
   };
 }
