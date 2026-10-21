@@ -45,7 +45,17 @@ import {
   applyClipEffect,
   applyTimelineTransition,
   applyCaptionPreset,
+  // [t39] honest-fails que viraram REAIS: grading por clipe + .cube LUT,
+  // sticker emoji overlay, retention emojis NO TEMPO DA PALAVRA.
+  applyColorGrading,
+  addOverlaySticker,
+  insertRetentionEmojis,
+  // [t39/C3] clip-shaping do b-roll (a busca/download são do t36)
+  buildBrollClip,
+  chooseBrollAsset,
 } from './visualTools';
+// [t39/C3] beats = picos de energia sobre PCM (lib PURA, PCM sintético provável)
+import { findBeatsFromPcm } from './beatTools';
 // [t38] status REAL dos modelos locais — lib pura com fontes INJETÁDAS;
 // o adaptador abaixo liga localStorage/fetchProviderModels/subAgentRouter.
 import { buildLocalModelsStatus, type LocalModelsInputs } from './localModelsStatus';
@@ -304,31 +314,46 @@ async function dispatchTool(ctx: ToolExecutionContext, toolName: string, params:
           return injectCode(ctx, params);
 
         /* ---------------- Visão ---------------- */
+        // [t39] visual_inspect_frame / smart_blur / auto_reframe seguem
+        // honest-fail (exigem VISÃO de frames — não há no harness). O
+        // b-roll e o sticker SAÍRAM daqui: são REAIS agora (t36 + drawTextLayer).
         case 'visual_inspect_frame':
         case 'visual_apply_smart_blur':
         case 'visual_auto_reframe_vertical':
-        case 'visual_insert_broll':
-        case 'visual_add_overlay_sticker':
           return mediaAnalysisRequired(
             'análise visual dos frames (decodificação de vídeo)',
             'O preview do stage reproduz a mídia real: posicione o playhead no ponto desejado (seekTo) e inspecione manualmente.'
           );
+        case 'visual_insert_broll':
+          return insertBroll(ctx, params);
         case 'visual_apply_punch_in':
           return applyPunchIn(ctx, params);
         case 'visual_apply_color_grading':
-          return mediaAnalysisRequired('color grading (pipeline de render de vídeo)');
+          // [t39] grading REAL: presets = transformações nos campos de cor do
+          // clipe (o render compõe); .cube = parser honesto + LUT por pixel.
+          return runVisualTool(ctx, 'visual_apply_color_grading', applyColorGrading, params);
+        case 'visual_add_overlay_sticker':
+          return runVisualTool(
+            ctx,
+            'visual_add_overlay_sticker',
+            (clips, p) => addOverlaySticker(clips, p, stickerMakeCanvas()),
+            params,
+          );
         case 'visual_apply_effect':
           return runVisualTool(ctx, 'visual_apply_effect', applyClipEffect, params);
         case 'timeline_apply_transition':
           return runVisualTool(ctx, 'timeline_apply_transition', applyTimelineTransition, params);
 
         /* ---------------- Áudio ---------------- */
+        // [t39] audio_match_beat_to_cuts SAÍU do honest-fail: beats REAIS sobre
+        // PCM decodificado (janelas RMS + sanidade de BPM) → splits nos cortes.
+        case 'audio_match_beat_to_cuts':
+          return matchBeatsToCuts(ctx, params);
         case 'audio_insert_sfx':
         case 'audio_add_background_music':
         case 'audio_apply_auto_ducking':
         case 'audio_separate_stems':
         case 'audio_normalize_loudness':
-        case 'audio_match_beat_to_cuts':
           return mediaAnalysisRequired(
             'processamento/render de áudio (mixagem real)',
             'As faixas A1/A2 da timeline aceitam anotações de ducking/SFX; a mixagem final acontece no export do app desktop.'
@@ -340,12 +365,18 @@ async function dispatchTool(ctx: ToolExecutionContext, toolName: string, params:
         // [t34] subtitle_apply_preset é REAL agora: cria clipes de legenda a
         // partir de segments, restyla os existentes da T1 ou desliga com
         // 'none' — o estilo visual vive no Clip.text (TextProps) e o render
-        // desenha (drawTextLayer). As outras duas seguem honest-fail.
+        // desenha (drawTextLayer). O highlight_keywords segue honest-fail;
+        // [t39] o retention_emojis é REAL agora (logo abaixo).
         case 'subtitle_apply_preset':
           return runVisualTool(ctx, 'subtitle_apply_preset', applyCaptionPreset, params);
         case 'subtitle_highlight_keywords':
-        case 'subtitle_insert_retention_emojis':
           return subtitleNotImplemented(toolName);
+        // [t39] retention emojis REAIS: keywords de impacto (dinheiro/número/
+        // emoção) recebem emoji NO TEMPO DA PALAVRA (word-sync t43) como
+        // overlays flutuantes na T1 — stickers marcados que sobrevivem ao
+        // 'none' das legendas.
+        case 'subtitle_insert_retention_emojis':
+          return runVisualTool(ctx, 'subtitle_insert_retention_emojis', insertRetentionEmojis, params);
 
         /* ---------------- Style DNA ---------------- */
         case 'style_apply_dna_to_timeline':
@@ -1286,6 +1317,201 @@ async function downloadStockAsset(ctx: ToolExecutionContext, params: Record<stri
 }
 
 /**
+ * [t39/C2] Canvas 2D do renderer pra prévia PNG do sticker (fonte INJETÁVEL:
+ * a lib pura recebe o factory; sem document — Node/provas — devolve
+ * undefined e o clipe segue REAL: quem desenha é o render do app).
+ */
+function stickerMakeCanvas() {
+  if (typeof document === 'undefined') return undefined;
+  return (w: number, h: number) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    return { ctx, canvas: { toDataURL: () => canvas.toDataURL('image/png') } };
+  };
+}
+
+/**
+ * [t39/C3] B-ROLL REAL — o pedido literal do Luke (2×): "imagens ou vídeos
+ * ilustrativos" pro que o personagem fala, DENTRO da timeline.
+ * Orquestra o substrato t36 (busca com etiqueta de direitos → download →
+ * biblioteca) e vai ALÉM: cria o clipe na V2 (o que faltava — o download
+ * sozinho deixava o usuário sem as imagens NA TIMELINE). IMAGEM primeiro
+ * (prioridade de campo da t46); sem canvas de imagem, tenta vídeo. O
+ * clip-shaping puro vive no visualTools (buildBrollClip — provável).
+ */
+async function insertBroll(ctx: ToolExecutionContext, params: Record<string, any>): Promise<ToolExecutionResult> {
+  const q = String(params.search_query ?? params.query ?? '').trim();
+  if (!q) {
+    return {
+      ok: false,
+      summary: 'B-roll precisa do termo de busca (search_query) — o que a fala está cobrindo? (ex.: "cidade ao amanhecer")',
+    };
+  }
+  if (!ctx.addMedia) {
+    return { ok: false, summary: 'Biblioteca de mídia não disponível nesta sessão — o download precisa da biblioteca do harness (aba Mídia).' };
+  }
+
+  // IMAGEM primeiro (prioridade de campo), vídeo como plano B
+  const wanted: { category: string; type: 'image' | 'video' }[] =
+    String(params.media_kind ?? '').toLowerCase() === 'video'
+      ? [{ category: 'videos', type: 'video' }]
+      : [{ category: 'photos', type: 'image' }, { category: 'videos', type: 'video' }];
+
+  let chosen: { url: string; title?: string; type: 'image' | 'video' } | null = null;
+  let lastSearchFail: string | null = null;
+  for (const w of wanted) {
+    const res = await searchStockAssets(ctx, { query: q, category: w.category });
+    if (res.ok && Array.isArray((res.data as any)?.results) && (res.data as any).results.length > 0) {
+      const cands = ((res.data as any).results as any[]).map((r) => ({ ...r, type: w.type }));
+      const pick = chooseBrollAsset(cands);
+      if (pick) {
+        chosen = { url: String(pick.url), title: String(pick.title ?? q), type: w.type };
+        break;
+      }
+    } else if (!res.ok) {
+      lastSearchFail = res.summary;
+    }
+  }
+  if (!chosen) {
+    return {
+      ok: false,
+      summary:
+        `Nenhum asset de stock utilizável para "${q}"${lastSearchFail ? ` — última busca: ${lastSearchFail}` : ''}. ` +
+        'Alternativa honesta: um motion graphic (code_inject_to_timeline_track) cobre a fala com texto animado em vez de stock.',
+    };
+  }
+
+  // download + biblioteca (substrato t36 PURO — eu consumo, não modifico)
+  const dl = await downloadStockAsset(ctx, { url: chosen.url });
+  if (!dl.ok) {
+    return {
+      ok: false,
+      summary: `${dl.summary} — a busca achou "${chosen.title}" mas o download falhou; tente de novo ou baixe manualmente com media_download_from_url.`,
+    };
+  }
+  const name = String((dl.data as any)?.name ?? '');
+  const lib = ctx.getMediaLibrary ? ctx.getMediaLibrary() : [];
+  const media = [...lib].reverse().find((m) => m.name === name) ?? null;
+  if (!media) {
+    return {
+      ok: false,
+      summary: `O asset baixou e entrou na biblioteca ("${name}"), mas não achei o item pra criar o clipe — insira pelo botão da aba Mídia.`,
+    };
+  }
+
+  // clipe REAL na V2 (o que faltava pro Luke)
+  const verdict = buildBrollClip(ctx.getClips(), media as any, params);
+  if (verdict.ok !== true || !verdict.clips) {
+    return { ok: false, summary: verdict.summary };
+  }
+  ctx.setClips(verdict.clips as TimelineClipLite[]);
+  worklogManager.logDecision('visual_insert_broll', `b-roll ${media.kind} "${name.slice(0, 40)}" em ${params.start_timestamp ?? 0}s`);
+  return { ok: true, summary: verdict.summary, data: { clip: 'last', media_name: name, ...((dl.data as any) ?? {}) } };
+}
+
+/**
+ * [t39/C3] BEATS REAIS: decodifica a música (renderer), acha picos de
+ * energia (beatTools — janelas RMS + sanidade de BPM) e divide o clipe
+ * da V1 em cada beat (molde splitClip, cascatado). PCM sintético na
+ * prova; aqui a mídia é real.
+ */
+async function matchBeatsToCuts(ctx: ToolExecutionContext, params: Record<string, any>): Promise<ToolExecutionResult> {
+  const clips = ctx.getClips();
+  const rawTrack = params.music_track_index != null ? Number(params.music_track_index) : NaN;
+  const music =
+    Number.isFinite(rawTrack)
+      ? clips.find((c) => c.trackIndex === rawTrack && c.mediaUrl)
+      : clips.find((c) => (c as any).mediaKind === 'audio' && c.mediaUrl) ??
+        clips.find((c) => c.trackIndex >= 3 && c.mediaUrl);
+  if (!music) {
+    return {
+      ok: false,
+      summary:
+        'Nenhuma faixa de música na timeline. Importe música (media_download_from_url com categoria musics, ou a aba Mídia) ' +
+        'e informe music_track_index se ela não estiver em A1/A2 (3/4).',
+    };
+  }
+  const file = getRegisteredFile(music.mediaUrl);
+  if (!file) {
+    return { ok: false, summary: `A mídia da faixa de música ("${music.name}") não tem o arquivo em memória — reimporte antes de alinhar cortes.` };
+  }
+
+  // decodificação no renderer (import dinâmico, molde word-sync — lição L2)
+  let pcm: Float32Array;
+  let sampleRate: number;
+  try {
+    const { decodeAudioOf } = await import('../editor/wav');
+    const buf = await decodeAudioOf(file, Math.max(5, Math.ceil(music.durationSec || 30)));
+    sampleRate = buf.sampleRate;
+    pcm = buf.getChannelData(0);
+  } catch (e: any) {
+    return {
+      ok: false,
+      summary:
+        `Não consegui decodificar o áudio da faixa ("${String(e?.message || e).slice(0, 120)}") — a decodificação roda no renderer do app; ` +
+        'confira se o arquivo é um áudio válido e tente de novo.',
+    };
+  }
+
+  const { beats, bpm, note } = findBeatsFromPcm(pcm, sampleRate);
+  if (beats.length < 2) {
+    return {
+      ok: false,
+      summary: `${note} A faixa precisa ter pulso percussivo pra alinhar cortes — fala/pad não tem beat detectável.`,
+    };
+  }
+
+  // divide o clipe da V1 em cada beat DENTRO dele (cascade: a 2ª metade
+  // do split anterior herda o resto e cobre o beat seguinte)
+  const cur = [...ctx.getClips()];
+  const splitTimes: number[] = [];
+  const newIds: string[] = [];
+  for (const bt of beats) {
+    const idx = cur.findIndex(
+      (c) =>
+        c.trackIndex === 0 &&
+        !(c as any).text &&
+        !(c as any).tsxCode &&
+        bt > (c as any).startSec + 0.15 &&
+        bt < (c as any).startSec + (c as any).durationSec - 0.15,
+    );
+    if (idx < 0) continue;
+    const clip = cur[idx] as any;
+    const t = bt - clip.startSec;
+    const first = { ...clip, durationSec: t };
+    const second = {
+      ...clip,
+      id: `${clip.id}_b${Math.round(bt * 1000).toString(36)}`,
+      name: `${clip.name} (beat)`,
+      startSec: clip.startSec + t,
+      durationSec: clip.durationSec - t,
+    };
+    cur.splice(idx, 1, first, second);
+    splitTimes.push(Number(bt.toFixed(2)));
+    newIds.push(first.id, second.id);
+  }
+  if (splitTimes.length === 0) {
+    return {
+      ok: false,
+      summary: `Beats detectados (${beats.length} picos, BPM ${bpm}) mas NENHUM cai dentro de clipe de vídeo da V1 — o vídeo principal precisa cobrir os tempos da música (importe o vídeo primeiro, música por cima).`,
+    };
+  }
+  ctx.setClips(cur);
+  worklogManager.logDecision('audio_match_beat_to_cuts', `${splitTimes.length} cortes nos beats (BPM ${bpm})`);
+  return {
+    ok: true,
+    summary:
+      `${splitTimes.length} corte(s) alinhados aos beats da faixa "${music.name}" (BPM ${bpm}${note ? ` · ${note}` : ''}) — ` +
+      `tempos: ${splitTimes.slice(0, 8).join('s, ')}${splitTimes.length > 8 ? 's, …' : 's'}. ` +
+      'Os clipes da V1 agora casam com o pulso; ajuste fino no editor se algum corte caiu no meio de palavra falada.',
+    data: { beats: splitTimes, bpm, detected_peaks: beats.length, new_clip_ids: newIds },
+  };
+}
+
+/**
  * [t43] Alinhamento palavra por palavra — AGORA com ASR REAL.
  * O editor sempre teve Whisper word-level (subtitles.ts, return_timestamps:
  * "word"); a tool antiga só media blocos por RMS e delegava texto pro
@@ -1335,7 +1561,7 @@ async function generateWordSync(ctx: ToolExecutionContext, params: Record<string
     worklogManager.logDecision('subtitle_generate_word_sync', `Whisper real: ${words.length} palavras / ${segments.length} segmentos`);
     return {
       ok: true,
-      summary: `Transcrição word-level concluída (Whisper local): ${words.length} palavras em ${segments.length} caixinhas de até ${maxWords} palavra(s). Os tempos por palavra estão em data.words — prontos para legendas sincronizadas (subtitle_apply_preset aceita data.segments direto).`,
+      summary: `Transcrição word-level concluída (Whisper local): ${words.length} palavras em ${segments.length} caixinhas de 1 a ${maxWords} palavra(s) (words_per_batch aceita 1..4 — 1 = caixinha única estilo hormozi/TikTok). Os tempos por palavra estão em data.words — prontos para legendas sincronizadas (subtitle_apply_preset aceita data.segments direto).`,
       data: {
         words,
         segments: segments.map((s) => ({

@@ -269,14 +269,17 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
   {
     name: 'visual_insert_broll',
     category: 'Visão & B-Roll',
-    description: 'Busca e insere vídeo ilustrativo (B-roll) na trilha secundária baseado no assunto da fala',
+    // [t39] REAL: busca t36 (imagem primeiro — pedido literal do Luke) →
+    // download com etiqueta de direitos → CLIPE na V2 (o que faltava).
+    description: 'Busca no stock, baixa com etiqueta de direitos e INSERE o b-roll (imagem ou vídeo) como clipe real na trilha V2 — a prévia acende e o export desenha',
     parameters: {
       type: 'object',
       properties: {
-        search_query: { type: 'string', description: 'Tema visual para buscar na biblioteca de stock' },
+        search_query: { type: 'string', description: 'Tema visual para buscar na biblioteca de stock (ex.: "cidade ao amanhecer")' },
         start_timestamp: { type: 'number' },
-        duration: { type: 'number', default: 3.0 },
-        track_index: { type: 'number', default: 1 },
+        duration: { type: 'number', default: 3.0, description: 'Duração do clipe de b-roll em segundos' },
+        track_index: { type: 'number', default: 1, description: '1 = V2 (sobreposição, por cima da V1 no export); 0 = V1' },
+        media_kind: { type: 'string', enum: ['image', 'video'], description: 'image (padrão: prioridade de campo) ou video — sem o parâmetro, tenta imagem primeiro e vídeo como plano B' },
       },
       required: ['search_query', 'start_timestamp'],
     },
@@ -335,14 +338,18 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
   {
     name: 'visual_add_overlay_sticker',
     category: 'Visão & B-Roll',
-    description: 'Insere imagem, sticker ou meme transparente sobre o vídeo com som sincronizado',
+    // [t39] REAL: o emoji vira clipe overlay NA T1 (drawTextLayer desenha
+    // o glyph) com posição travada — e o 'none' das legendas NÃO apaga.
+    description: 'Insere sticker/emoji REAL como overlay flutuante sobre o vídeo (fire 🔥, rocket 🚀, money 💰, laughing 😂, star ⭐, mind_blown 🤯, hundred 💯, clap 👏, party 🎉, eyes 👀, check ✅, arrow_up 📈, warning ⚠️ — ou o emoji literal)',
     parameters: {
       type: 'object',
       properties: {
-        sticker_name: { type: 'string' },
+        sticker_name: { type: 'string', description: 'Nome do catálogo (fire, rocket, money, …) ou emoji literal' },
         start_timestamp: { type: 'number' },
         duration: { type: 'number', default: 2.0 },
-        position: { type: 'string', enum: ['center', 'bottom_right', 'top_left', 'free'] },
+        position: { type: 'string', enum: ['center', 'bottom_right', 'top_left', 'free'], description: 'free aceita x/y (-1..1)' },
+        x: { type: 'number', description: 'posição horizontal -1..1 (position=free)' },
+        y: { type: 'number', description: 'posição vertical -1..1 (position=free)' },
       },
       required: ['sticker_name', 'start_timestamp'],
     },
@@ -364,15 +371,20 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
   {
     name: 'visual_apply_color_grading',
     category: 'Visão & B-Roll',
-    description: 'Aplica predefinições de cor cinematográfica ou arquivos de LUT (.cube)',
+    // [t39] REAL: os 5 presets escrevem nos campos de cor REAIS do clipe
+    // (buildEvaluatedFilter compõe — preview≡export) e o .cube tem parser
+    // honesto + aplicação por pixel.
+    description: 'Aplica color grading REAL por clipe: um dos 5 presets (transformações nos campos de cor que o render desenha) ou LUT .cube parseada de verdade (lut_content). none remove o grading',
     parameters: {
       type: 'object',
       properties: {
-        preset: { type: 'string', enum: ['teal_orange', 'cyberpunk', 'warm_cinema', 'clean_punch', 'black_white_high_contrast'] },
-        lut_path: { type: 'string', description: 'Caminho opcional para arquivo .cube' },
-        intensity: { type: 'number', default: 0.8 },
+        preset: { type: 'string', enum: ['teal_orange', 'cyberpunk', 'warm_cinema', 'clean_punch', 'black_white_high_contrast', 'none'], description: 'none = remover o grading' },
+        lut_path: { type: 'string', description: 'Caminho do .cube — o harness não lê arquivos locais: use lut_content com o texto do arquivo' },
+        lut_content: { type: 'string', description: 'Conteúdo do arquivo .cube (LUT_3D_SIZE + tabela N³ linhas) colado na íntegra — parse REAL, erro = honest-fail com direção' },
+        clip_id: { type: 'string', description: 'Aplica a um clipe específico; SEM o parâmetro = TODOS os clipes de vídeo/imagen de V1/V2' },
+        intensity: { type: 'number', default: 0.8, description: '0 = neutro, 0.8 = look desenhado, até 2 = exagerado' },
       },
-      required: ['preset'],
+      required: [],
     },
   },
   {
@@ -473,11 +485,13 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
   {
     name: 'audio_match_beat_to_cuts',
     category: 'Sound Design & Áudio',
-    description: 'Mapeia as batidas (beats) da música e alinha os cortes visuais aos picos de ritmo',
+    // [t39] REAL: picos de energia sobre PCM decodificado (janelas RMS +
+    // sanidade de BPM) → splits nos tempos de beat.
+    description: 'Detecta os beats da música de verdade (picos de energia do PCM, com BPM sanity 60-200) e divide o clipe da V1 nos tempos de corte alinhados ao ritmo',
     parameters: {
       type: 'object',
       properties: {
-        music_track_index: { type: 'number', default: 1 },
+        music_track_index: { type: 'number', description: 'Trilha da música no harness (A1=3/A2=4); sem o parâmetro, acha a primeira faixa de áudio automaticamente' },
       },
     },
   },
@@ -496,7 +510,7 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
       type: 'object',
       properties: {
         language: { type: 'string', default: 'pt' },
-        words_per_batch: { type: 'number', default: 2 },
+        words_per_batch: { type: 'number', default: 2, description: '1..4 palavras por caixinha — 1 = caixinha de palavra única (estilo hormozi/TikTok karaoke)' },
       },
     },
   },
@@ -538,11 +552,17 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
   {
     name: 'subtitle_insert_retention_emojis',
     category: 'Legendas & Retenção',
-    description: 'Insere emojis flutuantes sincronizados com palavras de forte impacto',
+    // [t39] REAL: emojis NO TEMPO DA PALAVRA sobre o word-sync da t43.
+    description: 'Insere emojis de retenção REAIS sincronizados com palavras de forte impacto (dinheiro/número/emoção) — no tempo da palavra, como overlays flutuantes que sobrevivem ao desligar legendas',
     parameters: {
       type: 'object',
       properties: {
-        density: { type: 'string', enum: ['light', 'medium', 'heavy'], default: 'medium' },
+        density: { type: 'string', enum: ['light', 'medium', 'heavy'], default: 'medium', description: 'Fração das keywords casadas que recebem emoji (25%/50%/80%)' },
+        words: {
+          type: 'array',
+          description: 'Tempos por palavra [{w,start,end}] do subtitle_generate_word_sync — sem o parâmetro, usa os clipes de legenda existentes',
+          items: { type: 'object', properties: { w: { type: 'string' }, start: { type: 'number' }, end: { type: 'number' } }, required: ['w', 'start'] },
+        },
       },
     },
   },

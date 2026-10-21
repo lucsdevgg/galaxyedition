@@ -322,7 +322,7 @@ async function transcribeLegacy(
   const out: any = await asr(pcm, { language: lang, task: "transcribe", chunk_length_s: 30, stride_chunk_s: 5, return_timestamps: "word" });
   const words = parseWords(out);
   onProgress({ stage: "transcribe", pct: 0.98 });
-  if (words.length) return groupWords(words, Math.max(2, Math.min(6, maxWords)));
+  if (words.length) return groupWords(words, Math.max(1, Math.min(6, maxWords))); // [t39] honra-o-1: clamp 1..6 real — a caixinha de 1 palavra (hormozi/TikTok) é alcançável pelo words_per_batch da tool
   const out2: any = await asr(pcm, { language: lang, task: "transcribe", chunk_length_s: 30, stride_chunk_s: 5, return_timestamps: true });
   const chunks: { text: string; timestamp: [number | null, number | null] }[] =
     out2?.chunks && out2.chunks.length ? out2.chunks : out2?.text ? [{ text: out2.text, timestamp: [0, null] }] : [];
@@ -481,7 +481,7 @@ async function transcribeInWorkerOnce(
     });
     onProgress({ stage: "transcribe", pct: 0.98, perWinSec: est.perWinSec });
     if (!words.length) return [];
-    return groupWords(words, Math.max(2, Math.min(6, maxWords)));
+    return groupWords(words, Math.max(1, Math.min(6, maxWords))); // [t39] honra-o-1: idem — mínimo REAL 1
   } finally {
     est.stop();
     pendingCancel = null;
@@ -611,7 +611,9 @@ function parseWords(out: any): RawWord[] {
   return words;
 }
 
-/** Agrupa palavras em caixinhas de legenda (2–4 palavras, corta em pontuação e pausas). */
+/** Agrupa palavras em caixinhas de legenda (1–6 palavras, corta em pontuação e pausas).
+ *  [t39/honra-o-1] O flush por pausa agora fecha a caixinha a partir de 1
+ *  palavra — o clamp 1..4 da tool (words_per_batch) vale DE VERDADE. */
 function groupWords(words: RawWord[], maxWords = 4): SubSegment[] {
   const segs: SubSegment[] = [];
   let cur: RawWord[] = [];
@@ -630,7 +632,8 @@ function groupWords(words: RawWord[], maxWords = 4): SubSegment[] {
   for (let i = 0; i < words.length; i++) {
     const w = words[i];
     // pausa natural da fala antes desta palavra → fecha a caixinha anterior
-    if (cur.length >= 2 && w.s - cur[cur.length - 1].e > 0.42) flush();
+    // [t39/honra-o-1] >= 1: caixinha de 1 palavra fecha na pausa também
+    if (cur.length >= 1 && w.s - cur[cur.length - 1].e > 0.42) flush();
     const dur = cur.length ? w.e - cur[0].s : 0;
     const chars = cur.reduce((a, x) => a + x.w.length, 0) + w.w.length;
     cur.push(w);

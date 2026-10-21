@@ -18,6 +18,8 @@ import { estimateWords } from "./subtitles";
 // [t43] motion graphics: a camada de código desenhada por função pura —
 // preview do harness e export usam ESTA importação (uma verdade só).
 import { drawCodeLayer } from "./codeLayer";
+// [t39] LUT .cube: aplicação por pixel do grading (parser puro no visualTools)
+import { applyLutToRgba } from "../agent/visualTools";
 import { useSettings } from "./settings";
 import { accentById } from "./theme";
 import { t } from "./i18n";
@@ -628,6 +630,19 @@ function applyPostEffects(
   }
 }
 
+let lutPixelCanvas: HTMLCanvasElement | null = null;
+function getLutCanvas(w: number, h: number): HTMLCanvasElement | null {
+  // [t39] canvas DEDICADO à LUT (separado do getPixelCanvas — um clipe com
+  // LUT + pixelate não pode desenhar um canvas em cima de si mesmo)
+  if (typeof document === "undefined") return null;
+  if (!lutPixelCanvas) lutPixelCanvas = document.createElement("canvas");
+  if (lutPixelCanvas.width !== w || lutPixelCanvas.height !== h) {
+    lutPixelCanvas.width = Math.max(1, w);
+    lutPixelCanvas.height = Math.max(1, h);
+  }
+  return lutPixelCanvas;
+}
+
 function drawMediaLayer(
   ctx: CanvasRenderingContext2D,
   W: number,
@@ -637,14 +652,41 @@ function drawMediaLayer(
   assets: RenderAssets,
   opts: LayerOpts
 ) {
-  const d = drawableSize(assets.getElement(c.id));
-  if (!d) {
+  const d0 = drawableSize(assets.getElement(c.id));
+  if (!d0) {
     if (opts.alpha >= 0.999) {
       const st = assets.statusOf?.(c.id) ?? (c.mediaId ? "loading" : "missing");
       const eff: MediaStatus = st === "ok" ? "loading" : st;
       drawPlaceholder(ctx, W, H, c, eff, assets.progressOf?.(c.id) ?? null);
     }
     return;
+  }
+
+  // [t39] LUT .cube por pixel — preview≡export (drawMediaLayer é a função
+  // única do par). Presets (teal_orange etc.) NÃO passam por aqui: são os
+  // campos de cor do Clip, compostos pelo buildEvaluatedFilter. A LUT é o
+  // caminho dos .cube: cada pixel atravessa a tabela 3D (trilinear).
+  let d = d0;
+  const lut = c.lut;
+  if (lut && lut.size >= 2 && Array.isArray(lut.table) && lut.table.length === lut.size * lut.size * lut.size * 3) {
+    try {
+      const scale = Math.min(1, 1280 / Math.max(d0.sw, d0.sh)); // teto honesto de custo por frame
+      const lw = Math.max(1, Math.round(d0.sw * scale));
+      const lh = Math.max(1, Math.round(d0.sh * scale));
+      const pc = getLutCanvas(lw, lh);
+      const pctx = pc?.getContext("2d");
+      if (pctx) {
+        pctx.clearRect(0, 0, lw, lh);
+        pctx.drawImage(d0.el, 0, 0, lw, lh);
+        const img = pctx.getImageData(0, 0, lw, lh);
+        applyLutToRgba(img.data, { size: lut.size, table: lut.table, domainMin: lut.domainMin ?? [0, 0, 0], domainMax: lut.domainMax ?? [1, 1, 1] }, c.colorGrade?.intensity ?? 1);
+        pctx.putImageData(img, 0, 0);
+        d = { el: pc as HTMLCanvasElement, sw: lw, sh: lh };
+      }
+    } catch {
+      // canvas/getImageData indisponível → segue com a base (honesto: a LUT
+      // não finge aplicação que não aconteceu, os filtros base seguem)
+    }
   }
 
   // Avaliação unificada de Keyframes, Animações e Efeitos

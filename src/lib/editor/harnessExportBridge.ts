@@ -75,6 +75,16 @@ export interface HarnessClip {
    *  harness pra saber o que desenhar no overlay (imagens de b-roll em V2)
    *  e pela ponte pra conferir o meta.kind da biblioteca. */
   mediaKind?: 'video' | 'image' | 'audio';
+  /** [t39] grading: campos de cor REAIS do Clip + LUT parseada + marcador.
+   *  Sem este carry o grading morria na ponte (lição t34 do punch-in). */
+  brightness?: number;
+  contrast?: number;
+  saturation?: number;
+  hue?: number;
+  sepia?: number;
+  grayscale?: number;
+  lut?: import("./types").ClipLut;
+  colorGrade?: { preset: string; intensity: number };
 }
 
 /* ------------------------------------------------------------------ */
@@ -162,6 +172,17 @@ function toEditorClip(c: HarnessClip, mediaId: string): Clip {
     ...(c.effects && c.effects.length ? { effects: c.effects } : {}),
     ...(c.transitionIn ? { transitionIn: c.transitionIn } : {}),
     ...(c.animation ? { animation: c.animation } : {}),
+    // [t39] carry do GRADING: presets escrevem nos campos de cor REAIS do
+    // Clip (buildEvaluatedFilter compõe) e a LUT viaja pro drawMediaLayer
+    // aplicar por pixel — mesma via da preview e do export.
+    ...(typeof c.brightness === 'number' && c.brightness !== 1 ? { brightness: c.brightness } : {}),
+    ...(typeof c.contrast === 'number' && c.contrast !== 1 ? { contrast: c.contrast } : {}),
+    ...(typeof c.saturation === 'number' && c.saturation !== 1 ? { saturation: c.saturation } : {}),
+    ...(typeof c.hue === 'number' && c.hue !== 0 ? { hue: c.hue } : {}),
+    ...(typeof c.sepia === 'number' && c.sepia > 0 ? { sepia: c.sepia } : {}),
+    ...(typeof c.grayscale === 'number' && c.grayscale > 0 ? { grayscale: c.grayscale } : {}),
+    ...(c.lut ? { lut: c.lut } : {}),
+    ...(c.colorGrade ? { colorGrade: c.colorGrade } : {}),
   };
 }
 
