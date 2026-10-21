@@ -90,6 +90,7 @@ android/.idea/
 android/captures/
 *.iml
 !/scripts/verify-modelcenter.mjs
+!/scripts/verify-ui-fase2.mjs
 
 # [t43] temporários das provas verify-*.mjs (mkdtemp no repoRoot — o
 # process.exit antigo impedia o finally de limpar quando havia falha)
