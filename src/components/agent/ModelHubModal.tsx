@@ -20,6 +20,9 @@ import {
 import { ponteStore, isValidRelayUrl } from '@/lib/agent/ponte/ponteStore';
 import { PONTE_CONNECTED_WINDOW_MS } from '@/lib/agent/ponte/protocol';
 import { buildFullPairingBlock, PONTE_CREDIT_LINE } from '@/lib/agent/ponte/skill';
+// [t47/C2] máquina única do copy — o MESMO copyPairingBlock do PontePanelModal:
+// o return mudo do sem-token e o catch sem mensagem morrem aqui (d2/d3).
+import { copyPairingBlock, NO_TOKEN_BLOCK_DISPLAY, type CopyNote } from '@/lib/agent/ponte/copyBlock';
 import { PontePanelModal } from '@/components/agent/PontePanelModal';
 // [t21/P1] thinking REAL: seletor honesto por provider:model — a lib é a
 // fonte única (capacidade, persistência e rótulos); nunca fingimos suporte.
@@ -383,6 +386,8 @@ function PonteProviderCard() {
   const [relayInput, setRelayInput] = useState(st.pairing.relayUrl);
   const [relayError, setRelayError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  /** [t47/C2] nota honesta do copy (molde PontePanelModal): msg + veredicto — cor d3. */
+  const [copyNote, setCopyNote] = useState<CopyNote | null>(null);
   const [confirmUnpair, setConfirmUnpair] = useState(false); // 2 cliques, sem timer
   const [panelOpen, setPanelOpen] = useState(false);
   const blockRef = useRef<HTMLTextAreaElement>(null);
@@ -404,17 +409,17 @@ function PonteProviderCard() {
   };
 
   const handleCopy = async () => {
-    if (operatorToken === null) return;
-    const block = buildFullPairingBlock(st.pairing.relayUrl, operatorToken);
-    try {
-      await navigator.clipboard.writeText(block);
-      setCopied(true);
-    } catch {
-      // fallback honesto (molde PontePanelModal): seleciona — Ctrl+C do usuário
-      blockRef.current?.focus();
-      blockRef.current?.select();
-      setCopied(false);
-    }
+    // [t47/C2] Máquina única (copyPairingBlock — molde PontePanelModal): o
+    // `if (operatorToken === null) return;` MUDO morre (d2: sem token
+    // EXPLICA em vez de silenciar), e o catch que só focava/selecionava sem
+    // dizer nada vira nota honesta com cor (d3: emerald ok · âmbar falha).
+    // Zero divergência entre os dois sítios da UI.
+    const block =
+      operatorToken !== null ? buildFullPairingBlock(st.pairing.relayUrl, operatorToken) : null;
+    const note = await copyPairingBlock(block, blockRef.current);
+    setCopied(note.ok);
+    setCopyNote(note);
+    window.setTimeout(() => setCopyNote(null), 4000);
   };
 
   const light = connected
@@ -517,10 +522,23 @@ function PonteProviderCard() {
               </button>
             </div>
           </div>
+          {copyNote !== null && (
+            <div
+              className={`text-[11px] leading-relaxed ${
+                copyNote.ok ? 'text-emerald-600' : 'text-amber-600'
+              }`}
+            >
+              {copyNote.msg}
+            </div>
+          )}
           <textarea
             ref={blockRef}
             readOnly
-            value={buildFullPairingBlock(st.pairing.relayUrl, operatorToken ?? '')}
+            value={
+              operatorToken !== null
+                ? buildFullPairingBlock(st.pairing.relayUrl, operatorToken)
+                : NO_TOKEN_BLOCK_DISPLAY
+            }
             className="w-full h-28 px-3 py-2 rounded-lg bg-[var(--s0)] border border-[var(--b1)] text-[11px] font-mono text-[var(--t2)] leading-relaxed resize-none outline-none timeline-scroll select-text"
           />
         </div>
