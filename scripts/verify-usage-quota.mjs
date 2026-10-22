@@ -622,7 +622,10 @@ async function main() {
   assert(hubSrc.includes('Dados 100% locais'), 'U11 Q6: privacidade declarada no painel (nada sai do dispositivo)');
   assert(hubSrc.includes('const anyThinking = rows.some((r) => r.thinkingTokens > 0)'), 'U12 Q5: coluna Pensamento nasce só quando ALGUÉM reportou (nunca zero chutado)');
   assert(hubSrc.includes('usageStore.clearAll()'), 'U13 Q6: Limpar dados executa clearAll (zera E persiste)');
-  assert((hubSrc.match(/setTimeout\s*\(/g) || []).length === 1, 'U14 zero setTimeout NOVO no ModelHubModal (o 1 pré-existente do handleSave segue — nenhum adicionado)');
+  // [t47/needle] 1 → 2: o card da Ponte ganhou o apaga-nota de cópia em 4s
+  // (molde t40 do PontePanelModal — d3/d5 da prova verify-t47-copiar-bloco).
+  // O guard da U14 segue: handleSave (pré-existente) + nota t47, NENHUM outro.
+  assert((hubSrc.match(/setTimeout\s*\(/g) || []).length === 2 && /setCopyNote\(null\), 4000/.test(hubSrc), 'U14 setTimeout no ModelHubModal: 2 (handleSave pré-existente + nota de cópia t47 documentada) — nenhum além dos dois');
   assert(hubSrc.includes("activeTab === 'thinking' && (") && hubSrc.includes('<ThinkingLevelSelector'), 'U15 região do A2 intacta: seletor de thinking no mesmo sítio (contrato de regiões disjuntas respeitado)');
   assert(hubSrc.includes("scope === 'session' ? usageStore.getSession() : usageStore.getTotals()"), 'U16 filtro §5.2: sessão atual × acumulado total lidos do MESMO store do gargalo');
 

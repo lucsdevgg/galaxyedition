@@ -269,9 +269,16 @@ async function main() {
     /PONTE_CONNECTED_WINDOW_MS/.test(cardRegion) && /lastSeenMs/.test(cardRegion),
     'C9 [MC2/P3] luz verde por lastSeen REAL janela 15s — zero animação'
   );
+  // [t47/needle] o card ganhou UM setTimeout legítimo (apaga a nota de cópia em
+  // 4s, MESMO molde t40 do PontePanelModal — d3/d5 da prova verify-t47). O guard
+  // de C10 é sobre o CONFIRM do desemparelhamento: a confirmação NÃO pode se
+  // auto-resetar por timer. Scope honesto: confirmUnpair só muda por clique.
+  const cardTimers = cardRegion.match(/setTimeout/g) || [];
+  const confirmResetByTimer = /setTimeout[^\n]*confirmUnpair|confirmUnpair[^\n]*setTimeout/.test(cardRegion);
   assert(
-    /ponteStore\.unpair\(\)/.test(cardRegion) && /confirmUnpair/.test(cardRegion) && !/setTimeout/.test(cardRegion),
-    'C10 [MC2/P11] desemparelhar em 2 cliques SEM timer (molde confirmRevert)'
+    /ponteStore\.unpair\(\)/.test(cardRegion) && /confirmUnpair/.test(cardRegion) && !confirmResetByTimer &&
+      cardTimers.length === 1 && /setCopyNote\(null\), 4000/.test(cardRegion),
+    'C10 [MC2/P11] desemparelhar em 2 cliques SEM timer (molde confirmRevert; único timer do card = nota de cópia t47, 4s — confirmação nunca se auto-reseta)'
   );
   assert(
     /Painel completo/.test(cardRegion) && /PontePanelModal/.test(cardRegion),
@@ -389,8 +396,16 @@ async function main() {
     'G1 [EX3] zero i18n novo — strings pt fixas inline (padrão do hub)'
   );
   assert(
-    (hubSrc.match(/setTimeout/g) || []).length === 1 && /handleSave/.test(hubSrc.slice(hubSrc.indexOf('setTimeout') - 200, hubSrc.indexOf('setTimeout') + 200)),
-    'G2 [zero timers] ModelHubModal: 1 setTimeout PRÉ-EXISTENTE (handleSave) — meu card/atalhos zero'
+    // [t47/needle] 1 → 2: o card da Ponte ganhou o apaga-nota de cópia em 4s
+    // (molde t40 do painel, d3 da verify-t47). O guard segue: o setTimeout do
+    // handleSave (pré-existente) + o da nota t47 — NENHUM outro entra. A
+    // vizinhança do handleSave confere em QUALQUER ocorrência (a nota t47
+    // agora vem ANTES no arquivo — ordem não é semântica).
+    (hubSrc.match(/setTimeout/g) || []).length === 2 &&
+      [...hubSrc.matchAll(/setTimeout/g)].some((m) =>
+        /handleSave/.test(hubSrc.slice(Math.max(0, m.index - 200), m.index + 200))) &&
+      /setCopyNote\(null\), 4000/.test(hubSrc),
+    'G2 [zero timers] ModelHubModal: 2 setTimeout (handleSave pré-existente + nota de cópia t47 documentada) — meu card/atalhos zero'
   );
   assert(
     (accSrc.match(/setTimeout/g) || []).length === 3,
