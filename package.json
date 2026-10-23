@@ -6,9 +6,9 @@
   "scripts": {
     "dev": "next dev -H 0.0.0.0 -p 3000",
     "build": "node scripts/sync-version.mjs && next build",
-    "build:desktop": "npm run build && node scripts/sync-www.mjs && node scripts/build-ponte-main.mjs && npm --prefix desktop run dist:linux",
-    "build:desktop:win": "npm run build && node scripts/sync-www.mjs && node scripts/build-ponte-main.mjs && npm --prefix desktop run dist:win",
-    "build:desktop:mac": "npm run build && node scripts/sync-www.mjs && node scripts/build-ponte-main.mjs && npm --prefix desktop run dist:mac",
+    "build:desktop": "node scripts/sync-version.mjs --check && npm run build && node scripts/sync-www.mjs && node scripts/build-ponte-main.mjs && npm --prefix desktop run dist:linux",
+    "build:desktop:win": "node scripts/sync-version.mjs --check && npm run build && node scripts/sync-www.mjs && node scripts/build-ponte-main.mjs && npm --prefix desktop run dist:win",
+    "build:desktop:mac": "node scripts/sync-version.mjs --check && npm run build && node scripts/sync-www.mjs && node scripts/build-ponte-main.mjs && npm --prefix desktop run dist:mac",
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit"
