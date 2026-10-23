@@ -1,6 +1,37 @@
 {
-  "version": "1.5.2",
+  "version": "1.5.3",
   "entries": [
+    {
+      "version": "1.5.3",
+      "date": "2026-10-23",
+      "items": [
+        "COLOR GRADING IS REAL NOW: the 5 presets (teal & orange, cyberpunk, warm cinema, clean punch, black & white high contrast) actually execute on the timeline clips — and custom LUT .cube files load with honest trilinear interpolation per pixel. What you see in the preview is what the export renders (the old honest-fail is dead)",
+        "IMAGE B-ROLL IS REAL: “put example images of what he's talking about” now works end-to-end — the agent searches stock, downloads the asset and drops the image ON TOP of the base video (V2 z-order cured in v1.5.2 pays off here). Sticker emoji overlays and beat-matched cuts (RMS energy detection) are real too",
+        "RETENTION EMOJIS LAND ON THE WORD: subtitle_insert_retention_emojis places each emoji at the exact timestamp of the word it decorates — no more honest-fail; retention cues ride the subtitle track with posLock",
+        "UI PHASE 2 — A REAL EDITOR LAYOUT: dark-first theme with design tokens (zero raw hex in the live UI), a left tool rail with wired keyboard shortcuts (Ctrl+1..7), the timeline now runs FULL-WIDTH at the bottom (CapCut/DaVinci style) inheriting every v1.5.2 edit behavior, and the 4 main modals moved to the native radix dialog layer (ESC, focus trap and click-outside come from the primitive)",
+        "COPY PAIRING BLOCK FINALLY COPIES: in the packaged app the Copiar button fell back to just selecting the text (the clipboard permission was silently denied) — it now writes to the clipboard for real (write-only permission, never reads your clipboard). With no active token the button EXPLAINS itself instead of copying a broken block — in both places (Model Hub card and Ponte panel)",
+        "THE PONTE SKILL IS SERVED: the URL inside the paste-able pairing block (relay /skill/galaxycut.md) used to 404 — the relay now serves the full manual as markdown, so an external AI actually reads the protocol. The embedded skill also documents the skipped field (fresh-poll backlog disclosure)",
+        "Cumulative history preserved: coming from 1.4.4 you'll see 1.5.0, 1.5.1, 1.5.2 AND 1.5.3 — no silent jumps"
+      ],
+      "items_pt": [
+        "COLOR GRADING DE VERDADE: os 5 presets (teal & orange, cyberpunk, warm cinema, clean punch, black & white high contrast) agora EXECUTAM nos clipes da timeline — e LUT .cube própria carrega com interpolação trilinear honesta, por pixel. O que você vê na prévia é o que o export renderiza (o honest-fail antigo morreu)",
+        "B-ROLL DE IMAGEM DE VERDADE: “coloca imagens de exemplo do que ele fala” agora funciona de ponta a ponta — o agente busca no stock, baixa o asset e solta a imagem POR CIMA do vídeo base (o z-order da V2 curado na v1.5.2 paga aqui). Sticker de emoji por cima e corte no beat (detecção de energia RMS) também são reais",
+        "EMOJIS DE RETENÇÃO CAEM NA PALAVRA: subtitle_insert_retention_emojis posiciona cada emoji no timestamp exato da palavra que ele decora — chega de honest-fail; os emojis viajam na faixa de legenda com posLock",
+        "UI FASE 2 — LAYOUT DE EDITOR DE VERDADE: tema dark-first com tokens de design (zero hex cru na UI viva), rail de ferramentas à esquerda com atalhos de teclado wired (Ctrl+1..7), timeline AGORA FULL-WIDTH embaixo (padrão CapCut/DaVinci) herdando TODOS os comportamentos de edição da v1.5.2, e os 4 modais principais migrados pra camada radix nativa (ESC, foco preso e clique-fora vêm da primitiva)",
+        "COPIAR BLOCO DE PAREAMENTO COPIA DE VERDADE: no app empacotado o botão Copiar caía pro fallback de só selecionar o texto (a permissão de clipboard era negada em silêncio) — agora escreve no clipboard de verdade (permissão SÓ de escrita, o app nunca lê seu clipboard). Sem token ativo o botão SE EXPLICA em vez de copiar um bloco quebrado — nos dois sítios (card do hub de modelos e painel da Ponte)",
+        "A SKILL DA PONTE ESTÁ SERVIDA: a URL dentro do bloco colável de pareamento (relay /skill/galaxycut.md) antes dava 404 — o relay agora serve o manual completo em markdown, então uma IA externa lê o protocolo de verdade. A skill embarcada também documenta o campo skipped (confissão do backlog no poll fresco)",
+        "Histórico cumulativo preservado: vindo do 1.4.4 você vê a 1.5.0, 1.5.1, 1.5.2 E 1.5.3 — sem salto mudo"
+      ],
+      "items_es": [
+        "COLOR GRADING DE VERDAD: los 5 presets (teal & orange, cyberpunk, warm cinema, clean punch, black & white high contrast) ahora EJECUTAN en los clips de la timeline — y LUT .cube propia carga con interpolación trilineal honesta, por píxel. Lo que ves en la previa es lo que el export renderiza (el honest-fail antiguo murió)",
+        "B-ROLL DE IMAGEN DE VERDAD: “pon imágenes de ejemplo de lo que dice” ahora funciona de punta a punta — el agente busca en stock, descarga el asset y suelta la imagen POR ENCIMA del video base (el z-order de la V2 curado en 1.5.2 paga aquí). Sticker de emoji encima y corte en el beat (detección de energía RMS) también son reales",
+        "EMOJIS DE RETENCIÓN CAEN EN LA PALABRA: subtitle_insert_retention_emojis posiciona cada emoji en el timestamp exacto de la palabra que decora — se acabó el honest-fail; los emojis viajan en la pista de subtítulos con posLock",
+        "UI FASE 2 — LAYOUT DE EDITOR DE VERDAD: tema dark-first con tokens de diseño (cero hex crudo en la UI viva), rail de herramientas a la izquierda con atajos wired (Ctrl+1..7), la timeline ahora FULL-WIDTH abajo (estilo CapCut/DaVinci) heredando TODOS los comportamientos de edición de 1.5.2, y los 4 modales principales migrados a la capa radix nativa (ESC, foco encerrado y clic-fuera vienen de la primitiva)",
+        "COPIAR BLOQUE DE PAREAMIENTO COPIA DE VERDAD: en la app empaquetada el botón Copiar caía al fallback de solo seleccionar el texto (el permiso de clipboard era negado en silencio) — ahora escribe en el clipboard de verdad (permiso SOLO de escritura, la app nunca lee tu clipboard). Sin token activo el botón SE EXPLICA en vez de copiar un bloque roto — en los dos sitios (card del hub y panel de la Ponte)",
+        "LA SKILL DE LA PONTE ESTÁ SERVIDA: la URL dentro del bloque pegable de pareamiento (relay /skill/galaxycut.md) antes daba 404 — el relay ahora sirve el manual completo en markdown, así que una IA externa lee el protocolo de verdad. La skill embarcada también documenta el campo skipped (confesión del backlog en el poll fresco)",
+        "Historial acumulado preservado: viniendo del 1.4.4 ves la 1.5.0, 1.5.1, 1.5.2 Y 1.5.3 — sin saltos mudos"
+      ]
+    },
     {
       "version": "1.5.2",
       "date": "2026-10-21",
