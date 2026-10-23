@@ -65,6 +65,7 @@ next-env.d.ts
 !/scripts/verify-t36-stock-ia.mjs
 !/scripts/build-ponte-main.mjs
 !/scripts/verify-t39-honest-fails.mjs
+!/scripts/verify-t47-copiar-bloco.mjs
 !/scripts/fixtures/
 !/scripts/fixtures/lut-s2.cube
 

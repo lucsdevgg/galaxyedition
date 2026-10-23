@@ -464,7 +464,18 @@ if (!gotLock) {
     // microfone do gravador de voz + permissões mínimas
     try {
       session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
-        callback(permission === "media" || permission === "fullscreen" || permission === "pointerLock");
+        // [t47/C1] clipboard-sanitized-write: o Electron pede ESTA permissão
+        // quando o renderer chama navigator.clipboard.writeText em contexto
+        // file:// — sem ela o writeText do bloco de pareamento era NEGADO no
+        // app empacotado e a cópia só vivia pelo fallback execCommand. A
+        // permissão é SANITIZADA: permite SOMENTE escrita — o app nunca lê o
+        // clipboard do usuário.
+        callback(
+          permission === "media" ||
+            permission === "fullscreen" ||
+            permission === "pointerLock" ||
+            permission === "clipboard-sanitized-write"
+        );
       });
     } catch (e) {
       log("permission handler:", String(e));

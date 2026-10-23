@@ -29,6 +29,9 @@ import {
   type PonteMode,
 } from '@/lib/agent/ponte/protocol';
 import { buildFullPairingBlock, PONTE_CREDIT_LINE } from '@/lib/agent/ponte/skill';
+// [t47/C2] máquina única do copy: os DOIS sítios (aqui e o card do hub)
+// usam a MESMA cadeia honesta com nota emerald/âmbar — zero divergência.
+import { copyPairingBlock, NO_TOKEN_BLOCK_DISPLAY, type CopyNote } from '@/lib/agent/ponte/copyBlock';
 import {
   Radio,
   Copy,
@@ -58,8 +61,8 @@ export function PontePanelModal({ isOpen, onClose }: PontePanelModalProps) {
   const [relayInput, setRelayInput] = useState(st.pairing.relayUrl);
   const [relayError, setRelayError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  /** [t40] feedback honesto do copy quando o clipboard automático falha. */
-  const [copyNote, setCopyNote] = useState<string | null>(null);
+  /** [t40→t47] nota honesta do copy — msg + veredicto (cor d3: ok=emerald, falha=âmbar). */
+  const [copyNote, setCopyNote] = useState<CopyNote | null>(null);
   const [confirmUnpair, setConfirmUnpair] = useState(false); // 2 cliques, sem timer
   /** [t40] registro do pareamento no relay (/pair) — 'reg' enquanto registra. */
   const [pairing, setPairing] = useState<'idle' | 'reg'>('idle');
@@ -124,40 +127,18 @@ export function PontePanelModal({ isOpen, onClose }: PontePanelModalProps) {
   };
 
   const handleCopy = async () => {
-    // [t40-fix] O botão parecia morto no app empacotado: em contexto
-    // file:// (Electron) o navigator.clipboard é indefinido/lança, e o
-    // fallback antigo só SELECIONAVA sem dizer NADA ao usuário. Agora:
-    // clipboard API → seleção + execCommand('copy') → seleção com aviso
-    // explícito — SEMPRE há feedback.
-    const block = buildFullPairingBlock(st.pairing.relayUrl, operatorToken ?? '');
-    const done = (msg: string, ok: boolean) => {
-      setCopied(ok);
-      setCopyNote(msg);
-      window.setTimeout(() => setCopyNote(null), 4000);
-    };
-    try {
-      if (navigator.clipboard?.writeText != null) {
-        await navigator.clipboard.writeText(block);
-        done('Bloco copiado — cole no chat da sua IA.', true);
-        return;
-      }
-    } catch {
-      /* cai pro fallback de verdade abaixo */
-    }
-    blockRef.current?.focus();
-    blockRef.current?.select();
-    let ok = false;
-    try {
-      ok = document.execCommand('copy');
-    } catch {
-      ok = false;
-    }
-    done(
-      ok
-        ? 'Bloco copiado (método alternativo) — cole no chat da sua IA.'
-        : 'Não deu pra copiar sozinho — o bloco está SELECIONADO: pressione Ctrl+C.',
-      ok,
-    );
+    // [t40-fix→t47] A cadeia honesta (clipboard → execCommand → seleção com
+    // aviso) vive AGORA na máquina única copyPairingBlock — os dois sítios
+    // da UI não podem mais divergir. [t47/d2, achado 4] sem token ativo a
+    // cópia EXPLICA: o antigo `operatorToken ?? ''` copiava um bloco com
+    // token VAZIO no estado revogado (a IA externa parearia contra um canal
+    // morto). TODO caminho de saída tem mensagem.
+    const block =
+      operatorToken !== null ? buildFullPairingBlock(st.pairing.relayUrl, operatorToken) : null;
+    const note = await copyPairingBlock(block, blockRef.current);
+    setCopied(note.ok);
+    setCopyNote(note);
+    window.setTimeout(() => setCopyNote(null), 4000);
   };
 
   const light = connected
@@ -332,12 +313,22 @@ export function PontePanelModal({ isOpen, onClose }: PontePanelModalProps) {
                   </button>
                 </div>
                 {copyNote !== null && (
-                  <div className="text-[11px] text-emerald-600 leading-relaxed">{copyNote}</div>
+                  <div
+                    className={`text-[11px] leading-relaxed ${
+                      copyNote.ok ? 'text-emerald-600' : 'text-amber-600'
+                    }`}
+                  >
+                    {copyNote.msg}
+                  </div>
                 )}
                 <textarea
                   ref={blockRef}
                   readOnly
-                  value={buildFullPairingBlock(st.pairing.relayUrl, operatorToken ?? '')}
+                  value={
+                    operatorToken !== null
+                      ? buildFullPairingBlock(st.pairing.relayUrl, operatorToken)
+                      : NO_TOKEN_BLOCK_DISPLAY
+                  }
                   className="w-full h-44 px-3 py-2.5 rounded-lg bg-[var(--s1)] border border-[var(--b1)] text-[11px] font-mono text-[var(--t2)] leading-relaxed resize-none outline-none timeline-scroll select-text"
                 />
                 <p className="text-[11px] text-[var(--t3)] leading-relaxed">
