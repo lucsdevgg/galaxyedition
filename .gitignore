@@ -48,6 +48,7 @@ next-env.d.ts
 !/scripts/verify-harness-bridge.mjs
 !/scripts/verify-turn-revert.mjs
 !/scripts/verify-onda2.mjs
+!/scripts/verify-t52-motion.mjs
 !/scripts/verify-thinking-levels.mjs
 !/scripts/verify-usage-quota.mjs
 !/scripts/verify-dead-code.mjs

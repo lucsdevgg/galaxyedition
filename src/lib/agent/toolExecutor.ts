@@ -836,7 +836,21 @@ function injectCode(ctx: ToolExecutionContext, params: Record<string, any>): Too
   }
 
   const spec = parseCodeLayerSpec(
-    { headline: params.headline, animation_style: params.animation_style, background: params.background },
+    {
+      headline: params.headline,
+      animation_style: params.animation_style,
+      background: params.background,
+      // [t52] física & efeito — hints opcionais da tool seguem pro spec
+      intensity: params.intensity,
+      easing: params.easing,
+      direction: params.direction,
+      impactCount: params.impact_count ?? params.impactCount,
+      prefix: params.prefix,
+      suffix: params.suffix,
+      decimals: params.decimals,
+      stiffness: params.stiffness,
+      damping: params.damping,
+    },
     code
   );
 
@@ -1090,15 +1104,38 @@ function updateClip(ctx: ToolExecutionContext, params: Record<string, any>): Too
     }
   }
 
-  /* ---- motion graphic: template/headline regeneram o spec (mesma fn da preview) ---- */
-  if (kind === 'motion' && (params.motion_template || params.headline)) {
+  /* ---- motion graphic: template/headline regeneram o spec (mesma fn da preview) ----
+   * [t52] motion_intensity/motion_easing/motion_direction aplicam direto no
+   * spec atual (mesma fonte que painel, preview e export leem). */
+  if (kind === 'motion' && (params.motion_template || params.headline || params.motion_intensity != null || params.motion_easing || params.motion_direction)) {
     const curSpec = cur.code ?? parseCodeLayerSpec(undefined, cur.tsxCode);
     const template = typeof params.motion_template === 'string' ? params.motion_template : curSpec.template;
     const headline = typeof params.headline === 'string' ? params.headline : curSpec.headline;
-    const spec = parseCodeLayerSpec({ headline, animation_style: template, background: curSpec.background }, undefined);
+    const spec = parseCodeLayerSpec(
+      {
+        headline,
+        animation_style: template,
+        background: curSpec.background,
+        intensity: params.motion_intensity != null ? params.motion_intensity : curSpec.intensity,
+        easing: params.motion_easing ?? curSpec.easing,
+        direction: params.motion_direction ?? curSpec.direction,
+        impactCount: curSpec.impactCount,
+        prefix: curSpec.prefix,
+        suffix: curSpec.suffix,
+        decimals: curSpec.decimals,
+        stiffness: curSpec.stiffness,
+        damping: curSpec.damping,
+      },
+      undefined
+    );
     next.code = { ...spec, accentA: curSpec.accentA, accentB: curSpec.accentB };
     if (typeof params.headline === 'string') next.name = params.headline.slice(0, 40);
-    changes.push(`motion (${spec.template})`);
+    const parts: string[] = [];
+    if (spec.template !== curSpec.template) parts.push(`motion (${spec.template})`);
+    if (spec.intensity !== curSpec.intensity) parts.push(`intensidade ${spec.intensity ?? 1}`);
+    if (spec.easing !== curSpec.easing) parts.push(`easing ${spec.easing ?? 'padrão'}`);
+    if (spec.direction !== curSpec.direction) parts.push(`direção ${spec.direction ?? 'padrão'}`);
+    changes.push(parts.length ? parts.join(', ') : `motion (${spec.template})`);
   }
 
   if (changes.length === 0) {

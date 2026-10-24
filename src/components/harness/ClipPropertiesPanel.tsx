@@ -19,6 +19,7 @@ import { Type, Trash2, ArrowUpToLine, Image as ImageIcon, Film, Code2, Gauge, Fo
 import type { TimelineClipItem } from './TimelineCodeView';
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
 import { MOTION_TEMPLATES, parseCodeLayerSpec, MOTION_ACCENT_A_DEFAULT, MOTION_ACCENT_B_DEFAULT, COLOR_PICKER_FALLBACK, type MotionTemplate } from '@/lib/editor/codeLayer';
+import { MotionCatalogPreview } from './MotionCatalogPreview';
 
 export interface ClipPropertiesPanelProps {
   clip: TimelineClipItem | null;
@@ -237,6 +238,29 @@ export function ClipPropertiesPanel({ clip, onUpdate, onDelete, onSeek }: ClipPr
     patch({ text: { ...text, ...p } });
   };
 
+  /* [t52] parametrização à mão do motion graphic: cada campo escreve o
+   * clip.code REAL (a mesma fonte que a preview e o export leem) — nada
+   * de vitrine. Campos opcionais REMOVEM a chave quando voltam ao padrão
+   * do template (o spec fica honesto: só carrega o que existe). */
+  const patchCode = (p: Partial<NonNullable<TimelineClipItem['code']>>) => {
+    if (!code) return;
+    patch({ code: { ...code, ...p } });
+  };
+  const clearCodeField = (field: 'easing' | 'direction') => {
+    if (!code) return;
+    const next = { ...code };
+    delete next[field];
+    patch({ code: next });
+  };
+  const applyTemplate = (template: MotionTemplate) => {
+    if (!code) return;
+    const next = parseCodeLayerSpec(
+      { headline: code.headline, animation_style: template, background: code.background },
+      undefined
+    );
+    patch({ code: { ...next, accentA: code.accentA, accentB: code.accentB } });
+  };
+
   return (
     <div className="flex-1 min-h-0 overflow-y-auto timeline-scroll px-3 pb-4 space-y-0.5 select-text">
       {/* cabeçalho: tipo + nome + ações */}
@@ -402,21 +426,14 @@ export function ClipPropertiesPanel({ clip, onUpdate, onDelete, onSeek }: ClipPr
         </>
       )}
 
-      {/* ---------------- MOTION GRAPHIC: template + cores ---------------- */}
+      {/* ---------------- MOTION GRAPHIC: template + cores + física [t52] ---------------- */}
       {kind === 'motion' && code && (
         <>
           <SectionTitle>Motion graphic</SectionTitle>
           <Row label="Template">
             <select
               value={code.template}
-              onChange={(e) => {
-                const template = e.target.value as MotionTemplate;
-                const next = parseCodeLayerSpec(
-                  { headline: code.headline, animation_style: template, background: code.background },
-                  undefined
-                );
-                patch({ code: { ...next, accentA: code.accentA, accentB: code.accentB } });
-              }}
+              onChange={(e) => applyTemplate(e.target.value as MotionTemplate)}
               className="w-[150px] px-2 py-1 rounded-lg bg-[var(--s0)] border border-[var(--b1)] text-[10px] text-[var(--t1)] outline-none"
             >
               {[...MOTION_TEMPLATES, 'fallback' as const].map((t) => (
@@ -448,6 +465,119 @@ export function ClipPropertiesPanel({ clip, onUpdate, onDelete, onSeek }: ClipPr
           <Row label="Acento B">
             <ColorField value={code.accentB ?? MOTION_ACCENT_B_DEFAULT} onChange={(v) => patch({ code: { ...code, accentB: v } })} />
           </Row>
+
+          {/* [t52] MOTION CINEMA — física & efeito parametrizáveis à mão.
+           * Mesma régua do painel: cada controle escreve o clip.code REAL. */}
+          <SectionTitle>Motion cinema · física & efeito</SectionTitle>
+          <Row label="Intensidade" hint="amplitude global do template (0.25 suave · 1 padrão · 2 agressivo)">
+            <Slider
+              value={code.intensity ?? 1}
+              min={0.25}
+              max={2}
+              step={0.05}
+              onChange={(v) => patchCode({ intensity: v })}
+              format={(v) => `${v.toFixed(2)}x`}
+            />
+          </Row>
+          <Row label="Easing" hint="curva da entrada/contagem — spring usa a física da mola abaixo">
+            <select
+              value={code.easing ?? ''}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v === '') clearCodeField('easing');
+                else patchCode({ easing: v as NonNullable<NonNullable<TimelineClipItem['code']>['easing']> });
+              }}
+              className="w-[110px] px-2 py-1 rounded-lg bg-[var(--s0)] border border-[var(--b1)] text-[10px] text-[var(--t1)] outline-none"
+            >
+              <option value="">padrão do template</option>
+              {['expo', 'back', 'spring', 'elastic', 'cubic'].map((e) => (
+                <option key={e} value={e}>
+                  {e}
+                </option>
+              ))}
+            </select>
+          </Row>
+          <Row label="Direção" hint="eixo do wipe/máscara (comic_wipe, kinetic_mask)">
+            <select
+              value={code.direction ?? ''}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v === '') clearCodeField('direction');
+                else patchCode({ direction: v as NonNullable<NonNullable<TimelineClipItem['code']>['direction']> });
+              }}
+              className="w-[110px] px-2 py-1 rounded-lg bg-[var(--s0)] border border-[var(--b1)] text-[10px] text-[var(--t1)] outline-none"
+            >
+              <option value="">padrão do template</option>
+              {['left', 'right', 'up', 'down'].map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
+            </select>
+          </Row>
+          <Row label="Impactos" hint="nº de golpes do impact_frame (1..5)">
+            <Slider
+              value={code.impactCount ?? 3}
+              min={1}
+              max={5}
+              step={1}
+              onChange={(v) => patchCode({ impactCount: v })}
+              format={(v) => `${v | 0}x`}
+            />
+          </Row>
+          <Row label="Mola · rigidez" hint="stiffness 1..12 — maior = assenta mais rápido (abrupto)">
+            <Slider
+              value={code.stiffness ?? 5}
+              min={1}
+              max={12}
+              step={0.5}
+              onChange={(v) => patchCode({ stiffness: v })}
+              format={(v) => v.toFixed(1)}
+            />
+          </Row>
+          <Row label="Mola · amortec." hint="damping 0.05..0.95 — menor = quica mais">
+            <Slider
+              value={code.damping ?? 0.55}
+              min={0.05}
+              max={0.95}
+              step={0.05}
+              onChange={(v) => patchCode({ damping: v })}
+              format={(v) => v.toFixed(2)}
+            />
+          </Row>
+          {code.template === 'counter_rich' && (
+            <>
+              <Row label="Prefixo" hint="ex.: +, R$, ↑ (vai antes do número)">
+                <input
+                  type="text"
+                  value={code.prefix ?? ''}
+                  maxLength={8}
+                  onChange={(e) => patchCode({ prefix: e.target.value })}
+                  className="w-[76px] px-2 py-1 rounded-lg bg-[var(--s0)] border border-[var(--b1)] text-[11px] font-mono text-[var(--t1)] focus:border-[var(--gc-blue)] outline-none"
+                />
+              </Row>
+              <Row label="Sufixo" hint="ex.: %, x, + (vai depois do número)">
+                <input
+                  type="text"
+                  value={code.suffix ?? ''}
+                  maxLength={8}
+                  onChange={(e) => patchCode({ suffix: e.target.value })}
+                  className="w-[76px] px-2 py-1 rounded-lg bg-[var(--s0)] border border-[var(--b1)] text-[11px] font-mono text-[var(--t1)] focus:border-[var(--gc-blue)] outline-none"
+                />
+              </Row>
+              <Row label="Decimais" hint="casas decimais do contador (0..2)">
+                <Slider
+                  value={code.decimals ?? 0}
+                  min={0}
+                  max={2}
+                  step={1}
+                  onChange={(v) => patchCode({ decimals: v })}
+                  format={(v) => `${v | 0}`}
+                />
+              </Row>
+            </>
+          )}
+          <MotionCatalogPreview onApply={applyTemplate} />
           <button
             type="button"
             onClick={() => setShowCode((s) => !s)}
