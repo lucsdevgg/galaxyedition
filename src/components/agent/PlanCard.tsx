@@ -16,6 +16,7 @@
  */
 
 import React, { useMemo, useState } from 'react';
+import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
 import {
   CheckCircle2,
   XCircle,
@@ -256,15 +257,19 @@ export function PlanCard({ view, busy, onApprove, onReject, onEdit, onRevertStep
                               </button>
                             </>
                           ) : (
-                            <button
-                              type="button"
-                              onClick={() => setArmedStepN(s.n)}
-                              title="Restaura o momento ANTES deste passo — o que veio depois também volta (passos posteriores executados voltam junto). Para re fazer, peça ao agente: um pedido novo re-propõe plano limpo."
-                              className="flex items-center gap-1 px-2 py-1 rounded-md text-[10px] border border-[var(--b1)] bg-[var(--s0)] text-[var(--t2)] hover:bg-[var(--s2)] hover:text-[var(--t1)] transition-colors"
-                            >
-                              <RotateCcw className="w-3 h-3" />
-                              <span>Desfazer</span>
-                            </button>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <button
+                                  type="button"
+                                  onClick={() => setArmedStepN(s.n)}
+                                  className="flex items-center gap-1 px-2 py-1 rounded-md text-[10px] border border-[var(--b1)] bg-[var(--s0)] text-[var(--t2)] hover:bg-[var(--s2)] hover:text-[var(--t1)] transition-colors"
+                                >
+                                  <RotateCcw className="w-3 h-3" />
+                                  <span>Desfazer</span>
+                                </button>
+                              </TooltipTrigger>
+                              <TooltipContent>Restaura o momento ANTES deste passo — o que veio depois também volta (passos posteriores executados voltam junto). Para re fazer, peça ao agente: um pedido novo re-propõe plano limpo.</TooltipContent>
+                            </Tooltip>
                           )}
                           <span className="text-[10px] text-[var(--t2)]">(o que veio depois volta junto)</span>
                         </div>
@@ -315,34 +320,46 @@ export function PlanCard({ view, busy, onApprove, onReject, onEdit, onRevertStep
             </div>
           ) : (
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={onApprove}
-                className="flex-1 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-sm font-semibold transition-all btn-tactile"
-                title="Aprovar e executar os passos na ordem — snapshot automático antes de cada mutação"
-              >
-                Aprovar e executar
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={startEdit}
-                className="px-3 py-2 rounded-lg bg-[var(--s0)] border border-[var(--b1)] hover:border-[var(--acc-border)] text-[var(--t1)] text-sm transition-colors btn-tactile flex items-center gap-1.5"
-                title="Editar passos — sua edição é a autoridade máxima"
-              >
-                <Pencil className="w-3.5 h-3.5" />
-                Editar
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => setRejectMode(true)}
-                className="px-3 py-2 rounded-lg bg-[var(--s0)] border border-[var(--err)]/40 text-[var(--err)] text-sm transition-colors btn-tactile"
-                title="Rejeitar — nada executa e o agente re-planeja"
-              >
-                Rejeitar
-              </button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={onApprove}
+                    className="flex-1 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-sm font-semibold transition-all btn-tactile"
+                  >
+                    Aprovar e executar
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>Aprovar e executar os passos na ordem — snapshot automático antes de cada mutação</TooltipContent>
+              </Tooltip>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={startEdit}
+                    className="px-3 py-2 rounded-lg bg-[var(--s0)] border border-[var(--b1)] hover:border-[var(--acc-border)] text-[var(--t1)] text-sm transition-colors btn-tactile flex items-center gap-1.5"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                    Editar
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>Editar passos — sua edição é a autoridade máxima</TooltipContent>
+              </Tooltip>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setRejectMode(true)}
+                    className="px-3 py-2 rounded-lg bg-[var(--s0)] border border-[var(--err)]/40 text-[var(--err)] text-sm transition-colors btn-tactile"
+                  >
+                    Rejeitar
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>Rejeitar — nada executa e o agente re-planeja</TooltipContent>
+              </Tooltip>
             </div>
           )}
           <p className="text-[10px] text-[var(--t3)] px-1">

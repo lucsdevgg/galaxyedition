@@ -397,9 +397,11 @@ async function main() {
   assert(rtSrc.includes('const thinkingLevel = getEffectiveThinkingLevel(cfg.provider, cfg.modelName, cfg.customProviderId);'), 'runtime: sub-agentes herdam nível migrado por provider:model (decisão (b))');
 
   const accSrc = fs.readFileSync(path.join(repoRoot, 'src/components/harness/AgentCommandCenter.tsx'), 'utf8');
+  // [onda2/F7a] ThinkingCard mora agora em acc-cards/ — needle re-ancorada na casa nova (comportamento intacto).
+  const tcSrc = fs.readFileSync(path.join(repoRoot, 'src/components/harness/acc-cards/ThinkingCard.tsx'), 'utf8');
   assert(accSrc.includes('onModelThought: ({ text, tokens })'), 'UI: onModelThought ligado no turno (modelThoughts)');
-  assert(accSrc.includes("'aguardando o modelo… nível '") || accSrc.includes('aguardando o modelo… nível'), 'UI: spinner honesto c1 presente (aguardando o modelo… nível X)');
-  assert(accSrc.includes('Pensamento do modelo') === true || accSrc.includes('<ThinkingBox') === true, 'UI: bloco próprio do pensamento do modelo no card (dois blocos: agente × modelo — via ThinkingBox)');
+  assert(tcSrc.includes("'aguardando o modelo… nível '") || tcSrc.includes('aguardando o modelo… nível'), 'UI: spinner honesto c1 presente (aguardando o modelo… nível X — casa nova acc-cards/ desde onda2/F7a)');
+  assert(tcSrc.includes('Pensamento do modelo') === true || tcSrc.includes('<ThinkingBox') === true, 'UI: bloco próprio do pensamento do modelo no card (dois blocos: agente × modelo — via ThinkingBox — casa nova acc-cards/ desde onda2/F7a)');
   assert(!accSrc.includes("'Pensando…'"), 'UI: string mentirosa "Pensando…" morta no card (c2)');
   // zero setTimeout NOVO: llmClient inteiro = 0; agentRuntime mantém só os 2
   // do watchdog t11 (pré-existentes, medidos na base 1405475)
@@ -485,7 +487,7 @@ async function main() {
 
   // ThinkingBox: órfã da t22 ganhou consumidor REAL
   const tbSrc = fs.readFileSync(path.join(repoRoot, 'src/components/agent/ThinkingBox.tsx'), 'utf8');
-  assert(accSrc.includes('<ThinkingBox'), 'ThinkingBox: consumida pelo ThinkingCard (superfície única — spec §9)');
+  assert(tcSrc.includes('<ThinkingBox'), 'ThinkingBox: consumida pelo ThinkingCard (superfície única — spec §9 — casa nova acc-cards/ desde onda2/F7a)');
   assert(tbSrc.includes('aguardando o modelo'), 'ThinkingBox: espera honesta pré-1º-raciocínio (c1)');
   assert(tbSrc.includes('modelThoughts') && !tbSrc.includes('activeThoughts'), 'ThinkingBox: renderiza SÓ pensamento medido (N4 — activeThoughts sintético morto)');
 

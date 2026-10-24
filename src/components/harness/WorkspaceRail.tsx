@@ -12,6 +12,7 @@
 import React from 'react';
 import { Bot, Clapperboard, Layers, Code2, Dna, FileText, Terminal } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
 
 export type WorkspaceView =
   | 'harness'
@@ -57,27 +58,30 @@ export function WorkspaceRail({ activeView, onSelectView }: WorkspaceRailProps) 
       {ITEMS.map(({ id, label, icon: Icon, shortcut }) => {
         const isActive = activeView === id;
         return (
-          <button
-            key={id}
-            type="button"
-            onClick={() => onSelectView(id)}
-            aria-label={`${label} (⌘/Ctrl+${shortcut})`}
-            aria-current={isActive ? 'page' : undefined}
-            title={`${label} — ⌘/Ctrl+${shortcut}`}
-            className={`relative w-9 h-9 rounded-lg flex items-center justify-center border transition-colors btn-tactile focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--gc-blue)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--s1)] ${
-              isActive
-                ? 'bg-[var(--acc-soft)] text-[var(--acc-text)] border-[var(--acc-border)]'
-                : 'text-[var(--t2)] hover:text-[var(--t1)] hover:bg-[var(--s2)] border-transparent'
-            }`}
-          >
-            {isActive && (
-              <span
-                aria-hidden
-                className="absolute -left-2 top-1.5 bottom-1.5 w-0.5 rounded-r bg-[var(--gc-blue)]"
-              />
-            )}
-            <Icon className="w-4 h-4" strokeWidth={isActive ? 2.4 : 2} />
-          </button>
+          <Tooltip key={id}>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={() => onSelectView(id)}
+                aria-label={`${label} (⌘/Ctrl+${shortcut})`}
+                aria-current={isActive ? 'page' : undefined}
+                className={`relative w-9 h-9 rounded-lg flex items-center justify-center border transition-colors btn-tactile focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--gc-blue)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--s1)] ${
+                  isActive
+                    ? 'bg-[var(--acc-soft)] text-[var(--acc-text)] border-[var(--acc-border)]'
+                    : 'text-[var(--t2)] hover:text-[var(--t1)] hover:bg-[var(--s2)] border-transparent'
+                }`}
+              >
+                {isActive && (
+                  <span
+                    aria-hidden
+                    className="absolute -left-2 top-1.5 bottom-1.5 w-0.5 rounded-r bg-[var(--gc-blue)]"
+                  />
+                )}
+                <Icon className="w-4 h-4" strokeWidth={isActive ? 2.4 : 2} />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>{`${label} — ⌘/Ctrl+${shortcut}`}</TooltipContent>
+          </Tooltip>
         );
       })}
     </nav>

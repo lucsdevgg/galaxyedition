@@ -181,8 +181,11 @@ async function main() {
 
   // c1: o GATE do botão é a MUTAÇÃO REAL — contada pela UI nos eventos reais.
   const accSrc = fs.readFileSync(path.join(repoRoot, 'src/components/harness/AgentCommandCenter.tsx'), 'utf8');
+  // [onda2/F7d] o feed de turnos mora agora no TurnList — needles do FEED re-ancoradas
+  // na casa nova (comportamento intacto, movimento mecânico).
+  const feedSrc = fs.readFileSync(path.join(repoRoot, 'src/components/harness/acc-cards/TurnList.tsx'), 'utf8');
   assert(/MUTATING_TOOLS\.has\(name\)/.test(accSrc), 'a UI conta mutações nos eventos REAIS (onToolEnd × MUTATING_TOOLS)');
-  assert(/Nada mudou neste turno/.test(accSrc), 'tooltip honesto do botão desabilitado ("nada mudou neste turno" — c1)');
+  assert(/Nada mudou neste turno/.test(accSrc) || /Nada mudou neste turno/.test(feedSrc), 'tooltip honesto do botão desabilitado ("nada mudou neste turno" — c1; feed na casa nova TurnList desde onda2/F7d)');
 
   /* ---------------- C2: J6 end-to-end — reverter o turno inteiro ---------------- */
   hr('C2 — J6 end-to-end: turno muta, revertTurn restaura EXATAMENTE');
@@ -221,7 +224,7 @@ async function main() {
   // botão desabilitado em turno sem mutação (c1): o dado-level do predicado
   const noMutationCount = [].filter((r) => r.ok === true && MUTATING_TOOLS.has('timeline_split_clip')).length;
   assert(noMutationCount === 0, 'turno de conversa pura: 0 mutações → botão DESABILITADO com tooltip honesto (c1)');
-  assert(/disabled=\{turn\.turnMutated !== true\}/.test(accSrc), 'o botão nasce desabilitado sem mutação real (disabled no JSX)');
+  assert(/disabled=\{turn\.turnMutated !== true\}/.test(feedSrc), 'o botão nasce desabilitado sem mutação real (disabled no JSX — casa nova TurnList desde onda2/F7d)');
 
   // plano concluído antes do cenário seguinte (a máquina cicla)
   assert(planMode.phase() === 'planning', 'plano 1 concluído → máquina cicla p/ planning (prosseguir)');

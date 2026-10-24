@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { DEFAULT_STYLE_PRESETS, styleDnaEngine } from '@/lib/agent/styleDna';
 import { StyleDnaMetrics } from '@/lib/agent/types';
 import { Dna, Sliders, Play, Check, Search, Sparkles, Layers, Volume2, Film, Video, ArrowRight, Loader2 } from 'lucide-react';
+import { Input } from '@/components/ui/input';
 
 interface StyleDnaPanelProps {
   onApplyStyle?: (style: StyleDnaMetrics) => void;
@@ -87,12 +88,12 @@ export function StyleDnaPanel({ onApplyStyle }: StyleDnaPanelProps) {
             </div>
 
             <div className="flex items-center gap-2">
-              <input
+              <Input
                 type="text"
                 placeholder="https://youtube.com/watch?v=…"
                 value={youtubeUrl}
                 onChange={(e) => setYoutubeUrl(e.target.value)}
-                className="flex-1 px-3 py-2 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-[var(--t1)] placeholder:text-[var(--t3)] outline-none focus:border-[var(--gc-blue)] focus:ring-2 focus:ring-[var(--gc-blue)]/15 transition-shadow text-[13px]"
+                className="h-auto w-auto flex-1 px-3 py-2 rounded-lg bg-[var(--s0)] dark:bg-[var(--s0)] border border-[var(--b2)] text-[var(--t1)] placeholder:text-[var(--t3)] outline-none focus:border-[var(--gc-blue)] focus:ring-2 focus:ring-[var(--gc-blue)]/15 focus-visible:border-[var(--gc-blue)] focus-visible:ring-2 shadow-none transition-shadow text-[13px] md:text-[13px]"
               />
               <button
                 type="button"

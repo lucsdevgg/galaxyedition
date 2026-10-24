@@ -111,7 +111,7 @@ async function main() {
   assert(/WORKSPACE_VIEWS[\s\S]*?'harness'[\s\S]*?'media'[\s\S]*?'timeline'[\s\S]*?'remotion'[\s\S]*?'style_dna'[\s\S]*?'worklogs'[\s\S]*?'terminal'/.test(rail), 'WORKSPACE_VIEWS: ordem canônica das 7 vistas');
   for (const v of railOrder) assert(new RegExp(`id: '${v}'`).test(rail), `rail item: ${v}`);
   assert(rail.includes('aria-current={isActive ? \'page\' : undefined}'), 'rail: aria-current de página');
-  assert(rail.includes('focus-visible:ring-2') && rail.includes('title='), 'rail: focus-visible + tooltip honestos');
+  assert(rail.includes('focus-visible:ring-2') && rail.includes('TooltipContent'), 'rail: focus-visible + tooltip honestos (onda2/F2 emenda: radix Tooltip substitui o title= nativo — intenção preservada, motor melhorado)');
   assert(awh.includes('e.metaKey || e.ctrlKey') && awh.includes('WORKSPACE_VIEWS[n - 1]') && awh.includes('e.preventDefault()'), 'atalhos ⌘/Ctrl+1..7 wired no keydown (tabela única)');
   assert(awh.includes('<WorkspaceRail activeView={activeView} onSelectView={setActiveView} />'), 'rail montada no workspace');
   assert(!/const navTabs/.test(topnav) && !/navTabs\.map/.test(topnav), 'topnav: navTabs morto (cluster central fora — sem declaração nem map)');

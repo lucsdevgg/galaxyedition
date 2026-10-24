@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo, useRef, useCallback, useEffect } from 'react';
 import { Layers, Play, Pause, ZoomIn, ZoomOut, Copy, Check, Gauge, Focus, Trash2 } from 'lucide-react';
+import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
 
 export interface TimelineClipItem {
   id: string;
@@ -354,27 +355,36 @@ export function TimelineCodeView({
             duração {formatDurationShort(totalDurationSec)}
           </span>
           {selectedClip && (
-            <span className="text-[10px] text-[var(--acc-text)] font-mono truncate max-w-[220px]" title={selectedClip.name}>
-              · selecionado: {selectedClip.name}
-            </span>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span className="text-[10px] text-[var(--acc-text)] font-mono truncate max-w-[220px]">
+                  · selecionado: {selectedClip.name}
+                </span>
+              </TooltipTrigger>
+              <TooltipContent>{selectedClip.name}</TooltipContent>
+            </Tooltip>
           )}
         </div>
 
         <div className="flex items-center gap-2">
           {/* [t46] deletar o selecionado — botão visível (Del/Backspace também) */}
           {selectedClip && onDeleteClip && (
-            <button
-              type="button"
-              onClick={() => {
-                onDeleteClip(selectedClip.id);
-                setSelectedId(null);
-              }}
-              className="px-2 py-1 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/40 text-[var(--err)] text-xs font-medium flex items-center gap-1.5 transition-colors btn-tactile"
-              title="Deletar clipe selecionado (Del)"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Deletar</span>
-            </button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onDeleteClip(selectedClip.id);
+                    setSelectedId(null);
+                  }}
+                  className="px-2 py-1 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/40 text-[var(--err)] text-xs font-medium flex items-center gap-1.5 transition-colors btn-tactile"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Deletar</span>
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>Deletar clipe selecionado (Del)</TooltipContent>
+            </Tooltip>
           )}
           {/* Mode Tabs */}
           <div className="flex items-center bg-[var(--s2)] p-0.5 rounded-lg border border-[var(--b1)] gap-0.5 text-xs">
@@ -411,15 +421,19 @@ export function TimelineCodeView({
             {/* Scrubber & Timecode Ruler */}
             <div className="p-2.5 rounded-xl bg-[var(--s1)] border border-[var(--b1)] flex items-center justify-between text-xs">
               <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={onTogglePlay}
-                  disabled={!onTogglePlay}
-                  className="w-7 h-7 rounded-lg bg-[var(--gc-blue)] hover:bg-[var(--gc-blue-hover)] disabled:opacity-40 text-white flex items-center justify-center transition-colors btn-tactile"
-                  title="Reproduzir / Pausar (Espaço)"
-                >
-                  {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 ml-0.5" />}
-                </button>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      onClick={onTogglePlay}
+                      disabled={!onTogglePlay}
+                      className="w-7 h-7 rounded-lg bg-[var(--gc-blue)] hover:bg-[var(--gc-blue-hover)] disabled:opacity-40 text-white flex items-center justify-center transition-colors btn-tactile"
+                    >
+                      {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 ml-0.5" />}
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent>Reproduzir / Pausar (Espaço)</TooltipContent>
+                </Tooltip>
                 <div className="flex flex-col leading-none">
                   <span className="text-[var(--acc-text)] font-mono text-[12px] font-semibold tabular-nums">
                     {formatTimecodeFull(currentTime)}
@@ -499,56 +513,59 @@ export function TimelineCodeView({
                                 const showDuration = width > 34;
                                 const isSelected = clip.id === selectedId;
                                 return (
-                                  <div
-                                    key={clip.id}
-                                    style={{ left, width, cursor: editable ? (isSelected ? 'grab' : 'pointer') : 'default' }}
-                                    title={`${clip.name} · ${formatDurationShort(clip.durationSec)}${clip.speed ? ` · ${clip.speed}x` : ''}${clip.zoomPct ? ` · zoom ${clip.zoomPct}%` : ''}${clip.notes ? ` · ${clip.notes}` : ''}${editable ? ' · arraste para mover, alças para trimar, Del para deletar' : ''}`}
-                                    onPointerDown={(e) => beginClipDrag(e, clip, 'move')}
-                                    className={`absolute top-1 bottom-1 rounded-md px-1.5 flex items-center gap-1 overflow-hidden text-[10px] border transition-shadow ${track.color} ${
-                                      isSelected
-                                        ? 'ring-2 ring-[var(--gc-blue)] ring-offset-1 ring-offset-[var(--s1)] shadow-[0_0_0_3px_rgba(77,107,254,0.18)] z-[5]'
-                                        : 'hover:shadow-[0_0_0_2px_var(--acc-soft)]'
-                                    }`}
-                                  >
-                                    {/* [t46] alças de trim — visíveis no selecionado */}
-                                    {isSelected && editable && (
-                                      <>
-                                        <span
-                                          onPointerDown={(e) => beginClipDrag(e, clip, 'trimL')}
-                                          className="absolute left-0 top-0 bottom-0 w-1.5 cursor-ew-resize bg-[var(--gc-blue)]/70 rounded-l-md"
-                                          title="Trimar início"
-                                        />
-                                        <span
-                                          onPointerDown={(e) => beginClipDrag(e, clip, 'trimR')}
-                                          className="absolute right-0 top-0 bottom-0 w-1.5 cursor-ew-resize bg-[var(--gc-blue)]/70 rounded-r-md"
-                                          title="Trimar fim"
-                                        />
-                                      </>
-                                    )}
-                                    {showName && (
-                                      <span className="truncate font-medium leading-none pointer-events-none">{clip.name}</span>
-                                    )}
-                                    <span className="ml-auto flex items-center gap-1 shrink-0 pointer-events-none">
-                                      {clip.speed && clip.speed !== 1 && (
-                                        <span className="inline-flex items-center gap-0.5 px-1 py-px rounded bg-black/10 text-[9px] font-mono leading-none">
-                                          <Gauge className="w-2.5 h-2.5" />{clip.speed}x
-                                        </span>
-                                      )}
-                                      {clip.zoomPct && clip.zoomPct !== 100 && (
-                                        <span className="inline-flex items-center gap-0.5 px-1 py-px rounded bg-black/10 text-[9px] font-mono leading-none">
-                                          <Focus className="w-2.5 h-2.5" />{clip.zoomPct}%
-                                        </span>
-                                      )}
-                                      {clip.tsxCode && (
-                                        <span className="px-1 py-px rounded bg-black/10 text-[9px] font-mono leading-none">TSX</span>
-                                      )}
-                                      {showDuration && (
-                                        <span className="text-[9px] opacity-70 font-mono tabular-nums leading-none">
-                                          {formatDurationShort(clip.durationSec)}
-                                        </span>
-                                      )}
-                                    </span>
-                                  </div>
+                                  <Tooltip key={clip.id}>
+                                    <TooltipTrigger asChild>
+                                      <div
+                                        style={{ left, width, cursor: editable ? (isSelected ? 'grab' : 'pointer') : 'default' }}
+                                        onPointerDown={(e) => beginClipDrag(e, clip, 'move')}
+                                        className={`absolute top-1 bottom-1 rounded-md px-1.5 flex items-center gap-1 overflow-hidden text-[10px] border transition-shadow ${track.color} ${
+                                          isSelected
+                                            ? 'ring-2 ring-[var(--gc-blue)] ring-offset-1 ring-offset-[var(--s1)] shadow-[0_0_0_3px_rgba(77,107,254,0.18)] z-[5]'
+                                            : 'hover:shadow-[0_0_0_2px_var(--acc-soft)]'
+                                        }`}
+                                      >
+                                        {/* [t46] alças de trim — visíveis no selecionado (máquina intocada: handlers e cursor no MESMO lugar) */}
+                                        {isSelected && editable && (
+                                          <>
+                                            <span
+                                              onPointerDown={(e) => beginClipDrag(e, clip, 'trimL')}
+                                              className="absolute left-0 top-0 bottom-0 w-1.5 cursor-ew-resize bg-[var(--gc-blue)]/70 rounded-l-md"
+                                              title="Trimar início"
+                                            />
+                                            <span
+                                              onPointerDown={(e) => beginClipDrag(e, clip, 'trimR')}
+                                              className="absolute right-0 top-0 bottom-0 w-1.5 cursor-ew-resize bg-[var(--gc-blue)]/70 rounded-r-md"
+                                              title="Trimar fim"
+                                            />
+                                          </>
+                                        )}
+                                        {showName && (
+                                          <span className="truncate font-medium leading-none pointer-events-none">{clip.name}</span>
+                                        )}
+                                        <span className="ml-auto flex items-center gap-1 shrink-0 pointer-events-none">
+                                          {clip.speed && clip.speed !== 1 && (
+                                            <span className="inline-flex items-center gap-0.5 px-1 py-px rounded bg-black/10 text-[9px] font-mono leading-none">
+                                              <Gauge className="w-2.5 h-2.5" />{clip.speed}x
+                                            </span>
+                                          )}
+                                          {clip.zoomPct && clip.zoomPct !== 100 && (
+                                            <span className="inline-flex items-center gap-0.5 px-1 py-px rounded bg-black/10 text-[9px] font-mono leading-none">
+                                              <Focus className="w-2.5 h-2.5" />{clip.zoomPct}%
+                                            </span>
+                                          )}
+                                          {clip.tsxCode && (
+                                            <span className="px-1 py-px rounded bg-black/10 text-[9px] font-mono leading-none">TSX</span>
+                                          )}
+                                        {showDuration && (
+                                          <span className="text-[9px] opacity-70 font-mono tabular-nums leading-none">
+                                            {formatDurationShort(clip.durationSec)}
+                                          </span>
+                                        )}
+                                      </span>
+                                      </div>
+                                    </TooltipTrigger>
+                                    <TooltipContent>{`${clip.name} · ${formatDurationShort(clip.durationSec)}${clip.speed ? ` · ${clip.speed}x` : ''}${clip.zoomPct ? ` · zoom ${clip.zoomPct}%` : ''}${clip.notes ? ` · ${clip.notes}` : ''}${editable ? ' · arraste para mover, alças para trimar, Del para deletar' : ''}`}</TooltipContent>
+                                  </Tooltip>
                                 );
                               })
                             )}

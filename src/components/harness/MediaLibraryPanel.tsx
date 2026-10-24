@@ -10,6 +10,7 @@
  */
 
 import React, { useRef, useState } from 'react';
+import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
 import { Film, Music, ImageIcon, Upload, Plus, Check, FileVideo, Loader2 } from 'lucide-react';
 import { formatDuration, kindOfMedia, probeMediaFile, LauncherMediaItem } from '@/lib/agent/mediaFile';
 
@@ -80,6 +81,7 @@ export function MediaLibraryPanel({ media, onAddMedia, onInsertToTimeline, isOnT
           ref={inputRef}
           type="file"
           multiple
+          aria-label="Adicionar arquivos de mídia do computador"
           accept="video/*,audio/*,image/*,.mkv,.mov,.webm"
           onChange={handlePick}
           className="hidden"
@@ -134,9 +136,12 @@ export function MediaLibraryPanel({ media, onAddMedia, onInsertToTimeline, isOnT
                     )}
                   </div>
                   <div className="min-w-0">
-                    <p className="text-[13px] font-medium text-[var(--t1)] truncate" title={m.name}>
-                      {m.name}
-                    </p>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <p className="text-[13px] font-medium text-[var(--t1)] truncate">{m.name}</p>
+                      </TooltipTrigger>
+                      <TooltipContent>{m.name}</TooltipContent>
+                    </Tooltip>
                     <p className="text-[11px] text-[var(--t2)] mt-0.5 font-mono tabular-nums">
                       {fmtSize(m.size)} · {formatDuration(m.durationSec)}
                     </p>
