@@ -1,7 +1,32 @@
 {
   "name": "GalaxyCut AI",
-  "version": "1.5.3",
+  "version": "1.5.4",
   "changelog": [
+    {
+      "version": "1.5.4",
+      "date": "2026-10-24",
+      "items": [
+        "THE PAIRING RACE IS DEAD: in v1.5.2/v1.5.3 the first poll of the Modo Ponte left the app ~50 ms after “Conectar e gerar o bloco” — while POST /pair was still creating the channel at the relay (measured 2.3 s against production). The poll took a 401 (channel not born yet) and the client declared the pairing REVOKED with a terminal halt — the channel was born orphaned and nothing ever polled it again. That is the whole field saga in one number pair: 8 pairings in the database, ZERO polls, ZERO results. The connect button now runs the full ceremony BEFORE touching the store: generate tokens → register at the relay → only on 200 activate the pairing. Order became structure, not timing",
+        "A 401 BEFORE FIRST CONTACT IS NO LONGER A DEATH SENTENCE: the transport used to treat any 401 as terminal revocation. Now, while the channel has never answered (pre-contact), a 401 opens a 60 s grace window with honest backoff — the panel says disconnected-and-retrying, not revoked. Real contact resets the window; a 401 AFTER contact is still terminal on the spot (P11 untouched). Window exhausted without contact = the old verdict, just late",
+        "THE HUB CARD NOW REGISTERS AT THE RELAY: the “Conectar” of the Ponte provider card in Modelos & APIs minted a pairing state without EVER calling /pair — tokens the relay had never seen (the second family of field 401s). The card now runs the same generate → register → activate ceremony with its own “Registrando no relay…” state and honest errors on failure. Both pairing surfaces call the same relayPairing module — they can't diverge anymore",
+        "A FAILED REGISTRATION NO LONGER KILLS THE OLD PAIRING: if /pair fails (timeout, relay down), the previously active pairing stays untouched — the unpair left the error path on purpose. You just try again; your working channel survives the retry",
+        "THE FIELD PROOF LIVES IN THE SOURCE: the header of the new relayPairing module records the production measurement that nailed the bug (pair completed in 2.28 s while the first poll, fired 50 ms after the click, got its 401 in 1.96 s) — the race was proven against the live relay, not guessed. The full diagnosis (lastSeenAgent frozen at createdAt on every channel ever paired) is in the session worklog"
+      ],
+      "items_pt": [
+        "O RACE DO PAREAMENTO MORREU: no v1.5.2/v1.5.3 o primeiro poll do Modo Ponte saía do app ~50 ms depois do “Conectar e gerar o bloco” — enquanto o POST /pair ainda criava o canal no relay (medidos 2,3 s contra a produção). O poll tomava um 401 (canal ainda não tinha nascido) e o cliente declarava o pareamento REVOGADO com halt terminal — o canal nascia órfão e ninguém jamais pollava de novo. É a saga de campo inteira num par de números: 8 pareamentos no banco, ZERO polls, ZERO resultados. O botão de conectar agora roda a cerimônia inteira ANTES de tocar no store: gerar tokens → registrar no relay → só com 200 ativar o pareamento. A ordem virou estrutura, não timing",
+        "401 ANTES DO PRIMEIRO CONTATO NÃO É MAIS SENTENÇA DE MORTE: o transporte tratava qualquer 401 como revogação terminal. Agora, enquanto o canal nunca respondeu (pré-contato), o 401 abre uma janela de tolerância de 60 s com backoff honesto — o painel diz desconectado-tentando-de-novo, não revogado. Contato real zera a janela; 401 DEPOIS do contato continua terminal na hora (P11 intocado). Janela esgotada sem contato = o veredito antigo, só atrasado",
+        "O CARD DO HUB AGORA REGISTRA NO RELAY: o “Conectar” do card de Ponte em Modelos & APIs mintava um estado de pareamento sem NUNCA chamar o /pair — tokens que o relay jamais tinha visto (a segunda família dos 401 de campo). O card agora roda a mesma cerimônia gerar → registrar → ativar, com estado próprio “Registrando no relay…” e erro honesto em falha. As duas superfícies de pareamento chamam o MESMO módulo relayPairing — não podem mais divergir",
+        "REGISTRO FALHADO NÃO MATA MAIS O PAREAMENTO VELHO: se o /pair falha (timeout, relay caído), o pareamento ativo anterior fica intocado — o unpair saiu do caminho de erro de propósito. É só tentar de novo; seu canal funcionando sobrevive à retry",
+        "A PROVA DE CAMPO VIVE NO FONTE: o cabeçalho do módulo novo relayPairing registra a medição de produção que cravou o bug (pair completou em 2,28 s enquanto o primeiro poll, disparado 50 ms depois do clique, levou o 401 em 1,96 s) — o race foi provado contra o relay vivo, não chutado. O diagnóstico completo (lastSeenAgent congelado no createdAt em todos os canais já pareados) está no worklog da sessão"
+      ],
+      "items_es": [
+        "LA CARRERA DEL PAREO MURIÓ: en v1.5.2/v1.5.3 el primer poll del Modo Ponte salía del app ~50 ms tras “Conectar y generar el bloque” — mientras el POST /pair seguía creando el canal en el relay (medidos 2,3 s contra producción). El poll recibía un 401 (el canal aún no nacía) y el cliente declaraba el pareo REVOCADO con halt terminal — el canal nacía huérfano y nadie volvía a pollear. Toda la saga de campo en un par de números: 8 pareos en la base, CERO polls, CERO resultados. El botón de conectar ahora corre la ceremonia completa ANTES de tocar el store: generar tokens → registrar en el relay → solo con 200 activar el pareo. El orden pasó a ser estructura, no timing",
+        "UN 401 ANTES DEL PRIMER CONTACTO YA NO ES SENTENCIA DE MUERTE: el transporte trataba cualquier 401 como revocación terminal. Ahora, mientras el canal nunca respondió (pre-contacto), el 401 abre una ventana de tolerancia de 60 s con backoff honesto — el panel dice desconectado-reintentando, no revocado. Contacto real resetea la ventana; un 401 DESPUÉS del contacto sigue siendo terminal al instante (P11 intacto). Ventana agotada sin contacto = el veredicto antiguo, solo tarde",
+        "LA TARJETA DEL HUB AHORA REGISTRA EN EL RELAY: el “Conectar” de la tarjeta de Ponte en Modelos & APIs minteaba un estado de pareo sin NUNCA llamar al /pair — tokens que el relay jamás había visto (la segunda familia de los 401 de campo). La tarjeta ahora corre la misma ceremonia generar → registrar → activar, con estado propio “Registrando en el relay…” y error honesto en fallo. Las dos superficies de pareo llaman al MISMO módulo relayPairing — ya no pueden divergir",
+        "UN REGISTRO FALLIDO YA NO MATA EL PAREO VIEJO: si el /pair falla (timeout, relay caído), el pareo activo anterior queda intacto — el unpair salió del camino de error a propósito. Solo reintenta; tu canal funcionando sobrevive al reintento",
+        "LA PRUEBA DE CAMPO VIVE EN EL FUENTE: el encabezado del módulo nuevo relayPairing registra la medición de producción que clavó el bug (pair completó en 2,28 s mientras el primer poll, disparado 50 ms tras el clic, recibió el 401 en 1,96 s) — la carrera se probó contra el relay vivo, no se adivinó. El diagnóstico completo (lastSeenAgent congelado en el createdAt de todos los canales pareados) está en el worklog de la sesión"
+      ]
+    },
     {
       "version": "1.5.3",
       "date": "2026-10-23",
@@ -388,5 +413,5 @@
       ]
     }
   ],
-  "date": "2026-10-23T03:26:27.947Z"
+  "date": "2026-10-24T00:24:07.634Z"
 }
