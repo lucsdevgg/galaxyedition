@@ -4,6 +4,9 @@ import React, { useState, useRef, useCallback, useMemo, useEffect } from 'react'
 import { HarnessTopNav } from './HarnessTopNav';
 import { AgentCommandCenter } from './AgentCommandCenter';
 import { TimelineCodeView, TimelineClipItem } from './TimelineCodeView';
+// [t51] painel de propriedades por clipe — a "tela própria" do editor
+// clássico (pedido de campo: tudo editável manualmente na timeline).
+import { ClipPropertiesPanel } from './ClipPropertiesPanel';
 import { WorkspaceRail, WORKSPACE_VIEWS } from './WorkspaceRail';
 import type { WorkspaceView } from './WorkspaceRail';
 import { SessionWorklogViewer } from './SessionWorklogViewer';
@@ -155,6 +158,14 @@ export function AgentHarnessWorkspace({
   const totalDurationSec = useMemo(
     () => timelineClips.reduce((acc, c) => Math.max(acc, c.startSec + c.durationSec), 0),
     [timelineClips]
+  );
+
+  // [t51] clipe selecionado na ABA TIMELINE — alimenta o ClipPropertiesPanel
+  // (dual-mode do TimelineCodeView: controlado nesta vista, interno nas outras)
+  const [timelineSelectedId, setTimelineSelectedId] = useState<string | null>(null);
+  const selectedTimelineClip = useMemo(
+    () => timelineClips.find((c) => c.id === timelineSelectedId) ?? null,
+    [timelineClips, timelineSelectedId]
   );
 
   // [t46] A CAMADA DE COMPOSIÇÃO DA PRÉVIA — desenha no ctx (já no espaço do
@@ -543,15 +554,13 @@ export function AgentHarnessWorkspace({
       <main className="flex-1 overflow-hidden relative bg-[var(--s0)]">
         {/* as views ficam SEMPRE montadas e alternam com 'hidden' — trocar de
             aba não perde mais a conversa do chat nem o estado das outras telas */}
-        {/* [t45/C4] harness vira pilha CapCut/DaVinci: [chat | stage] em cima,
-            banda de TIMELINE FULL-WIDTH embaixo. O inspector-tab do quadrante
-            morre (era duplicação das views full); a TimelineCodeView da banda
-            recebe os MESMOS handlers — os comportamentos t46 (beginClipDrag,
-            allowedTracks, teclado, snap) vivem DENTRO do componente e são
-            preservados POR CONSTRUÇÃO (herda, não reescreve). */}
+        {/* [t51] A VIEW DO CHAT SÓ TEM CHAT+STAGE — a banda de timeline que
+            comia a área do bot morreu (pedido de campo: "a timeline ocupa
+            quase totalmente a área do bot sendo que já tem área própria").
+            A timeline full vive na ABA PRÓPRIA da rail (view 'timeline'), com
+            prévia e painel de propriedades por clipe. */}
         <div className={activeView === 'harness' ? 'h-full flex flex-col overflow-hidden' : 'hidden'}>
-          {/* Linha superior: chat (50% do workspace) + stage (coluna inteira —
-              herda a altura que era do inspector morto) */}
+          {/* Linha superior: chat (50% do workspace) + stage (coluna inteira) */}
           <div className="flex-1 flex min-h-0 overflow-hidden">
             {/* Left Column: Autonomous Agent Task Runner */}
             <div className="w-1/2 border-r border-[var(--b1)] bg-[var(--s0)] overflow-hidden flex flex-col">
@@ -693,28 +702,6 @@ export function AgentHarnessWorkspace({
               </div>
 
           </div>
-
-          {/* [t45/C4] BANDA DE TIMELINE FULL-WIDTH no rodapé do harness — padrão
-              CapCut/DaVinci. A MESMA TimelineCodeView da t43/t46 com os MESMOS
-              handlers: seleção/mover/trim/faixa/delete/nudge (clamp por categoria)
-              vivem DENTRO do componente — herda, não reescreve. O scrub de agulha
-              livre e o pxPerSec ao vivo seguem intocados (must-not-change §3). */}
-          <div className="h-[264px] shrink-0 border-t border-[var(--b1)] bg-[var(--s0)] overflow-hidden">
-            <TimelineCodeView
-              clips={timelineClips}
-              currentTime={currentTimeSec}
-              onSeek={seekTo}
-              isPlaying={isPlaying}
-              onTogglePlay={togglePlay}
-              onUpdateClip={(updated) => {
-                setTimelineClips((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
-              }}
-              onAddClip={(newClip) => setTimelineClips((prev) => [...prev, newClip])}
-              onDeleteClip={(clipId) => {
-                setTimelineClips((prev) => prev.filter((c) => c.id !== clipId));
-              }}
-            />
-          </div>
         </div>
 
         {/* Biblioteca de Mídia do projeto (persistente) */}
@@ -734,7 +721,10 @@ export function AgentHarnessWorkspace({
         {/* [t46] View Timeline de tela cheia AGORA com PRÉVIA no canto — o
             pedido de campo: "na aba superior timeline devia mostrar a prévia
             do vídeo em algum canto". Canvas único que compõe frame do vídeo
-            + b-roll de imagem + motion graphics + legendas (drawPreviewLayers). */}
+            + b-roll de imagem + motion graphics + legendas (drawPreviewLayers).
+            [t51] O aside ganha o CLIP PROPERTIES PANEL: clicar num clipe abre
+            a "tela própria" de edição (texto, tempo, posição, estilo) — tudo
+            editável manualmente, igual no editor clássico. */}
         <div className={activeView === 'timeline' ? 'h-full bg-[var(--s0)] flex' : 'hidden'}>
           <div className="flex-1 min-w-0">
             <TimelineCodeView
@@ -743,17 +733,20 @@ export function AgentHarnessWorkspace({
               onSeek={seekTo}
               isPlaying={isPlaying}
               onTogglePlay={togglePlay}
+              selectedId={timelineSelectedId}
+              onSelectClip={setTimelineSelectedId}
               onUpdateClip={(updated) => {
                 setTimelineClips((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
               }}
               onAddClip={(newClip) => setTimelineClips((prev) => [...prev, newClip])}
               onDeleteClip={(clipId) => {
                 setTimelineClips((prev) => prev.filter((c) => c.id !== clipId));
+                setTimelineSelectedId((sel) => (sel === clipId ? null : sel));
               }}
             />
           </div>
-          <aside className="w-64 shrink-0 border-l border-[var(--b1)] bg-[var(--s1)] flex flex-col gap-3 p-3 overflow-y-auto timeline-scroll">
-            <div className="flex items-center gap-1.5 text-xs">
+          <aside className="w-[340px] shrink-0 border-l border-[var(--b1)] bg-[var(--s1)] flex flex-col overflow-hidden">
+            <div className="flex items-center gap-1.5 text-xs px-3 pt-3 pb-2 shrink-0">
               <Film className="w-3.5 h-3.5 text-[var(--t2)]" />
               <span className="text-[12px] font-medium text-[var(--t1)]">Prévia</span>
               <span className="ml-auto font-mono text-[10px] text-[var(--t3)] tabular-nums">
@@ -769,11 +762,13 @@ export function AgentHarnessWorkspace({
                   : aspectRatio === '4:5' ? '4 / 5'
                   : '21 / 9',
               }}
-              className="w-full rounded-xl border border-[var(--b2)] bg-black overflow-hidden relative"
+              className="w-full px-3 shrink-0"
             >
-              <canvas ref={miniRef} className="absolute inset-0 w-full h-full" />
+              <div className="relative w-full h-full rounded-xl border border-[var(--b2)] bg-black overflow-hidden">
+                <canvas ref={miniRef} className="absolute inset-0 w-full h-full" />
+              </div>
             </div>
-            <div className="flex items-center justify-center">
+            <div className="flex items-center justify-center py-2 shrink-0">
               <button
                 type="button"
                 onClick={togglePlay}
@@ -783,9 +778,27 @@ export function AgentHarnessWorkspace({
                 {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
               </button>
             </div>
-            <p className="text-[10px] text-[var(--t3)] leading-relaxed">
-              Composição ao vivo: vídeo, imagens, motion graphics e legendas — a mesma pilha do export.
-            </p>
+
+            {/* [t51] A TELINHA PRÓPRIA — propriedades do clipe selecionado */}
+            <div className="flex items-center gap-1.5 px-3 pb-1 shrink-0 border-t border-[var(--b1)] pt-2">
+              <span className="text-[12px] font-medium text-[var(--t1)]">Propriedades</span>
+              {selectedTimelineClip && (
+                <span className="text-[9px] font-mono text-[var(--t3)] truncate max-w-[150px]">
+                  · {selectedTimelineClip.name}
+                </span>
+              )}
+            </div>
+            <ClipPropertiesPanel
+              clip={selectedTimelineClip}
+              onUpdate={(updated) => {
+                setTimelineClips((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+              }}
+              onDelete={(clipId) => {
+                setTimelineClips((prev) => prev.filter((c) => c.id !== clipId));
+                setTimelineSelectedId(null);
+              }}
+              onSeek={seekTo}
+            />
           </aside>
         </div>
 

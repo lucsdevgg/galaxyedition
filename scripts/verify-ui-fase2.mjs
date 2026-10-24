@@ -117,14 +117,19 @@ async function main() {
   assert(!/const navTabs/.test(topnav) && !/navTabs\.map/.test(topnav), 'topnav: navTabs morto (cluster central fora — sem declaração nem map)');
   assert(!topnav.includes('onSelectView'), 'topnav: prop onSelectView fora do contrato');
 
-  /* ============ D. banda full-width + comportamentos t46 ============ */
-  hr('D — BANDA FULL-WIDTH + COMPORTAMENTOS t46 PRESERVADOS');
+  /* ============ D. aba Timeline + comportamentos t46 (t51: banda morta) ============ */
+  hr('D — ABA TIMELINE (t51) + COMPORTAMENTOS t46 PRESERVADOS');
   const tcv = read(path.join(SRC, 'components', 'harness', 'TimelineCodeView.tsx'));
   assert(awh.includes("activeView === 'harness' ? 'h-full flex flex-col overflow-hidden'"), 'harness view em PILHA (flex-col), não grid');
-  assert(awh.includes('h-[264px] shrink-0 border-t border-[var(--b1)]'), 'banda full-width no rodapé do harness');
-  const bandIdx = awh.indexOf('h-[264px]');
-  const bandChunk = awh.slice(bandIdx, bandIdx + 900);
-  assert(bandChunk.includes('onUpdateClip') && bandChunk.includes('onAddClip') && bandChunk.includes('onDeleteClip'), 'banda recebe os 3 handlers t46');
+  // [t51] pedido de campo: a timeline SAIU da view do chat (banda h-[264px]
+  // morta) — vive SÓ na aba própria da rail, com o painel de propriedades.
+  assert(!awh.includes('h-[264px]'), 'banda de timeline removida da view do chat (t51 — área do bot é do bot)');
+  assert(awh.includes('TimelineCodeView'), 'TimelineCodeView montada na aba Timeline (a instância viva)');
+  const tlIdx = awh.indexOf("activeView === 'timeline'");
+  const tlChunk = awh.slice(tlIdx, tlIdx + 3600);
+  assert(tlChunk.includes('onUpdateClip') && tlChunk.includes('onAddClip') && tlChunk.includes('onDeleteClip'), 'aba Timeline recebe os 3 handlers t46');
+  assert(tlChunk.includes('selectedId={timelineSelectedId}') && tlChunk.includes('onSelectClip={setTimelineSelectedId}'), 'seleção CONTROLADA (t51) — o painel assina o clipe selecionado');
+  assert(tlChunk.includes('<ClipPropertiesPanel'), 'painel de propriedades t51 na aba Timeline (a tela própria do clipe)');
   assert(awh.includes("activeView === 'timeline' ? 'h-full bg-[var(--s0)] flex'"), 'view timeline de tela cheia intacta (t46)');
   assert(awh.includes('drawPreviewLayers') && ahw_hasMini(awh), 'mini-prévia t46 (aside + drawPreviewLayers) intacta');
   function ahw_hasMini(s) { return s.includes('miniRef') || s.includes('aside'); }

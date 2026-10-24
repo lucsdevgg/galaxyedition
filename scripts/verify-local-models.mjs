@@ -288,7 +288,7 @@ async function main() {
   /* ---------------- C2 — REGISTRY + PLAN MODE ---------------- */
   hr('C2 — REGISTRY (#50 read-only) + PLAN MODE');
 
-  assert(R.GALAXYCUT_AI_TOOLS.length === 50, `registry tem 50 tools (47 + 2 visuais t34 + local_models_status t38) — encontrado ${R.GALAXYCUT_AI_TOOLS.length}`);
+  assert(R.GALAXYCUT_AI_TOOLS.length === 52, `registry tem 52 tools (50 pós-t38 + timeline_get_clips/timeline_update_clip t51) — encontrado ${R.GALAXYCUT_AI_TOOLS.length}`);
   const def = R.GALAXYCUT_AI_TOOLS.find((t) => t.name === 'local_models_status');
   assert(def !== undefined, 'def local_models_status presente no catálogo do LLM');
   assert(def.category === 'Modelos Locais', 'categoria própria e honesta');

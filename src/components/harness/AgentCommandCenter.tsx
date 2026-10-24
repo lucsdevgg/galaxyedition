@@ -48,7 +48,6 @@ import {
   readExportFlowState,
 } from '@/lib/agent/exportFlow';
 import { AgentMode } from '@/lib/agent/types';
-import { TakeoverControls } from '@/components/agent/TakeoverControls';
 import { mapExportPreset } from '@/lib/editor/exportPresetMap';
 import { canExport, exportVideo, exportWav } from '@/lib/editor/exporter';
 import { deliverExport } from '@/lib/editor/desktop';
@@ -1315,33 +1314,10 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
         </div>
       </div>
 
-      {/* [t33] FREIO VISÍVEL (órfã t22 VIVE): presente em TODOS os modos da
-          grelha — Full Access remove a PERGUNTA, nunca o FREIO. PARAR =
-          runtime.abort() real; REVERTER = máquina t25 real (mesmo handler do
-          card de fim de turno). Some sozinho quando não há nada a frear. */}
-      <TakeoverControls
-        isRunning={isRunning}
-        stepDescription={
-          (() => {
-            const running = turns.find((t) => t.status === 'running');
-            const lastStep = running?.thinkingSteps?.[running.thinkingSteps.length - 1];
-            const lastTool = running?.tools?.find((c) => c.status === 'running');
-            return lastTool ? `${lastTool.name}…` : lastStep;
-          })()
-        }
-        onStop={() => runtimeRef.current?.abort()}
-        onRevertLast={() => {
-          const lastRevertible = [...turns]
-            .reverse()
-            .find((t) => t.status === 'done' && t.revertSnapshotId && t.turnMutated && !t.revertedAt);
-          if (lastRevertible) handleRevertTurn(lastRevertible.id);
-        }}
-        canRevert={
-          turns.some(
-            (t) => t.status === 'done' && t.revertSnapshotId && t.turnMutated && !t.revertedAt
-          )
-        }
-      />
+      {/* [t51] TakeoverControls REMOVIDO por pedido de campo ("a tela que
+          aparece que o agente está sendo executado ou o controle é seu pode
+          remover"). Nada se perde: PARAR segue no composer (vira ⏹ durante o
+          turno) e REVERTER segue por turno nos cards do feed. */}
     </div>
   );
 }

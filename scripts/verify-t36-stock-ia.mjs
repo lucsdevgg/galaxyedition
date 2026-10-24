@@ -12,7 +12,7 @@
  *     node scripts/verify-t36-stock-ia.mjs
  *
  * CENÁRIOS CONTADOS:
- *   S0 — fotografia viva: registry com 50 tools (nomes intactos), categoria
+ *   S0 — fotografia viva: registry com 52 tools (nomes intactos + 2 da t51), categoria
  *        sem ytgrap, imports VIVOS (o compilado exige o stockClient real).
  *   S1 — BUSCA REAL (photos, sem chaves): a tool roteia pro searchStock de
  *        verdade — a tradução PT→EN "cidade ao amanhecer"→"city sunrise"
@@ -337,7 +337,7 @@ async function main() {
 
   /* ---------------- S0 — fotografia viva + imports vivos ---------------- */
   hr('S0 — FOTOGRAFIA VIVA E IMPORTS VIVOS');
-  assert(registry.GALAXYCUT_AI_TOOLS.length === 50, 'S0a registry com EXATAMENTE 50 tools (fotografia da ponte preservada — zero tools novas)');
+  assert(registry.GALAXYCUT_AI_TOOLS.length === 52, 'S0a registry com EXATAMENTE 52 tools (50 da fotografia da ponte + timeline_get_clips/timeline_update_clip da t51 — edição fina de clipes)');
   const mediaTools = registry.GALAXYCUT_AI_TOOLS.filter((t) => t.name.startsWith('media_'));
   assert(mediaTools.length === 3 && mediaTools.every((t) => t.name === 'media_download_from_url' || t.name === 'media_search_stock_assets' || t.name === 'media_import_local_folder'), 'S0b as 3 tools de mídia com NOMES intactos');
   assert(mediaTools.every((t) => !/ytgrap/i.test(t.category)), 'S0c categoria do registry sem ytgrap (o binário morreu na t31-A — nome honesto)');
@@ -466,7 +466,7 @@ async function main() {
   const beforeB = execFileSync('git', ['show', 'HEAD:src/lib/agent/projectContextBuilder.ts'], { cwd: repoRoot }).toString();
   const afterB = fs.readFileSync(path.join(repoRoot, 'src/lib/agent/projectContextBuilder.ts'), 'utf8');
   assert(countT(beforeB) === countT(afterB), `S6b nenhum setTimeout novo no projectContextBuilder (antes=${countT(beforeB)} · depois=${countT(afterB)})`);
-  assert(registry.GALAXYCUT_AI_TOOLS.length === 50, 'S6c fotografia final: 50 tools no runtime carregado (a ponte fotografa isto)');
+  assert(registry.GALAXYCUT_AI_TOOLS.length === 52, 'S6c fotografia final: 52 tools no runtime carregado (a ponte fotografa isto)');
 
   /* ---------------- fim ---------------- */
   console.log(`\n${'-'.repeat(68)}`);

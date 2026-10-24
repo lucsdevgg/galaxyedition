@@ -1098,31 +1098,38 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig, fo
         </div>
 
         {/* Tabs */}
-        <div className="flex border-b border-[var(--b1)] px-6 gap-6 text-sm font-medium overflow-x-auto">
-          {[
-            { id: 'director' as const, label: 'Agente Diretor', icon: Cpu },
-            { id: 'subagents' as const, label: 'Sub-Agentes', icon: Users },
-            { id: 'local_models' as const, label: 'Modelos Locais', icon: Package },
-            { id: 'thinking' as const, label: 'Níveis de Thinking', icon: Brain },
-            { id: 'usage' as const, label: 'Uso & Custo', icon: Gauge },
-          ].map((tab) => {
-            const isActive = activeTab === tab.id;
-            const Icon = tab.icon;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`py-3 border-b-2 transition-all whitespace-nowrap flex items-center gap-1.5 ${
-                  isActive
-                    ? 'border-[var(--gc-blue)] text-[var(--acc-text)]'
-                    : 'border-transparent text-[var(--t2)] hover:text-[var(--t1)]'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                {tab.label}
-              </button>
-            );
-          })}
+        {/* [t51] fix do scrollbar sobre as abas (pedido de campo): o container
+            de scroll ganha altura PRÓPRIA pra barra (fina, 4px) — a fileira de
+            abas deixa de ser coberta pelo scrollbar horizontal em janelas
+            estreitas. Borda na caixa EXTERNA (abaixo da barra), underline da
+            aba ativa colado na fileira interna. */}
+        <div className="border-b border-[var(--b1)] bg-[var(--s0)] overflow-x-auto tabs-scroll shrink-0">
+          <div className="flex px-6 gap-6 text-sm font-medium min-w-max h-[46px]">
+            {[
+              { id: 'director' as const, label: 'Agente Diretor', icon: Cpu },
+              { id: 'subagents' as const, label: 'Sub-Agentes', icon: Users },
+              { id: 'local_models' as const, label: 'Modelos Locais', icon: Package },
+              { id: 'thinking' as const, label: 'Níveis de Thinking', icon: Brain },
+              { id: 'usage' as const, label: 'Uso & Custo', icon: Gauge },
+            ].map((tab) => {
+              const isActive = activeTab === tab.id;
+              const Icon = tab.icon;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`py-3 border-b-2 transition-all whitespace-nowrap flex items-center gap-1.5 self-stretch ${
+                    isActive
+                      ? 'border-[var(--gc-blue)] text-[var(--acc-text)]'
+                      : 'border-transparent text-[var(--t2)] hover:text-[var(--t1)]'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* [t35/MC4·P16] O BANNER VIRA ATALHO — a descoberta da ponte agora

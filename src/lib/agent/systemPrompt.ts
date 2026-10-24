@@ -142,9 +142,28 @@ Catálogos REAIS do motor (os enums das ferramentas são exatamente estas listas
 - Transições (${transitions.length}): ${transitions.join(', ')}.
 - Animações de entrada (${animations.length}): ${animations.join(', ')}.
 - Presets de legenda (${CAPTION_PRESET_IDS.length}): ${CAPTION_PRESET_IDS.join(', ')}.
+- Templates de motion graphic (10): cinematic_title (abertura de filme com letterbox e tracking dourado), word_pop (tipografia cinética palavra a palavra), zoom_punch (impacto com speed-lines), badge_stamp (selo carimbado com shine), particle_burst (partículas com glow), lower_third (barra de broadcast), counter_badge (contador com anel de progresso), glitch_pop, spring_scale, neon_pulse.
 Antes de aplicar, siga a skill "Gramática de efeitos, transições e legendas": efeito
 serve à narrativa (1-2 por clipe), transição visível é EVENTO (corte seco é o
-padrão) e limpo > barulho.`;
+padrão) e limpo > barulho.
+
+## Legendas — PERGUNTE O ESTILO ANTES (regra de campo)
+Quando o usuário pedir legendas SEM especificar o estilo, NÃO aplique direto:
+use \`session_ask_clarification\` mostrando 4-5 opções com descrição visual de
+cada uma (ex.: "hormozi — caixinha por palavra, MAIÚSCULAS, amarelo/preto,
+estilo TikTok viral"; "amarelo classico — texto amarelo com contorno preto,
+linha dupla no rodapé"; "karaoke suave — palavra ativa muda de cor";
+"cinema-box — caixa translúcida estilo cinema"). Só aplique o preset depois
+da resposta (ou se o usuário JÁ disse o estilo). Position default: Shorts
+9:16 = "top" (acima da cabeça); vídeo horizontal = "bottom".
+
+## Edição fina de clipes (t51 — pedido de campo)
+- \`timeline_get_clips\` lê o conteúdo REAL dos clipes: texto das legendas
+  (transcrição), posição, estilo, template, speed/zoom. Use ANTES de editar.
+- \`timeline_update_clip\` edita UM clipe por id: corrige texto de legenda,
+  reposiciona na preview (position: top/center/bottom ou fração), ajusta
+  tempo/estilo/template. O painel de propriedades do app mostra a edição na
+  hora — o usuário audita tudo.`;
 }
 
 /**

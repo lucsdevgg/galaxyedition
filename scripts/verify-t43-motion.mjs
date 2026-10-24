@@ -76,6 +76,13 @@ function recorderCtx() {
     restore: () => ops.push(['restore']),
     fillRect: (x, y, w, h) => ops.push(['fillRect', +x.toFixed(2), +y.toFixed(2), +w.toFixed(2), +h.toFixed(2)]),
     fillText: (txt, x, y) => ops.push(['fillText', txt, +x.toFixed(2), +y.toFixed(2)]),
+    // [t51] templates cinematográficos usam strokeText (contorno de título)
+    strokeText: (txt, x, y) => ops.push(['strokeText', txt, +x.toFixed(2), +y.toFixed(2)]),
+    stroke: () => ops.push(['stroke']),
+    arc: (x, y, r, a0, a1) => ops.push(['arc', +x.toFixed(2), +y.toFixed(2), +r.toFixed(2), +a0.toFixed(2), +a1.toFixed(2)]),
+    moveTo: (x, y) => ops.push(['moveTo', +x.toFixed(2), +y.toFixed(2)]),
+    lineTo: (x, y) => ops.push(['lineTo', +x.toFixed(2), +y.toFixed(2)]),
+    rotate: (a) => ops.push(['rotate', +a.toFixed(4)]),
     measureText: (t) => ({ width: String(t).length * 42 }),
     translate: (x, y) => ops.push(['translate', +x.toFixed(2), +y.toFixed(2)]),
     scale: (x, y) => ops.push(['scale', +x.toFixed(4), +y.toFixed(4)]),

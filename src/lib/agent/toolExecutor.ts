@@ -53,6 +53,9 @@ import {
   // [t39/C3] clip-shaping do b-roll (a busca/download são do t36)
   buildBrollClip,
   chooseBrollAsset,
+  // [t51] posição de legenda: a MESMA resolução do subtitle_apply_preset
+  // (top/center/bottom → convenção do editor) — updateClip não inventa régua.
+  resolveCaptionPosition,
 } from './visualTools';
 // [t39/C3] beats = picos de energia sobre PCM (lib PURA, PCM sintético provável)
 import { findBeatsFromPcm } from './beatTools';
@@ -282,6 +285,12 @@ async function dispatchTool(ctx: ToolExecutionContext, toolName: string, params:
         case 'timeline_apply_pacing_curve':
         case 'timeline_apply_speed_ramping':
           return applySpeed(ctx, params);
+        // [t51] pedido de campo: LER e EDITAR clipes individualmente —
+        // transcrição das legendas, posição na preview, estilo, timing.
+        case 'timeline_get_clips':
+          return getClipsDetail(ctx, params);
+        case 'timeline_update_clip':
+          return updateClip(ctx, params);
 
         /* ---------------- Sub-agentes ---------------- */
         case 'subagent_delegate_task':
@@ -868,6 +877,244 @@ function injectCode(ctx: ToolExecutionContext, params: Record<string, any>): Too
   return {
     ok: true,
     summary: `Motion graphic aplicado ao estúdio Remotion e injetado em V${track + 1} (${start.toFixed(2)}s, ${duration}s, template ${spec.template})${trackNote}. Ele aparece NA PREVIEW e NO VÍDEO EXPORTADO (camada de código do motor).`,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* [t51] Leitura & edição cirúrgica de UM clipe (pedido de campo:      */
+/* "o agente consegue ler a transcrição das legendas? e modificá-las   */
+/* individualmente? colocar no lugar certo na preview?")               */
+/* ------------------------------------------------------------------ */
+
+/** Classificação honesta do clipe — mesma régua do TimelineCodeView. */
+function clipKindOf(c: TimelineClipLite): 'caption' | 'motion' | 'media' | 'audio' {
+  const isCap = c.isCaption === true || (!!c.text && !c.mediaUrl && !c.tsxCode);
+  if (isCap) return 'caption';
+  if (c.tsxCode || c.code) return 'motion';
+  if ((c as any).mediaKind === 'audio' || c.trackIndex === 3 || c.trackIndex === 4) return 'audio';
+  return 'media';
+}
+
+function getClipsDetail(ctx: ToolExecutionContext, params: Record<string, any>): ToolExecutionResult {
+  let clips = [...ctx.getClips()];
+
+  if (params.clip_id) {
+    clips = clips.filter((c) => c.id === String(params.clip_id));
+    if (clips.length === 0) {
+      return {
+        ok: false,
+        summary: `Clipe "${params.clip_id}" não encontrado — rode timeline_get_clips sem filtros (ou ponte_get_context) para ver os ids reais da timeline.`,
+      };
+    }
+  } else {
+    if (params.kind) clips = clips.filter((c) => clipKindOf(c) === String(params.kind));
+    if (params.track_index != null && Number.isFinite(Number(params.track_index))) {
+      clips = clips.filter((c) => c.trackIndex === Number(params.track_index));
+    }
+  }
+
+  const out = clips
+    .sort((a, b) => a.trackIndex - b.trackIndex || a.startSec - b.startSec)
+    .slice(0, 200) // teto honesto: comando tem resposta de 150k chars — acima disso, peça por track
+    .map((c) => {
+      const kind = clipKindOf(c);
+      const base: Record<string, any> = {
+        id: c.id,
+        name: c.name,
+        kind,
+        track_index: c.trackIndex,
+        start_sec: Number(c.startSec.toFixed(3)),
+        end_sec: Number((c.startSec + c.durationSec).toFixed(3)),
+        duration_sec: Number(c.durationSec.toFixed(3)),
+      };
+      if (c.notes) base.notes = c.notes;
+      if (kind === 'caption') {
+        base.text = c.text?.content ?? '';
+        base.position = { x: c.x ?? 0, y: c.y ?? null, locked: c.posLock === true };
+        if (c.text) {
+          base.style = {
+            font_size: c.text.size,
+            color: c.text.color,
+            background: c.text.bg || '',
+            uppercase: c.text.uppercase === true,
+            bold: c.text.bold,
+            stroke_w: c.text.strokeW,
+            highlight: c.text.highlight,
+            highlight_color: c.text.highlightColor || '',
+          };
+        }
+      } else if (kind === 'motion') {
+        base.motion = {
+          template: c.code?.template ?? 'fallback',
+          headline: c.code?.headline ?? '',
+          background: c.code?.background ?? '',
+          has_tsx: !!c.tsxCode,
+        };
+      } else {
+        if (c.speed != null) base.speed = c.speed;
+        if (c.zoomPct != null) base.zoom_pct = c.zoomPct;
+      }
+      return base;
+    });
+
+  return {
+    ok: true,
+    summary: `${out.length} clipe(s) lido(s) com conteúdo real${params.clip_id ? ` (${params.clip_id})` : ''}${
+      clips.length > 200 ? ` — lista limitada aos 200 primeiros (${clips.length} no total; filtre por track_index)` : ''
+    }.`,
+    data: { clips: out },
+  };
+}
+
+function updateClip(ctx: ToolExecutionContext, params: Record<string, any>): ToolExecutionResult {
+  const clips = [...ctx.getClips()];
+  const idx = clips.findIndex((c) => c.id === String(params.clip_id || ''));
+  if (idx < 0) {
+    return {
+      ok: false,
+      summary: `Clipe "${params.clip_id}" não encontrado — rode timeline_get_clips para ver os ids reais antes de editar.`,
+    };
+  }
+
+  const cur = clips[idx];
+  const kind = clipKindOf(cur);
+  const next: TimelineClipLite = { ...cur };
+  const changes: string[] = [];
+  const num = (v: unknown, lo: number, hi: number): number | null => {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return null;
+    return Math.max(lo, Math.min(hi, n));
+  };
+
+  /* ---- tempo & identidade (todo clipe) ---- */
+  if (typeof params.name === 'string' && params.name.trim()) {
+    next.name = params.name.trim().slice(0, 60);
+    changes.push('nome');
+  }
+  const start = num(params.start_sec, 0, 100_000);
+  if (start != null) {
+    next.startSec = start;
+    changes.push(`início ${start.toFixed(2)}s`);
+  }
+  const dur = num(params.duration_sec, 0.1, 100_000);
+  if (dur != null) {
+    next.durationSec = dur;
+    changes.push(`duração ${dur.toFixed(2)}s`);
+  }
+  if (params.notes != null) {
+    next.notes = String(params.notes);
+    changes.push('nota');
+  }
+  const speed = num(params.speed, 0.25, 4);
+  if (speed != null) {
+    next.speed = speed;
+    changes.push(`velocidade ${speed}x`);
+  }
+  const zoom = num(params.zoom_pct, 100, 200);
+  if (zoom != null) {
+    next.zoomPct = zoom;
+    changes.push(`zoom ${zoom}%`);
+  }
+
+  /* ---- posição na preview (convenção do editor, MESMA régua do preset) ---- */
+  if (params.position !== undefined && params.position !== null && params.position !== '') {
+    const pos = resolveCaptionPosition(params.position);
+    if (pos === 'invalid') {
+      return {
+        ok: false,
+        summary: `Posição "${params.position}" inválida — use 'top', 'center', 'bottom' ou uma fração 0.02..0.98 do topo (ex: '0.18').`,
+      };
+    }
+    if (pos) {
+      next.y = pos.yEditor;
+      next.x = 0;
+      next.posLock = true;
+      changes.push(`posição ${pos.label} (${(pos.fracTop * 100).toFixed(0)}% do topo)`);
+    }
+  }
+  const px = num(params.x, -1, 1);
+  if (px != null) {
+    next.x = px;
+    next.posLock = true;
+    changes.push(`x ${px}`);
+  }
+
+  /* ---- legenda: texto + estilo ---- */
+  if (kind === 'caption') {
+    if (typeof params.text === 'string' && params.text.trim()) {
+      const content = params.text.trim();
+      const baseText = cur.text ?? {
+        content,
+        font: 'Inter',
+        size: 64,
+        color: '#FFFFFF',
+        bold: true,
+        italic: false,
+        align: 'center',
+        strokeColor: '#000000',
+        strokeW: 4,
+        shadow: true,
+        bg: '',
+        bgPad: 12,
+        bgRadius: 8,
+        highlight: false,
+        highlightColor: '',
+        highlightGradient: '',
+        highlightScale: 1,
+        highlightAnim: 'none',
+      };
+      next.text = { ...baseText, content };
+      next.name = content.slice(0, 40);
+      changes.push('texto');
+    }
+    const wantsStyle =
+      params.font_size != null || params.color != null || params.background !== undefined ||
+      params.uppercase != null || params.stroke_w != null;
+    if (wantsStyle) {
+      if (!next.text) {
+        return {
+          ok: false,
+          summary: 'Este clipe não tem estilo de legenda para editar — passe "text" primeiro ou use subtitle_apply_preset.',
+        };
+      }
+      const t = { ...next.text } as Record<string, any>;
+      const fs = num(params.font_size, 16, 240);
+      if (fs != null) t.size = Math.round(fs);
+      if (params.color != null) t.color = String(params.color);
+      if (params.background !== undefined) t.bg = String(params.background ?? '');
+      if (params.uppercase != null) t.uppercase = params.uppercase === true;
+      const sw = num(params.stroke_w, 0, 20);
+      if (sw != null) t.strokeW = sw;
+      next.text = t as TimelineClipLite['text'];
+      changes.push('estilo');
+    }
+  }
+
+  /* ---- motion graphic: template/headline regeneram o spec (mesma fn da preview) ---- */
+  if (kind === 'motion' && (params.motion_template || params.headline)) {
+    const curSpec = cur.code ?? parseCodeLayerSpec(undefined, cur.tsxCode);
+    const template = typeof params.motion_template === 'string' ? params.motion_template : curSpec.template;
+    const headline = typeof params.headline === 'string' ? params.headline : curSpec.headline;
+    const spec = parseCodeLayerSpec({ headline, animation_style: template, background: curSpec.background }, undefined);
+    next.code = { ...spec, accentA: curSpec.accentA, accentB: curSpec.accentB };
+    if (typeof params.headline === 'string') next.name = params.headline.slice(0, 40);
+    changes.push(`motion (${spec.template})`);
+  }
+
+  if (changes.length === 0) {
+    return {
+      ok: false,
+      summary: 'Nada para atualizar — passe ao menos um campo (text, start_sec, duration_sec, position, font_size, color, motion_template…).',
+    };
+  }
+
+  clips[idx] = next;
+  ctx.setClips(clips);
+  worklogManager.logDecision('timeline_update_clip', `${next.id}: ${changes.join(', ')}`);
+  return {
+    ok: true,
+    summary: `Clipe "${next.name}" atualizado — ${changes.join(', ')}. A prévia reflete na hora (aba Timeline / stage).`,
+    data: { id: next.id, kind, changes },
   };
 }
 
