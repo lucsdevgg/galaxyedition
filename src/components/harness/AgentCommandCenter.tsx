@@ -1314,7 +1314,7 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
         </div>
       </div>
 
-      {/* [t51] TakeoverControls REMOVIDO por pedido de campo ("a tela que
+      {/* [t51] widget de takeover REMOVIDO por pedido de campo ("a tela que
           aparece que o agente está sendo executado ou o controle é seu pode
           remover"). Nada se perde: PARAR segue no composer (vira ⏹ durante o
           turno) e REVERTER segue por turno nos cards do feed. */}
