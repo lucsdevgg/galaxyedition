@@ -168,7 +168,10 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
         stroke_w: { type: 'number', description: 'Espessura do contorno do texto (0 = sem contorno)' },
         speed: { type: 'number', description: 'Velocidade da mídia (0.25..4, 1 = normal)' },
         zoom_pct: { type: 'number', description: 'Zoom/punch-in da mídia (100..200)' },
-        motion_template: { type: 'string', description: 'Template do motion graphic (glitch_pop, spring_scale, neon_pulse, cinematic_title, word_pop, zoom_punch, badge_stamp, particle_burst, lower_third, counter_badge)' },
+        motion_template: { type: 'string', description: 'Template do motion graphic — 16 no catálogo: glitch_pop, spring_scale, neon_pulse, cinematic_title, word_pop, zoom_punch, badge_stamp, particle_burst, lower_third, counter_badge, impact_frame, chromatic_glitch, comic_wipe, kinetic_mask, counter_rich, logo_stinger' },
+        motion_intensity: { type: 'number', description: '[t52] Amplitude do motion graphic: 0.25 suave · 1 padrão · 2 agressivo' },
+        motion_easing: { type: 'string', enum: ['expo', 'back', 'spring', 'elastic', 'cubic'], description: '[t52] Curva da entrada/contagem (spring = física da mola)' },
+        motion_direction: { type: 'string', enum: ['left', 'right', 'up', 'down'], description: '[t52] Eixo do wipe/máscara (comic_wipe, kinetic_mask)' },
         headline: { type: 'string', description: 'Texto do motion graphic' },
         notes: { type: 'string', description: 'Nota visível no painel de propriedades e no contexto' },
         deviation_reason: { type: 'string', description: 'OBRIGATÓRIO ao usar fora do passo corrente do plano aprovado: por que está desviando' },
@@ -267,12 +270,15 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
   {
     name: 'code_generate_kinetic_typography',
     category: 'Animação em Código',
-    description: 'Cria título cinético com animação de impacto, brilho neon ou efeito máquina de escrever',
+    // [t52] enum = catálogo REAL do codeLayer (16) — typewriter SAIU:
+    // prometia o que não desenhava (normTemplate rejeitava → fallback
+    // silencioso; errata de honestidade da família t12/t13).
+    description: 'Cria título cinético com física de verdade (spring/damped paramétrica), impacto, glitch, quadrinhos, máscara por palavra, contador rico ou bumper de abertura — 16 templates',
     parameters: {
       type: 'object',
       properties: {
         headline: { type: 'string' },
-        animation_style: { type: 'string', enum: ['neon_pulse', 'typewriter', 'glitch_pop', 'spring_scale', 'cinematic_title', 'word_pop', 'zoom_punch', 'badge_stamp', 'particle_burst', 'lower_third', 'counter_badge'] },
+        animation_style: { type: 'string', enum: ['neon_pulse', 'glitch_pop', 'spring_scale', 'cinematic_title', 'word_pop', 'zoom_punch', 'badge_stamp', 'particle_burst', 'lower_third', 'counter_badge', 'impact_frame', 'chromatic_glitch', 'comic_wipe', 'kinetic_mask', 'counter_rich', 'logo_stinger'] },
         target_timestamp: { type: 'number' },
         duration_sec: { type: 'number', default: 3.5 },
       },
@@ -308,7 +314,10 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
         start_sec: { type: 'number', description: 'Início em segundos na timeline (omitir = anexa no fim da faixa)' },
         track_index: { type: 'number', default: 1, description: 'Faixa visual: 0 = V1 (sobre o vídeo), 1 = V2 (sobreposição, default)' },
         headline: { type: 'string', description: 'Texto exibido (opcional — se omitir, extraio do tsx_code)' },
-        animation_style: { type: 'string', enum: ['glitch_pop', 'spring_scale', 'neon_pulse', 'cinematic_title', 'word_pop', 'zoom_punch', 'badge_stamp', 'particle_burst', 'lower_third', 'counter_badge'], description: 'Template do motion graphic (opcional — default: fallback com fade+scale). Novos cinematográficos: cinematic_title (letterbox+tracking dourado), word_pop (palavra a palavra com caixa), zoom_punch (impacto com speed-lines), badge_stamp (selo carimbado+shine), particle_burst (partículas+glow), lower_third (barra de broadcast), counter_badge (contador com anel)' },
+        animation_style: { type: 'string', enum: ['glitch_pop', 'spring_scale', 'neon_pulse', 'cinematic_title', 'word_pop', 'zoom_punch', 'badge_stamp', 'particle_burst', 'lower_third', 'counter_badge', 'impact_frame', 'chromatic_glitch', 'comic_wipe', 'kinetic_mask', 'counter_rich', 'logo_stinger'], description: 'Template do motion graphic (opcional — default: fallback com fade+scale). Cinematográficos t51: cinematic_title (letterbox+tracking dourado), word_pop (palavra a palavra com caixa), zoom_punch (impacto com speed-lines), badge_stamp (selo carimbado+shine), particle_burst (partículas+glow), lower_third (barra de broadcast), counter_badge (contador com anel). Motion cinema t52: impact_frame (golpes ritmados+hold-frames), chromatic_glitch (aberração RGB+scanlines), comic_wipe (painéis ink+halftone), kinetic_mask (máscara por palavra), counter_rich (contador com easing/prefixo/sufixo), logo_stinger (bumper de abertura)' },
+        intensity: { type: 'number', description: '[t52] Amplitude global do efeito: 0.25 suave · 1 padrão · 2 agressivo (opcional)' },
+        easing: { type: 'string', enum: ['expo', 'back', 'spring', 'elastic', 'cubic'], description: '[t52] Curva da entrada/contagem — spring usa a física paramétrica (opcional)' },
+        direction: { type: 'string', enum: ['left', 'right', 'up', 'down'], description: '[t52] Eixo do wipe/máscara — comic_wipe e kinetic_mask (opcional)' },
         name: { type: 'string', description: 'Rótulo do clipe na timeline (opcional)' },
         deviation_reason: { type: 'string', description: 'OBRIGATÓRIO ao usar fora do passo corrente do plano aprovado: por que está desviando' },
       },
