@@ -41,6 +41,10 @@ interface TimelineCodeViewProps {
   onDeleteClip?: (clipId: string) => void;
   aspectRatio?: string;
   fps?: number;
+  /** [t51] seleção CONTROLÁVEL: o painel de propriedades (aba Timeline)
+   * assina o clipe selecionado. Sem estas props o estado é interno. */
+  selectedId?: string | null;
+  onSelectClip?: (id: string | null) => void;
 }
 
 // [t43] cores das faixas por TOKENS (globals.css .clip-*) — um só lugar,
@@ -81,6 +85,8 @@ export function TimelineCodeView({
   onDeleteClip,
   aspectRatio = '16:9',
   fps = 60,
+  selectedId: selectedIdProp,
+  onSelectClip,
 }: TimelineCodeViewProps) {
   const [activeTab, setActiveTab] = useState<'visual' | 'json'>('visual');
   const [copied, setCopied] = useState(false);
@@ -100,7 +106,16 @@ export function TimelineCodeView({
    * (arrasto vertical com clamp por categoria), deletar (Del ou botão) e
    * nudge (setas). Sem onUpdateClip/onDeleteClip a vista volta a ser só
    * leitura — honesta, nunca teatro. */
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [internalSelectedId, setInternalSelectedId] = useState<string | null>(null);
+  // [t51] dual-mode: controlado (painel de propriedades) × interno (outras vistas)
+  const selectedId = selectedIdProp !== undefined ? selectedIdProp : internalSelectedId;
+  const setSelectedId = useCallback(
+    (id: string | null) => {
+      if (selectedIdProp !== undefined) onSelectClip?.(id);
+      else setInternalSelectedId(id);
+    },
+    [selectedIdProp, onSelectClip]
+  );
   const selectedClip = useMemo(() => clips.find((c) => c.id === selectedId) ?? null, [clips, selectedId]);
   const editable = onUpdateClip !== undefined;
   const clipDragRef = useRef<{
@@ -579,7 +594,7 @@ export function TimelineCodeView({
               {copied ? <Check className="w-3.5 h-3.5 text-[var(--ok)]" /> : <Copy className="w-3.5 h-3.5 text-[var(--t2)]" />}
               <span>{copied ? 'Copiado' : 'Copiar JSON'}</span>
             </button>
-            <pre className="p-4 bg-[var(--s2)] border border-[var(--b1)] rounded-xl text-[var(--t1)] font-mono text-[11px] overflow-x-auto leading-relaxed h-full timeline-scroll">
+            <pre className="p-4 bg-[var(--s2)] border border-[var(--b1)] rounded-xl text-[var(--t1)] font-mono text-[11px] overflow-x-auto leading-relaxed h-full timeline-scroll select-text cursor-text">
               {jsonSchema}
             </pre>
           </div>

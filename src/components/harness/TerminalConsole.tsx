@@ -60,7 +60,7 @@ export function TerminalConsole({ externalLines = [], sessionKey }: TerminalCons
   };
 
   return (
-    <div className="h-full flex flex-col font-mono text-xs select-none overflow-hidden terminal-surface">
+    <div className="h-full flex flex-col font-mono text-xs overflow-hidden terminal-surface select-text cursor-text">
       {/* Header */}
       <div className="px-4 py-2 border-b border-[var(--term-border)] flex items-center justify-between shrink-0">
         <div className="flex items-center gap-2 text-[var(--term-text)]">

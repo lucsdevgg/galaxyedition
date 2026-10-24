@@ -269,6 +269,28 @@
   background: transparent;
 }
 
+/* [t51] Scrollbar FINA (4px) para fileiras de abas roláveis — a barra fica
+   na faixa reservada do container, nunca por cima dos botões (pedido de
+   campo: "a barra de rolar pros lados ficou em cima das opções das abas"). */
+.tabs-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--b2) transparent;
+}
+.tabs-scroll::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+.tabs-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.tabs-scroll::-webkit-scrollbar-thumb {
+  background: var(--b2);
+  border-radius: 4px;
+}
+.tabs-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--t3);
+}
+
 /* Terminal embutido: área escura intencional (janela de terminal) */
 .terminal-surface {
   background-color: #1e1f20;

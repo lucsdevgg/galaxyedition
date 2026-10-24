@@ -378,6 +378,41 @@ function createWindow() {
   win.loadURL(APP_URL);
   win.on("closed", () => (win = null));
 
+  // [t51] MENU DE CONTEXTO (botão direito) — pedido de campo: "deixar as
+  // coisas do app copiáveis: passar o mouse, clicar com o direito e copiar".
+  // Regra: só oferece o que faz sentido NO CONTEXTO (seleção → Copiar;
+  // campo editável → Colar/Cortar; sempre → Selecionar tudo / Recarregar).
+  win.webContents.on("context-menu", (_e, params) => {
+    const items = [];
+    const hasSelection = !!(params.selectionText && params.selectionText.trim().length > 0);
+    const editable = params.isEditable;
+    if (hasSelection || editable) {
+      items.push({
+        label: "Cortar",
+        role: "cut",
+        enabled: editable && hasSelection,
+      });
+      items.push({
+        label: "Copiar",
+        role: "copy",
+        enabled: hasSelection,
+      });
+      items.push({
+        label: "Colar",
+        role: "paste",
+        enabled: editable,
+      });
+      items.push({ type: "separator" });
+    }
+    items.push({
+      label: "Selecionar tudo",
+      role: "selectAll",
+      enabled: params.editable || hasSelection || params.mediaType === "none",
+    });
+    items.push({ type: "separator" }, { label: "Recarregar", role: "reload" });
+    Menu.buildFromTemplate(items).popup({ window: win });
+  });
+
   // detector de atualização SEMPRE na inicialização: assim que a janela carrega,
   // verifica se existe versão nova — se sim, baixa (o overlay mostra o %) e
   // reinicia o app sozinho depois de baixar.

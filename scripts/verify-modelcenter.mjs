@@ -355,12 +355,14 @@ async function main() {
     'E3 [P16] destaque honesto aponta a entrada — o USUÁRIO escolhe (zero setting em silêncio)'
   );
   assert(
-    /data-ponte-launcher-shortcut/.test(launcherSrc) && /focusPonte \/?>/.test(launcherSrc),
-    'E4 [P16] launcher (Home): o botão Modo Ponte agora ABRE O HUB já na opção Ponte'
+    // [t51] pedido de campo: a ponte SÓ funciona dentro do projeto (poller no
+    // workspace) — o launcher agora AVISA o caminho em vez de abrir pareamento.
+    /data-ponte-launcher-hint/.test(launcherSrc) && /dentro do projeto/.test(launcherSrc) && !/data-ponte-launcher-shortcut/.test(launcherSrc),
+    'E4 [t51] launcher (Home): chip AVISO da Ponte (dentro do projeto → ⚙ → Modo Ponte) — sem botão de pareamento fora do projeto'
   );
   assert(
-    !/PontePanelModal/.test(launcherSrc) && /ModelHubModal/.test(launcherSrc),
-    'E5 [P16] PontePanelModal SAI do launcher (a máquina de pareamento mora no card do hub — ponteStore único)'
+    !/PontePanelModal/.test(launcherSrc) && !/ModelHubModal/.test(launcherSrc),
+    'E5 [t51] launcher NÃO abre mais hub/painel nenhum — provedores configuram DENTRO do projeto (o card do hub segue no workspace)'
   );
   assert(
     /EMENDA P16/.test(specPonte) && /provider de\s*>?\s*primeira classe/.test(specPonte),

@@ -6,11 +6,10 @@ import { checkForUpdate } from '@/lib/editor/updater';
 import { useUpdatePrompt } from '@/components/editor/UpdateDialog';
 import { APP_VERSION } from '@/lib/editor/version';
 import { LauncherMediaItem, probeMediaFiles } from '@/lib/agent/mediaFile';
-// [t35/MC4·P16] A PONTE MUDA DE ENDEREÇO NO LAUNCHER: o botão da Home vira
-// ATALHO que abre o ModelHub JÁ na opção Ponte (a descoberta vive DENTRO do
-// hub como provider de primeira classe — emenda P16 da spec t30). O painel
-// completo segue a 1 clique de dentro do card. Máquina única: ponteStore.
-import { ModelHubModal } from '@/components/agent/ModelHubModal';
+// [t51] A PONTE SAI DO LAUNCHER (pedido de campo): o Modo Ponte só funciona
+// DENTRO de um projeto (o poller vive no AgentCommandCenter do workspace) —
+// parear fora era a receita do canal órfão. Aqui fica só o AVISO de que
+// existe e o caminho: abrir projeto → ⚙ → Modo Ponte.
 import {
   Plus,
   Layers,
@@ -54,8 +53,8 @@ export function ProjectLauncherHub({
   onCheckUpdates,
 }: ProjectLauncherHubProps) {
   const [isCreatingModalOpen, setIsCreatingModalOpen] = useState(false);
-  // [t35/P16] o ATALHO da Home: hub aberto JÁ na opção Ponte (focusPonte)
-  const [isModelHubOpen, setIsModelHubOpen] = useState(false);
+  // [t51] isModelHubOpen morreu com o atalho da Ponte — provedores/configuram
+  // DENTRO do projeto; o launcher não abre mais hub nenhum.
   const [projectName, setProjectName] = useState('Edição Sem Título');
   const [aspectRatio, setAspectRatio] = useState<'16:9' | '9:16' | '1:1' | '4:5' | '21:9' | 'custom'>('16:9');
   const [fps, setFps] = useState(60);
@@ -252,18 +251,20 @@ export function ProjectLauncherHub({
               <span>Modelo: {configuredPrimaryModel}</span>
             </button>
 
-            {/* [t35/P16] primeira classe ao lado do BYOK — AGORA é atalho:
-                abre o ModelHub JÁ na opção Ponte (não duplica a máquina, aponta) */}
-            <button
-              type="button"
-              data-ponte-launcher-shortcut
-              onClick={() => setIsModelHubOpen(true)}
-              className="px-4 py-2.5 rounded-lg bg-[var(--s0)] hover:bg-[var(--s2)] text-[var(--t1)] text-sm transition-colors border border-[var(--b1)] flex items-center gap-2"
-              title="Não tem API key? Conecte a IA que você já usa — abre em Modelos & APIs, na opção Ponte."
+            {/* [t51] AVISO da Ponte (não é mais botão): o pareamento foi
+                MOVIDO pra DENTRO do projeto — fora dele o poller não existe e
+                o canal nasceria órfão. O chip AVISA que existe e ensina o
+                caminho, sem abrir nada daqui. */}
+            <span
+              data-ponte-launcher-hint
+              title="O Modo Ponte (IA externa dirigindo o editor) é configurado DENTRO do projeto: abra ou crie uma edição → ⚙ → Modo Ponte."
+              className="px-3.5 py-2 rounded-lg bg-[var(--s1)] text-[var(--t2)] text-xs border border-[var(--b1)] flex items-center gap-2 select-text"
             >
-              <Radio className="w-4 h-4 text-[var(--t2)]" />
-              <span>Modo Ponte</span>
-            </button>
+              <Radio className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                Modo Ponte: <b className="text-[var(--t1)]">dentro do projeto</b> → ⚙ → Modo Ponte
+              </span>
+            </span>
           </div>
 
           {/* [t30/P0] o convite literal da spec F0: não é modo de emergência */}
@@ -331,10 +332,9 @@ export function ProjectLauncherHub({
         </section>
       </main>
 
-      {/* [t35/MC4·P16] o ATALHO materializado: o hub abre JÁ na opção Ponte
-          (tab do Diretor + destaque na entrada — o usuário escolhe e pareia;
-          o painel completo da ponte abre de dentro do card, máquina única) */}
-      <ModelHubModal isOpen={isModelHubOpen} onClose={() => setIsModelHubOpen(false)} focusPonte />
+      {/* [t51] o hub de modelos do launcher MORREU junto com o atalho da
+          Ponte — a configuração de provedores vive DENTRO do projeto
+          (⚙ → Modelos & IAs). Fora do projeto, nada de pareamento. */}
 
       {/* Modal: Criar Nova Edição */}
       {isCreatingModalOpen && (

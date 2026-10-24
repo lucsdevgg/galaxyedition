@@ -123,6 +123,59 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
       required: ['clip_id', 'speed_multiplier'],
     },
   },
+  {
+    // [t51] pedido de campo: "o agente consegue LER a transcrição das legendas?"
+    // — sim: esta tool devolve TODOS os clipes com o conteúdo REAL (texto das
+    // legendas, posição, estilo, template do motion graphic, speed/zoom).
+    name: 'timeline_get_clips',
+    category: 'Decupagem & Ritmo',
+    description:
+      'Lista os clipes da timeline COM O CONTEÚDO REAL: id, nome, faixa, tempos, texto de legenda (transcrição), posição (x/y), estilo, template de motion graphic, speed/zoom. Use para LER as legendas existentes antes de editá-las (filtre por track_index=2 ou kind=caption) ou inspecionar um clipe específico (clip_id).',
+    parameters: {
+      type: 'object',
+      properties: {
+        clip_id: { type: 'string', description: 'Detalhar só este clipe (opcional)' },
+        track_index: { type: 'number', description: 'Filtrar por faixa: 0/1=visuais, 2=legendas, 3/4=áudio (opcional)' },
+        kind: { type: 'string', enum: ['caption', 'motion', 'media', 'audio'], description: 'Filtrar por tipo (opcional)' },
+      },
+    },
+  },
+  {
+    // [t51] a outra metade do pedido: "e modificá-las? individualmente? colocar
+    // no lugar certo na preview?" — edição cirúrgica de UM clipe por id:
+    // texto da legenda, tempos, posição (x/y fração do frame), estilo.
+    name: 'timeline_update_clip',
+    category: 'Decupagem & Ritmo',
+    description:
+      'Edita UM clipe individual (por id): corrige o TEXTO da legenda, move no tempo (start_sec), redimensiona (duration_sec), reposiciona na preview (position: top/center/bottom ou x/y em fração do frame — trava a posição do clipe), muda estilo da legenda (font_size, color, background, uppercase, stroke_w), speed/zoom da mídia e template/headline/cores do motion graphic. Os ids vêm do timeline_get_clips / ponte_get_context.',
+    parameters: {
+      type: 'object',
+      properties: {
+        clip_id: { type: 'string', description: 'ID do clipe a editar' },
+        text: { type: 'string', description: 'Novo TEXTO (conteúdo da legenda)' },
+        name: { type: 'string', description: 'Novo rótulo do clipe na timeline' },
+        start_sec: { type: 'number', description: 'Novo início em segundos' },
+        duration_sec: { type: 'number', description: 'Nova duração em segundos' },
+        position: {
+          type: 'string',
+          description: "Posição vertical na preview: 'top' (0.18, acima da cabeça), 'center' (0.5), 'bottom' (0.62) — ou fração 0..1 como string",
+        },
+        x: { type: 'number', description: 'Posição horizontal em fração do frame (0..1, default 0.5 = centro)' },
+        font_size: { type: 'number', description: 'Tamanho da fonte da legenda (px no espaço do projeto)' },
+        color: { type: 'string', description: 'Cor do texto da legenda (hex, ex: #FFE600)' },
+        background: { type: 'string', description: 'Cor da caixa de fundo da legenda (hex; "" vazio = sem caixa)' },
+        uppercase: { type: 'boolean', description: 'Legenda em MAIÚSCULAS' },
+        stroke_w: { type: 'number', description: 'Espessura do contorno do texto (0 = sem contorno)' },
+        speed: { type: 'number', description: 'Velocidade da mídia (0.25..4, 1 = normal)' },
+        zoom_pct: { type: 'number', description: 'Zoom/punch-in da mídia (100..200)' },
+        motion_template: { type: 'string', description: 'Template do motion graphic (glitch_pop, spring_scale, neon_pulse, cinematic_title, word_pop, zoom_punch, badge_stamp, particle_burst, lower_third, counter_badge)' },
+        headline: { type: 'string', description: 'Texto do motion graphic' },
+        notes: { type: 'string', description: 'Nota visível no painel de propriedades e no contexto' },
+        deviation_reason: { type: 'string', description: 'OBRIGATÓRIO ao usar fora do passo corrente do plano aprovado: por que está desviando' },
+      },
+      required: ['clip_id'],
+    },
+  },
 
   // -------------------------------------------------------------
   // 2. SUB-AGENTES & SISTEMA EXTERNO (2 TOOLS NOVAS)
@@ -169,7 +222,7 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
     parameters: {
       type: 'object',
       properties: {
-        type: { type: 'string', enum: ['lower_third', 'counter_badge', 'notification_popup', 'particle_burst', 'custom_tsx'] },
+        type: { type: 'string', enum: ['lower_third', 'counter_badge', 'notification_popup', 'particle_burst', 'cinematic_title', 'word_pop', 'zoom_punch', 'badge_stamp', 'custom_tsx'] },
         title: { type: 'string' },
         subtitle: { type: 'string' },
         target_timestamp: { type: 'number' },
@@ -219,7 +272,7 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
       type: 'object',
       properties: {
         headline: { type: 'string' },
-        animation_style: { type: 'string', enum: ['neon_pulse', 'typewriter', 'glitch_pop', 'spring_scale'] },
+        animation_style: { type: 'string', enum: ['neon_pulse', 'typewriter', 'glitch_pop', 'spring_scale', 'cinematic_title', 'word_pop', 'zoom_punch', 'badge_stamp', 'particle_burst', 'lower_third', 'counter_badge'] },
         target_timestamp: { type: 'number' },
         duration_sec: { type: 'number', default: 3.5 },
       },
@@ -255,7 +308,7 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
         start_sec: { type: 'number', description: 'Início em segundos na timeline (omitir = anexa no fim da faixa)' },
         track_index: { type: 'number', default: 1, description: 'Faixa visual: 0 = V1 (sobre o vídeo), 1 = V2 (sobreposição, default)' },
         headline: { type: 'string', description: 'Texto exibido (opcional — se omitir, extraio do tsx_code)' },
-        animation_style: { type: 'string', enum: ['glitch_pop', 'spring_scale', 'neon_pulse'], description: 'Template do motion graphic (opcional — default: fallback com fade+scale)' },
+        animation_style: { type: 'string', enum: ['glitch_pop', 'spring_scale', 'neon_pulse', 'cinematic_title', 'word_pop', 'zoom_punch', 'badge_stamp', 'particle_burst', 'lower_third', 'counter_badge'], description: 'Template do motion graphic (opcional — default: fallback com fade+scale). Novos cinematográficos: cinematic_title (letterbox+tracking dourado), word_pop (palavra a palavra com caixa), zoom_punch (impacto com speed-lines), badge_stamp (selo carimbado+shine), particle_burst (partículas+glow), lower_third (barra de broadcast), counter_badge (contador com anel)' },
         name: { type: 'string', description: 'Rótulo do clipe na timeline (opcional)' },
         deviation_reason: { type: 'string', description: 'OBRIGATÓRIO ao usar fora do passo corrente do plano aprovado: por que está desviando' },
       },

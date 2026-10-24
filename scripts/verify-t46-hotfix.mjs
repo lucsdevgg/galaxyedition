@@ -278,10 +278,21 @@ async function main() {
     assert(tv.includes('stopPropagation') && tv.includes('onPointerDown={onLanePointerDown}'), 'scrub contínuo da t43 intacto (sem regressão)');
 
     const ws = src('components/harness/AgentHarnessWorkspace.tsx');
+    // [t51] a banda de timeline da view do chat MORREU (aba própria da rail) —
+    // a instância VIVA é a da aba Timeline, e o ClipPropertiesPanel (a "tela
+    // própria" do clipe) liga onUpdate/onDelete na MESMA máquina de estado.
     const delCount = (ws.match(/onDeleteClip=\{/g) || []).length;
-    assert(delCount >= 2, `workspace liga onDeleteClip nas DUAS instâncias da timeline (${delCount})`);
+    assert(delCount >= 1, `workspace liga onDeleteClip na instância da aba Timeline (${delCount})`);
     const updCount = (ws.match(/onUpdateClip=\{/g) || []).length;
-    assert(updCount >= 2, `workspace liga onUpdateClip nas DUAS instâncias (${updCount}) — antes eram props MORTOS`);
+    assert(updCount >= 1, `workspace liga onUpdateClip na instância da aba Timeline (${updCount})`);
+    assert(
+      ws.includes('ClipPropertiesPanel') && ws.includes('onUpdate={') && ws.includes('onDelete={'),
+      'painel de propriedades (t51) ligado com onUpdate/onDelete — a tela própria do clipe selecionado'
+    );
+    assert(
+      !ws.includes('h-[264px]'),
+      'banda de timeline da view do chat removida (t51 — timeline só na aba própria)'
+    );
   }
 
   /* ================= C6 — SCHEMA VIVO ================= */

@@ -155,7 +155,16 @@ function buildTimelineSection(clips: TimelineClipLite[], cap: number, media: Lau
       const hasCode = c.tsxCode ? ' · [código TSX no estúdio]' : '';
       const notes = c.notes ? ` · nota: ${capStr(c.notes, 80)}` : '';
       const rights = c.mediaUrl ? rightsByObjUrl.get(c.mediaUrl) ?? '' : '';
-      rows.push(`  ${fmtSec(c.startSec)}→${fmtSec(end)} (${fmtSec(c.durationSec)}s) ${capStr(c.name || c.id, 40)}${speed}${zoom}${hasCode}${notes}${rights}`);
+      // [t51] TEXTO da legenda junto do clipe: a IA lê a transcrição direto
+      // do contexto (pedido de campo) — id antes, para o timeline_update_clip.
+      const caption = c.text?.content
+        ? ` "${capStr(c.text.content, 60)}" [id ${c.id}]`
+        : c.isCaption
+          ? ` [id ${c.id}]`
+          : '';
+      rows.push(
+        `  ${fmtSec(c.startSec)}→${fmtSec(end)} (${fmtSec(c.durationSec)}s) ${capStr(c.name || c.id, 40)}${caption}${speed}${zoom}${hasCode}${notes}${rights}`
+      );
     }
   }
   let truncated = false;
