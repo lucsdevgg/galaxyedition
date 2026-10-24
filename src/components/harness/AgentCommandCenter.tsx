@@ -5,6 +5,9 @@ import { AgentChatMessage, AgentClarificationQuestion } from '@/lib/agent/types'
 import { AgentRuntime, AgentRuntimeEvents, runSubAgentOnce } from '@/lib/agent/agentRuntime';
 import { ToolExecutionContext, createToolExecutor } from '@/lib/agent/toolExecutor';
 import { SLASH_COMMANDS, filterSlashCommands, SlashCommand } from '@/lib/agent/slashCommands';
+import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
+import { Textarea } from '@/components/ui/textarea';
+import { Button } from '@/components/ui/button';
 import { skillsListingForChat } from '@/lib/agent/skills';
 import { approveGate, approveRecentGates, looksLikeApproval } from '@/lib/agent/toolExecutor';
 // [t24/P0] PLAN MODE — a UI reflete a MESMA máquina do executor: o card
@@ -990,43 +993,50 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
             const Icon = m.icon;
             const active = agentMode === m.id;
             return (
-              <button
-                key={m.id}
-                type="button"
-                title={m.hint}
-                onClick={() => {
-                  setAgentMode(m.id);
-                  try {
-                    subAgentRouter.updateConfig({ agentMode: m.id });
-                  } catch {
-                    /* config indisponível: o estado local segura a UI até gravar */
-                  }
-                  toast.info(
-                    m.id === 'full_access'
-                      ? 'Full Access: o agente executa sem pedir aprovação — o freio (parar/reverter) segue na barra inferior.'
-                      : m.id === 'supervised'
-                        ? 'Supervisionado: planos esperam sua aprovação.'
-                        : 'Modo Plano: o agente só rascunha, nada executa.'
-                  );
-                }}
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors ${
-                  active
-                    ? 'bg-[var(--acc-soft)] border-[var(--gc-blue)] text-[var(--t1)]'
-                    : 'bg-[var(--s2)] border-[var(--b1)] text-[var(--t3)] hover:text-[var(--t2)]'
-                }`}
-              >
-                <Icon className="w-3 h-3" />
-                <span>{m.label}</span>
-              </button>
+              <Tooltip key={m.id}>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAgentMode(m.id);
+                      try {
+                        subAgentRouter.updateConfig({ agentMode: m.id });
+                      } catch {
+                        /* config indisponível: o estado local segura a UI até gravar */
+                      }
+                      toast.info(
+                        m.id === 'full_access'
+                          ? 'Full Access: o agente executa sem pedir aprovação — o freio (parar/reverter) segue na barra inferior.'
+                          : m.id === 'supervised'
+                            ? 'Supervisionado: planos esperam sua aprovação.'
+                            : 'Modo Plano: o agente só rascunha, nada executa.'
+                      );
+                    }}
+                    className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors ${
+                      active
+                        ? 'bg-[var(--acc-soft)] border-[var(--gc-blue)] text-[var(--t1)]'
+                        : 'bg-[var(--s2)] border-[var(--b1)] text-[var(--t3)] hover:text-[var(--t2)]'
+                    }`}
+                  >
+                    <Icon className="w-3 h-3" />
+                    <span>{m.label}</span>
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>{m.hint}</TooltipContent>
+              </Tooltip>
             );
           })}
         </div>
-        <span
-          title={chip.tooltip}
-          className="font-mono text-[11px] text-[var(--t3)] select-none cursor-default whitespace-nowrap"
-        >
-          {chip.label}
-        </span>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span
+              className="font-mono text-[11px] text-[var(--t3)] select-none cursor-default whitespace-nowrap"
+            >
+              {chip.label}
+            </span>
+          </TooltipTrigger>
+          <TooltipContent>{chip.tooltip}</TooltipContent>
+        </Tooltip>
       </div>
 
       {/* [t35/MC3] FAIXA HONESTA — Diretor=Ponte: o cérebro interno está
@@ -1124,10 +1134,15 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
               {turn.status === 'done' && turn.revertSnapshotId && !turn.revertedAt && (
                 <div className="flex items-center justify-end gap-2 flex-wrap">
                   {turn.revertError && (
-                    <span className="text-[11px] text-[var(--err)] max-w-[70%] text-right" title={turn.revertError}>
-                      {turn.revertError.slice(0, 140)}
-                      {turn.revertError.length > 140 ? '…' : ''}
-                    </span>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <span className="text-[11px] text-[var(--err)] max-w-[70%] text-right">
+                          {turn.revertError.slice(0, 140)}
+                          {turn.revertError.length > 140 ? '…' : ''}
+                        </span>
+                      </TooltipTrigger>
+                      <TooltipContent>{turn.revertError}</TooltipContent>
+                    </Tooltip>
                   )}
                   {confirmRevertId === turn.id ? (
                     <>
@@ -1149,24 +1164,28 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
                       </button>
                     </>
                   ) : (
-                    <button
-                      type="button"
-                      disabled={turn.turnMutated !== true}
-                      title={
-                        turn.turnMutated === true
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          type="button"
+                          disabled={turn.turnMutated !== true}
+                          onClick={() => setConfirmRevertId(turn.id)}
+                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs border transition-colors ${
+                            turn.turnMutated === true
+                              ? 'bg-[var(--s0)] hover:bg-[var(--s2)] text-[var(--t1)] border-[var(--b1)]'
+                              : 'bg-[var(--s2)] text-[var(--t2)] border-[var(--b1)] opacity-60 cursor-not-allowed'
+                          }`}
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          <span>Reverter turno</span>
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        {turn.turnMutated === true
                           ? 'Restaura a timeline ao estado exato de antes deste turno (clipes, velocidades, código de track) — passos posteriores voltam junto'
-                          : 'Nada mudou neste turno — não há o que reverter'
-                      }
-                      onClick={() => setConfirmRevertId(turn.id)}
-                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs border transition-colors ${
-                        turn.turnMutated === true
-                          ? 'bg-[var(--s0)] hover:bg-[var(--s2)] text-[var(--t1)] border-[var(--b1)]'
-                          : 'bg-[var(--s2)] text-[var(--t2)] border-[var(--b1)] opacity-60 cursor-not-allowed'
-                      }`}
-                    >
-                      <RotateCcw className="w-3 h-3" />
-                      <span>Reverter turno</span>
-                    </button>
+                          : 'Nada mudou neste turno — não há o que reverter'}
+                      </TooltipContent>
+                    </Tooltip>
                   )}
                 </div>
               )}
@@ -1241,7 +1260,7 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
           )}
 
           <div className="rounded-2xl border border-[var(--b2)] bg-[var(--s0)] focus-within:border-[var(--gc-blue)] focus-within:ring-2 focus-within:ring-[var(--gc-blue)]/15 transition-all shadow-[0_2px_8px_rgba(20,30,70,0.04)] overflow-hidden">
-            <textarea
+            <Textarea
               ref={inputRef}
               rows={2}
               value={prompt}
@@ -1278,7 +1297,7 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
                 }
               }}
               placeholder="Descreva a edição, ou digite / para ver os comandos…"
-              className="w-full bg-transparent px-4 pt-3 pb-1 text-sm text-[var(--t1)] placeholder:text-[var(--t3)] outline-none resize-none font-sans"
+              className="w-full min-h-0 field-sizing-fixed rounded-none border-none shadow-none bg-transparent dark:bg-transparent px-4 pt-3 pb-1 text-sm text-[var(--t1)] placeholder:text-[var(--t3)] outline-none resize-none font-sans focus-visible:ring-0"
             />
 
             <div className="px-3 pb-2.5 flex items-center justify-between">
@@ -1290,24 +1309,32 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
               </div>
 
               {isRunning ? (
-                <button
-                  type="button"
-                  onClick={() => runtimeRef.current?.abort()}
-                  className="w-8 h-8 rounded-full bg-[var(--err)] hover:opacity-90 text-white flex items-center justify-center transition-all btn-tactile"
-                  title="Parar execução"
-                >
-                  <Square className="w-3.5 h-3.5" />
-                </button>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      type="button"
+                      onClick={() => runtimeRef.current?.abort()}
+                      className="w-8 h-8 rounded-full p-0 gap-0 shadow-none bg-[var(--err)] hover:bg-[var(--err)] text-white flex items-center justify-center transition-all btn-tactile focus-visible:ring-0"
+                    >
+                      <Square className="size-3.5" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>Parar execução</TooltipContent>
+                </Tooltip>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => runPrompt(prompt)}
-                  disabled={!prompt.trim()}
-                  className="w-8 h-8 rounded-full bg-[var(--gc-blue)] hover:bg-[var(--gc-blue-hover)] disabled:bg-[var(--b2)] text-white flex items-center justify-center transition-all btn-tactile"
-                  title="Executar"
-                >
-                  <ArrowUp className="w-4 h-4" />
-                </button>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      type="button"
+                      onClick={() => runPrompt(prompt)}
+                      disabled={!prompt.trim()}
+                      className="w-8 h-8 rounded-full p-0 gap-0 shadow-none bg-[var(--gc-blue)] hover:bg-[var(--gc-blue-hover)] disabled:bg-[var(--b2)] disabled:opacity-100 text-white flex items-center justify-center transition-all btn-tactile focus-visible:ring-0"
+                    >
+                      <ArrowUp className="size-4" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>Executar</TooltipContent>
+                </Tooltip>
               )}
             </div>
           </div>
