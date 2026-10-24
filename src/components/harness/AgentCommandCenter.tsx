@@ -14,6 +14,17 @@ import { approveGate, approveRecentGates, looksLikeApproval } from '@/lib/agent/
 // Aprovar/Editar/Rejeitar nasce dentro do turno que propôs o plano.
 import { planMode, PlanView, MUTATING_TOOLS } from '@/lib/agent/planMode';
 import { PlanCard } from '@/components/agent/PlanCard';
+// [onda2/F7a] sub-componentes movidos MECANICAMENTE para ./acc-cards/
+// (MOVER COMO ESTÁ, zero reescrita — needle: mesmas funções, nova casa).
+import { EmptyState } from './acc-cards/EmptyState';
+import { ThinkingCard } from './acc-cards/ThinkingCard';
+import { ToolCardView } from './acc-cards/ToolCardView';
+import { SubagentCardView } from './acc-cards/SubagentCardView';
+import { ClarificationCard } from './acc-cards/ClarificationCard';
+import { SlashPalette } from './acc-cards/SlashPalette';
+import { renderMarkdownLite } from './acc-cards/markdown';
+import { HELP_TEXT } from './acc-cards/help-text';
+import type { ActiveToolCard, SubagentCard } from './acc-cards/types';
 // [t25/P0] REVERTER TURNO (J6-J7) — contagem REAL de mutações do turno
 // (eventos onToolEnd × MUTATING_TOOLS) e narração no worklog.
 import { worklogManager } from '@/lib/agent/worklogManager';
@@ -57,16 +68,6 @@ import { deliverExport } from '@/lib/editor/desktop';
 import { useProject } from '@/lib/editor/store';
 import { toast } from 'sonner';
 import {
-  ChevronRight,
-  ChevronDown,
-  Send,
-  Loader2,
-  Wrench,
-  Bot,
-  Scissors,
-  Type,
-  Code2,
-  Volume2,
   Check,
   Square,
   ArrowUp,
@@ -74,7 +75,6 @@ import {
   ShieldCheck,
   PenLine,
   Command,
-  HelpCircle,
   RotateCcw,
   X,
 } from 'lucide-react';
@@ -93,22 +93,6 @@ interface AgentCommandCenterProps {
   onStatusChange?: (status: 'idle' | 'thinking' | 'executing') => void;
 }
 
-interface ActiveToolCard {
-  key: string;
-  name: string;
-  params: Record<string, any>;
-  status: 'running' | 'success' | 'failed';
-  result?: string;
-  durationMs?: number;
-}
-
-interface SubagentCard {
-  key: string;
-  role: string;
-  task: string;
-  status: 'running' | 'done' | 'failed';
-  result?: string;
-}
 
 /**
  * Um turno = uma interação completa, em ORDEM CRONOLÓGICA REAL:
@@ -149,13 +133,7 @@ interface ChatTurn {
   revertError?: string;
 }
 
-const CATEGORY_LABELS: Record<string, string> = {
-  edição: 'Edição',
-  animação: 'Animação',
-  áudio: 'Áudio',
-  sessão: 'Sessão',
-  ajuda: 'Ajuda',
-};
+
 
 export function AgentCommandCenter({ toolContext, project, onStatusChange }: AgentCommandCenterProps) {
   const [turns, setTurns] = useState<ChatTurn[]>([]);
@@ -1348,405 +1326,3 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
     </div>
   );
 }
-
-/* ------------------------------------------------------------------ */
-/* Subcomponentes                                                      */
-/* ------------------------------------------------------------------ */
-
-function EmptyState({ onQuickAction }: { onQuickAction: (cmd: string) => void }) {
-  const quickActions = [
-    { cmd: '/silence', title: 'Remover silêncios', desc: 'Corta pausas mortas da fala', icon: Scissors },
-    { cmd: '/subtitles', title: 'Legendas sincronizadas', desc: 'Palavra por palavra, estilo viral', icon: Type },
-    { cmd: '/remotion', title: 'Motion graphic TSX', desc: 'Animação gerada por código', icon: Code2 },
-    { cmd: '/ducking', title: 'Auto-ducking', desc: 'Música baixa sob a fala', icon: Volume2 },
-  ];
-
-  return (
-    <div className="flex flex-col items-center justify-center text-center py-12 space-y-6">
-      <div className="w-11 h-11 rounded-full bg-[var(--acc-soft)] border border-[var(--acc-border)] flex items-center justify-center">
-        <Bot className="w-5 h-5 text-[var(--gc-blue)]" />
-      </div>
-
-      <div className="space-y-1.5">
-        <h3 className="text-lg font-medium text-[var(--t1)] tracking-tight">
-          Em que vamos trabalhar hoje?
-        </h3>
-        <p className="text-sm text-[var(--t2)] leading-relaxed max-w-sm mx-auto">
-          Descreva a edição em linguagem natural ou use um comando. Digite <span className="font-mono text-[var(--acc-text)]">/</span> no campo abaixo para ver todos os comandos.
-        </p>
-      </div>
-
-      <div className="grid grid-cols-2 gap-2.5 w-full text-left text-sm pt-2">
-        {quickActions.map((action) => {
-          const Icon = action.icon;
-          return (
-            <button
-              key={action.cmd}
-              type="button"
-              onClick={() => onQuickAction(action.cmd)}
-              className="p-3.5 rounded-xl border border-[var(--b1)] bg-[var(--s0)] hover:bg-[var(--s1)] hover:border-[var(--acc-border)] transition-all text-[var(--t1)] btn-tactile group text-left"
-            >
-              <div className="flex items-center gap-2 mb-1">
-                <Icon className="w-4 h-4 text-[var(--gc-blue)]" />
-                <span className="font-mono text-xs font-medium text-[var(--acc-text)]">{action.cmd}</span>
-              </div>
-              <span className="text-[13px] font-medium text-[var(--t1)] block leading-tight">
-                {action.title}
-              </span>
-              <span className="text-xs text-[var(--t2)] block truncate mt-0.5">
-                {action.desc}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-function ThinkingCard({
-  steps,
-  modelThoughts,
-  level,
-  isOpen,
-  onToggle,
-  isRunning,
-  seconds,
-}: {
-  steps: string[];
-  /** [t21] pensamento REAL do modelo — cada entrada é provenance measured. */
-  modelThoughts: { text: string; tokens?: number }[];
-  level: ThinkingLevel;
-  isOpen: boolean;
-  onToggle: () => void;
-  isRunning: boolean;
-  seconds: number;
-}) {
-  const levelLabel = THINKING_LEVELS.find((l) => l.id === level)?.label || level;
-  // [t21/c1] spinner honesto: enquanto o modelo não devolveu raciocínio
-  // NENHUM, dizemos exatamente isso (nada de "Pensando…" sem provenance)
-  const awaitingModel = isRunning === true && modelThoughts.length === 0;
-  return (
-    <div className="rounded-xl border border-[var(--b1)] bg-[var(--s2)] overflow-hidden text-sm">
-      <button
-        type="button"
-        onClick={onToggle}
-        className="w-full px-4 py-2.5 bg-[var(--s2)] flex items-center justify-between text-[var(--t1)] hover:bg-[var(--s2)] transition-colors"
-      >
-        <div className="flex items-center gap-2">
-          {isOpen ? <ChevronDown className="w-3.5 h-3.5 text-[var(--t2)]" /> : <ChevronRight className="w-3.5 h-3.5 text-[var(--t2)]" />}
-          <span className="text-[13px] font-medium text-[var(--t1)]">
-            {/* [t21] bloco do AGENTE: rótulo honesto — o trabalho do agente,
-                não "Pensando…" do modelo (c2) */}
-            {isRunning ? 'Agente trabalhando…' : `Processou por ${seconds}s`}
-          </span>
-        </div>
-        {isRunning ? (
-          <div className="flex items-center gap-1.5 text-[var(--warn)] text-xs">
-            <Loader2 className="w-3 h-3 animate-spin" />
-            <span>Executando</span>
-          </div>
-        ) : (
-          <span className="text-[var(--ok)] text-xs flex items-center gap-1">
-            <Check className="w-3 h-3" /> Concluído
-          </span>
-        )}
-      </button>
-
-      {isOpen && (
-        <div className="p-4 space-y-2 text-[13px] text-[var(--t2)] border-t border-[var(--b1)] bg-[var(--s2)] leading-relaxed">
-          {awaitingModel === true && (
-            <div className="flex items-center gap-2 text-xs text-[var(--t2)]">
-              <Loader2 className="w-3 h-3 animate-spin" />
-              <span>aguardando o modelo… nível {levelLabel}</span>
-            </div>
-          )}
-          {steps.slice(-8).map((step, idx) => (
-            <div key={idx} className="flex items-start gap-2.5">
-              <span className="text-[var(--t3)] select-none text-xs w-4 shrink-0 text-right font-mono pt-0.5">
-                {idx + 1}.
-              </span>
-              <span className={idx === Math.min(steps.length, 8) - 1 && isRunning ? 'text-[var(--t1)] font-medium' : 'text-[var(--t2)]'}>
-                {step}
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* [t21/spec §5.1] bloco PRÓPRIO do pensamento do modelo via ThinkingBox
-          (órfã da t22 ganha consumidor real): só renderiza conteúdo REAL
-          (N4 — nunca placeholder, nunca animação fake) */}
-      <div className="px-4 pb-3">
-        <ThinkingBox thinkingLevel={level} modelThoughts={modelThoughts} isThinking={isRunning} />
-      </div>
-    </div>
-  );
-}
-
-function ToolCardView({ card }: { card: ActiveToolCard }) {
-  const [expanded, setExpanded] = useState(false);
-  return (
-    <div className="rounded-xl border border-[var(--b1)] bg-[var(--s0)] overflow-hidden text-sm shadow-[0_1px_3px_rgba(20,30,70,0.04)]">
-      <div className="px-4 py-2.5 bg-[var(--s2)] border-b border-[var(--b1)] flex items-center justify-between">
-        <div className="flex items-center gap-2 text-[var(--t1)] min-w-0">
-          <Wrench className="w-3.5 h-3.5 text-[var(--gc-blue)] shrink-0" />
-          <span className="font-mono font-medium text-[13px] text-[var(--acc-text)] truncate">{card.name}</span>
-        </div>
-        <div className="flex items-center gap-2 text-[var(--t2)] text-xs shrink-0">
-          {card.durationMs !== undefined && <span>{card.durationMs}ms</span>}
-          <span
-            className={
-              card.status === 'success'
-                ? 'text-[var(--ok)] font-medium'
-                : card.status === 'running'
-                ? 'text-[var(--warn)]'
-                : 'text-[var(--err)]'
-            }
-          >
-            {card.status === 'success' ? 'concluído' : card.status === 'running' ? 'executando…' : 'falhou'}
-          </span>
-        </div>
-      </div>
-
-      <button
-        type="button"
-        onClick={() => setExpanded(!expanded)}
-        className="w-full text-left px-4 py-2 text-xs text-[var(--t2)] hover:bg-[var(--s1)] transition-colors flex items-center justify-between"
-      >
-        <span className="font-mono truncate">{JSON.stringify(card.params).slice(0, 120)}</span>
-        <span className="text-[var(--t3)] ml-2 shrink-0">{expanded ? 'ocultar' : 'detalhes'}</span>
-      </button>
-
-      {expanded && (
-        <div className="px-4 pb-3 space-y-2 text-xs">
-          <div>
-            <span className="text-[var(--t2)] block mb-1">Parâmetros</span>
-            <pre className="text-[var(--t1)] bg-[var(--s2)] p-3 rounded-lg border border-[var(--b1)] overflow-x-auto font-mono text-[11px] leading-relaxed">
-              {JSON.stringify(card.params, null, 2)}
-            </pre>
-          </div>
-          {card.result && (
-            <div>
-              <span className="text-[var(--t2)] block mb-1">Resultado</span>
-              <pre
-                className={`p-3 rounded-lg border border-[var(--b1)] overflow-x-auto font-mono text-[11px] leading-relaxed ${
-                  card.status === 'failed' ? 'text-[var(--err)] bg-[var(--err-soft)]' : 'text-[var(--ok-text)] bg-[var(--ok-soft)]'
-                }`}
-              >
-                {card.result}
-              </pre>
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function SubagentCardView({ card }: { card: SubagentCard }) {
-  const [expanded, setExpanded] = useState(false);
-  const failed = card.status === 'failed';
-
-  return (
-    <div className={`rounded-xl border overflow-hidden text-sm ${failed ? 'border-[var(--err)]/30' : 'border-[var(--acc-border)]'}`}>
-      <div className={`px-4 py-2.5 flex items-center justify-between ${failed ? 'bg-[var(--err-soft)]' : 'bg-[var(--acc-soft)]'}`}>
-        <div className="flex items-center gap-2 text-[var(--acc-text)] min-w-0">
-          <Zap className="w-3.5 h-3.5 shrink-0" />
-          <span className="text-[13px] font-medium truncate">
-            Sub-agente · {roleLabel(card.role)}
-          </span>
-        </div>
-        <span className="text-xs text-[var(--t2)] shrink-0">
-          {card.status === 'running' ? <span className="text-[var(--warn)]">executando…</span> : failed ? <span className="text-[var(--err)]">falhou</span> : <span className="text-[var(--ok)]">concluído</span>}
-        </span>
-      </div>
-      <div className="px-4 py-2.5 space-y-2 text-xs">
-        <p className="text-[var(--t2)] leading-relaxed">{card.task.slice(0, 260)}{card.task.length > 260 ? '…' : ''}</p>
-        {card.result && (
-          <button
-            type="button"
-            onClick={() => setExpanded(!expanded)}
-            className="text-[var(--acc-text)] hover:underline"
-          >
-            {expanded ? 'Ocultar resposta' : 'Ver resposta completa'}
-          </button>
-        )}
-        {expanded && card.result && (
-          <pre className="text-[var(--t1)] bg-[var(--s2)] p-3 rounded-lg border border-[var(--b1)] overflow-x-auto font-mono text-[11px] leading-relaxed whitespace-pre-wrap max-h-64 overflow-y-auto timeline-scroll">
-            {card.result}
-          </pre>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function ClarificationCard({
-  question,
-  answerDraft,
-  onAnswerDraft,
-  onAnswer,
-}: {
-  question: AgentClarificationQuestion;
-  answerDraft: string;
-  onAnswerDraft: (v: string) => void;
-  onAnswer: (answer: string) => void;
-}) {
-  return (
-    <div className="rounded-xl border border-[var(--acc-border)] bg-[var(--acc-soft)] overflow-hidden">
-      <div className="px-4 py-3 flex items-start gap-2.5 border-b border-[var(--acc-border)]">
-        <HelpCircle className="w-4 h-4 text-[var(--acc-text)] shrink-0 mt-0.5" />
-        <p className="text-sm text-[var(--t1)] leading-relaxed">{question.question}</p>
-      </div>
-      <div className="p-3 space-y-2">
-        {question.options.map((opt) => (
-          <button
-            key={opt.id}
-            type="button"
-            onClick={() => onAnswer(opt.label)}
-            className="w-full text-left px-3.5 py-2 rounded-lg bg-[var(--s0)] border border-[var(--b1)] hover:border-[var(--acc-border)] text-sm text-[var(--t1)] transition-colors btn-tactile"
-          >
-            {opt.label}
-          </button>
-        ))}
-        {question.allowCustomText && (
-          <div className="flex items-center gap-1.5 pt-1">
-            <input
-              type="text"
-              value={answerDraft}
-              onChange={(e) => onAnswerDraft(e.target.value)}
-              placeholder={question.customTextPlaceholder || 'Resposta personalizada…'}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && answerDraft.trim()) onAnswer(answerDraft.trim());
-              }}
-              className="flex-1 px-3 py-2 rounded-lg bg-[var(--s0)] border border-[var(--b2)] text-sm text-[var(--t1)] outline-none focus:border-[var(--gc-blue)] placeholder:text-[var(--t3)]"
-            />
-            <button
-              type="button"
-              disabled={!answerDraft.trim()}
-              onClick={() => onAnswer(answerDraft.trim())}
-              className="px-3 py-2 rounded-lg bg-[var(--gc-blue)] hover:bg-[var(--gc-blue-hover)] disabled:bg-[var(--b2)] text-white text-xs font-medium transition-all"
-            >
-              Enviar
-            </button>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function SlashPalette({
-  commands,
-  activeIndex,
-  onSelect,
-  onActiveChange,
-}: {
-  commands: SlashCommand[];
-  activeIndex: number;
-  onSelect: (cmd: SlashCommand) => void;
-  onActiveChange: (i: number) => void;
-}) {
-  return (
-    <div className="absolute bottom-full left-0 right-0 mb-2 z-40 bg-[var(--s0)] border border-[var(--b1)] rounded-xl shadow-[0_10px_35px_rgba(20,30,70,0.14)] overflow-hidden flex flex-col max-h-72 animate-in fade-in zoom-in-95 duration-150">
-      <div className="px-3 py-2 border-b border-[var(--b1)] bg-[var(--s1)] flex items-center justify-between text-[11px] text-[var(--t2)]">
-        <span>{commands.length} comando(s) — setas navegam, Tab/Enter seleciona, Esc fecha</span>
-      </div>
-      <div className="overflow-y-auto p-1.5 space-y-0.5 flex-1 timeline-scroll">
-        {commands.map((cmd, idx) => {
-          const active = idx === activeIndex;
-          return (
-            <div
-              key={cmd.cmd}
-              onMouseEnter={() => onActiveChange(idx)}
-              onClick={() => onSelect(cmd)}
-              className={`px-3 py-2 rounded-lg cursor-pointer transition-colors ${
-                active ? 'bg-[var(--acc-soft)] border border-[var(--acc-border)]' : 'border border-transparent hover:bg-[var(--s2)]'
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <span className={`text-[13px] font-mono font-medium ${active ? 'text-[var(--acc-text)]' : 'text-[var(--t1)]'}`}>
-                  {cmd.cmd}
-                </span>
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--s2)] border border-[var(--b1)] text-[var(--t2)]">
-                  {CATEGORY_LABELS[cmd.category] || cmd.category}
-                </span>
-              </div>
-              <div className="text-xs text-[var(--t2)] mt-0.5">
-                <span className="font-medium text-[var(--t1)]">{cmd.title}</span> — {cmd.desc}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-
-function roleLabel(role: string): string {
-  const map: Record<string, string> = {
-    research_script: 'Pesquisa & Roteiro',
-    motion_graphics_coder: 'Motion Graphics Coder',
-    sound_designer: 'Sound Designer',
-    vision_reviewer: 'Visão & Enquadramento',
-    audio_transcriber: 'Transcrição & Áudio',
-    general_assistant: 'Assistente',
-  };
-  return map[role] || role;
-}
-
-/** Markdown mínimo: **negrito**, `código`, blocos ``` ```. */
-function renderMarkdownLite(text: string): React.ReactNode {
-  const parts: React.ReactNode[] = [];
-  const blockRegex = /```(\w*)\n?([\s\S]*?)```/g;
-  let lastIdx = 0;
-  let match: RegExpExecArray | null;
-  let key = 0;
-
-  while ((match = blockRegex.exec(text)) !== null) {
-    if (match.index > lastIdx) parts.push(<InlineMd key={key++} text={text.slice(lastIdx, match.index)} />);
-    parts.push(
-      <pre
-        key={key++}
-        className="my-2 p-3 rounded-lg bg-[var(--s2)] border border-[var(--b1)] overflow-x-auto font-mono text-[11px] leading-relaxed text-[var(--t1)]"
-      >
-        {match[2].replace(/\n$/, '')}
-      </pre>
-    );
-    lastIdx = match.index + match[0].length;
-  }
-  if (lastIdx < text.length) parts.push(<InlineMd key={key++} text={text.slice(lastIdx)} />);
-  return parts;
-}
-
-function InlineMd({ text }: { text: string }) {
-  const segments = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
-  return (
-    <>
-      {segments.map((seg, i) => {
-        if (seg.startsWith('**') && seg.endsWith('**')) return <strong key={i}>{seg.slice(2, -2)}</strong>;
-        if (seg.startsWith('`') && seg.endsWith('`') && seg.length > 2)
-          return <code key={i} className="font-mono text-[12px] bg-[var(--s2)] px-1 py-0.5 rounded">{seg.slice(1, -1)}</code>;
-        return <React.Fragment key={i}>{seg}</React.Fragment>;
-      })}
-    </>
-  );
-}
-
-const HELP_TEXT = `**Como eu funciono**
-
-Sou o GalaxyCopilot, o agente diretor desta edição. Meu fluxo:
-
-1. **Briefing** — confirmo objetivo e formato (quando não estiver claro).
-2. **Plano** — apresento o plano de edição ANTES de executar.
-3. **Execução** — opero a timeline com ferramentas reais: cortar, reordenar, punch-ins, injeção de código Remotion, snapshots e worklog.
-4. **Delegação** — tarefas especializadas vão para sub-agentes (roteiro, motion graphics, som, visão, transcrição) quando configurados.
-
-**Comandos rápidos**: digite **/** no campo de mensagem para ver a lista completa.
-**Skills**: digite **/skills** para ver meus playbooks instalados.
-**Configuração**: modelos e chaves ficam em Modelos & APIs (topo).
-
-**Honestidade**: se algo não for possível neste ambiente, eu digo — nunca finjo uma execução.`;
