@@ -223,11 +223,20 @@ function easeOutQuint(p: number): number {
  *
  *   x(t) = 1 − e^(−ζω₀t) · [cos(ω_d·t) + (ζω₀/ω_d)·sin(ω_d·t)]
  *
+ * NOTA FÍSICA HONESTA (achada pela própria prova t52): num oscilador
+ * linear, normalizar o tempo pelo ASSENTAMENTO DO SISTEMA (4τ) anula o
+ * stiffness — a curva normalizada só depende de ζ. Para o stiffness
+ * significar algo, a janela [0,1] do easing é mapeada num tempo físico
+ * FIXO da casa (4τ do sistema default: k=5, ζ=0.55) — aí k e ζ moldam a
+ * curva de verdade (mais rígido = cresce e para mais cedo NA janela;
+ * menos amortecido = mais quique). O resíduo físico (sistema lento que não
+ * assenta dentro da janela) é devolvido ao alvo por BLEND terminal
+ * contínuo (smoothstep): o counter nunca erra o número final e a curva
+ * segue a física até o último momento.
+ *
  * Gramática (a régua do painel e da tool):
- *   stiffness 1..12  → ω₀=√k: maior = assenta mais rápido (mais rígido);
+ *   stiffness 1..12  → ω₀=√k: maior = mais abrupto dentro da janela;
  *   damping 0.05..0.95 → ζ: menor = mais overshoot/quique; ~0.95 quase crítico.
- * p=1 corresponde a 4 constantes de tempo (≈98% assentado) — o animador
- * escolhe a DURAÇÃO no clipe, a física faz a curva.
  */
 export function dampedSpring(
   p: number,
@@ -239,9 +248,15 @@ export function dampedSpring(
   const z = Math.min(0.95, Math.max(0.05, opts?.damping ?? 0.55)); // ζ
   const w0 = Math.sqrt(k);
   const wd = w0 * Math.sqrt(1 - z * z);
-  const t = q * (4 / (z * w0)); // p=1 ↔ 4τ
+  const T = 4 / (0.55 * Math.sqrt(5)); // janela física FIXA da casa (4τ do default)
+  const t = q * T;
   const env = Math.exp(-z * w0 * t);
-  return 1 - env * (Math.cos(wd * t) + ((z * w0) / wd) * Math.sin(wd * t));
+  const x = 1 - env * (Math.cos(wd * t) + ((z * w0) / wd) * Math.sin(wd * t));
+  // blend terminal: corrige o resíduo do sistema lento SEMPRE chegando a 1
+  const envEnd = Math.exp(-z * w0 * T);
+  const xEnd = 1 - envEnd * (Math.cos(wd * T) + ((z * w0) / wd) * Math.sin(wd * T));
+  const blend = q * q * (3 - 2 * q); // smoothstep: zero em 0, um em 1
+  return x + (1 - xEnd) * blend;
 }
 
 /** hash determinístico 0..1 — o "aleatório" reproduzível do glitch. */
