@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { AIProvider } from '@/lib/agent/types';
 import { checkForUpdate, UpdateInfo } from '@/lib/editor/updater';
 import { useUpdatePrompt } from '@/components/editor/UpdateDialog';
@@ -8,6 +8,7 @@ import { APP_VERSION } from '@/lib/editor/version';
 import { desktop } from '@/lib/editor/desktop';
 import { useTheme } from '@/lib/theme';
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import {
   ArrowLeft,
   Cpu,
@@ -48,21 +49,12 @@ export function HarnessTopNav({
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
   const [updateAvailable, setUpdateAvailable] = useState<UpdateInfo | null>(null);
   const [downloadPct, setDownloadPct] = useState<number | null>(null);
-  // [t43] menu de configurações (⚙): os clusters soltos da top bar (update
-  // pill, modelo, ponte, tema) moram AGORA num lugar só — a top bar fica
-  // [status · ⚙ · Exportar], clean profissional (a dor: "design bagunçado").
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement | null>(null);
+  // [t43→onda2/F3] menu de configurações (⚙): os clusters soltos da top bar
+  // moram num lugar só desde a t43 — a onda 2 trocou a MÁQUINA manual
+  // (estado próprio + listener de fora-clique) pela primitiva radix
+  // dropdown-menu: foco preso, Esc, teclado e highlight de graça. Visual
+  // byte-idêntico.
   const { theme, toggleTheme } = useTheme();
-
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onDown = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
-    };
-    window.addEventListener('mousedown', onDown);
-    return () => window.removeEventListener('mousedown', onDown);
-  }, [menuOpen]);
 
   const showPrompt = useUpdatePrompt((s) => s.show);
 
@@ -177,94 +169,90 @@ export function HarnessTopNav({
           </span>
         </div>
 
-        {/* ⚙ Config — modelos, ponte, tema, atualizações num menu só */}
-        <div className="relative" ref={menuRef}>
+        {/* ⚙ Config — modelos, ponte, tema, atualizações num menu só
+            (onda2/F3: primitiva radix dropdown-menu — a máquina manual morre) */}
+        <DropdownMenu>
           <Tooltip>
             <TooltipTrigger asChild>
-              <button
-                type="button"
-                onClick={() => setMenuOpen((o) => !o)}
-                className={`relative w-8 h-8 rounded-lg flex items-center justify-center transition-colors btn-tactile border ${
-                  menuOpen
-                    ? 'bg-[var(--s2)] border-[var(--acc-border)] text-[var(--t1)]'
-                    : 'bg-[var(--s0)] hover:bg-[var(--s2)] border-[var(--b1)] text-[var(--t2)] hover:text-[var(--t1)]'
-                }`}
-              >
-                <Settings className="w-4 h-4" />
-            {/* badge: atualização disponível/baixando nunca fica invisível */}
-                {(updateAvailable || downloadPct !== null) && (
-                  <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[var(--warn)] border border-[var(--s0)]" />
-                )}
-              </button>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  className="relative w-8 h-8 rounded-lg flex items-center justify-center transition-colors btn-tactile border bg-[var(--s0)] hover:bg-[var(--s2)] border-[var(--b1)] text-[var(--t2)] hover:text-[var(--t1)] data-[state=open]:bg-[var(--s2)] data-[state=open]:border-[var(--acc-border)] data-[state=open]:text-[var(--t1)]"
+                >
+                  <Settings className="w-4 h-4" />
+                  {/* badge: atualização disponível/baixando nunca fica invisível */}
+                  {(updateAvailable || downloadPct !== null) && (
+                    <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[var(--warn)] border border-[var(--s0)]" />
+                  )}
+                </button>
+              </DropdownMenuTrigger>
             </TooltipTrigger>
             <TooltipContent>Configurações — modelos, ponte, tema e atualizações</TooltipContent>
           </Tooltip>
 
-          {menuOpen && (
-            <div className="absolute right-0 top-full mt-1.5 w-64 rounded-xl bg-[var(--s0)] border border-[var(--b1)] shadow-[0_12px_40px_rgba(20,30,70,0.16)] overflow-hidden z-50 animate-in fade-in zoom-in-95 duration-150">
-              <div className="px-3 pt-2.5 pb-1.5 text-[10px] font-medium text-[var(--t3)] uppercase tracking-wide">Configurações</div>
+          <DropdownMenuContent
+            align="end"
+            sideOffset={6}
+            className="w-64 rounded-xl bg-[var(--s0)] border-[var(--b1)] shadow-[0_12px_40px_rgba(20,30,70,0.16)] overflow-hidden z-50 p-0 duration-150"
+          >
+            <div className="px-3 pt-2.5 pb-1.5 text-[10px] font-medium text-[var(--t3)] uppercase tracking-wide">Configurações</div>
 
-              <button
-                type="button"
-                onClick={() => { setMenuOpen(false); onOpenModelHub(); }}
-                className="w-full px-3 py-2.5 flex items-center gap-2.5 hover:bg-[var(--s2)] text-left transition-colors"
-              >
-                <Cpu className="w-4 h-4 text-[var(--t2)] shrink-0" />
-                <span className="min-w-0">
-                  <span className="block text-[13px] text-[var(--t1)] font-medium">Modelos & APIs</span>
-                  <span className="block text-[11px] text-[var(--t2)] truncate">
-                    {currentModel ? `${currentModel} · ${provider?.replace('_', ' ')}` : 'Configurar provedor'}
-                  </span>
+            <DropdownMenuItem
+              onClick={() => onOpenModelHub()}
+              className="w-full px-3 py-2.5 flex items-center gap-2.5 hover:bg-[var(--s2)] data-[highlighted]:bg-[var(--s2)] text-left transition-colors rounded-none cursor-default"
+            >
+              <Cpu className="w-4 h-4 text-[var(--t2)] shrink-0" />
+              <span className="min-w-0">
+                <span className="block text-[13px] text-[var(--t1)] font-medium">Modelos & APIs</span>
+                <span className="block text-[11px] text-[var(--t2)] truncate">
+                  {currentModel ? `${currentModel} · ${provider?.replace('_', ' ')}` : 'Configurar provedor'}
                 </span>
-              </button>
+              </span>
+            </DropdownMenuItem>
 
-              <button
-                type="button"
-                onClick={() => { setMenuOpen(false); onOpenPonte(); }}
-                className="w-full px-3 py-2.5 flex items-center gap-2.5 hover:bg-[var(--s2)] text-left transition-colors"
-              >
-                <Radio className="w-4 h-4 text-[var(--t2)] shrink-0" />
-                <span className="min-w-0">
-                  <span className="block text-[13px] text-[var(--t1)] font-medium">Modo Ponte</span>
-                  <span className="block text-[11px] text-[var(--t2)]">Conecte a IA que você já usa</span>
+            <DropdownMenuItem
+              onClick={() => onOpenPonte()}
+              className="w-full px-3 py-2.5 flex items-center gap-2.5 hover:bg-[var(--s2)] data-[highlighted]:bg-[var(--s2)] text-left transition-colors rounded-none cursor-default"
+            >
+              <Radio className="w-4 h-4 text-[var(--t2)] shrink-0" />
+              <span className="min-w-0">
+                <span className="block text-[13px] text-[var(--t1)] font-medium">Modo Ponte</span>
+                <span className="block text-[11px] text-[var(--t2)]">Conecte a IA que você já usa</span>
+              </span>
+            </DropdownMenuItem>
+
+            <DropdownMenuItem
+              onClick={toggleTheme}
+              className="w-full px-3 py-2.5 flex items-center gap-2.5 hover:bg-[var(--s2)] data-[highlighted]:bg-[var(--s2)] text-left transition-colors rounded-none cursor-default"
+            >
+              {theme === 'dark' ? <Sun className="w-4 h-4 text-[var(--t2)] shrink-0" /> : <Moon className="w-4 h-4 text-[var(--t2)] shrink-0" />}
+              <span className="min-w-0">
+                <span className="block text-[13px] text-[var(--t1)] font-medium">Aparência</span>
+                <span className="block text-[11px] text-[var(--t2)]">Tema {theme === 'dark' ? 'escuro — mudar para claro' : 'claro — mudar para escuro'}</span>
+              </span>
+            </DropdownMenuItem>
+
+            <div className="border-t border-[var(--b1)] my-1" />
+
+            <DropdownMenuItem
+              onClick={handleManualCheck}
+              disabled={isCheckingUpdate}
+              className="w-full px-3 py-2.5 flex items-center gap-2.5 hover:bg-[var(--s2)] data-[highlighted]:bg-[var(--s2)] text-left transition-colors rounded-none cursor-default"
+            >
+              <RefreshCw className={`w-4 h-4 shrink-0 ${isCheckingUpdate ? 'animate-spin text-[var(--gc-blue)]' : 'text-[var(--t2)]'}`} />
+              <span className="min-w-0">
+                <span className="block text-[13px] text-[var(--t1)] font-medium">Atualizações</span>
+                <span className="block text-[11px] text-[var(--t2)]">
+                  {downloadPct !== null
+                    ? `Baixando… ${downloadPct}%`
+                    : updateAvailable
+                    ? `v${updateAvailable.version} disponível`
+                    : `Você está na v${APP_VERSION}`}
                 </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={toggleTheme}
-                className="w-full px-3 py-2.5 flex items-center gap-2.5 hover:bg-[var(--s2)] text-left transition-colors"
-              >
-                {theme === 'dark' ? <Sun className="w-4 h-4 text-[var(--t2)] shrink-0" /> : <Moon className="w-4 h-4 text-[var(--t2)] shrink-0" />}
-                <span className="min-w-0">
-                  <span className="block text-[13px] text-[var(--t1)] font-medium">Aparência</span>
-                  <span className="block text-[11px] text-[var(--t2)]">Tema {theme === 'dark' ? 'escuro — mudar para claro' : 'claro — mudar para escuro'}</span>
-                </span>
-              </button>
-
-              <div className="border-t border-[var(--b1)] my-1" />
-
-              <button
-                type="button"
-                onClick={handleManualCheck}
-                disabled={isCheckingUpdate}
-                className="w-full px-3 py-2.5 flex items-center gap-2.5 hover:bg-[var(--s2)] text-left transition-colors disabled:opacity-60"
-              >
-                <RefreshCw className={`w-4 h-4 shrink-0 ${isCheckingUpdate ? 'animate-spin text-[var(--gc-blue)]' : 'text-[var(--t2)]'}`} />
-                <span className="min-w-0">
-                  <span className="block text-[13px] text-[var(--t1)] font-medium">Atualizações</span>
-                  <span className="block text-[11px] text-[var(--t2)]">
-                    {downloadPct !== null
-                      ? `Baixando… ${downloadPct}%`
-                      : updateAvailable
-                      ? `v${updateAvailable.version} disponível`
-                      : `Você está na v${APP_VERSION}`}
-                  </span>
-                </span>
-              </button>
-            </div>
-          )}
-        </div>
+              </span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
 
         {/* Export CTA Button */}
         <button
