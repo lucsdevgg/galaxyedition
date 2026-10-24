@@ -18,6 +18,7 @@ import {
 // [t35/MC2] a Ponte como provider do Diretor: o card de pareamento lê o MESMO
 // ponteStore da t30 (máquina única, UI que aponta — P16: não duplica, aponta).
 import { ponteStore, isValidRelayUrl } from '@/lib/agent/ponte/ponteStore';
+import { newPairingTokens, registerPairingAtRelay } from '@/lib/agent/ponte/relayPairing';
 import { PONTE_CONNECTED_WINDOW_MS } from '@/lib/agent/ponte/protocol';
 import { buildFullPairingBlock, PONTE_CREDIT_LINE } from '@/lib/agent/ponte/skill';
 // [t47/C2] máquina única do copy — o MESMO copyPairingBlock do PontePanelModal:
@@ -390,6 +391,9 @@ function PonteProviderCard() {
   const [copyNote, setCopyNote] = useState<CopyNote | null>(null);
   const [confirmUnpair, setConfirmUnpair] = useState(false); // 2 cliques, sem timer
   const [panelOpen, setPanelOpen] = useState(false);
+  /** [t47] registro do pareamento no relay — 'reg' enquanto registra. */
+  const [pairing, setPairing] = useState<'idle' | 'reg'>('idle');
+  const [pairError, setPairError] = useState<string | null>(null);
   const blockRef = useRef<HTMLTextAreaElement>(null);
 
   const pairingActive = ponteStore.pairingActive();
@@ -398,14 +402,29 @@ function PonteProviderCard() {
   const connected =
     link !== null && link.lastSeenMs !== null && Date.now() - link.lastSeenMs < PONTE_CONNECTED_WINDOW_MS;
 
-  const handleConnect = () => {
+  const handleConnect = async () => {
     if (isValidRelayUrl(relayInput) !== true) {
       setRelayError('URL do relay precisa ser https (a do relay da casa ou a do seu self-host)');
       return;
     }
     setRelayError(null);
-    // P1: o novo pareamento REVOGA o anterior na hora — o aviso veio antes.
-    ponteStore.generatePairing(relayInput);
+    setPairError(null);
+    // [t47] Este card da v1.5.2 gerava o pareamento SEM registrá-lo no
+    // relay (o POST /pair do t40 só existia no painel completo) — o poller
+    // nascia com tokens que o relay nunca viu: 401 pré-contato, 'revogado'
+    // terminal, canal morto. Agora a MESMA cerimônia do painel: os tokens
+    // nascem (nada ativa) → o relay os REGISTRA → SÓ com 200 o pareamento
+    // ativa no store (o poller encontra o canal pronto). Falhou? O
+    // pareamento VELHO segue vivo — desemparelhar é gesto do usuário.
+    setPairing('reg');
+    const { agentToken, operatorToken } = newPairingTokens();
+    const reg = await registerPairingAtRelay(relayInput, agentToken, operatorToken);
+    if (reg.ok === true) {
+      ponteStore.activatePairingTokens(relayInput, agentToken, operatorToken);
+    } else {
+      setPairError(reg.error);
+    }
+    setPairing('idle');
   };
 
   const handleCopy = async () => {
@@ -478,11 +497,17 @@ function PonteProviderCard() {
           <button
             type="button"
             onClick={handleConnect}
-            className="px-4 py-2 rounded-lg bg-[var(--gc-blue)] hover:bg-[var(--gc-blue-hover)] text-white text-xs font-medium transition-colors flex items-center gap-2"
+            disabled={pairing === 'reg'}
+            className="px-4 py-2 rounded-lg bg-[var(--gc-blue)] hover:bg-[var(--gc-blue-hover)] disabled:opacity-60 text-white text-xs font-medium transition-colors flex items-center gap-2"
           >
             <Radio className="w-3.5 h-3.5" />
-            <span>Conectar e gerar o bloco</span>
+            <span>{pairing === 'reg' ? 'Registrando no relay…' : 'Conectar e gerar o bloco'}</span>
           </button>
+          {pairError !== null && (
+            <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-xs text-[var(--err)] leading-relaxed">
+              {pairError}
+            </div>
+          )}
           <p className="text-[11px] text-[var(--t3)] leading-relaxed">
             Gera o bloco com a skill completa embutida (nada de digitar token). Gerar de novo revoga o pareamento
             anterior na hora — um token ativo por vez.

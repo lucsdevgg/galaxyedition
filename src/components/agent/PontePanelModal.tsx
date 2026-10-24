@@ -23,6 +23,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ponteStore, isValidRelayUrl, type PonteState } from '@/lib/agent/ponte/ponteStore';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { newPairingTokens, registerPairingAtRelay } from '@/lib/agent/ponte/relayPairing';
 import {
   PONTE_CONNECTED_WINDOW_MS,
   PONTE_MODE_LABEL,
@@ -84,46 +85,27 @@ export function PontePanelModal({ isOpen, onClose }: PontePanelModalProps) {
     }
     setRelayError(null);
     setPairError(null);
-    // [t40] O relay precisa CONHECER os tokens antes de qualquer poll: o
-    // pareamento nasce no app (2 tokens, §7) e é REGISTRADO no canal do
-    // relay via POST /api/ponte/pair (relay do fork lucasgabrieldevgg/
-    // ponte-local). Sem registro, o primeiro poll do app levaria 401.
+    // [t47] A ORDEM É A CURA DO RACE do 1º poll (achado de campo 23/10): o
+    // /pair do relay leva ~2,3 s pousando no Firebase — a v1.5.2 ativava o
+    // pareamento no store ANTES de registrar, o poller nascido no clique
+    // pollava um canal inexistente, tomava 401 pré-contato e a relayClient
+    // declarava 'revogado' TERMINAL: o canal nascia órfão e a luz nunca
+    // acendia (8 pareamentos, 0 polls, 0 resultados). Agora: os tokens
+    // nascem (nada ativa) → o relay os REGISTRA → SÓ com 200 o pareamento
+    // ativa no store (o poller encontra o canal pronto). Falhou o registro?
+    // O pareamento VELHO segue vivo — desemparelhar é gesto do usuário no
+    // botão, não efeito colateral de um relay fora do ar.
     setPairing('reg');
-    const { operatorToken, agentToken } = ponteStore.generatePairing(relayInput);
-    try {
-      const res = await fetch(`${relayInput.replace(/\/$/, '')}/api/ponte/pair`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ agentToken, operatorToken }),
-        // [t44] relay em blackhole não pendura a porta: sem isto o botão fica
-        // em 'reg' por 1-2min esperando um TCP que nunca volta (achado do A3
-        // na revisão t40). 10s basta para um relay vivo responder /pair.
-        signal: AbortSignal.timeout(10_000),
-      });
-      if (res.status === 200) {
-        const b = (await res.json().catch(() => null)) as { ok?: boolean } | null;
-        if (b?.ok === true) return; // canal registrado — luz e bloco vivem agora
-      }
-      // falha honesta: pareamento NÃO funciona sem registro — desemparelha e ensina
-      ponteStore.unpair();
-      setPairError(
-        res.status === 404
-          ? 'Este relay não suporta pareamento do app (falta /api/ponte/pair). Use um relay do fork: github.com/lucasgabrieldevgg/ponte-local (deploy em 1 clique).'
-          : `O relay respondeu ${res.status} ao registrar o pareamento — confira a URL. Relays do modelo original não aceitam tokens gerados pelo app; use um relay do fork (github.com/lucasgabrieldevgg/ponte-local).`,
-      );
-    } catch (err) {
-      ponteStore.unpair();
-      // [t44] TimeoutError = o relay recebeu mas não respondeu em 10s;
-      // o resto continua sendo rede/URL (DNS, TLS, conexão recusada).
-      const timedOut = err instanceof DOMException && err.name === 'TimeoutError';
-      setPairError(
-        timedOut
-          ? 'O relay não respondeu em 10s — parece fora do ar ou inalcançável. Confira o endereço antes de parear.'
-          : 'Não consegui falar com o relay (rede/URL). Confira o endereço — ele precisa estar no ar antes de parear.',
-      );
-    } finally {
-      setPairing('idle');
+    const { agentToken, operatorToken } = newPairingTokens();
+    const reg = await registerPairingAtRelay(relayInput, agentToken, operatorToken);
+    if (reg.ok === true) {
+      ponteStore.activatePairingTokens(relayInput, agentToken, operatorToken);
+    } else {
+      // falha honesta com as mensagens do t44 (relay errado/fora do ar) —
+      // o pareamento anterior NÃO morre por causa disso
+      setPairError(reg.error);
     }
+    setPairing('idle');
   };
 
   const handleCopy = async () => {

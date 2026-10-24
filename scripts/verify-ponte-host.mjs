@@ -291,9 +291,15 @@ async function main() {
 
   /* ---------------- H — 401 terminal (P11) ------------------------------- */
 
-  hr('H — 401: pareamento morto é TERMINAL');
+  hr('H — 401 PÓS-contato: pareamento morto é TERMINAL');
 
-  const fx401 = makeFetch([RESP(401, { ok: false, error: 'Não autorizado' })]);
+  // [t47] o 401 que mata na hora é o que vem DEPOIS de um contato real —
+  // o script dá um poll vivo primeiro (o cenário P11: usuário
+  // desemparelhou um pareamento que FUNCIONAVA).
+  const fx401 = makeFetch([
+    RESP(200, { ok: true, commands: [], nextCursor: 1, pollMs: 1500 }),
+    RESP(401, { ok: false, error: 'Não autorizado' }),
+  ]);
   const gate401 = makeSleepGate();
   const host401 = H.createPontePollHost({
     relayUrl: RELAY,
@@ -303,15 +309,59 @@ async function main() {
     sleep: gate401.impl,
   });
   host401.start();
+  await waitFor(() => gate401.pending() > 0, 'sono do 1º step (contato)');
+  gate401.release(); // o 401 chega no step seguinte
   await host401.done;
   const s401 = host401.snapshot();
-  assert(s401.halted === true && s401.running === false, 'H16 401 no poll: halted=true, running=false (desemparelhar mata na hora — P11)');
-  assert(gate401.pending() === 0, 'H17 não dormiu: saiu no próprio step');
+  assert(s401.halted === true && s401.running === false, 'H16 401 pós-contato: halted=true, running=false (desemparelhar mata na hora — P11)');
+  assert(gate401.pending() === 0, 'H17 sem coreografia extra: um sono (o do contato), o 401 saiu no próprio step');
   const fetchesBefore = fx401.calls.length;
   await tick();
   assert(fx401.calls.length === fetchesBefore, 'H18 pós-halt: rede CONGELADA (token morto não polla)');
   const retry = host401.start();
   assert(retry.started === false && retry.reason === 'halted', 'H19 start() após halted: recusa honesta com motivo (token novo = host novo)');
+
+  /* ------------- H2 — 401 PRÉ-contato: janela do race (t47) --------------- */
+
+  hr('H2 — 401 pré-contato: a janela respira, depois mata (t47 — race do 1º poll)');
+
+  // host NOVO tomando 401 no 1º poll (o /pair ainda pousando no banco do
+  // relay): dentro da janela o host segue VIVO re-tentando; esgotada a
+  // janela sem contato, halt honesto.
+  let fakeNowH2 = 500;
+  const fxH2 = makeFetch([RESP(401, { ok: false, error: 'Não autorizado' })]);
+  const gateH2 = makeSleepGate();
+  const hostH2 = H.createPontePollHost({
+    relayUrl: RELAY,
+    agentToken: TOKEN,
+    fetchImpl: fxH2.impl,
+    executeCommand: async () => ({ id: 0, ok: true }),
+    sleep: gateH2.impl,
+    now: () => fakeNowH2,
+  });
+  hostH2.start();
+  await waitFor(() => gateH2.pending() > 0, 'sono do step 1 (401 dentro da janela)');
+  gateH2.release(); // step 2 (401 dentro da janela)
+  await waitFor(() => gateH2.pending() > 0, 'sono do step 2');
+  const sH2a = hostH2.snapshot();
+  assert(
+    sH2a.halted === false && sH2a.running === true,
+    'H2.1 401 pré-contato dentro da janela: host VIVO re-tentando (o race do 1º poll não mata mais na hora)',
+  );
+  assert(fxH2.calls.length >= 2, 'H2.2 re-tentou o poll (rede não congelada durante a janela)');
+  gateH2.release(); // step 3 (ainda dentro)
+  await waitFor(() => gateH2.pending() > 0, 'sono do step 3');
+  fakeNowH2 += 61_000; // janela esgotada SEM contato nenhum
+  gateH2.release(); // step 4: o 401 agora é terminal
+  await hostH2.done;
+  const sH2b = hostH2.snapshot();
+  assert(
+    sH2b.halted === true && sH2b.running === false,
+    'H2.3 janela esgotada sem contato: halted terminal (canal que nunca nasceu é pareamento morto)',
+  );
+  const callsH2 = fxH2.calls.length;
+  await tick();
+  assert(fxH2.calls.length === callsH2, 'H2.4 pós-halt: rede CONGELADA');
 
   /* ---------------- H — start idempotente -------------------------------- */
 

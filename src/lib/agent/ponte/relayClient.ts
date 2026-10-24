@@ -51,6 +51,18 @@ export const PONTE_BACKOFF_MS = 5_000;
 export const PONTE_EMPTY_POLLS_BEFORE_SLOW = 20;
 /** Fila de resultados não-confirmados (bounded — o lease do relay limita a dor). */
 export const PONTE_MAX_UNCONFIRMED = 100;
+/**
+ * [t47 — race do 1º poll, achado de campo 23/10] Janela de tolerância ao 401
+ * ANTES do primeiro contato: o POST /pair do pareamento leva ~2,3 s pousando
+ * no Firebase do relay (sweep + escritas) — um poller que nasce no clique
+ * polla um canal que ainda não existe e toma 401. Isso NÃO é revogação (o
+ * usuário não desemparelhou nada): é registro em trânsito. Dentro desta
+ * janela o 401 pré-contato vira retry honesto (desconectado + backoff 5 s);
+ * esgotada a janela sem contato, revoga de verdade (canal que nunca nasceu
+ * é pareamento morto). 401 DEPOIS de um contato bem-sucedido continua
+ * terminal NA HORA (P11 intocado — desemparelhar mata mesmo).
+ */
+export const PONTE_UNAUTH_GRACE_MS = 60_000;
 
 /* ------------------------------------------------------------------ */
 /* Estado (imutável)                                                   */
@@ -144,6 +156,8 @@ export function createPontePoller(config: PontePollerConfig): {
     },
     unconfirmed: [],
   };
+  /** [t47] 1º instante do 401 pré-contato (janela PONTE_UNAUTH_GRACE_MS). */
+  let unauthSinceMs: number | null = null;
 
   function snapshot(): PontePollerSnapshot {
     return { ...self.state, unconfirmedResults: self.unconfirmed.length };
@@ -235,6 +249,20 @@ export function createPontePoller(config: PontePollerConfig): {
         headers: { 'x-ponte-token': config.agentToken },
       });
       if (res.status === 401) {
+        // [t47] 401 PRÉ-contato: o /pair pode estar pousando no banco do
+        // relay (race do 1º poll) — tolerância com janela em vez de morte
+        // instantânea. 401 PÓS-contato é revogação real: terminal na hora.
+        if (self.state.lastSeenMs === null) {
+          if (unauthSinceMs === null) unauthSinceMs = now();
+          if (now() - unauthSinceMs < PONTE_UNAUTH_GRACE_MS) {
+            self.state.status = 'desconectado';
+            self.state.lastError = redactToken(
+              'relay ainda não registrou o pareamento (401) — re-tentando em 5s; se persistir, gere um novo bloco',
+              config.agentToken,
+            );
+            return { commands: [], waitMs: PONTE_BACKOFF_MS, halted: false, snapshot: snapshot() };
+          }
+        }
         self.state.status = 'revogado';
         self.state.lastError = 'token recusado pelo relay (401) — desemparelhar mata na hora';
         return { commands: [], waitMs: PONTE_BACKOFF_MS, halted: true, snapshot: snapshot() };
@@ -258,6 +286,7 @@ export function createPontePoller(config: PontePollerConfig): {
       self.state.status = 'conectado';
       self.state.lastSeenMs = now();
       self.state.lastError = null;
+      unauthSinceMs = null; // [t47] contato real zera a janela do 401 pré-contato
 
       // fresh: backlog antigo PULADO, nunca executado (P13)
       if (body.fresh === true) {
