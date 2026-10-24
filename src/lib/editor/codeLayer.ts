@@ -27,6 +27,18 @@
  * vida em tela e SAÍDA — letterbox, kinetic word-by-word, punch com
  * speed-lines, badge carimbado, partículas, lower-third de broadcast,
  * contador com anel de progresso. Todos canvas puro e determinísticos.
+ *
+ * [t52] MOTION CINEMA EXPANDIDA (pedido de campo: "nível editor da Marvel"):
+ * runtime de física spring/damped PARAMÉTRICO (dampedSpring — a solução
+ * fechada do oscilador amortecido, gramática stiffness/damping) + 6 templates
+ * novos: impact_frame (golpes ritmados + hold-frames), chromatic_glitch
+ * (aberração RGB radial + scanlines + blocos), comic_wipe (painéis ink +
+ * halftone + wipe diagonal), kinetic_mask (máscara por palavra + skew),
+ * counter_rich (easing escolhível + prefix/suffix/decimais), logo_stinger
+ * (bumper: monograma + máscara + luz + tracking). Parâmetros no
+ * CodeLayerSpec (intensity/easing/direction/impactCount/prefix/suffix/
+ * decimals/stiffness/damping) — TODOS opcionais, defaults preservam os 10
+ * antigos byte a byte. Catálogo: 16 templates.
  */
 
 export type MotionTemplate =
@@ -40,6 +52,12 @@ export type MotionTemplate =
   | "particle_burst"
   | "lower_third"
   | "counter_badge"
+  | "impact_frame"
+  | "chromatic_glitch"
+  | "comic_wipe"
+  | "kinetic_mask"
+  | "counter_rich"
+  | "logo_stinger"
   | "fallback";
 
 export interface CodeLayerSpec {
@@ -47,7 +65,7 @@ export interface CodeLayerSpec {
   headline: string;
   /** linha secundária (lower_third/badge/counter usam como subtítulo/label) */
   subline?: string;
-  /** número-alvo do counter_badge (0→N com anel de progresso) */
+  /** número-alvo do counter_badge/counter_rich (0→N com anel de progresso) */
   countTo?: number;
   /** fundo do card ("" = transparente — deixa o vídeo aparecer) */
   background?: string;
@@ -55,6 +73,24 @@ export interface CodeLayerSpec {
   accentA?: string;
   /** cor de destaque secundária */
   accentB?: string;
+  /** [t52] intensidade global dos efeitos (0.25 suave · 1 padrão · 2 agressivo) */
+  intensity?: number;
+  /** [t52] curva da entrada/contagem — expo | back | spring | elastic | cubic */
+  easing?: "expo" | "back" | "spring" | "elastic" | "cubic";
+  /** [t52] eixo do wipe/máscara/slide */
+  direction?: "left" | "right" | "up" | "down";
+  /** [t52] nº de golpes do impact_frame (1..5, default 3) */
+  impactCount?: number;
+  /** [t52] prefixo do counter_rich (ex.: "+", "R$" — máx 8 chars) */
+  prefix?: string;
+  /** [t52] sufixo do counter_rich (ex.: "%", "x" — máx 8 chars) */
+  suffix?: string;
+  /** [t52] casas decimais do counter_rich (0..2) */
+  decimals?: number;
+  /** [t52] física spring: rigidez 1..12 (maior = mais abrupto) */
+  stiffness?: number;
+  /** [t52] física spring: amortecimento 0.05..0.95 (menor = quica mais) */
+  damping?: number;
 }
 
 export const MOTION_TEMPLATES: MotionTemplate[] = [
@@ -68,6 +104,12 @@ export const MOTION_TEMPLATES: MotionTemplate[] = [
   "particle_burst",
   "lower_third",
   "counter_badge",
+  "impact_frame",
+  "chromatic_glitch",
+  "comic_wipe",
+  "kinetic_mask",
+  "counter_rich",
+  "logo_stinger",
 ];
 
 /** Defaults de acento compartilhados (UI de propriedades + parse) — hex vive
@@ -89,6 +131,18 @@ export const MOTION_TEMPLATE_DESCRIPTION: Record<MotionTemplate, string> = {
   glitch_pop: "pop elástico com split RGB e jitter digital",
   spring_scale: "escala com mola + barra de acento que cresce",
   neon_pulse: "glow neon bicolor pulsando na batida",
+  impact_frame:
+    "golpes ritmados de impacto (shake + flash + zoom-punch) com hold-frames estilo anime — impactCount configura quantos golpes",
+  chromatic_glitch:
+    "aberração cromática RGB radial + scanlines + blocos de glitch em surtos determinísticos",
+  comic_wipe:
+    "painéis de quadrinho que entram em wipe diagonal com borda de tinta e halftone — direction escolhe o eixo",
+  kinetic_mask:
+    "tipografia cinética com máscara por palavra: cada palavra revelada por cortina que abre, com skew de energia",
+  counter_rich:
+    "contador rico: easing escolhível (expo/back/spring/elastic/cubic), prefixo, sufixo, decimais, anel + barra",
+  logo_stinger:
+    "bumper de abertura: monograma revelado por máscara, luz que varre, tracking fechando e partículas de assinatura",
   fallback: "título com fade + escala suave (honesto, sempre desenha)",
 };
 
@@ -98,6 +152,8 @@ export function templateBackground(t: MotionTemplate): string {
   if (t === "neon_pulse") return "#0a0a0a";
   if (t === "cinematic_title") return "#08080c";
   if (t === "particle_burst") return "#0a0a12";
+  if (t === "chromatic_glitch") return "#0a0a0a";
+  if (t === "logo_stinger") return "#08080c";
   return ""; // overlay sobre o vídeo
 }
 
@@ -203,15 +259,86 @@ function normTemplate(v: unknown): MotionTemplate | null {
   return (MOTION_TEMPLATES as string[]).includes(s) ? (s as MotionTemplate) : null;
 }
 
+/** [t52] Easings escolhíveis — a gramática do spec.easing (counter_rich e
+ * entradas dos novos). "spring" delega na FÍSICA paramétrica (stiffness/damping
+ * do spec fazem diferença REAL na curva — a prova do verify-t52 fecha isso). */
+const EASING_KEYS = ["expo", "back", "spring", "elastic", "cubic"] as const;
+export type MotionEasing = (typeof EASING_KEYS)[number];
+
+function normEasing(v: unknown): MotionEasing | null {
+  const s = String(v ?? "").trim().toLowerCase();
+  return (EASING_KEYS as readonly string[]).includes(s) ? (s as MotionEasing) : null;
+}
+
+const DIRECTION_KEYS = ["left", "right", "up", "down"] as const;
+export type MotionDirection = (typeof DIRECTION_KEYS)[number];
+
+function normDirection(v: unknown): MotionDirection | null {
+  const s = String(v ?? "").trim().toLowerCase();
+  return (DIRECTION_KEYS as readonly string[]).includes(s) ? (s as MotionDirection) : null;
+}
+
+function clampNum(v: unknown, min: number, max: number): number | undefined {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return undefined;
+  return Math.min(max, Math.max(min, n));
+}
+
+/** resolve a FUNÇÃO de easing do spec (spring usa a física paramétrica). */
+function easingFn(spec: CodeLayerSpec): (p: number) => number {
+  switch (spec.easing) {
+    case "back":
+      return easeOutBack;
+    case "elastic":
+      return easeOutElastic;
+    case "cubic":
+      return easeOutCubic;
+    case "spring":
+      return (p: number) => dampedSpring(p, { stiffness: spec.stiffness, damping: spec.damping });
+    case "expo":
+    default:
+      return easeOutExpo;
+  }
+}
+
+/** [t52] formata o valor do counter_rich: decimais + agrupamento de milhar
+ * (pt-BR: ponto) — determinístico, só dígitos e separadores ASCII. */
+function formatCounterValue(value: number, decimals: number): string {
+  const fixed = value.toFixed(decimals);
+  const [intPart, decPart] = fixed.split(".");
+  const grouped = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return decPart ? `${grouped},${decPart}` : grouped;
+}
+
 /**
  * Deriva o spec de desenho. Prioridade:
- *   1. hints explícitos (params da tool: headline / animation_style / background)
+ *   1. hints explícitos (params da tool: headline / animation_style / background
+ *      / intensity / easing / direction / impact_count / prefix / suffix /
+ *      decimals / stiffness / damping)
  *   2. extração do tsx_code (o gerador da casa emite literais
  *      headline="..." e animation_style="..." no componente)
  *   3. fallback honesto (texto com fade+scale)
  */
 export function parseCodeLayerSpec(
-  hints: { headline?: unknown; animation_style?: unknown; background?: unknown; subline?: unknown; countTo?: unknown } | undefined,
+  hints:
+    | {
+        headline?: unknown;
+        animation_style?: unknown;
+        background?: unknown;
+        subline?: unknown;
+        countTo?: unknown;
+        intensity?: unknown;
+        easing?: unknown;
+        direction?: unknown;
+        impactCount?: unknown;
+        impact_count?: unknown;
+        prefix?: unknown;
+        suffix?: unknown;
+        decimals?: unknown;
+        stiffness?: unknown;
+        damping?: unknown;
+      }
+    | undefined,
   tsxCode?: string
 ): CodeLayerSpec {
   const code = String(tsxCode ?? "");
@@ -251,6 +378,53 @@ export function parseCodeLayerSpec(
     if (m) headline = m[1].trim();
   }
 
+  /* [t52] params de física/efeito: hints vencem; senão extrai do TSX. */
+  let intensity = clampNum(hints?.intensity, 0.25, 2);
+  let easing = normEasing(hints?.easing);
+  let direction = normDirection(hints?.direction);
+  let impactCount = clampNum(hints?.impactCount ?? hints?.impact_count, 1, 5);
+  let prefix = hints?.prefix != null ? String(hints.prefix).slice(0, 8) : undefined;
+  let suffix = hints?.suffix != null ? String(hints.suffix).slice(0, 8) : undefined;
+  let decimals = clampNum(hints?.decimals, 0, 2);
+  let stiffness = clampNum(hints?.stiffness, 1, 12);
+  let damping = clampNum(hints?.damping, 0.05, 0.95);
+  if (intensity === undefined) {
+    const m = code.match(/intensity\s*[=:]\s*([0-9.]+)/);
+    if (m) intensity = clampNum(m[1], 0.25, 2);
+  }
+  if (!easing) {
+    const m = code.match(/easing\s*[=:]\s*["'`](\w+)["'`]/);
+    if (m) easing = normEasing(m[1]);
+  }
+  if (!direction) {
+    const m = code.match(/direction\s*[=:]\s*["'`](\w+)["'`]/);
+    if (m) direction = normDirection(m[1]);
+  }
+  if (impactCount === undefined) {
+    const m = code.match(/impact(?:Count|_count)?\s*[=:]\s*([0-9]+)/);
+    if (m) impactCount = clampNum(m[1], 1, 5);
+  }
+  if (prefix === undefined) {
+    const m = code.match(/prefix\s*[=:]\s*["'`]([^"'`\n]{0,8})["'`]/);
+    if (m) prefix = m[1];
+  }
+  if (suffix === undefined) {
+    const m = code.match(/suffix\s*[=:]\s*["'`]([^"'`\n]{0,8})["'`]/);
+    if (m) suffix = m[1];
+  }
+  if (decimals === undefined) {
+    const m = code.match(/decimals\s*[=:]\s*([0-2])/);
+    if (m) decimals = Number(m[1]);
+  }
+  if (stiffness === undefined) {
+    const m = code.match(/stiffness\s*[=:]\s*([0-9.]+)/);
+    if (m) stiffness = clampNum(m[1], 1, 12);
+  }
+  if (damping === undefined) {
+    const m = code.match(/damping\s*[=:]\s*([0-9.]+)/);
+    if (m) damping = clampNum(m[1], 0.05, 0.95);
+  }
+
   const bg = String(hints?.background ?? "").trim() || templateBackground(template ?? "fallback");
 
   const spec: CodeLayerSpec = {
@@ -262,6 +436,17 @@ export function parseCodeLayerSpec(
   };
   if (subline) spec.subline = subline.slice(0, 80);
   if (Number.isFinite(countTo)) spec.countTo = Math.max(0, Math.round(countTo));
+  /* [t52] só grava o que existe (honestidade do spec — mesmo princípio da
+   * errata do typewriter: nada de promessa sem desenhista atrás). */
+  if (intensity !== undefined) spec.intensity = intensity;
+  if (easing) spec.easing = easing;
+  if (direction) spec.direction = direction;
+  if (impactCount !== undefined) spec.impactCount = Math.round(impactCount);
+  if (prefix) spec.prefix = prefix;
+  if (suffix) spec.suffix = suffix;
+  if (decimals !== undefined) spec.decimals = Math.round(decimals);
+  if (stiffness !== undefined) spec.stiffness = stiffness;
+  if (damping !== undefined) spec.damping = damping;
   return spec;
 }
 
@@ -763,6 +948,414 @@ export function drawCodeLayer(
       ctx.fillStyle = "rgba(255,255,255,0.8)";
       ctx.fillText(spec.subline.toUpperCase(), W / 2, labelY + baseSize * 0.85);
     }
+  } else if (spec.template === "impact_frame") {
+    /* ---- [t52] impact frames: golpes ritmados + hold-frames (anime) ---- */
+    const inten = Math.min(2, Math.max(0.25, spec.intensity ?? 1));
+    const hits = Math.max(1, Math.min(5, spec.impactCount ?? 3));
+    const period = 0.62; // um golpe a cada 620ms
+    const effHit = Math.min(Math.floor(t / period), hits - 1); // congela no último
+    const tInHit = t - effHit * period;
+    const punch = easeOutExpo(clamp01(tInHit / 0.3));
+    const zoom = 1 + (1 - punch) * 0.35 * inten;
+    const shakeAmp = (1 - punch) * W * 0.014 * inten;
+    const shx = (hash01(frameIdx * 3.7) - 0.5) * 2 * shakeAmp;
+    const shy = (hash01(frameIdx * 5.1 + 2) - 0.5) * 2 * shakeAmp;
+    ctx.globalAlpha = alpha;
+    ctx.translate(W / 2 + shx, cy + shy);
+    ctx.scale(zoom, zoom);
+    ctx.translate(-W / 2, -cy);
+
+    // speed-lines renascem a cada golpe (seed muda com o golpe)
+    const rayA = (1 - punch) * 0.55 * inten;
+    if (rayA > 0.02) {
+      ctx.save();
+      ctx.globalAlpha = rayA;
+      ctx.strokeStyle = spec.accentA ?? "#00e5ff";
+      const rays = 22;
+      for (let r = 0; r < rays; r++) {
+        const ang = (r / rays) * Math.PI * 2 + hash01(r + effHit * 13) * 0.22;
+        const r0 = Math.min(W, H) * (0.24 + 0.1 * hash01(r + 9));
+        const r1 = r0 + Math.min(W, H) * (0.16 + 0.12 * hash01(r + 4));
+        ctx.lineWidth = 1.5 + hash01(r + 1) * 2.5;
+        ctx.beginPath();
+        ctx.moveTo(W / 2 + Math.cos(ang) * r0, cy + Math.sin(ang) * r0);
+        ctx.lineTo(W / 2 + Math.cos(ang) * r1, cy + Math.sin(ang) * r1);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // título com contorno de poster de impacto
+    lines.forEach((ln, i) =>
+      drawOutlinedText(ctx, ln, W / 2, startY + i * lineH, {
+        stroke: "#000000",
+        strokeW: baseSize * 0.22,
+        fill: "#ffffff",
+      })
+    );
+
+    // hold-frames: linhas de velocidade horizontais (manga) enquanto segura
+    const holdT = clamp01((t - (hits - 1) * period - 0.3) / 0.35);
+    if (holdT > 0) {
+      ctx.globalAlpha = 0.5 * alpha * holdT;
+      ctx.fillStyle = "#ffffff";
+      for (let i = 0; i < 14; i++) {
+        const top = hash01(i * 1.7 + 5) < 0.5;
+        const ly = top ? H * (0.06 + hash01(i) * 0.1) : H * (0.84 + hash01(i + 3) * 0.1);
+        const lw = W * (0.1 + hash01(i * 2.3) * 0.28) * holdT;
+        ctx.fillRect(hash01(i * 9.1) < 0.5 ? W * 0.04 : W * 0.96 - lw, ly, lw, Math.max(2, H * 0.003));
+      }
+      ctx.globalAlpha = alpha;
+    }
+
+    // flash branco no instante de cada golpe
+    const flash = clamp01(1 - tInHit / 0.12);
+    if (flash > 0.02 && t < hits * period) {
+      ctx.globalAlpha = flash * 0.5 * inten;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, W, H);
+      ctx.globalAlpha = alpha;
+    }
+  } else if (spec.template === "chromatic_glitch") {
+    /* ---- [t52] aberração cromática RGB + scanlines + blocos ---- */
+    const inten = Math.min(2, Math.max(0.25, spec.intensity ?? 1));
+    const burstPhase = t % 0.9;
+    const surge = burstPhase < 0.13 ? 1 - burstPhase / 0.13 : 0; // surtos de 4 frames
+    const ab = W * (0.003 + 0.01 * inten) * (0.35 + surge * 1.6);
+    const jitter = surge * W * 0.02 * inten;
+    const jx = (hash01(frameIdx) - 0.5) * 2 * jitter;
+    const scale = 1 + surge * 0.04 * inten;
+    ctx.globalAlpha = alpha;
+    ctx.translate(W / 2 + jx, cy);
+    ctx.scale(scale, scale);
+    ctx.translate(-W / 2, -cy);
+
+    const drawChannel = (fill: string, sc: number, dx: number) => {
+      ctx.save();
+      ctx.translate(W / 2 + dx, cy);
+      ctx.scale(sc, sc);
+      ctx.translate(-W / 2, -cy);
+      ctx.fillStyle = fill;
+      lines.forEach((ln, i) => ctx.fillText(ln, W / 2, startY + i * lineH));
+      ctx.restore();
+    };
+    // canais separados: vermelho expande, ciano contrai (aberração radial)
+    ctx.globalCompositeOperation = "screen";
+    drawChannel("#ff2040", 1 + (ab / W) * 2.2, ab * 0.4);
+    drawChannel("#20d0ff", 1 - (ab / W) * 1.8, -ab * 0.4);
+    ctx.globalCompositeOperation = "source-over";
+    drawChannel("#ffffff", 1, 0);
+
+    // blocos de glitch: fatias horizontais deslocadas nos surtos
+    if (surge > 0.15) {
+      const titleTop = startY - baseSize * 0.7;
+      const bandH = baseSize * 0.34;
+      for (let b = 0; b < 3; b++) {
+        const bi = Math.floor(hash01(frameIdx * 1.31 + b * 7.7) * 5);
+        const by = titleTop + bi * bandH;
+        const dx = (hash01(frameIdx + b * 3.3) - 0.5) * 2 * W * 0.05 * surge * inten;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, by, W, bandH);
+        ctx.clip();
+        ctx.globalAlpha = alpha * 0.9;
+        ctx.translate(dx, 0);
+        ctx.fillStyle = "#ffffff";
+        lines.forEach((ln, i) => ctx.fillText(ln, W / 2, startY + i * lineH));
+        ctx.restore();
+      }
+      ctx.globalAlpha = alpha;
+    }
+
+    // scanlines leves (o card tem fundo próprio — tela de CRT)
+    ctx.globalAlpha = 0.12 * alpha;
+    ctx.fillStyle = "#000000";
+    const slGap = Math.max(3, H * 0.007);
+    for (let sy = (frameIdx % 2) * (slGap / 2); sy < H; sy += slGap) {
+      ctx.fillRect(0, sy, W, Math.max(1, slGap / 3));
+    }
+    ctx.globalAlpha = alpha;
+  } else if (spec.template === "comic_wipe") {
+    /* ---- [t52] painéis de quadrinho + halftone + wipe ---- */
+    const inten = Math.min(2, Math.max(0.25, spec.intensity ?? 1));
+    const dir = spec.direction ?? "left";
+    const words = spec.headline.toUpperCase().split(/\s+/).filter(Boolean).slice(0, 3);
+    const panelW = W * 0.82;
+    const panelH = Math.min(H * 0.24, baseSize * 3.2);
+    const gap = H * 0.035;
+    const totalH = words.length * panelH + (words.length - 1) * gap;
+    const topY = cy - totalH / 2;
+    ctx.font = `900 ${Math.round(baseSize * 1.25)}px Inter, "Segoe UI", system-ui, sans-serif`;
+
+    words.forEach((w, pi) => {
+      const delay = pi * 0.24;
+      const wipeP = easeOutQuint(clamp01((t - delay) / 0.55)); // wipe diagonal
+      if (wipeP <= 0) return;
+      const py = topY + pi * (panelH + gap);
+      // painel desliza no eixo da direction enquanto revela
+      const slide = (1 - wipeP) * W * 0.18 * (dir === "right" ? -1 : dir === "left" ? 1 : 0);
+      const slideY = (1 - wipeP) * H * 0.12 * (dir === "down" ? -1 : dir === "up" ? 1 : 0);
+      const px = W / 2 - panelW / 2 + slide;
+      const ppy = py + slideY;
+      ctx.save();
+      // wipe: clip em paralelogramo que cresce (diagonal de tinta)
+      const diag = panelH * 0.45;
+      const revealW = panelW * wipeP;
+      ctx.beginPath();
+      ctx.moveTo(px, ppy);
+      ctx.lineTo(px + revealW, ppy);
+      ctx.lineTo(px + Math.max(0, revealW - diag), ppy + panelH);
+      ctx.lineTo(px - Math.min(diag, revealW), ppy + panelH);
+      ctx.closePath();
+      ctx.clip();
+      // corpo do painel: papel escuro + halftone dots do acento
+      ctx.globalAlpha = alpha * 0.94;
+      ctx.fillStyle = "#101014";
+      ctx.fillRect(px, ppy, panelW, panelH);
+      ctx.globalAlpha = alpha * 0.5;
+      ctx.fillStyle = pi % 2 === 0 ? spec.accentA ?? "#00e5ff" : spec.accentB ?? "#ff2ea6";
+      const dotGap = Math.max(10, baseSize * 0.8);
+      const dotR = dotGap * 0.16 * inten;
+      for (let dx = px + dotGap / 2; dx < px + panelW; dx += dotGap) {
+        for (let dy = ppy + dotGap / 2; dy < ppy + panelH; dy += dotGap) {
+          ctx.beginPath();
+          ctx.arc(dx, dy, Math.max(0.6, dotR * (0.4 + hash01(dx * 0.13 + dy * 0.29) * 0.9)), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      // palavra com pop elástico ao completar o wipe
+      const pop = easeOutBack(clamp01((t - delay - 0.4) / 0.3));
+      ctx.globalAlpha = alpha;
+      ctx.save();
+      ctx.translate(px + panelW / 2, ppy + panelH / 2);
+      ctx.scale(0.6 + 0.4 * Math.max(0.01, pop), 0.6 + 0.4 * Math.max(0.01, pop));
+      ctx.fillStyle = "#ffffff";
+      ctx.fillText(w, 0, 0);
+      ctx.restore();
+      ctx.restore();
+      // borda de tinta (ink) por fora do clip, acompanhando o wipe
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = "#0a0a12";
+      ctx.lineWidth = Math.max(3, baseSize * 0.13);
+      ctx.beginPath();
+      ctx.moveTo(px, ppy);
+      ctx.lineTo(px + revealW, ppy);
+      ctx.lineTo(px + Math.max(0, revealW - diag), ppy + panelH);
+      ctx.lineTo(px - Math.min(diag, revealW), ppy + panelH);
+      ctx.closePath();
+      ctx.stroke();
+    });
+
+    // sparkles de ação nos cantos (4 pontas, determinísticos)
+    const sparkP = clamp01((t - 0.9) / 0.4);
+    if (sparkP > 0) {
+      ctx.globalAlpha = alpha * sparkP;
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = Math.max(2, baseSize * 0.08);
+      for (let s = 0; s < 3; s++) {
+        const sx = W * (0.1 + hash01(s * 3.1) * 0.8);
+        const sy = H * (0.1 + hash01(s * 7.7) * 0.8);
+        const sr = baseSize * (0.5 + hash01(s * 5.3) * 0.7) * sparkP * inten;
+        ctx.beginPath();
+        ctx.moveTo(sx - sr, sy);
+        ctx.lineTo(sx + sr, sy);
+        ctx.moveTo(sx, sy - sr);
+        ctx.lineTo(sx, sy + sr);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = alpha;
+    }
+  } else if (spec.template === "kinetic_mask") {
+    /* ---- [t52] tipografia cinética com máscara por palavra ---- */
+    const inten = Math.min(2, Math.max(0.25, spec.intensity ?? 1));
+    const dir = spec.direction ?? "left";
+    const words = spec.headline.toUpperCase().split(/\s+/).filter(Boolean).slice(0, 6);
+    const per = 0.26;
+    ctx.font = `900 ${Math.round(baseSize * 1.5)}px Inter, "Segoe UI", system-ui, sans-serif`;
+    const wordH = baseSize * 2.15;
+    words.forEach((w, wi) => {
+      const enter = clamp01((t - wi * per) / 0.5);
+      if (enter <= 0) return;
+      const rev = easeOutCubic(enter);
+      const y = cy - ((words.length - 1) * wordH) / 2 + wi * wordH;
+      const ww = ctx.measureText(w).width;
+      const mw = ww * rev;
+      const bx = W / 2 - ww / 2;
+      const mx = dir === "right" ? bx + (ww - mw) : bx; // left abre →; right abre ←
+      ctx.globalAlpha = Math.min(enter * 2.2, 1) * outP;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(mx, y - wordH * 0.44, Math.max(0.1, mw), wordH * 0.88);
+      ctx.clip();
+      // skew de energia: entra inclinado, assenta reto (alternado)
+      const skew = (1 - easeOutBack(enter)) * 0.18 * (wi % 2 === 0 ? 1 : -1) * inten;
+      ctx.transform(1, 0, skew, 1, 0, 0);
+      ctx.fillStyle = wi % 3 === 2 ? spec.accentA ?? "#00e5ff" : "#ffffff";
+      ctx.fillText(w, W / 2, y);
+      ctx.restore();
+      // barra de máscara: a cortina que acompanha a revelação e some
+      if (enter < 1) {
+        const barW = Math.max(3, W * 0.004);
+        ctx.globalAlpha = alpha * (1 - rev * 0.55);
+        ctx.fillStyle = spec.accentB ?? "#ff2ea6";
+        ctx.fillRect(
+          dir === "left" ? mx + mw - barW : mx,
+          y - wordH * 0.4,
+          barW,
+          wordH * 0.8 * Math.max(0.05, rev)
+        );
+      }
+    });
+    ctx.globalAlpha = alpha;
+  } else if (spec.template === "counter_rich") {
+    /* ---- [t52] contador rico: easing escolhível + prefix/suffix ---- */
+    const target = spec.countTo ?? 100;
+    const ease = easingFn(spec); // spring usa a FÍSICA paramétrica do spec
+    const countP = ease(clamp01(t / 1.3));
+    const decimals = Math.max(0, Math.min(2, spec.decimals ?? 0));
+    const value = target * Math.max(0, countP);
+    const label = `${spec.prefix ?? ""}${formatCounterValue(value, decimals)}${spec.suffix ?? ""}`;
+    const R = Math.min(W, H) * 0.16;
+    const ringY = cy - baseSize * 0.2;
+
+    // anel de fundo + progresso (mesma máquina do counter_badge)
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = Math.max(6, R * 0.14);
+    ctx.strokeStyle = "rgba(255,255,255,0.18)";
+    ctx.beginPath();
+    ctx.arc(W / 2, ringY, R, 0, Math.PI * 2);
+    ctx.stroke();
+    const ag = ctx.createLinearGradient(W / 2 - R, ringY - R, W / 2 + R, ringY + R);
+    ag.addColorStop(0, spec.accentA ?? "#00e5ff");
+    ag.addColorStop(1, spec.accentB ?? "#ff2ea6");
+    ctx.strokeStyle = ag;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.arc(W / 2, ringY, R, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, countP));
+    ctx.stroke();
+
+    // número central com pop por mudança de valor (determinístico)
+    const pop = 1 + 0.06 * Math.sin(countP * Math.PI * 6) * (1 - countP);
+    ctx.save();
+    ctx.translate(W / 2, ringY);
+    ctx.scale(pop, pop);
+    ctx.font = `900 ${Math.round(R * 0.72)}px "Inter", system-ui, sans-serif`;
+    drawOutlinedText(ctx, label, 0, 0, { stroke: "#000", strokeW: R * 0.055 });
+    ctx.restore();
+
+    // barra de progresso retangular embaixo (vida extra além do anel)
+    const barW = W * 0.42 * Math.max(0, countP);
+    const barY = ringY + R + baseSize * 0.55;
+    const bg2 = ctx.createLinearGradient(W / 2 - barW / 2, 0, W / 2 + barW / 2, 0);
+    bg2.addColorStop(0, spec.accentA ?? "#00e5ff");
+    bg2.addColorStop(1, spec.accentB ?? "#ff2ea6");
+    ctx.fillStyle = bg2;
+    ctx.beginPath();
+    ctx.roundRect(W / 2 - (W * 0.42) / 2, barY, Math.max(0.1, barW), Math.max(3, H * 0.005), Math.max(1.5, H * 0.0025));
+    ctx.fill();
+
+    // label (headline) abaixo da barra
+    ctx.font = `800 ${Math.round(baseSize * 0.78)}px Inter, "Segoe UI", system-ui, sans-serif`;
+    const labelY = barY + baseSize * 1.15;
+    drawOutlinedText(ctx, spec.headline.toUpperCase(), W / 2, labelY, { stroke: "#000", strokeW: baseSize * 0.12 });
+    if (spec.subline) {
+      ctx.font = `600 ${Math.round(baseSize * 0.5)}px Inter, "Segoe UI", system-ui, sans-serif`;
+      ctx.fillStyle = "rgba(255,255,255,0.8)";
+      ctx.fillText(spec.subline.toUpperCase(), W / 2, labelY + baseSize * 0.85);
+    }
+  } else if (spec.template === "logo_stinger") {
+    /* ---- [t52] logo stinger: bumper de abertura ---- */
+    const inten = Math.min(2, Math.max(0.25, spec.intensity ?? 1));
+    const words = spec.headline.toUpperCase().split(/\s+/).filter(Boolean);
+    const mono =
+      words.length >= 2
+        ? (words[0][0] ?? "G") + (words[words.length - 1][0] ?? "C")
+        : (words[0] ?? "GC").slice(0, 2);
+    const R = Math.min(W, H) * 0.28;
+    const monoSize = R * 1.0;
+    const reveal = easeOutQuint(clamp01((t - 0.1) / 0.55));
+    // saída: colapsa para linha central e some (stinger clássico)
+    const collapse = clamp01((dur - t) / 0.35);
+    const sy = Math.max(0.02, collapse);
+    ctx.globalAlpha = alpha;
+    ctx.translate(W / 2, cy);
+    ctx.scale(1, sy);
+    ctx.translate(-W / 2, -cy);
+
+    // partículas de assinatura: rastros que sobem dos cantos
+    const riseP = easeOutCubic(clamp01(t / 1.2));
+    for (let s = 0; s < 3; s++) {
+      const sx = W * (0.16 + s * 0.34) + Math.sin(t * 1.7 + s * 2.1) * W * 0.02;
+      const trailTop = cy + R * (1.1 - riseP * (1.6 + hash01(s) * 0.8));
+      ctx.globalAlpha = alpha * 0.5 * riseP;
+      ctx.strokeStyle = s % 2 === 0 ? spec.accentA ?? "#00e5ff" : spec.accentB ?? "#ff2ea6";
+      ctx.lineWidth = Math.max(2, R * 0.035);
+      ctx.beginPath();
+      ctx.moveTo(sx, cy + R * 1.1);
+      ctx.lineTo(sx, trailTop);
+      ctx.stroke();
+      ctx.fillStyle = ctx.strokeStyle as string;
+      ctx.beginPath();
+      ctx.arc(sx, trailTop, Math.max(1.5, R * 0.045), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = alpha;
+
+    // monograma revelado por máscara vertical que abre
+    const maskH = monoSize * 1.35 * reveal;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(W / 2 - R * 1.1, cy - maskH / 2, R * 2.2, Math.max(0.1, maskH));
+    ctx.clip();
+    ctx.font = `900 ${Math.round(monoSize)}px Inter, "Segoe UI", system-ui, sans-serif`;
+    // vazado: contorno grosso + preenchimento do acento
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = Math.max(3, monoSize * 0.06);
+    ctx.strokeText(mono, W / 2, cy + monoSize * 0.05);
+    ctx.fillStyle = spec.accentA ?? "#00e5ff";
+    ctx.globalAlpha = alpha * 0.22;
+    ctx.fillText(mono, W / 2, cy + monoSize * 0.05);
+    ctx.globalAlpha = alpha;
+    ctx.restore();
+
+    // linha de base + luz que varre o monograma (~0.7s)
+    const lineW = W * 0.5 * reveal;
+    ctx.strokeStyle = spec.accentB ?? "#ff2ea6";
+    ctx.lineWidth = Math.max(2, H * 0.004);
+    ctx.beginPath();
+    ctx.moveTo(W / 2 - lineW / 2, cy + R * 0.75);
+    ctx.lineTo(W / 2 + lineW / 2, cy + R * 0.75);
+    ctx.stroke();
+    const sweep = clamp01((t - 0.7) / 0.9);
+    if (sweep > 0 && sweep < 1) {
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      const sx = W * (-0.3 + 1.6 * sweep);
+      const shine = ctx.createLinearGradient(sx - W * 0.1, 0, sx + W * 0.1, 0);
+      shine.addColorStop(0, "rgba(255,255,255,0)");
+      shine.addColorStop(0.5, "rgba(255,255,255,0.3)");
+      shine.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = shine;
+      ctx.fillRect(0, cy - R, W, R * 2);
+      ctx.restore();
+    }
+
+    // headline completo embaixo com tracking fechando (2.0 → 1)
+    const track = 1 + 1.0 * (1 - easeOutCubic(clamp01((t - 0.45) / 0.9)));
+    const label = spec.headline.toUpperCase().slice(0, 40);
+    ctx.font = `700 ${Math.round(baseSize * 0.7)}px Inter, "Segoe UI", system-ui, sans-serif`;
+    const chars = [...label];
+    const widths = chars.map((c) => ctx.measureText(c).width);
+    const total = widths.reduce((s, wd) => s + wd, 0) * track;
+    let lx = W / 2 - total / 2;
+    const ly = cy + R * 1.15;
+    const la = clamp01((t - 0.45) / 0.5) * outP;
+    ctx.globalAlpha = la * inten;
+    chars.forEach((c, i) => {
+      ctx.fillText(c, lx + widths[i] / 2, ly);
+      lx += widths[i] * track;
+    });
+    ctx.globalAlpha = alpha;
   } else {
     // fallback honesto: título com fade + scale suave (sempre desenha algo)
     const scale = 0.92 + 0.08 * clamp01(t / 0.5);
