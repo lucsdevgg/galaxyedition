@@ -409,9 +409,10 @@ async function main() {
       /setCopyNote\(null\), 4000/.test(hubSrc),
     'G2 [zero timers] ModelHubModal: 2 setTimeout (handleSave pré-existente + nota de cópia t47 documentada) — meu card/atalhos zero'
   );
+  const ponteHookSrc = read('src/components/harness/hooks/usePonteExternalTurn.ts');
   assert(
-    (accSrc.match(/setTimeout/g) || []).length === 3,
-    'G3 [zero timers] ACC: 3 setTimeout PRÉ-EXISTENTES (o poller t30 contado U4 + comentários) — minha faixa zero'
+    (accSrc.match(/setTimeout/g) || []).length + (ponteHookSrc.match(/setTimeout/g) || []).length === 3,
+    'G3 [zero timers] família ACC: 3 setTimeout PRÉ-EXISTENTES (o poller t30 contado U4 — casa nova hooks/usePonteExternalTurn desde onda2/F7b — + comentários) — minha faixa zero'
   );
   assert(
     (launcherSrc.match(/setTimeout/g) || []).length === 1,

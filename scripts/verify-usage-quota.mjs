@@ -601,14 +601,19 @@ async function main() {
   // window.setTimeout dorme o waitMs que a lib devolve (agenda real).
   // Contado e NOMEADO: exatamente 1, na linha do poller — qualquer OUTRO
   // timer que aparecer neste arquivo falha AQUI (o espírito t25 segue).
-  const accTimers = accSrc.match(/setTimeout\s*\(/g) || [];
+  // [onda2/F7b] o agendador do poller mora AGORA no hook usePonteExternalTurn
+  // (movimento mecânico) — needle re-ancorada: o timer ÚNICO da família ACC
+  // continua sendo EXATAMENTE 1, o waitMs da lib; o ACC em si segue com 0
+  // setTimeout( reais (só comentários).
+  const ponteHookSrc = fs.readFileSync(path.join(repoRoot, 'src/components/harness/hooks/usePonteExternalTurn.ts'), 'utf8');
+  const accTimers = (accSrc.match(/setTimeout\s*\(/g) || []).concat(ponteHookSrc.match(/setTimeout\s*\(/g) || []);
   assert(
     accTimers.length === 1,
-    `U4 AgentCommandCenter: exatamente 1 setTimeout (o agendador do poller da ponte, t30/C4) — zero coreografia (${accTimers.length} encontrados)`,
+    `U4 família ACC: exatamente 1 setTimeout (o agendador do poller da ponte, t30/C4 — casa nova hooks/usePonteExternalTurn desde onda2/F7b) — zero coreografia (${accTimers.length} encontrados)`,
   );
   assert(
-    accSrc.includes('timer = window.setTimeout(resolve, wait)'),
-    'U4b o timer ÚNICO é o waitMs devolvido pela lib (step()/waitMs — o host dorme, molde commit 2)',
+    ponteHookSrc.includes('timer = window.setTimeout(resolve, wait)'),
+    'U4b o timer ÚNICO é o waitMs devolvido pela lib (step()/waitMs — o host dorme, molde commit 2; casa nova do hook desde onda2/F7b)',
   );
   assert(accSrc.includes('HUD DA SESSÃO'), 'U5 chip com rótulo de provenance [t20] no fonte (rastreável na revisão)');
 
