@@ -56,9 +56,31 @@ import {
   // [t51] posição de legenda: a MESMA resolução do subtitle_apply_preset
   // (top/center/bottom → convenção do editor) — updateClip não inventa régua.
   resolveCaptionPosition,
+  // [t48] keyword de impacto e id de clipe — compartilhados com o highlight
+  // (UMA fonte dos padrões dinheiro/número/emoção).
+  classifyImpactKeyword,
+  stickerId,
 } from './visualTools';
 // [t39/C3] beats = picos de energia sobre PCM (lib PURA, PCM sintético provável)
 import { findBeatsFromPcm } from './beatTools';
+// [t48] lib PURA de áudio (Node-safe para as provas): síntese SFX 8 tipos +
+// trilha procedural 5 moods com LUFS BS.1770-4 medido, pontos de ducking
+// (o polígono que o renderAudioMix agenda e a prova avalia), VAD RMS,
+// stems por DSP mid/side, WAV 16-bit.
+import {
+  SFX_TYPES,
+  MUSIC_MOODS,
+  synthesizeSfx,
+  fitMusicToSpan,
+  findSpeechSegments,
+  separateStem,
+  measureIntegratedLufs,
+  encodeWavPcm,
+  dbToGain,
+  mergeIntervals,
+  type StemMode,
+  type SpeechSegment,
+} from './audioTools';
 // [t38] status REAL dos modelos locais — lib pura com fontes INJETÁDAS;
 // o adaptador abaixo liga localStorage/fetchProviderModels/subAgentRouter.
 import { buildLocalModelsStatus, type LocalModelsInputs } from './localModelsStatus';
@@ -354,19 +376,26 @@ async function dispatchTool(ctx: ToolExecutionContext, toolName: string, params:
           return runVisualTool(ctx, 'timeline_apply_transition', applyTimelineTransition, params);
 
         /* ---------------- Áudio ---------------- */
-        // [t39] audio_match_beat_to_cuts SAÍU do honest-fail: beats REAIS sobre
-        // PCM decodificado (janelas RMS + sanidade de BPM) → splits nos cortes.
+        // [t39] audio_match_beat_to_cuts REAL: beats sobre PCM decodificado
+        // (janelas RMS + sanidade de BPM) → splits nos cortes.
         case 'audio_match_beat_to_cuts':
           return matchBeatsToCuts(ctx, params);
+        // [t48] OS 5 HONEST-FAILS DE ÁUDIO MORREM AQUI: SFX sintetizado e
+        // trilha procedural entram como CLIPES DE ÁUDIO REAIS na A2/A1
+        // (o renderAudioMix já mistura todo clipe audível — régua t29),
+        // ducking agenda o polígono de ganho no clipe, stems rebindam o
+        // clipe de áudio com o stem processado, normalize mede LUFS do PCM
+        // e aplica no volume REAL do clipe (prévia e export leem igual).
         case 'audio_insert_sfx':
+          return insertSfxTool(ctx, params);
         case 'audio_add_background_music':
+          return addBackgroundMusicTool(ctx, params);
         case 'audio_apply_auto_ducking':
+          return applyAutoDuckingTool(ctx, params);
         case 'audio_separate_stems':
+          return separateStemsTool(ctx, params);
         case 'audio_normalize_loudness':
-          return mediaAnalysisRequired(
-            'processamento/render de áudio (mixagem real)',
-            'As faixas A1/A2 da timeline aceitam anotações de ducking/SFX; a mixagem final acontece no export do app desktop.'
-          );
+          return normalizeLoudnessTool(ctx, params);
 
         /* ---------------- Legendas ---------------- */
         case 'subtitle_generate_word_sync':
@@ -374,12 +403,15 @@ async function dispatchTool(ctx: ToolExecutionContext, toolName: string, params:
         // [t34] subtitle_apply_preset é REAL agora: cria clipes de legenda a
         // partir de segments, restyla os existentes da T1 ou desliga com
         // 'none' — o estilo visual vive no Clip.text (TextProps) e o render
-        // desenha (drawTextLayer). O highlight_keywords segue honest-fail;
-        // [t39] o retention_emojis é REAL agora (logo abaixo).
+        // desenha (drawTextLayer). [t48] o antigo "highlight_keywords segue
+        // honest-fail" MORREU: é REAL agora (caso logo abaixo).
         case 'subtitle_apply_preset':
           return runVisualTool(ctx, 'subtitle_apply_preset', applyCaptionPreset, params);
+        // [t48] highlight_keywords REAL: termos de impacto QUEIMADOS na
+        // legenda (highlightKeywords no TextProps) — cor/caixa/brilho acesos
+        // do nascedouro, pop no tempo da palavra; drawTextLayer única.
         case 'subtitle_highlight_keywords':
-          return subtitleNotImplemented(toolName);
+          return highlightKeywordsTool(ctx, params);
         // [t39] retention emojis REAIS: keywords de impacto (dinheiro/número/
         // emoção) recebem emoji NO TEMPO DA PALAVRA (word-sync t43) como
         // overlays flutuantes na T1 — stickers marcados que sobrevivem ao
@@ -1875,10 +1907,457 @@ async function generateWordSync(ctx: ToolExecutionContext, params: Record<string
   }
 }
 
-function subtitleNotImplemented(toolName: string): ToolExecutionResult {
+/* ------------------------------------------------------------------ */
+/* [t48] ÁUDIO REAL — os 5 honest-fails de áudio + o highlight morrem  */
+/* aqui. O substrato é o que JÁ existia (régua t29): renderAudioMix     */
+/* mistura todo clipe audível no export; SFX/música nascem como CLIPES  */
+/* de áudio de verdade (blob WAV → probe → biblioteca → ponte t32 →     */
+/* motor), ducking agenda o polígono da lib no mesmo gain, stems        */
+/* rebindam o clipe com o áudio processado, normalize mede LUFS do PCM  */
+/* e escreve no volume REAL do clipe.                                  */
+/* ------------------------------------------------------------------ */
+
+/** Decodifica o PCM estéreo de um File no renderer (import dinâmico —
+ * molde matchBeats/lição L2: decodeAudioData só existe lá). */
+async function decodeClipPcm(
+  file: File,
+  durHint: number,
+): Promise<{ pcmL: Float32Array; pcmR: Float32Array | null; sampleRate: number }> {
+  const { decodeAudioOf } = await import('../editor/wav');
+  const buf = await decodeAudioOf(file, Math.max(5, Math.ceil(durHint || 30)));
   return {
-    ok: false,
-    summary: `${toolName} requer mídia de áudio transcrita e o pipeline de queima de legendas, disponíveis no editor completo (app desktop). Neste harness, o resultado pode ser planejado, mas não aplicado.`,
+    pcmL: buf.getChannelData(0),
+    pcmR: buf.numberOfChannels > 1 ? buf.getChannelData(1) : null,
+    sampleRate: buf.sampleRate,
+  };
+}
+
+/** WAV sintetizado → File → probe → item de biblioteca (molde t36). */
+async function registerWavInLibrary(
+  ctx: ToolExecutionContext,
+  pcm: Float32Array[],
+  sampleRate: number,
+  name: string,
+  extra: Partial<LauncherMediaItem> = {},
+): Promise<LauncherMediaItem | null> {
+  if (!ctx.addMedia) return null;
+  const bytes = encodeWavPcm(pcm, sampleRate);
+  const file = new File([bytes as unknown as BlobPart], name, { type: 'audio/wav' });
+  const probed = await probeMediaFile(file);
+  const item: LauncherMediaItem = { ...probed, ...extra };
+  ctx.addMedia([item]);
+  return item;
+}
+
+function clipSpan(clips: TimelineClipLite[]): { start: number; end: number } | null {
+  if (!clips.length) return null;
+  let start = Infinity;
+  let end = -Infinity;
+  for (const c of clips) {
+    start = Math.min(start, c.startSec ?? 0);
+    end = Math.max(end, (c.startSec ?? 0) + (c.durationSec ?? 0));
+  }
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return null;
+  return { start, end };
+}
+
+/** audio_insert_sfx — SFX SINTETIZADO no app (sem arquivo externo): entra
+ * como clipe de áudio REAL na A2 (·Efeitos, trackIndex 4) e o mix do
+ * export carrega (régua t29). Determinístico por construção (LCG). */
+async function insertSfxTool(ctx: ToolExecutionContext, params: Record<string, any>): Promise<ToolExecutionResult> {
+  const type = String(params.sfx_type ?? '').trim();
+  if (!(SFX_TYPES as readonly string[]).includes(type)) {
+    return { ok: false, summary: `sfx_type "${type}" não existe — os tipos reais são: ${SFX_TYPES.join(', ')}.` };
+  }
+  const ts = Number(params.timestamp);
+  if (!Number.isFinite(ts) || ts < 0) {
+    return { ok: false, summary: 'insert_sfx precisa de timestamp (segundos, ≥ 0) — em que momento exato o efeito entra?' };
+  }
+  const volumeDb = Number.isFinite(Number(params.volume_db)) ? Number(params.volume_db) : -6;
+  const sfx = synthesizeSfx(type, { volumeDb });
+  const name = `sfx_${type}_gc48.wav`;
+  const item = await registerWavInLibrary(ctx, [sfx.pcmL, sfx.pcmR], sfx.sampleRate, name);
+  if (!item?.objectUrl) {
+    return { ok: false, summary: 'Biblioteca de mídia não disponível nesta sessão — o SFX sintetizado precisa da aba Mídia do harness.' };
+  }
+  const clip: TimelineClipLite = {
+    id: stickerId('sfx'),
+    name,
+    trackIndex: 4, // A2 · Efeitos (convenção da ponte: 3 = A1 Trilha, 4 = A2 Efeitos)
+    startSec: Math.round(ts * 1000) / 1000,
+    durationSec: sfx.durationSec,
+    mediaUrl: item.objectUrl,
+    mediaKind: 'audio',
+    notes: `[t48] SFX ${type} sintetizado no app (LCG determinístico) a ${volumeDb} dB`,
+  };
+  ctx.setClips([...ctx.getClips(), clip]);
+  worklogManager.logDecision('audio_insert_sfx', `sfx ${type} @${ts}s (${sfx.durationSec.toFixed(2)}s, ${volumeDb}dB)`);
+  return {
+    ok: true,
+    summary:
+      `SFX ${type} sintetizado no app (${sfx.durationSec.toFixed(2)}s a ${volumeDb} dB) e inserido como clipe de ÁUDIO REAL ` +
+      `na A2 · Efeitos em ${ts.toFixed(2)}s — a prévia toca e o export mistura de verdade (renderAudioMix, régua t29). ` +
+      'Síntese 100% local (osciladores/ruído LCG), sem arquivo externo — o mesmo tipo sempre produz o mesmo som.',
+    data: { clip: 'last', sfx_type: type, duration_sec: sfx.durationSec, sample_rate: sfx.sampleRate, volume_db: volumeDb },
+  };
+}
+
+/** audio_add_background_music — trilha PROCEDURAL no mood pedido, do
+ * tamanho do span da timeline, com loudness MEDIDO e normalizado ao
+ * alvo (volume_lufs, BS.1770-4) — clipe de áudio REAL na A1 · Trilha. */
+async function addBackgroundMusicTool(ctx: ToolExecutionContext, params: Record<string, any>): Promise<ToolExecutionResult> {
+  const mood = String(params.genre_or_mood ?? '').trim();
+  if (!(MUSIC_MOODS as readonly string[]).includes(mood)) {
+    return { ok: false, summary: `genre_or_mood "${mood}" não existe — os moods reais são: ${MUSIC_MOODS.join(', ')}.` };
+  }
+  const clips = ctx.getClips();
+  const span = clipSpan(clips);
+  if (!span) {
+    return { ok: false, summary: 'Timeline sem mídia — a trilha precisa de um span pra preencher (importe/insira mídia primeiro).' };
+  }
+  const targetLufs = Number.isFinite(Number(params.volume_lufs)) ? Number(params.volume_lufs) : -24;
+  const loopToFit = params.loop_to_fit !== false;
+  const spanSec = span.end - span.start;
+  let fit;
+  try {
+    fit = fitMusicToSpan(mood, spanSec, { loopToFit, targetLufs });
+  } catch (e: any) {
+    return { ok: false, summary: `Síntese da trilha falhou (${String(e?.message || e).slice(0, 120)}).` };
+  }
+  const name = `music_${mood}_gc48.wav`;
+  const item = await registerWavInLibrary(ctx, [fit.pcmL, fit.pcmR], fit.sampleRate, name);
+  if (!item?.objectUrl) {
+    return { ok: false, summary: 'Biblioteca de mídia não disponível nesta sessão — a trilha sintetizada precisa da aba Mídia do harness.' };
+  }
+  const clip: TimelineClipLite = {
+    id: stickerId('mus'),
+    name,
+    trackIndex: 3, // A1 · Trilha
+    startSec: Math.round(span.start * 1000) / 1000,
+    durationSec: fit.durationSec,
+    mediaUrl: item.objectUrl,
+    mediaKind: 'audio',
+    notes: `[t48] trilha ${mood} · ${fit.bpm} BPM · ${fit.tiles} loop(s) · ${fit.measuredLufs ?? '?'} LUFS medidos → ${targetLufs}`,
+  };
+  ctx.setClips([...clips, clip]);
+  worklogManager.logDecision(
+    'audio_add_background_music',
+    `trilha ${mood} ${spanSec.toFixed(1)}s (${fit.bpm}BPM, ${fit.tiles}x, alvo ${targetLufs} LUFS)`,
+  );
+  return {
+    ok: true,
+    summary:
+      `Trilha "${mood}" PROCEDURAL (${fit.bpm} BPM, ${fit.bars} compassos/loop) gerada localmente, ` +
+      `cobrindo o span inteiro (${spanSec.toFixed(1)}s, ${fit.tiles} loop(s)${loopToFit ? '' : ', loop único'}), ` +
+      `loudness medido por BS.1770-4 e normalizado: ${fit.measuredLufs} → ${targetLufs} LUFS (ganho ${fit.appliedGainDb} dB) — ` +
+      `clipe de ÁUDIO REAL na A1 · Trilha a partir de ${span.start.toFixed(2)}s. Prévia toca, export mistura (renderAudioMix). ` +
+      'Para ducking música-vs-fala, rode audio_apply_auto_ducking na sequência.',
+    data: { clip: 'last', mood, bpm: fit.bpm, tiles: fit.tiles, span_sec: spanSec, measured_lufs: fit.measuredLufs, applied_gain_db: fit.appliedGainDb },
+  };
+}
+
+/** audio_apply_auto_ducking — curva música-vs-fala: fala de word-sync das
+ * legendas (preferência) ou VAD RMS no PCM; a curva (UM polígono de
+ * ganho, lib pura) vive no clipe de música e o renderAudioMix agenda —
+ * a prévia também (playback avalia o mesmo polígono por tick). */
+async function applyAutoDuckingTool(ctx: ToolExecutionContext, params: Record<string, any>): Promise<ToolExecutionResult> {
+  const clips = ctx.getClips();
+  const music = clips.filter(
+    (c) => c.mediaUrl && c.mediaKind === 'audio' && (c.trackIndex === 3 || String(c.name || '').startsWith('music_')),
+  );
+  if (!music.length) {
+    return {
+      ok: false,
+      summary:
+        'Nenhuma faixa de música pra abaixar — a convenção da casa é A1 · Trilha (trackIndex 3, ou clipe com nome music_*). ' +
+        'Rode audio_add_background_music primeiro (ou aponte a trilha com o nome music_...).',
+    };
+  }
+  const gainDb = Math.max(-30, Math.min(-3, Number.isFinite(Number(params.ducking_gain_db)) ? Number(params.ducking_gain_db) : -14));
+  const attackMs = Math.max(10, Math.min(2000, Number.isFinite(Number(params.attack_ms)) ? Number(params.attack_ms) : 120));
+  const releaseMs = Math.max(50, Math.min(3000, Number.isFinite(Number(params.release_ms)) ? Number(params.release_ms) : 350));
+
+  // 1) fala pelo word-sync das legendas (a transcrição É a fala)
+  let intervals: SpeechSegment[] = [];
+  let source: 'captions' | 'vad' = 'captions';
+  for (const c of clips) {
+    if (c.trackIndex !== 2 || !c.text?.content || (c as any).sticker) continue;
+    const words = c.text.words ?? [];
+    for (const w of words) {
+      if (!Number.isFinite(w.s) || !Number.isFinite(w.e)) continue;
+      intervals.push({ s: (c.startSec ?? 0) + w.s, e: (c.startSec ?? 0) + w.e });
+    }
+  }
+  // 2) sem legendas word-sync: VAD no PCM dos clipes com voz
+  const vadNotes: string[] = [];
+  if (!intervals.length) {
+    source = 'vad';
+    const voiceClips = clips.filter(
+      (c) =>
+        c.mediaUrl &&
+        !music.includes(c) &&
+        (c.mediaKind === 'video' || c.trackIndex <= 1 ||
+          (c.mediaKind === 'audio' && !String(c.name || '').startsWith('music_') && !String(c.name || '').startsWith('sfx_'))),
+    );
+    for (const c of voiceClips) {
+      const file = getRegisteredFile(c.mediaUrl);
+      if (!file) {
+        vadNotes.push(`"${String(c.name).slice(0, 24)}" sem arquivo em memória (pulada)`);
+        continue;
+      }
+      try {
+        const { pcmL, sampleRate } = await decodeClipPcm(file, c.durationSec ?? 30);
+        const vad = findSpeechSegments(pcmL, sampleRate);
+        for (const seg of vad.segments) {
+          intervals.push({
+            s: (c.startSec ?? 0) + seg.s,
+            e: (c.startSec ?? 0) + Math.min(seg.e, c.durationSec ?? seg.e),
+          });
+        }
+      } catch (e: any) {
+        vadNotes.push(`"${String(c.name).slice(0, 24)}" indecodificável (${String(e?.message || e).slice(0, 60)})`);
+      }
+    }
+  }
+  intervals = mergeIntervals(intervals);
+  if (!intervals.length) {
+    return {
+      ok: false,
+      summary:
+        'Nenhum trecho de fala detectado pra ducking — com legendas word-sync uso os tempos das palavras; sem elas, ' +
+        `VAD RMS (−34 dBFS) no PCM dos clipes de mídia. ${vadNotes.join('; ') || 'Nada acima do limiar em nenhum clipe.'}`,
+    };
+  }
+
+  const byId = new Map(clips.map((c) => [c.id, c]));
+  let duckedTotal = 0;
+  for (const m of music) {
+    const cur = byId.get(m.id);
+    if (!cur) continue;
+    byId.set(m.id, {
+      ...cur,
+      ducking: { intervals, gainDb, attackMs, releaseMs, source },
+    });
+    duckedTotal++;
+  }
+  ctx.setClips([...byId.values()]);
+  const duckedSec = intervals.reduce((a, b) => a + (b.e - b.s), 0);
+  worklogManager.logDecision(
+    'audio_apply_auto_ducking',
+    `${duckedTotal} clipe(s) de música · ${intervals.length} trecho(s) de fala (${source}) · ${gainDb} dB`,
+  );
+  return {
+    ok: true,
+    summary:
+      `Ducking aplicado em ${duckedTotal} clipe(s) de música: ${intervals.length} trecho(s) de fala ` +
+      `(${source === 'captions' ? 'word-sync das legendas' : 'VAD RMS −34 dBFS no PCM'}), ${duckedSec.toFixed(1)}s de fala ` +
+      `protegidos, curva de ${gainDb} dB com ataque ${attackMs} ms / release ${releaseMs} ms. ` +
+      'A curva é UM polígono de ganho (lib pura) que o renderAudioMix agenda no export e o playback avalia na prévia — ' +
+      `${vadNotes.length ? `Notas: ${vadNotes.join('; ')}. ` : ''}a música se curva sob a fala, nunca some.`,
+    data: { music_clips: duckedTotal, speech_intervals: intervals.length, source, gain_db: gainDb, ducked_sec: duckedSec },
+  };
+}
+
+/** audio_separate_stems — DSP REAL no PCM decodificado (mid/side + banda
+ * vocal; karaoke, NÃO modelo de IA); o stem vira NOVO WAV na biblioteca e
+ * o clipe de ÁUDIO é rebindado (o arquivo original permanece intacto). */
+async function separateStemsTool(ctx: ToolExecutionContext, params: Record<string, any>): Promise<ToolExecutionResult> {
+  const mode = String(params.mode ?? 'isolate_voice');
+  if (!['isolate_voice', 'remove_background_noise', 'extract_instrumental'].includes(mode)) {
+    return { ok: false, summary: `mode "${mode}" inválido — isolate_voice, remove_background_noise ou extract_instrumental.` };
+  }
+  const track = Number.isFinite(Number(params.target_track)) ? Number(params.target_track) : 0;
+  const onTrack = ctx.getClips().filter((c) => c.trackIndex === track && c.mediaUrl);
+  const targets = onTrack.filter((c) => c.mediaKind === 'audio');
+  if (!targets.length) {
+    if (onTrack.length) {
+      return {
+        ok: false,
+        summary:
+          `A trilha ${track} carrega clipes de VÍDEO/IMAGEM — stems rebindam só clipe de ÁUDIO puro (trocar o arquivo de um ` +
+          'clipe de vídeo por um WAV apagaria a imagem). Destaque o áudio do vídeo primeiro (o detector de silêncio da UI ' +
+          'faz o detach) e repita na faixa de áudio dele, ou aponte target_track pra uma faixa de áudio (A1=3 / A2=4).',
+      };
+    }
+    return { ok: false, summary: `Nenhum clipe de áudio na trilha ${track} — o alvo do stems é um clipe de áudio (target_track).` };
+  }
+  const processed: TimelineClipLite[] = [];
+  const notes: string[] = [];
+  const byId = new Map(ctx.getClips().map((c) => [c.id, c]));
+  let methodNote = '';
+  for (const c of targets) {
+    const file = getRegisteredFile(c.mediaUrl);
+    if (!file) {
+      notes.push(`"${String(c.name).slice(0, 24)}" sem arquivo em memória (pulado)`);
+      continue;
+    }
+    try {
+      const { pcmL, pcmR, sampleRate } = await decodeClipPcm(file, c.durationSec ?? 30);
+      const stem = separateStem(pcmL, pcmR, mode as StemMode, sampleRate);
+      methodNote = stem.note;
+      const base = String(c.name || 'audio').replace(/\.[a-z0-9]{2,5}$/i, '').slice(0, 40);
+      const name = `stem_${mode}_${base}_gc48.wav`;
+      const item = await registerWavInLibrary(ctx, [stem.L, stem.R], sampleRate, name);
+      if (!item?.objectUrl) {
+        notes.push(`"${String(c.name).slice(0, 24)}" sem biblioteca pra registrar o stem`);
+        continue;
+      }
+      byId.set(c.id, {
+        ...byId.get(c.id)!,
+        mediaUrl: item.objectUrl,
+        name,
+        notes: `[t48] stem ${mode} — ${stem.note}`,
+      } as TimelineClipLite);
+      processed.push(byId.get(c.id)!);
+    } catch (e: any) {
+      notes.push(`"${String(c.name).slice(0, 24)}" indecodificável (${String(e?.message || e).slice(0, 60)})`);
+    }
+  }
+  if (!processed.length) {
+    return { ok: false, summary: `Nenhum stem processado — ${notes.join('; ') || 'sem áudio utilizável na trilha.'}` };
+  }
+  ctx.setClips([...byId.values()]);
+  worklogManager.logDecision('audio_separate_stems', `${processed.length} stem(s) ${mode} na trilha ${track}`);
+  return {
+    ok: true,
+    summary:
+      `${processed.length} clipe(s) de áudio processado(s) em "${mode}" e REBINDADOS pro stem (WAV novo na biblioteca; ` +
+      `o original segue lá intacto). Método HONESTO: ${methodNote} ${notes.length ? `Notas: ${notes.join('; ')}.` : ''}` +
+      ' A prévia toca o stem e o export mistura o stem (mesma mídia, régua t29).',
+    data: { stems: processed.length, mode, files: processed.map((c) => c.name) },
+  };
+}
+
+/** audio_normalize_loudness — mede o LUFS (BS.1770-4) do PCM de cada
+ * clipe com voz e escreve o ganho no volume REAL do clipe: a prévia
+ * (eff = volume × fade) e o export (g0 = volume) leem o MESMO campo. */
+async function normalizeLoudnessTool(ctx: ToolExecutionContext, params: Record<string, any>): Promise<ToolExecutionResult> {
+  const target = Math.max(-36, Math.min(-6, Number.isFinite(Number(params.target_lufs)) ? Number(params.target_lufs) : -14));
+  const clips = ctx.getClips();
+  const isVoiceClip = (c: TimelineClipLite) =>
+    !!c.mediaUrl &&
+    (c.mediaKind === 'video' ||
+      (c.mediaKind === 'audio' && !String(c.name || '').startsWith('music_') && !String(c.name || '').startsWith('sfx_')));
+  const targets = clips.filter(isVoiceClip);
+  if (!targets.length) {
+    return { ok: false, summary: 'Nenhum clipe com voz pra normalizar — a régua: clipes de vídeo (a voz deles) e áudios que não são trilha/SFX (nomes music_*/sfx_* são poupados).' };
+  }
+  const byId = new Map(clips.map((c) => [c.id, c]));
+  const touched: { name: string; from: string; gainDb: number }[] = [];
+  const notes: string[] = [];
+  for (const c of targets) {
+    const file = getRegisteredFile(c.mediaUrl);
+    if (!file) {
+      notes.push(`"${String(c.name).slice(0, 24)}" sem arquivo em memória (pulado)`);
+      continue;
+    }
+    try {
+      const { pcmL, pcmR, sampleRate } = await decodeClipPcm(file, c.durationSec ?? 30);
+      const measured = measureIntegratedLufs(pcmR ? [pcmL, pcmR] : [pcmL], sampleRate);
+      if (measured == null) {
+        notes.push(`"${String(c.name).slice(0, 24)}" sem loudness mensurável (silêncio?)`);
+        continue;
+      }
+      const gainDb = Math.min(12, target - measured); // +12 dB = ×4, teto de segurança honesto
+      if (Math.abs(gainDb) < 0.5) {
+        notes.push(`"${String(c.name).slice(0, 24)}" já está em ${measured.toFixed(1)} LUFS (pulado)`);
+        continue;
+      }
+      const gain = dbToGain(gainDb);
+      const cur = byId.get(c.id)!;
+      byId.set(c.id, { ...cur, volume: Math.max(0.01, Math.min(4, (cur.volume ?? 1) * gain)) });
+      touched.push({ name: String(c.name).slice(0, 24), from: measured.toFixed(1), gainDb: Math.round(gainDb * 10) / 10 });
+    } catch (e: any) {
+      notes.push(`"${String(c.name).slice(0, 24)}" indecodificável (${String(e?.message || e).slice(0, 60)})`);
+    }
+  }
+  if (!touched.length) {
+    return { ok: false, summary: `Nada normalizado — ${notes.join('; ') || 'nenhum clipe com áudio mensurável.'}` };
+  }
+  ctx.setClips([...byId.values()]);
+  worklogManager.logDecision('audio_normalize_loudness', `${touched.length} clipe(s) → ${target} LUFS`);
+  return {
+    ok: true,
+    summary:
+      `${touched.length} clipe(s) normalizado(s) pra ${target} LUFS (padrão de plataformas): ` +
+      touched.map((t) => `"${t.name}" ${t.from}→${(Number(t.from) + t.gainDb).toFixed(1)} LUFS (${t.gainDb > 0 ? '+' : ''}${t.gainDb} dB no volume do clipe)`).join(' · ') +
+      '. Medida por BS.1770-4 no PCM decodificado; o ganho vive no volume REAL do clipe — prévia e export leem o mesmo campo. ' +
+      `${notes.length ? `Notas: ${notes.join('; ')}.` : ''}`,
+    data: { normalized: touched.length, target_lufs: target, clips: touched },
+  };
+}
+
+/** subtitle_highlight_keywords — QUEIMA termos de impacto na legenda:
+ * highlightKeywords no TextProps; a drawTextLayer (única — prévia e
+ * export) acende cor/caixa/brilho desde o nascedouro do clipe e o pop
+ * dispara no tempo da palavra (word-sync t43 ou estimado). */
+function highlightKeywordsTool(ctx: ToolExecutionContext, params: Record<string, any>): ToolExecutionResult {
+  const animRaw = String(params.animation ?? 'scale_bounce');
+  const animMap: Record<string, string> = { scale_bounce: 'bounce', box_fill: 'box', glow: 'glow' };
+  const anim = animMap[animRaw];
+  if (!anim) {
+    return { ok: false, summary: `animation "${animRaw}" inválida — scale_bounce, box_fill ou glow.` };
+  }
+  const color = typeof params.highlight_color === 'string' && params.highlight_color ? params.highlight_color : '#FFE600';
+  const clips = ctx.getClips();
+  const captions = clips.filter((c) => c.trackIndex === 2 && c.text?.content && !(c as any).sticker);
+  if (!captions.length) {
+    return {
+      ok: false,
+      summary:
+        'Sem clipes de legenda pra queimar highlight — rode subtitle_generate_word_sync ou subtitle_apply_preset primeiro ' +
+        '(o highlight acende termos DE DENTRO da legenda).',
+    };
+  }
+  let burned = 0;
+  let wordsBurned = 0;
+  const byId = new Map(clips.map((c) => [c.id, c]));
+  const allWords = new Set<string>();
+  for (const c of captions) {
+    const text = c.text!;
+    const tokens = String(text.content).split(/\s+/).filter(Boolean);
+    const matched: string[] = [];
+    const seen = new Set<string>();
+    for (const tok of tokens) {
+      const norm = tok.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+      if (norm && !seen.has(norm) && classifyImpactKeyword(tok)) {
+        seen.add(norm);
+        matched.push(tok);
+        allWords.add(tok);
+      }
+    }
+    if (!matched.length) continue;
+    byId.set(c.id, {
+      ...c,
+      text: {
+        ...text,
+        highlightKeywords: matched,
+        highlightColor: color,
+        highlightAnim: anim as any,
+      },
+    });
+    burned++;
+    wordsBurned += matched.length;
+  }
+  if (!burned) {
+    const scanned = captions.reduce((a, c) => a + String(c.text!.content).split(/\s+/).filter(Boolean).length, 0);
+    return {
+      ok: false,
+      summary:
+        `${scanned} palavras varridas e NENHUMA keyword de impacto (dinheiro/número/emoção) — highlight sem palavra forte ` +
+        'seria ruído. Fale de valores, datas, números ou emoções explícitas, ou passe as legendas prontas.',
+    };
+  }
+  ctx.setClips([...byId.values()]);
+  worklogManager.logDecision('subtitle_highlight_keywords', `${burned} legenda(s) · ${wordsBurned} keywords (${anim})`);
+  return {
+    ok: true,
+    summary:
+      `${wordsBurned} keyword(s) de impacto QUEIMADAS em ${burned} legenda(s): ` +
+      `[...${[...allWords].slice(0, 8).join(', ')}${allWords.size > 8 ? ', …' : ''}] ` +
+      `— cor ${color}, anim "${animRaw}" (${anim}). A palavra acende desde o comecinho do clipe e o pop dispara ` +
+      'no tempo da palavra (word-sync t43; sem ele, tempos estimados). A MESMA drawTextLayer desenha na prévia e no export.',
+    data: { captions: burned, keywords: wordsBurned, color, anim },
   };
 }
 

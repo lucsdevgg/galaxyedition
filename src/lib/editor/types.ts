@@ -41,6 +41,11 @@ export interface TextProps {
   highlightBg?: string; // cor de fundo da palavra ativa (quando highlightAnim === "box")
   highlightBgPad?: number;
   highlightBgRadius?: number;
+  /** [t48] termos-chave QUEIMADOS na legenda (dinheiro/número/emoção):
+   * a palavra casa por texto normalizado e fica destacada do comecinho do
+   * clipe até o fim (pop animado quando a palavra é falada — o tempo da
+   * palavra acende o anim; a cor fica acesa o tempo todo). */
+  highlightKeywords?: string[];
   uppercase?: boolean;
 }
 
@@ -377,6 +382,11 @@ export interface Clip {
    *  o look em si vive nos campos de cor REAIS acima (brightness/contrast/
    *  saturation/hue/sepia/grayscale), este campo é procedência. */
   colorGrade?: { preset: string; intensity: number };
+  /** [t48] ducking música-vs-fala (audio_apply_auto_ducking) — o
+   *  renderAudioMix agenda o polígono de ganho combinado fade×ducking
+   *  (audioTools.buildClipEnvelope, lib pura); a prévia fica honesta-anotação
+   *  quando o playback não recria a curva (régua t29: export manda). */
+  ducking?: ClipDucking;
 }
 
 /** [t39] LUT 3D no clipe (parser honesto do .cube — visualTools.parseCubeLut). */
@@ -385,6 +395,18 @@ export interface ClipLut {
   table: number[]; // N³ × 3 valores 0..1
   domainMin?: [number, number, number];
   domainMax?: [number, number, number];
+}
+
+/** [t48] Ducking música-vs-fala no clipe de áudio (audio_apply_auto_ducking).
+ * UMA verdade: o polígono de pontos de ganho (audioTools.buildClipEnvelope
+ * — lib pura) que o renderAudioMix agenda e a prova avalia; intervals são
+ * tempo ABSOLUTO da timeline, proveniência declarada (word-sync ou VAD). */
+export interface ClipDucking {
+  intervals: { s: number; e: number }[];
+  gainDb: number;
+  attackMs: number;
+  releaseMs: number;
+  source: 'captions' | 'vad';
 }
 
 export interface Track {

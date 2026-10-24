@@ -856,7 +856,7 @@ export interface StickerClip extends VisualClip {
   sticker: true;
 }
 
-function stickerId(prefix: string): string {
+export function stickerId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.floor(Math.random() * 1e6).toString(36)}`;
 }
 
@@ -940,6 +940,17 @@ export function addOverlaySticker(
 const KEYWORD_MONEY = /(dinheiro|grana|caro|barato|lucro|fatur|mil|h?[aã]o mil|d[oó]lar|real\b|renda|investir)/i;
 const KEYWORD_NUMBER = /\d/;
 const KEYWORD_EMOTION = /(insan\w*|louc\w*|impression\w*|incr[ií]vel|absurd\w*|nunca|sempre|impressiona\w*|crazy|wow|uau|nossa|s[eé]rio\??!|amei|odei\w*|medo|amanh[aã]|urgente|proibid\w*|secreto\w*)/i;
+
+/** [t48] Classificador de keyword de impacto COMPARTILHADO entre o
+ *  retention_emojis (t39) e o subtitle_highlight_keywords (t48) — UMA
+ *  fonte dos padrões de dinheiro/número/emoção (o comentário de cima
+ *  sempre disse "molde do highlight_keywords"). */
+export function classifyImpactKeyword(word: string): 'money' | 'number' | 'emotion' | null {
+  if (KEYWORD_MONEY.test(word)) return 'money';
+  if (KEYWORD_NUMBER.test(word)) return 'number';
+  if (KEYWORD_EMOTION.test(word)) return 'emotion';
+  return null;
+}
 
 const RETENTION_EMOJI: [RegExp, string][] = [
   [KEYWORD_MONEY, '💰'],

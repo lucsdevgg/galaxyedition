@@ -49,6 +49,11 @@ next-env.d.ts
 !/scripts/verify-turn-revert.mjs
 !/scripts/verify-onda2.mjs
 !/scripts/verify-t52-motion.mjs
+!/scripts/verify-t48-audio-real.mjs
+
+# tmp das provas que compilam TS (o process.exit(1) pula o finally — lição t48)
+.t48verify-*/
+.t39verify-/
 !/scripts/verify-thinking-levels.mjs
 !/scripts/verify-usage-quota.mjs
 !/scripts/verify-dead-code.mjs

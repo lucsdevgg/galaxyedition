@@ -483,7 +483,10 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
   {
     name: 'audio_insert_sfx',
     category: 'Sound Design & Áudio',
-    description: 'Insere efeito sonoro (Whoosh, Pop, Boom, Coin, Glitch, Ding) no segundo exato',
+    // [t48] REAL: síntese determinística no app (LCG — sem arquivo externo);
+    // entra como clipe de áudio REAL na A2 · Efeitos e o export mistura
+    // (renderAudioMix, régua t29).
+    description: 'Insere efeito sonoro REAL sintetizado no app (Whoosh, Pop, Boom, Coin, Glitch, Ding — 8 tipos determinísticos) no segundo exato: clipe de áudio na faixa A2 · Efeitos que a prévia toca e o export mistura de verdade',
     parameters: {
       type: 'object',
       properties: {
@@ -497,7 +500,10 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
   {
     name: 'audio_add_background_music',
     category: 'Sound Design & Áudio',
-    description: 'Adiciona trilha sonora instrumental combinando com o clima emocional do vídeo',
+    // [t48] REAL: trilha PROCEDURAL por mood (bpm/acordes/arranjo locais),
+    // tamanho do span da timeline, LUFS BS.1770-4 medido e normalizado ao
+    // alvo — clipe REAL na A1 · Trilha.
+    description: 'Adiciona trilha sonora PROCEDURAL no clima pedido (5 moods com BPM e harmonia próprios, gerada 100% no app), cobrindo o span da timeline, com loudness MEDIDO (BS.1770-4) e normalizado ao volume_lufs pedido — clipe de áudio REAL na A1 · Trilha',
     parameters: {
       type: 'object',
       properties: {
@@ -511,7 +517,10 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
   {
     name: 'audio_apply_auto_ducking',
     category: 'Sound Design & Áudio',
-    description: 'Abaixa automaticamente o volume da música de fundo durante os trechos de fala',
+    // [t48] REAL: fala de word-sync das legendas (ou VAD RMS no PCM);
+    // curva = UM polígono de ganho (lib pura) que o renderAudioMix agenda
+    // no export e o playback avalia na prévia — música se curva, não some.
+    description: 'Abaixa automaticamente o volume da música de fundo durante os trechos de fala (tempos das palavras das legendas, ou detecção RMS no PCM sem legendas) — curva de ganho REAL aplicada na mixagem do export e na prévia',
     parameters: {
       type: 'object',
       properties: {
@@ -524,11 +533,14 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
   {
     name: 'audio_separate_stems',
     category: 'Sound Design & Áudio',
-    description: 'Isola a voz limpa do orador ou remove trilhas de áudio sobrepostas e ruídos',
+    // [t48] REAL com escopo HONESTO: DSP de canal-central/lateral + banda
+    // vocal (karaoke clássico), NÃO modelo de IA; rebinda clipe de ÁUDIO
+    // puro (vídeo é poupado — stem de vídeo apagaria a imagem).
+    description: 'Isola a voz ou remove ruído de fundo por DSP REAL no PCM decodificado (eixo central/lateral estilo karaokê + banda vocal 180–5200 Hz + expansor de piso — método declarado, não é IA): o stem vira WAV novo na biblioteca e o clipe de áudio é rebindado; o original fica intacto',
     parameters: {
       type: 'object',
       properties: {
-        target_track: { type: 'number', default: 0 },
+        target_track: { type: 'number', default: 0, description: 'Trilha do clipe de áudio alvo (A1=3 / A2=4; clipe de vídeo é poupado com explicação)' },
         mode: { type: 'string', enum: ['isolate_voice', 'remove_background_noise', 'extract_instrumental'], default: 'isolate_voice' },
       },
     },
@@ -536,7 +548,10 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
   {
     name: 'audio_normalize_loudness',
     category: 'Sound Design & Áudio',
-    description: 'Normaliza o volume da voz para o padrão de transmissão de plataformas (-14 LUFS)',
+    // [t48] REAL: mede LUFS de verdade (BS.1770-4, K-weighting + portões)
+    // no PCM decodificado de cada clipe com voz e escreve o ganho no
+    // volume REAL do clipe — prévia e export leem o mesmo campo.
+    description: 'Normaliza o volume da voz para o padrão de transmissão de plataformas: mede o LUFS REAL do PCM (BS.1770-4) de cada clipe de fala e aplica o ganho no volume do clipe (música music_* e SFX sfx_* são poupados)',
     parameters: {
       type: 'object',
       properties: {
@@ -602,7 +617,10 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
   {
     name: 'subtitle_highlight_keywords',
     category: 'Legendas & Retenção',
-    description: 'Destaca termos chave (dinheiro, números, emoções) com cores contrastantes e pop visual',
+    // [t48] REAL: keywords de impacto QUEIMADAS na legenda (highlightKeywords
+    // no TextProps) — a drawTextLayer única desenha na prévia E no export;
+    // cor acesa desde o nascedouro, pop no tempo da palavra (t43).
+    description: 'Destaca termos chave (dinheiro, números, emoções — os MESMOS padrões dos emojis de retenção) QUEIMANDO-os na legenda: cor contrastante acesa o clipe inteiro + pop no tempo da palavra; desenhado pela mesma função na prévia e no export',
     parameters: {
       type: 'object',
       properties: {

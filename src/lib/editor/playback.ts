@@ -9,9 +9,29 @@ import { registry } from "./media";
 import { audioEngine } from "./audio";
 import { drawFrame, MediaStatus } from "./render";
 import { Clip, clipEnd, fadeEnvelope } from "./types";
+import { buildClipEnvelope, evalGainPoints, type GainPoint } from "../agent/audioTools";
 import type { PlayheadMode } from "./settings";
 import { toast } from "sonner";
 import { t } from "./i18n";
+
+/** [t48] cache do polígono de ducking por clipe (rebuild só quando o
+ * spec muda) — a prévia avalia o MESMO polígono combinado fade×ducking
+ * que o renderAudioMix agenda no export: preview≡export por construção. */
+const duckEnvelopeCache = new WeakMap<Clip, { spec: string; pts: GainPoint[] }>();
+
+function duckEnvelopeOf(c: Clip): GainPoint[] | null {
+  if (!c.ducking?.intervals?.length) return null;
+  const spec = JSON.stringify(c.ducking);
+  let entry = duckEnvelopeCache.get(c);
+  if (!entry || entry.spec !== spec) {
+    entry = {
+      spec,
+      pts: buildClipEnvelope({ startSec: c.start, durationSec: c.duration, fadeIn: c.fadeIn, fadeOut: c.fadeOut, ducking: c.ducking }),
+    };
+    duckEnvelopeCache.set(c, entry);
+  }
+  return entry.pts;
+}
 
 type MediaEl = HTMLVideoElement | HTMLAudioElement | HTMLImageElement;
 
@@ -528,7 +548,14 @@ class PlaybackEngine {
       const track = tracks.find((tr) => tr.id === c.trackId);
       const isActive = c.start <= t + 0.05 && c.start + c.duration > t - 0.05;
       const fade = isActive ? fadeEnvelope(c, t) : 0;
-      const eff = c.muted || track?.muted ? 0 : c.volume * fade;
+      // [t48] ducking na PRÉVIA: o polígono combinado JÁ contém o fade do
+      // clipe — sem ducking, o caminho legado (volume × fade) intocado.
+      const duckPts = isActive ? duckEnvelopeOf(c) : null;
+      const eff = c.muted || track?.muted
+        ? 0
+        : duckPts
+          ? c.volume * evalGainPoints(duckPts, t - c.start)
+          : c.volume * fade;
       audioEngine.update(key, { gain: eff, enhance: c.enhance, filters: c.audioFilters });
       if (t > c.start + c.duration + 0.1 && !el.paused) el.pause();
     }
