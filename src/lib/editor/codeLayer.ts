@@ -142,6 +142,52 @@ function spring(p: number): number {
   return 1 - Math.cos(q * Math.PI * 2.2) * Math.exp(-q * 4.5) * (1 - q * 0.35);
 }
 
+/** easeOutElastic: entra oscilando e assenta (dramático, para fases fortes). */
+function easeOutElastic(p: number): number {
+  const q = clamp01(p);
+  if (q <= 0) return 0;
+  if (q >= 1) return 1;
+  const c4 = (2 * Math.PI) / 3;
+  return Math.pow(2, -10 * q) * Math.sin((q * 10 - 0.75) * c4) + 1;
+}
+
+/** easeOutQuint: desaceleração longa e elegante (reveals, máscaras). */
+function easeOutQuint(p: number): number {
+  const q = clamp01(p);
+  return 1 - Math.pow(1 - q, 5);
+}
+
+/**
+ * [t52] FÍSICA DE VERDADE — runtime spring/damped paramétrico.
+ *
+ * A solução FECHADA do oscilador harmônico amortecido (subamortecido), a
+ * mesma física do interpolate-spring/n({damping}) das skills Remotion t13,
+ * agora em canvas puro: FUNÇÃO PURA de p (0..1) — zero estado, zero
+ * Math.random, zero Date.now (lei nuclear da casa).
+ *
+ *   x(t) = 1 − e^(−ζω₀t) · [cos(ω_d·t) + (ζω₀/ω_d)·sin(ω_d·t)]
+ *
+ * Gramática (a régua do painel e da tool):
+ *   stiffness 1..12  → ω₀=√k: maior = assenta mais rápido (mais rígido);
+ *   damping 0.05..0.95 → ζ: menor = mais overshoot/quique; ~0.95 quase crítico.
+ * p=1 corresponde a 4 constantes de tempo (≈98% assentado) — o animador
+ * escolhe a DURAÇÃO no clipe, a física faz a curva.
+ */
+export function dampedSpring(
+  p: number,
+  opts?: { stiffness?: number; damping?: number }
+): number {
+  const q = clamp01(p);
+  if (q >= 1) return 1;
+  const k = Math.min(24, Math.max(0.5, opts?.stiffness ?? 5)); // rigidez (massa 1)
+  const z = Math.min(0.95, Math.max(0.05, opts?.damping ?? 0.55)); // ζ
+  const w0 = Math.sqrt(k);
+  const wd = w0 * Math.sqrt(1 - z * z);
+  const t = q * (4 / (z * w0)); // p=1 ↔ 4τ
+  const env = Math.exp(-z * w0 * t);
+  return 1 - env * (Math.cos(wd * t) + ((z * w0) / wd) * Math.sin(wd * t));
+}
+
 /** hash determinístico 0..1 — o "aleatório" reproduzível do glitch. */
 function hash01(seed: number): number {
   const s = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
