@@ -397,15 +397,26 @@ export function buildDuckPoints(spec: DuckingSpec): GainPoint[] {
  * interpolar linear é indistinguível em envelope de ganho (segmentos ≤
  * 400 ms) — nota honesta de método. */
 export function buildClipEnvelope(clip: {
+  /** início ABSOLUTO do clipe na timeline — os intervals do ducking são
+   * tempo absoluto; o polígono do clipe é relativo a ele. */
+  startSec?: number;
   durationSec: number;
   fadeIn?: number;
   fadeOut?: number;
   ducking: DuckingSpec;
 }): GainPoint[] {
   const d = Math.max(0.01, clip.durationSec);
+  const shift = clip.startSec ?? 0;
   const fi = Math.max(0, Math.min(clip.fadeIn ?? 0, d));
   const fo = Math.max(0, Math.min(clip.fadeOut ?? 0, d));
-  const duckPts = buildDuckPoints(clip.ducking);
+  // intervals absolutos → relativos ao clipe (fora do clipe cai fora)
+  const rel = mergeIntervals(
+    clip.ducking.intervals
+      .map((seg) => ({ s: seg.s - shift, e: seg.e - shift }))
+      .filter((seg) => seg.e > 0 && seg.s < d)
+      .map((seg) => ({ s: Math.max(0, seg.s), e: Math.min(d, seg.e) })),
+  );
+  const duckPts = buildDuckPoints({ ...clip.ducking, intervals: rel });
   const fadeAt = (t: number): number => {
     let g = 1;
     if (fi > 0.001 && t < fi) g *= t / fi;

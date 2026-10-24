@@ -18,6 +18,7 @@ import { useProject, usePlayback, computeEffectiveDuration } from "./store";
 import { registry } from "./media";
 import { drawFrame } from "./render";
 import { Clip, clipEnd, fadeEnvelope } from "./types";
+import { buildClipEnvelope } from "../agent/audioTools";
 
 export interface OfflineProgressInfo {
   stage: "prepare" | "render" | "finish";
@@ -180,11 +181,26 @@ export async function renderAudioMix(duration: number, onProgress?: (p: number) 
     const g0 = Math.max(0.0001, c.volume ?? 1);
     const start = Math.max(0, c.start);
     const end = clipEnd(c);
-    gain.gain.setValueAtTime(c.fadeIn > 0 ? 0.0001 : g0, start);
-    if (c.fadeIn > 0) gain.gain.linearRampToValueAtTime(g0, start + Math.min(c.fadeIn, c.duration));
-    if (c.fadeOut > 0) {
-      gain.gain.setValueAtTime(g0, Math.max(start, end - c.fadeOut));
-      gain.gain.linearRampToValueAtTime(0.0001, end);
+    if (c.ducking?.intervals?.length) {
+      // [t48] DUCKING REAL na mixagem do export: o polígono combinado
+      // fade×ducking vem da lib pura (audioTools.buildClipEnvelope — UMA
+      // verdade, a prova avalia o mesmo polígono) e é agendado com
+      // linearRampToValueAtTime, que interpola EXATAMENTE igual ao
+      // evalGainPoints da prova. Caminho legado sem ducking: intocado.
+      const pts = buildClipEnvelope({ startSec: c.start, durationSec: c.duration, fadeIn: c.fadeIn, fadeOut: c.fadeOut, ducking: c.ducking });
+      if (pts.length) {
+        gain.gain.setValueAtTime(Math.max(0.0001, pts[0].g * g0), start + pts[0].t);
+        for (let i = 1; i < pts.length; i++) {
+          gain.gain.linearRampToValueAtTime(Math.max(0.0001, pts[i].g * g0), start + pts[i].t);
+        }
+      }
+    } else {
+      gain.gain.setValueAtTime(c.fadeIn > 0 ? 0.0001 : g0, start);
+      if (c.fadeIn > 0) gain.gain.linearRampToValueAtTime(g0, start + Math.min(c.fadeIn, c.duration));
+      if (c.fadeOut > 0) {
+        gain.gain.setValueAtTime(g0, Math.max(start, end - c.fadeOut));
+        gain.gain.linearRampToValueAtTime(0.0001, end);
+      }
     }
     src.connect(gain).connect(off.destination);
     const offsetInBuf = Math.max(0, Math.min(buf.duration - 0.01, c.inPoint || 0));

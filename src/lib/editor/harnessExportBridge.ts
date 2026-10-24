@@ -85,6 +85,11 @@ export interface HarnessClip {
   grayscale?: number;
   lut?: import("./types").ClipLut;
   colorGrade?: { preset: string; intensity: number };
+  /** [t48] áudio: volume REAL do clipe (normalize escreve aqui — o mix do
+   *  export e o playback leem o mesmo campo) e o ducking (o polígono que
+   *  o renderAudioMix agenda e a prévia avalia). */
+  volume?: number;
+  ducking?: import("./types").ClipDucking;
 }
 
 /* ------------------------------------------------------------------ */
@@ -183,6 +188,11 @@ function toEditorClip(c: HarnessClip, mediaId: string): Clip {
     ...(typeof c.grayscale === 'number' && c.grayscale > 0 ? { grayscale: c.grayscale } : {}),
     ...(c.lut ? { lut: c.lut } : {}),
     ...(c.colorGrade ? { colorGrade: c.colorGrade } : {}),
+    // [t48] carry do ÁUDIO: volume (normalize ganha no volume REAL do
+    // clipe — o mix do export e o playback leem o mesmo campo) e o ducking
+    // (polígono que o renderAudioMix agenda).
+    ...(typeof c.volume === 'number' && c.volume > 0 ? { volume: c.volume } : {}),
+    ...(c.ducking ? { ducking: c.ducking } : {}),
   };
 }
 

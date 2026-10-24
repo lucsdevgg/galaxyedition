@@ -932,13 +932,26 @@ interface WordToken {
   active: boolean;
   wp: number; // progresso dentro da palavra ativa (0..1)
   color: string;
+  /** [t48] termo-chave queimado (highlightKeywords): cor/caixa/brilho acesos
+   * do comecinho do clipe; o anim pop só dispara no tempo da palavra. */
+  kw?: boolean;
+}
+
+/** [t48] normaliza um token pra casar keyword (minúsculo, sem pontuação). */
+function normWord(w: string): string {
+  return w
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
 }
 
 function tokensForKaraoke(tp: TextProps, tRel: number): WordToken[] {
   let content = tp.content || "";
   if (tp.uppercase) content = content.toUpperCase();
   const raw = content.split(/\s+/).filter(Boolean);
-  if (!tp.highlight || raw.length <= 1) {
+  const kwSet = new Set((tp.highlightKeywords ?? []).map(normWord).filter(Boolean));
+  if ((!tp.highlight && !kwSet.size) || raw.length <= 1) {
     return raw.map((w) => ({ text: w, active: false, wp: 0, color: tp.color }));
   }
   let words = tp.words?.length ? tp.words : estimateWords(content, 0, 1);
@@ -950,8 +963,19 @@ function tokensForKaraoke(tp: TextProps, tRel: number): WordToken[] {
     const tm = words[i];
     const active = !!tm && tRel >= tm.s - 0.02 && tRel < tm.e + 0.06;
     const wp = tm && tm.e > tm.s ? Math.max(0, Math.min(1, (tRel - tm.s) / (tm.e - tm.s))) : 0;
-    const color = active ? (grad.length ? grad[i % grad.length] : tp.highlightColor || tp.color) : tp.color;
-    return { text: w, active, wp, color };
+    // [t48] keyword QUEIMADA: acesa desde o nascedouro do clipe (cor de
+    // destaque), independente do karaokê; o anim de pop usa o active do
+    // tempo da palavra (abaixo) — cor que fica, pop que dispara.
+    const kw = kwSet.has(normWord(w));
+    const kwColor = tp.highlightColor || "#FFE600";
+    const color = active
+      ? grad.length
+        ? grad[i % grad.length]
+        : tp.highlightColor || tp.color
+      : kw
+        ? kwColor
+        : tp.color;
+    return { text: w, active, wp, color, kw };
   });
 }
 
@@ -1079,8 +1103,8 @@ function drawTextLayer(ctx: CanvasRenderingContext2D, W: number, H: number, c: C
       ctx.translate(x + wWidth / 2, y);
       if (scale !== 1) ctx.scale(scale, scale);
 
-      // Caixa individual na palavra ativa (modo Box Highlight)
-      if (tok.active && tp.highlightAnim === "box") {
+      // Caixa individual na palavra ativa ou keyword queimada (Box Highlight)
+      if ((tok.active || tok.kw) && tp.highlightAnim === "box") {
         ctx.save();
         const boxPad = ((tp.highlightBgPad ?? 8) * H) / 1080;
         const boxRadius = ((tp.highlightBgRadius ?? 6) * H) / 1080;
@@ -1092,8 +1116,8 @@ function drawTextLayer(ctx: CanvasRenderingContext2D, W: number, H: number, c: C
         ctx.restore();
       }
 
-      // Brilho Neon na palavra ativa (modo Glow)
-      if (tok.active && tp.highlightAnim === "glow") {
+      // Brilho Neon na palavra ativa ou keyword queimada (modo Glow)
+      if ((tok.active || tok.kw) && tp.highlightAnim === "glow") {
         ctx.shadowColor = tok.color || tp.highlightColor || "#38BDF8";
         ctx.shadowBlur = size / 2.5;
         ctx.shadowOffsetY = 0;
@@ -1103,7 +1127,7 @@ function drawTextLayer(ctx: CanvasRenderingContext2D, W: number, H: number, c: C
         ctx.lineJoin = "round";
         ctx.lineCap = "round";
         ctx.strokeStyle = tp.strokeColor;
-        ctx.lineWidth = ((tp.strokeW * (tok.active ? 1.18 : 1)) * H) / 1080;
+        ctx.lineWidth = ((tp.strokeW * (tok.active || tok.kw ? 1.18 : 1)) * H) / 1080;
         ctx.strokeText(tok.text, -wWidth / 2, 0);
       }
       ctx.fillStyle = tok.color;

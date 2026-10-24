@@ -409,7 +409,10 @@ console.log('C3 — BEATS REAIS + B-ROLL REAL');
 {
   const ex = read('src/lib/agent/toolExecutor.ts');
   assert(ex.includes("case 'visual_inspect_frame':") && ex.includes("case 'visual_apply_smart_blur':") && /case 'visual_auto_reframe_vertical':\s*\n\s*return mediaAnalysisRequired/.test(ex), 'C3/limite: inspect_frame/smart_blur/auto_reframe SEGUEM honest-fail (fora do escopo t39)');
-  assert(ex.includes("case 'subtitle_highlight_keywords':") && /case 'subtitle_highlight_keywords':\s*\n\s*return subtitleNotImplemented/.test(ex), 'C3/limite: highlight_keywords segue honest-fail (fora do escopo)');
+  // [t48] needle RE-ANCORADA: o highlight_keywords era limite da t39 e
+  // virou REAL na t48 (highlightKeywordsTool + highlightKeywords no
+  // TextProps, drawTextLayer única) — o assert acompanha a verdade nova.
+  assert(ex.includes("case 'subtitle_highlight_keywords':") && /case 'subtitle_highlight_keywords':\s*\n\s*return highlightKeywordsTool/.test(ex), 'C3/limite: highlight_keywords é REAL desde a t48 (needle re-ancorada)');
 }
 
 /* ---------------- formal: registry íntegro ---------------- */
