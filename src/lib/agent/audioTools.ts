@@ -1056,7 +1056,9 @@ export function separateStem(pcmL: Float32Array, pcmR: Float32Array | null, mode
       for (let i = 0; i < x.length; i++) {
         const a = Math.abs(x[i]);
         env = a > env ? atkA * env + (1 - atkA) * a : relA * env + (1 - relA) * a;
-        const g = env >= thr ? 1 : Math.max(0.05, Math.pow(env / thr, 0.5));
+        // curva do expansor: (env/limiar)^0.8 — abaixo de −40 dBFS cai
+        // rápido (piso a −48 dB já perde ~2/3); mínimo ×0.05 (−26 dB)
+        const g = env >= thr ? 1 : Math.max(0.05, Math.pow(env / thr, 0.8));
         out[i] = x[i] * g;
       }
       return out;
@@ -1066,7 +1068,7 @@ export function separateStem(pcmL: Float32Array, pcmR: Float32Array | null, mode
     return {
       L: voice,
       R: other ?? voice,
-      note: 'Expansor de piso: ruído abaixo de −40 dBFS é rebaixado até −26 dB de profundidade; transientes permanecem (é DSP de piso, não remoção mágica) + high-pass 85 Hz.',
+      note: 'Expansor de piso: abaixo de −40 dBFS o ganho segue (env/limiar)^0.8 (piso a −48 dB já perde ~2/3; mínimo ×0.05 = −26 dB); transientes permanecem (é DSP de piso, não remoção mágica) + high-pass 85 Hz.',
     };
   }
 
