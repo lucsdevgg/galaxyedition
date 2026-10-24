@@ -17,6 +17,7 @@
 import React, { useState } from 'react';
 import { Type, Trash2, ArrowUpToLine, Image as ImageIcon, Film, Code2, Gauge, Focus } from 'lucide-react';
 import type { TimelineClipItem } from './TimelineCodeView';
+import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
 import { MOTION_TEMPLATES, parseCodeLayerSpec, MOTION_ACCENT_A_DEFAULT, MOTION_ACCENT_B_DEFAULT, COLOR_PICKER_FALLBACK, type MotionTemplate } from '@/lib/editor/codeLayer';
 
 export interface ClipPropertiesPanelProps {
@@ -52,11 +53,20 @@ const KIND_META: Record<'caption' | 'motion' | 'media', { label: string; icon: t
 /* --------- micro-controles (régua: label pequeno, valor à direita) -------- */
 
 function Row({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
-  return (
-    <label className="flex items-center justify-between gap-2 py-1" title={hint}>
+  const inner = (
+    <>
       <span className="text-[11px] text-[var(--t2)] shrink-0">{label}</span>
       <div className="flex items-center gap-1.5 min-w-0">{children}</div>
-    </label>
+    </>
+  );
+  if (!hint) return <label className="flex items-center justify-between gap-2 py-1">{inner}</label>;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <label className="flex items-center justify-between gap-2 py-1">{inner}</label>
+      </TooltipTrigger>
+      <TooltipContent>{hint}</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -133,13 +143,17 @@ function ColorField({ value, onChange, allowEmpty }: { value: string; onChange: 
   const isNone = !value;
   return (
     <span className="flex items-center gap-1.5">
-      <input
-        type="color"
-        value={isNone ? COLOR_PICKER_FALLBACK : value}
-        onChange={(e) => onChange(e.target.value)}
-        className="w-7 h-7 rounded-lg border border-[var(--b1)] bg-[var(--s0)] cursor-pointer p-0.5"
-        title={isNone ? 'Sem cor definida' : value}
-      />
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <input
+            type="color"
+            value={isNone ? COLOR_PICKER_FALLBACK : value}
+            onChange={(e) => onChange(e.target.value)}
+            className="w-7 h-7 rounded-lg border border-[var(--b1)] bg-[var(--s0)] cursor-pointer p-0.5"
+          />
+        </TooltipTrigger>
+        <TooltipContent>{isNone ? 'Sem cor definida' : value}</TooltipContent>
+      </Tooltip>
       <input
         type="text"
         value={value}
@@ -148,18 +162,22 @@ function ColorField({ value, onChange, allowEmpty }: { value: string; onChange: 
         className="w-[86px] px-2 py-1 rounded-lg bg-[var(--s0)] border border-[var(--b1)] text-[10px] font-mono text-[var(--t1)] focus:border-[var(--gc-blue)] outline-none"
       />
       {allowEmpty && (
-        <button
-          type="button"
-          onClick={() => onChange('')}
-          className={`px-1.5 py-1 rounded-md text-[10px] border transition-colors ${
-            isNone
-              ? 'border-[var(--gc-blue)] text-[var(--acc-text)] bg-[var(--acc-soft)]'
-              : 'border-[var(--b1)] text-[var(--t3)] hover:text-[var(--t1)]'
-          }`}
-          title="Transparente / sem cor"
-        >
-          off
-        </button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              onClick={() => onChange('')}
+              className={`px-1.5 py-1 rounded-md text-[10px] border transition-colors ${
+                isNone
+                  ? 'border-[var(--gc-blue)] text-[var(--acc-text)] bg-[var(--acc-soft)]'
+                  : 'border-[var(--b1)] text-[var(--t3)] hover:text-[var(--t1)]'
+              }`}
+            >
+              off
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>Transparente / sem cor</TooltipContent>
+        </Tooltip>
       )}
     </span>
   );
@@ -229,22 +247,30 @@ export function ClipPropertiesPanel({ clip, onUpdate, onDelete, onSeek }: ClipPr
         <span className="text-[11px] font-semibold text-[var(--t1)]">{meta.label}</span>
         <span className="text-[9px] font-mono text-[var(--t3)] truncate">{meta.track}</span>
         <span className="ml-auto flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => onSeek(clip.startSec)}
-            className="w-6 h-6 rounded-lg border border-[var(--b1)] text-[var(--t2)] hover:text-[var(--t1)] hover:border-[var(--acc-border)] flex items-center justify-center transition-colors"
-            title="Levar o playhead ao início do clipe (conferir na prévia)"
-          >
-            <ArrowUpToLine className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => onDelete(clip.id)}
-            className="w-6 h-6 rounded-lg border border-red-500/40 text-[var(--err)] hover:bg-red-500/10 flex items-center justify-center transition-colors"
-            title="Deletar clipe (Del)"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={() => onSeek(clip.startSec)}
+                className="w-6 h-6 rounded-lg border border-[var(--b1)] text-[var(--t2)] hover:text-[var(--t1)] hover:border-[var(--acc-border)] flex items-center justify-center transition-colors"
+              >
+                <ArrowUpToLine className="w-3.5 h-3.5" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>Levar o playhead ao início do clipe (conferir na prévia)</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={() => onDelete(clip.id)}
+                className="w-6 h-6 rounded-lg border border-red-500/40 text-[var(--err)] hover:bg-red-500/10 flex items-center justify-center transition-colors"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>Deletar clipe (Del)</TooltipContent>
+          </Tooltip>
         </span>
       </div>
 
@@ -334,19 +360,22 @@ export function ClipPropertiesPanel({ clip, onUpdate, onDelete, onSeek }: ClipPr
           <SectionTitle>Posição na prévia</SectionTitle>
           <div className="flex items-center gap-1 py-1">
             {POSITION_PRESETS.map((p) => (
-              <button
-                key={p.label}
-                type="button"
-                title={p.hint}
-                onClick={() => patch({ y: p.y, x: 0, posLock: true })}
-                className={`px-2 py-1 rounded-md text-[10px] border transition-colors ${
-                  Math.abs((clip.y ?? 9e9) - p.y) < 0.02
-                    ? 'border-[var(--gc-blue)] text-[var(--acc-text)] bg-[var(--acc-soft)]'
-                    : 'border-[var(--b1)] text-[var(--t2)] hover:text-[var(--t1)]'
-                }`}
-              >
-                {p.label}
-              </button>
+              <Tooltip key={p.label}>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    onClick={() => patch({ y: p.y, x: 0, posLock: true })}
+                    className={`px-2 py-1 rounded-md text-[10px] border transition-colors ${
+                      Math.abs((clip.y ?? 9e9) - p.y) < 0.02
+                        ? 'border-[var(--gc-blue)] text-[var(--acc-text)] bg-[var(--acc-soft)]'
+                        : 'border-[var(--b1)] text-[var(--t2)] hover:text-[var(--t1)]'
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>{p.hint}</TooltipContent>
+              </Tooltip>
             ))}
             <span className="text-[9px] text-[var(--t3)] ml-1">% = distância do topo</span>
           </div>

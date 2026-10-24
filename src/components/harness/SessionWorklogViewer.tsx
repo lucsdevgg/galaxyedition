@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
 import { worklogManager } from '@/lib/agent/worklogManager';
 import { FileText, RotateCcw, Check, Clock, Folder, FileCode, CheckCircle2, Inbox } from 'lucide-react';
 
@@ -214,20 +215,24 @@ export function SessionWorklogViewer({ onRollback }: SessionWorklogViewerProps) 
                         </span>
                       </div>
 
-                      <button
-                        type="button"
-                        disabled={!onRollback}
-                        onClick={() => handleRollbackClick(snap.snapshotId)}
-                        title={onRollback ? 'Restaurar a timeline deste snapshot' : 'Restauração ainda não conectada nesta tela'}
-                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs border transition-colors ${
-                          onRollback
-                            ? 'bg-[var(--s0)] hover:bg-[var(--s2)] text-[var(--t1)] border-[var(--b1)]'
-                            : 'bg-[var(--s2)] text-[var(--t2)] border-[var(--b1)] opacity-60 cursor-not-allowed'
-                        }`}
-                      >
-                        <RotateCcw className="w-3 h-3" />
-                        <span>{rollbackSuccess === snap.snapshotId ? 'Restaurado' : 'Restaurar'}</span>
-                      </button>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <button
+                            type="button"
+                            disabled={!onRollback}
+                            onClick={() => handleRollbackClick(snap.snapshotId)}
+                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs border transition-colors ${
+                              onRollback
+                                ? 'bg-[var(--s0)] hover:bg-[var(--s2)] text-[var(--t1)] border-[var(--b1)]'
+                                : 'bg-[var(--s2)] text-[var(--t2)] border-[var(--b1)] opacity-60 cursor-not-allowed'
+                            }`}
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                            <span>{rollbackSuccess === snap.snapshotId ? 'Restaurado' : 'Restaurar'}</span>
+                          </button>
+                        </TooltipTrigger>
+                        <TooltipContent>{onRollback ? 'Restaurar a timeline deste snapshot' : 'Restauração ainda não conectada nesta tela'}</TooltipContent>
+                      </Tooltip>
                     </div>
                   ))}
                 </div>

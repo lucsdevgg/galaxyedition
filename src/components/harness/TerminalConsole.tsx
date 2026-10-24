@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
+import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
 import { Terminal, Trash2 } from 'lucide-react';
 
 interface TerminalConsoleProps {
@@ -68,14 +69,18 @@ export function TerminalConsole({ externalLines = [], sessionKey }: TerminalCons
           <span className="font-medium text-xs">CLI Console</span>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setHistory([])}
-          className="text-[var(--term-dim)] hover:text-[var(--term-text)] transition-colors p-1"
-          title="Limpar console"
-        >
-          <Trash2 className="w-3.5 h-3.5" />
-        </button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              onClick={() => setHistory([])}
+              className="text-[var(--term-dim)] hover:text-[var(--term-text)] transition-colors p-1"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>Limpar console</TooltipContent>
+        </Tooltip>
       </div>
 
       {/* Terminal Output */}
