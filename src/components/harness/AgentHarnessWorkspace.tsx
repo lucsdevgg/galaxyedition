@@ -14,6 +14,7 @@ import { TerminalConsole } from './TerminalConsole';
 import { MediaLibraryPanel, MediaItem } from './MediaLibraryPanel';
 import { RemotionCodeStudio, SessionRemotionProduction } from '@/components/agent/RemotionCodeStudio';
 import { StyleDnaPanel } from './StyleDnaPanel';
+import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
 import { StyleDnaStudioModal } from '@/components/agent/StyleDnaStudioModal';
 import { ModelHubModal } from '@/components/agent/ModelHubModal';
 // [t30/C4] painel do Modo Ponte — pareamento, luz verde, modos, auditoria,
@@ -665,36 +666,48 @@ export function AgentHarnessWorkspace({
                     {/* Integrated Mini Control HUD */}
                     <div className="absolute bottom-0 inset-x-0 p-2 bg-gradient-to-t from-black/70 via-black/35 to-transparent flex items-center justify-between text-[11px] font-mono">
                       <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={togglePlay}
-                          className="w-7 h-7 rounded-full bg-white/95 hover:bg-white text-[var(--stage-canvas)] flex items-center justify-center transition-colors btn-tactile shadow-sm"
-                          title="Reproduzir / Pausar (Espaço)"
-                        >
-                          {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                        </button>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <button
+                              type="button"
+                              onClick={togglePlay}
+                              className="w-7 h-7 rounded-full bg-white/95 hover:bg-white text-[var(--stage-canvas)] flex items-center justify-center transition-colors btn-tactile shadow-sm"
+                            >
+                              {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                            </button>
+                          </TooltipTrigger>
+                          <TooltipContent>Reproduzir / Pausar (Espaço)</TooltipContent>
+                        </Tooltip>
                         <span className="text-[11px] font-mono font-medium text-white tabular-nums">
                           {formatTimecode(currentTimeSec)} / {formatTimecode(totalDurationSec)}
                         </span>
                       </div>
 
                       <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => seekTo(0)}
-                          className="text-white/80 hover:text-white transition-colors"
-                          title="Voltar ao início"
-                        >
-                          <RotateCcw className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setMuted(!muted)}
-                          className="text-white/80 hover:text-white transition-colors"
-                          title="Alternar Mudo"
-                        >
-                          {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-                        </button>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <button
+                              type="button"
+                              onClick={() => seekTo(0)}
+                              className="text-white/80 hover:text-white transition-colors"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" />
+                            </button>
+                          </TooltipTrigger>
+                          <TooltipContent>Voltar ao início</TooltipContent>
+                        </Tooltip>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <button
+                              type="button"
+                              onClick={() => setMuted(!muted)}
+                              className="text-white/80 hover:text-white transition-colors"
+                            >
+                              {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+                            </button>
+                          </TooltipTrigger>
+                          <TooltipContent>Alternar Mudo</TooltipContent>
+                        </Tooltip>
                       </div>
                     </div>
                   </div>
@@ -769,14 +782,18 @@ export function AgentHarnessWorkspace({
               </div>
             </div>
             <div className="flex items-center justify-center py-2 shrink-0">
-              <button
-                type="button"
-                onClick={togglePlay}
-                className="w-8 h-8 rounded-full bg-[var(--gc-blue)] hover:bg-[var(--gc-blue-hover)] text-white flex items-center justify-center transition-colors btn-tactile"
-                title="Reproduzir / Pausar (Espaço)"
-              >
-                {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
-              </button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    onClick={togglePlay}
+                    className="w-8 h-8 rounded-full bg-[var(--gc-blue)] hover:bg-[var(--gc-blue-hover)] text-white flex items-center justify-center transition-colors btn-tactile"
+                  >
+                    {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>Reproduzir / Pausar (Espaço)</TooltipContent>
+              </Tooltip>
             </div>
 
             {/* [t51] A TELINHA PRÓPRIA — propriedades do clipe selecionado */}

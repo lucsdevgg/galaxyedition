@@ -7,6 +7,7 @@ import { useUpdatePrompt } from '@/components/editor/UpdateDialog';
 import { APP_VERSION } from '@/lib/editor/version';
 import { desktop } from '@/lib/editor/desktop';
 import { useTheme } from '@/lib/theme';
+import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
 import {
   ArrowLeft,
   Cpu,
@@ -109,13 +110,17 @@ export function HarnessTopNav({
       {/* Left: Brand Identity & Project Name */}
       <div className="flex items-center gap-2.5 min-w-0">
         {onReturnToLauncher && (
-          <button
-            onClick={onReturnToLauncher}
-            className="w-7 h-7 rounded-lg hover:bg-[var(--s2)] text-[var(--t2)] hover:text-[var(--t1)] flex items-center justify-center transition-colors"
-            title="Voltar ao Painel de Projetos"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                onClick={onReturnToLauncher}
+                className="w-7 h-7 rounded-lg hover:bg-[var(--s2)] text-[var(--t2)] hover:text-[var(--t1)] flex items-center justify-center transition-colors"
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>Voltar ao Painel de Projetos</TooltipContent>
+          </Tooltip>
         )}
 
         <div className="flex items-center gap-1.5 shrink-0">
@@ -129,13 +134,17 @@ export function HarnessTopNav({
 
         <span className="text-[var(--b2)] text-xs">/</span>
 
-        <input
-          type="text"
-          value={projectName}
-          onChange={(e) => onUpdateProjectName?.(e.target.value)}
-          className="bg-transparent hover:bg-[var(--s2)] focus:bg-[var(--s2)] px-2 py-0.5 rounded-md text-[13px] text-[var(--t1)] border border-transparent focus:border-[var(--acc-border)] outline-none font-medium truncate max-w-[200px] transition-all"
-          title="Clique para renomear a edição"
-        />
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <input
+              type="text"
+              value={projectName}
+              onChange={(e) => onUpdateProjectName?.(e.target.value)}
+              className="bg-transparent hover:bg-[var(--s2)] focus:bg-[var(--s2)] px-2 py-0.5 rounded-md text-[13px] text-[var(--t1)] border border-transparent focus:border-[var(--acc-border)] outline-none font-medium truncate max-w-[200px] transition-all"
+            />
+          </TooltipTrigger>
+          <TooltipContent>Clique para renomear a edição</TooltipContent>
+        </Tooltip>
       </div>
 
       {/* [t45/C3] o cluster central de tabs morreu — as vistas moram na rail
@@ -170,22 +179,26 @@ export function HarnessTopNav({
 
         {/* ⚙ Config — modelos, ponte, tema, atualizações num menu só */}
         <div className="relative" ref={menuRef}>
-          <button
-            type="button"
-            onClick={() => setMenuOpen((o) => !o)}
-            className={`relative w-8 h-8 rounded-lg flex items-center justify-center transition-colors btn-tactile border ${
-              menuOpen
-                ? 'bg-[var(--s2)] border-[var(--acc-border)] text-[var(--t1)]'
-                : 'bg-[var(--s0)] hover:bg-[var(--s2)] border-[var(--b1)] text-[var(--t2)] hover:text-[var(--t1)]'
-            }`}
-            title="Configurações — modelos, ponte, tema e atualizações"
-          >
-            <Settings className="w-4 h-4" />
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={() => setMenuOpen((o) => !o)}
+                className={`relative w-8 h-8 rounded-lg flex items-center justify-center transition-colors btn-tactile border ${
+                  menuOpen
+                    ? 'bg-[var(--s2)] border-[var(--acc-border)] text-[var(--t1)]'
+                    : 'bg-[var(--s0)] hover:bg-[var(--s2)] border-[var(--b1)] text-[var(--t2)] hover:text-[var(--t1)]'
+                }`}
+              >
+                <Settings className="w-4 h-4" />
             {/* badge: atualização disponível/baixando nunca fica invisível */}
-            {(updateAvailable || downloadPct !== null) && (
-              <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[var(--warn)] border border-[var(--s0)]" />
-            )}
-          </button>
+                {(updateAvailable || downloadPct !== null) && (
+                  <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[var(--warn)] border border-[var(--s0)]" />
+                )}
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>Configurações — modelos, ponte, tema e atualizações</TooltipContent>
+          </Tooltip>
 
           {menuOpen && (
             <div className="absolute right-0 top-full mt-1.5 w-64 rounded-xl bg-[var(--s0)] border border-[var(--b1)] shadow-[0_12px_40px_rgba(20,30,70,0.16)] overflow-hidden z-50 animate-in fade-in zoom-in-95 duration-150">
