@@ -258,8 +258,8 @@ async function main() {
   );
   const cardRegion = hubSrc.slice(hubSrc.indexOf('function PonteProviderCard'), hubSrc.indexOf('function ThinkingLevelSelector'));
   assert(
-    /generatePairing/.test(cardRegion) && /Conectar e gerar o bloco/.test(cardRegion),
-    'C7 [MC2/P1] card gera o bloco (revoga o anterior — aviso antes do clique)'
+    /registerPairingAtRelay/.test(cardRegion) && /Conectar e gerar o bloco/.test(cardRegion),
+    'C7 [MC2/P1/t47] card gera o bloco REGISTRANDO no relay antes de ativar (revoga o anterior — aviso antes do clique)'
   );
   assert(
     /Copiar bloco/.test(cardRegion) && /buildFullPairingBlock/.test(cardRegion),

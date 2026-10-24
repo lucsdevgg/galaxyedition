@@ -79,9 +79,11 @@ function compileChain() {
     '--skipLibCheck',
     '--outDir', tmp,
     // o wire + o store puxam protocol → toolsRegistry (derivação viva) e
-    // projectContextBuilder (t23) — o MESMO grafo do commit 1.
+    // projectContextBuilder (t23) — o MESMO grafo do commit 1. [t47] a
+    // cerimônia de registro do pareamento entra na cadeia (relayPairing).
     path.join('src', 'lib', 'agent', 'ponte', 'bridge.ts'),
     path.join('src', 'lib', 'agent', 'ponte', 'ponteStore.ts'),
+    path.join('src', 'lib', 'agent', 'ponte', 'relayPairing.ts'),
   ];
   const t0 = Date.now();
   if (fs.existsSync(tscLocal)) execFileSync(tscLocal, args, { cwd: repoRoot, stdio: 'pipe' });
@@ -152,6 +154,7 @@ function loadCompiled(name) {
 const B = loadCompiled('bridge.js');
 const S = loadCompiled('ponteStore.js');
 const P = loadCompiled('protocol.js');
+const RP = loadCompiled('relayPairing.js');
 
 const CTX_STUB = {
   getClips: () => [{ id: 'c1', name: 'entrevista', trackIndex: 0, startSec: 0, durationSec: 30 }],
@@ -357,11 +360,18 @@ hr('S — store: pareamento, revogação, modo, fresh-notice, persistência');
 
   let seq = 0;
   const hex = () => { seq += 1; return seq.toString(16).padStart(36, '0'); }; // cada CHAMADA gera hex diferente (determinístico)
-  const p1 = store.generatePairing('https://relay-da-casa.vercel.app', hex);
-  assert(p1.operatorToken.startsWith('gcpt_') && p1.agentToken.startsWith('gcpt_'), 'S2 DOIS tokens independentes com o prefixo da casa (§7: agente+operador)');
-  assert(p1.agentToken !== p1.operatorToken, 'S3 agente ≠ operador (nunca o mesmo segredo dos dois lados)');
+  // [t47] o store NÃO gera mais pareamento sozinho: os tokens nascem no
+  // protocol (como os modais fazem via relayPairing.newPairingTokens) e a
+  // ativação só acontece DEPOIS do /pair dar 200 — o race do 1º poll morre
+  // por construção de API.
+  assert(store.generatePairing === undefined, 'S1b [t47] store sem generatePairing: ativar sem registrar é o bug do race — a API não deixa nem começar');
+  const p1op = P.generatePairingToken(hex);
+  const p1ag = P.generatePairingToken(hex);
+  store.activatePairingTokens('https://relay-da-casa.vercel.app', p1ag, p1op);
+  assert(p1op.startsWith('gcpt_') && p1ag.startsWith('gcpt_'), 'S2 DOIS tokens independentes com o prefixo da casa (§7: agente+operador)');
+  assert(p1ag !== p1op, 'S3 agente ≠ operador (nunca o mesmo segredo dos dois lados)');
   assert(store.pairingActive() === true, 'S4 pareamento ativo (URL + token do agente)');
-  assert(store.activeOperatorToken() === p1.operatorToken, 'S5 token do operador ATIVO visível pro bloco colável');
+  assert(store.activeOperatorToken() === p1op, 'S5 token do operador ATIVO visível pro bloco colável');
 
   const st = store.getState();
   assert(st.pairing.mode === 'observar', 'S6 modo de fábrica = Observar (camada 3, default físico)');
@@ -377,10 +387,12 @@ hr('S — store: pareamento, revogação, modo, fresh-notice, persistência');
   store.setPaused(false);
 
   // revogação: novo pareamento mata o anterior NA HORA (P1/P11)
-  const p2 = store.generatePairing('https://relay-da-casa.vercel.app', hex);
-  assert(store.activeOperatorToken() === p2.operatorToken, 'S11 novo pareamento vira o ATIVO');
+  const p2op = P.generatePairingToken(hex);
+  const p2ag = P.generatePairingToken(hex);
+  store.activatePairingTokens('https://relay-da-casa.vercel.app', p2ag, p2op);
+  assert(store.activeOperatorToken() === p2op, 'S11 novo pareamento vira o ATIVO');
   assert(
-    store.getState().pairing.operator.revoked.some((r) => r.token === p1.operatorToken) === true,
+    store.getState().pairing.operator.revoked.some((r) => r.token === p1op) === true,
     'S12 token anterior REVOGADO no registro (auditoria local da camada 4)',
   );
 
@@ -404,9 +416,9 @@ hr('S — store: pareamento, revogação, modo, fresh-notice, persistência');
 
   // persistência round-trip: segundo store LÊ o mesmo pareamento
   const store2 = S.createPonteStore({ storage, now: clock });
-  assert(store2.activeOperatorToken() === p2.operatorToken, 'S19 round-trip: pareamento sobrevive ao reload (vida do pareamento, §7)');
+  assert(store2.activeOperatorToken() === p2op, 'S19 round-trip: pareamento sobrevive ao reload (vida do pareamento, §7)');
   assert(store2.getState().pairing.mode === 'editar_renderizar', 'S20 modo físico também persiste');
-  assert(store2.getState().pairing.agentToken === p2.agentToken, 'S21 token do agente persiste LOCAL (nunca sai do app)');
+  assert(store2.getState().pairing.agentToken === p2ag, 'S21 token do agente persiste LOCAL (nunca sai do app)');
 
   store2.unpair();
   assert(store2.pairingActive() === false && store2.activeOperatorToken() === null, 'S22 desemparelhar mata na hora (P11)');
@@ -414,14 +426,88 @@ hr('S — store: pareamento, revogação, modo, fresh-notice, persistência');
   const persistedPairing = JSON.parse(persisted.get(S.PONTE_PAIRING_STORAGE_KEY));
   assert(persistedPairing.pairing === undefined && typeof persistedPairing.operator === 'object', 'S23 persistência guarda o PAREAMENTO seco (sem envelope, sem campo de token livre)');
   assert(persistedPairing.operator.activeToken === null, 'S24 persistência reflete a revogação (sem token ativo após unpair)');
-  assert(persistedPairing.operator.revoked.some((r) => r.token === p2.operatorToken), 'S25 o token morto fica NO REGISTRO (auditoria da camada 4)');
-  assert(persistedPairing.operator.revoked.some((r) => r.token === p1.operatorToken), 'S25b o histórico é COMPLETO (p1 e p2 mortos registrados)');
+  assert(persistedPairing.operator.revoked.some((r) => r.token === p2op), 'S25 o token morto fica NO REGISTRO (auditoria da camada 4)');
+  assert(persistedPairing.operator.revoked.some((r) => r.token === p1op), 'S25b o histórico é COMPLETO (p1 e p2 mortos registrados)');
 
   assert(calls.length > 10, 'S26 subscribe disparou em TODAS as mutações (molde usageStore)');
   off();
 
   assert(S.isValidRelayUrl('https://relay-da-casa.vercel.app') === true, 'S27 URL https válida aceita');
   assert(S.isValidRelayUrl('ftp://x') === false && S.isValidRelayUrl('') === false, 'S28 URL vazia/esquema esquisito recusado (self-host é https)');
+}
+
+/* --------- R — registro do pareamento: a ORDEM é a lei (t47) ------------------ */
+
+hr('R — relayPairing: gera → registra → SÓ DEPOIS ativa (a cura do race do 1º poll)');
+
+{
+  // R1 — os DOIS tokens nascem independentes e com o prefixo da casa
+  const toks = RP.newPairingTokens();
+  assert(
+    toks.agentToken.startsWith('gcpt_') && toks.operatorToken.startsWith('gcpt_') && toks.agentToken !== toks.operatorToken,
+    'R1 newPairingTokens: dois gcpt_ independentes (agente ≠ operador, §7)',
+  );
+
+  // fetch stubado capturando o contrato do POST /pair
+  const pairCalls = [];
+  const makePairFetch = (status, body, throws) => async (url, init) => {
+    pairCalls.push({ url, init });
+    if (throws instanceof Error) throw throws;
+    return { status, json: async () => body };
+  };
+
+  // R2 — registro OK: o contrato do fio (POST /api/ponte/pair com o par de tokens)
+  pairCalls.length = 0;
+  const ok = await RP.registerPairingAtRelay('https://relay-da-casa.vercel.app/', 'gcpt_aaa', 'gcpt_bbb', makePairFetch(200, { ok: true }));
+  assert(ok.ok === true, 'R2 200 {ok:true}: registro OK');
+  assert(
+    pairCalls.length === 1 &&
+      pairCalls[0].init.method === 'POST' &&
+      pairCalls[0].url === 'https://relay-da-casa.vercel.app/api/ponte/pair' &&
+      JSON.parse(pairCalls[0].init.body).agentToken === 'gcpt_aaa' &&
+      JSON.parse(pairCalls[0].init.body).operatorToken === 'gcpt_bbb' &&
+      typeof pairCalls[0].init.signal !== 'undefined',
+    'R3 contrato do fio: POST /api/ponte/pair, corpo com os DOIS tokens, timeout 10s embutido (t44 preservado, URL com barra final normalizada)',
+  );
+
+  // R4 — 404: relay sem /pair ensina o fork (mensagem t44)
+  const r404 = await RP.registerPairingAtRelay('https://relay-da-casa.vercel.app', 'a', 'b', makePairFetch(404, {}));
+  assert(r404.ok === false && r404.error.includes('/api/ponte/pair') && r404.error.includes('ponte-local'), 'R4 404: ensina o relay do fork (mensagem t44 intacta)');
+
+  // R5 — status esquisito: erro honesto com o código visível
+  const r500 = await RP.registerPairingAtRelay('https://relay-da-casa.vercel.app', 'a', 'b', makePairFetch(503, {}));
+  assert(r500.ok === false && r500.error.includes('503'), 'R5 5xx: código visível no erro honesto');
+
+  // R6 — 200 sem ok:true: NÃO é registro (silêncio do relay não vira sucesso)
+  const rNoOk = await RP.registerPairingAtRelay('https://relay-da-casa.vercel.app', 'a', 'b', makePairFetch(200, { nope: true }));
+  assert(rNoOk.ok === false, 'R6 200 sem ok:true: registro recusado (nunca otimista)');
+
+  // R7 — timeout (DOMException TimeoutError): mensagem dos 10 s do t44
+  const rTmo = await RP.registerPairingAtRelay('https://relay-da-casa.vercel.app', 'a', 'b', makePairFetch(0, {}, new DOMException('timeout', 'TimeoutError')));
+  assert(rTmo.ok === false && rTmo.error.includes('10s'), 'R7 TimeoutError: mensagem dos 10 s (relay em blackhole não pendura o botão)');
+
+  // R8 — erro de rede genérico: mensagem de rede/URL
+  const rNet = await RP.registerPairingAtRelay('https://relay-da-casa.vercel.app', 'a', 'b', makePairFetch(0, {}, new Error('ECONNREFUSED')));
+  assert(rNet.ok === false && rNet.error.includes('rede'), 'R8 erro de rede: mensagem honesta de rede/URL');
+
+  // R9-R12 — A ORDEM NOS DOIS MODAIS: registrar ANTES de ativar; nada ativa
+  // pareamento sem passar pelo relay (o race do 1º poll morre na fonte)
+  const panelSrc2 = fs.readFileSync(path.join(repoRoot, 'src', 'components', 'agent', 'PontePanelModal.tsx'), 'utf8');
+  const hubSrc2 = fs.readFileSync(path.join(repoRoot, 'src', 'components', 'agent', 'ModelHubModal.tsx'), 'utf8');
+  for (const [nome, src] of [['painel', panelSrc2], ['hub', hubSrc2]]) {
+    const iGen = src.indexOf('newPairingTokens()');
+    const iReg = src.indexOf('await registerPairingAtRelay(');
+    const iAct = src.indexOf('ponteStore.activatePairingTokens(');
+    assert(iGen >= 0 && iReg >= 0 && iAct >= 0, `R9 ${nome}: as três peças da cerimônia presentes (gera, registra, ativa)`);
+    assert(iReg < iAct, `R10 ${nome}: registra no relay ANTES de ativar no store (a ordem é a cura do race do 1º poll)`);
+    assert(src.includes('ponteStore.generatePairing') !== true, `R11 ${nome}: o caminho velho (ativar sem registrar) MORREU — não existe mais nem chamado morto`);
+  }
+  const pairLibSrc = fs.readFileSync(path.join(repoRoot, 'src', 'lib', 'agent', 'ponte', 'relayPairing.ts'), 'utf8');
+  assert(/\bsetTimeout\b|\bsetInterval\b/.test(strippedSource('src/lib/agent/ponte/relayPairing.ts')) !== true, 'R12 relayPairing: zero timers (a régua das libs da ponte)');
+  assert(
+    strippedSource('src/lib/agent/ponte/relayPairing.ts').includes('ponteStore') !== true,
+    'R13 relayPairing NÃO toca no store (código, não comentário): registrar é rede, ativar é do modal (fronteira limpa)',
+  );
 }
 
 /* ---------------- L — disciplina (molde 1405475) ------------------------------- */

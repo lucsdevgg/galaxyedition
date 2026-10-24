@@ -27,7 +27,6 @@ import {
   createPairingState,
   activatePairing,
   revokePairing,
-  generatePairingToken,
   isPairingTokenActive,
   PONTE_MODES,
   type PonteMode,
@@ -205,16 +204,19 @@ export function createPonteStore(opts?: { storage?: PonteStorageAdapter | null; 
   /* ---------------- pareamento (P1/P11) ---------------- */
 
   /**
-   * Gera o pareamento: DOIS tokens independentes (agente fica no app,
-   * operador viaja no bloco) + revogação do operador anterior NA HORA.
-   * Devolve os tokens pro host montar o bloco colável (P1).
+   * [t47] Ativa o pareamento com tokens JÁ REGISTRADOS no relay — a cura
+   * do race do 1º poll (achado de campo 23/10): o modal gera os DOIS tokens
+   * (relayPairing.newPairingTokens), o relay os registra via POST /pair
+   * (relayPairing.registerPairingAtRelay) e SÓ DEPOIS isto ativa o
+   * pareamento — o poller que o useEffect do AgentCommandCenter sobe
+   * encontra o canal PRONTO no relay (a v1.5.2 ativava antes de registrar:
+   * o 1º poll a ~50 ms tomava 401 pré-contato e a lib matava o pareamento
+   * — canal órfão, luz que nunca acendia). A geração de tokens NÃO mora
+   * mais no store: quem gera é o protocol (via relayPairing), quem ativa
+   * é o modal DEPOIS do /pair dar 200. Ativar revoga o operador anterior
+   * NA HORA (P1 segue valendo — um token ativo por vez).
    */
-  function generatePairing(
-    relayUrl: string,
-    randomHex?: (bytes: number) => string,
-  ): { operatorToken: string; agentToken: string } {
-    const operatorToken = generatePairingToken(randomHex);
-    const agentToken = generatePairingToken(randomHex);
+  function activatePairingTokens(relayUrl: string, agentToken: string, operatorToken: string): void {
     set({
       ...state,
       pairing: {
@@ -225,7 +227,6 @@ export function createPonteStore(opts?: { storage?: PonteStorageAdapter | null; 
       },
     });
     persistPairing();
-    return { operatorToken, agentToken };
   }
 
   /** Desemparelhar = morte imediata dos dois lados (P11: pós = 401 no relay). */
@@ -303,7 +304,7 @@ export function createPonteStore(opts?: { storage?: PonteStorageAdapter | null; 
     getState,
     subscribe,
     pairingActive,
-    generatePairing,
+    activatePairingTokens,
     unpair,
     setRelayUrl,
     activeOperatorToken,

@@ -210,6 +210,64 @@ async function main() {
   const o500 = await b5.step();
   assert(o500.snapshot.status === 'desconectado' && o500.snapshot.lastError.includes('500'), 'B6 5xx: offline honesto com o código visível');
 
+  /* ---------------- B2 — 401 PRÉ-contato: janela do race do 1º poll (t47) --- */
+
+  hr('B2 — 401 pré-contato: tolerância do race do 1º poll (t47 — achado de campo 23/10)');
+
+  assert(
+    typeof C.PONTE_UNAUTH_GRACE_MS === 'number' && C.PONTE_UNAUTH_GRACE_MS === 60_000,
+    'B2.1 janela exportada: 60 s (o /pair pousa no Firebase em ~2,3 s — sobra margem de sobra)',
+  );
+
+  // poller NOVO (nunca contato) tomando 401: NÃO é terminal — o /pair pode
+  // estar pousando no banco do relay (o race que matava a v1.5.2)
+  let fakeNow = 1_000;
+  const fxR = makeFetch([RESP(401, { ok: false, error: 'Não autorizado' })]);
+  const gr1 = C.createPontePoller({ relayUrl: RELAY, agentToken: TOKEN, fetchImpl: fxR.impl, now: () => fakeNow });
+  const or1 = await gr1.step();
+  assert(
+    or1.halted === false && or1.snapshot.status === 'desconectado' && or1.waitMs === C.PONTE_BACKOFF_MS,
+    'B2.2 401 pré-contato DENTRO da janela: NÃO terminal — desconectado + backoff 5 s (o /pair pode estar pousando)',
+  );
+  assert(
+    or1.snapshot.lastError !== null && or1.snapshot.lastError.includes('registrou') === true,
+    'B2.3 erro honesto: diz que o registro está pendente (não acusa revogação à toa)',
+  );
+  await gr1.step();
+  await gr1.step();
+  assert(fxR.calls.length === 3, 'B2.4 dentro da janela CONTINUA pollando (3 tentativas — rede não congelada)');
+
+  // janela esgotada SEM contato nenhum: aí sim revogado (canal que nunca nasceu)
+  fakeNow += C.PONTE_UNAUTH_GRACE_MS + 1;
+  const or4 = await gr1.step();
+  assert(
+    or4.halted === true && or4.snapshot.status === 'revogado',
+    'B2.5 janela esgotada sem contato: revogado TERMINAL (pareamento morto de verdade)',
+  );
+  const callsAtHalt = fxR.calls.length;
+  await gr1.step();
+  assert(fxR.calls.length === callsAtHalt, 'B2.6 pós-halt: rede CONGELADA (token morto não polla)');
+
+  // contato real zera a janela: 401 depois de conectado é revogação NA HORA (P11 intocado)
+  fakeNow = 10_000;
+  const fxR2 = makeFetch([
+    RESP(401, { ok: false, error: 'Não autorizado' }), // 1º poll: /pair pousando
+    RESP(200, { ok: true, commands: [], nextCursor: 1, pollMs: 1500 }), // /pair pousou
+    RESP(401, { ok: false, error: 'Não autorizado' }), // usuário desemparelhou de verdade
+  ]);
+  const gr2 = C.createPontePoller({ relayUrl: RELAY, agentToken: TOKEN, fetchImpl: fxR2.impl, now: () => fakeNow });
+  const c1 = await gr2.step();
+  assert(c1.halted === false, 'B2.7 race vivo: 1º 401 tolerado (era o /pair pousando)');
+  fakeNow += 5_000;
+  const c2 = await gr2.step();
+  assert(c2.snapshot.status === 'conectado', 'B2.8 /pair pousou: contato real, conectado (a luz acende)');
+  fakeNow += C.PONTE_UNAUTH_GRACE_MS + 10_000; // janela inteira passou — irrelevante pós-contato
+  const c3 = await gr2.step();
+  assert(
+    c3.halted === true && c3.snapshot.status === 'revogado',
+    'B2.9 401 PÓS-contato: terminal NA HORA, janela não protege revogação real (P11 intocado)',
+  );
+
   /* ---------------- U — RESULTADOS NÃO-CONFIRMADOS -------------------------- */
 
   hr('U — resultados: fila bounded, flush ANTES do poll, idempotente por id');
