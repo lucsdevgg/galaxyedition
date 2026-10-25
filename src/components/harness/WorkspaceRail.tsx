@@ -7,10 +7,12 @@
  *
  * A rail PAGA o próprio espaço (w-12); o chat mantém a largura que tinha —
  * quem absorve o custo é o stage (o C4 devolve em altura).
- * Atalhos ⌘/Ctrl+1..7 são WIRED (o keydown vive no AgentHarnessWorkspace).
+ * Atalhos ⌘/Ctrl+1..8 são WIRED (o keydown vive no AgentHarnessWorkspace).
+ * [t59] a 8ª vista é a TRANSCRIÇÃO — edição por texto: clique na palavra
+ * seleciona o trecho da timeline (o caminho de entrada pelo texto).
  */
 import React from 'react';
-import { Bot, Clapperboard, Layers, Code2, Dna, FileText, Terminal } from 'lucide-react';
+import { Bot, Clapperboard, Layers, Code2, Dna, FileText, Terminal, Captions } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
 
@@ -21,9 +23,12 @@ export type WorkspaceView =
   | 'remotion'
   | 'style_dna'
   | 'worklogs'
-  | 'terminal';
+  | 'terminal'
+  | 'transcript';
 
-/** Ordem CANÔNICA das vistas — a rail, os atalhos ⌘1..7 e o roteamento leem DAQUI. */
+/** Ordem CANÔNICA das vistas — a rail, os atalhos ⌘1..8 e o roteamento leem DAQUI.
+ * [t59] 'transcript' entrou NO FIM (⌘8): a ordem das 7 primeiras é a mesma
+ * de sempre — atalho e muscle memory de nada mudam. */
 export const WORKSPACE_VIEWS: readonly WorkspaceView[] = [
   'harness',
   'media',
@@ -32,6 +37,7 @@ export const WORKSPACE_VIEWS: readonly WorkspaceView[] = [
   'style_dna',
   'worklogs',
   'terminal',
+  'transcript',
 ];
 
 const ITEMS: { id: WorkspaceView; label: string; icon: LucideIcon; shortcut: string }[] = [
@@ -42,6 +48,7 @@ const ITEMS: { id: WorkspaceView; label: string; icon: LucideIcon; shortcut: str
   { id: 'style_dna', label: 'Style DNA', icon: Dna, shortcut: '5' },
   { id: 'worklogs', label: 'Memória', icon: FileText, shortcut: '6' },
   { id: 'terminal', label: 'Terminal', icon: Terminal, shortcut: '7' },
+  { id: 'transcript', label: 'Transcrição', icon: Captions, shortcut: '8' },
 ];
 
 interface WorkspaceRailProps {

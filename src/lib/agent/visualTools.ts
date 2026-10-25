@@ -269,6 +269,12 @@ export interface CaptionSegment {
   text: string;
   start: number;
   end: number;
+  /** [t59] tempos por palavra relativos AO SEGMENTO (o
+   * subtitle_generate_word_sync devolve embutido em cada segment). Quando
+   * presentes, viajam pro clipe como TextProps.words (KaraokeWord, relativos
+   * ao INÍCIO DO CLIPE — o clipe nasce do segmento, mesma origem) e a
+   * transcrição PERSISTE na timeline em vez de morrer no turno. */
+  words?: { w: string; s: number; e: number }[];
 }
 
 /* ------------------------------------------------------------------ */
@@ -404,6 +410,15 @@ export function applyCaptionPreset(
         text: String((s && (s.text ?? s.content)) ?? '').trim(),
         start: num(s?.start, NaN),
         end: num(s?.end, NaN),
+        // [t59] words embutidos do word-sync passam pela validação igual ao
+        // resto: só tokens com tempo finito sobrevivem (nada de meia-word).
+        ...(Array.isArray(s?.words)
+          ? {
+              words: (s.words as any[])
+                .map((w: any) => ({ w: String(w?.w ?? ''), s: num(w?.s, NaN), e: num(w?.e, NaN) }))
+                .filter((w: { w: string; s: number; e: number }) => w.w && Number.isFinite(w.s) && Number.isFinite(w.e)),
+            }
+          : {}),
       }))
       .filter((s: CaptionSegment) => s.text && Number.isFinite(s.start) && Number.isFinite(s.end) && s.end > s.start);
     if (segs.length === 0) {
@@ -417,13 +432,23 @@ export function applyCaptionPreset(
       // convenção do editor (SubtitleDialog.applySegments): content é o texto
       // do segmento, uppercased quando o pedido pede (TextProps.uppercase)
       const content = textProps.uppercase ? s.text.toUpperCase() : s.text;
+      // [t59] KaraokeWord RELATIVO AO CLIPE (convenção TextProps.words do
+      // editor — SubtitleDialog l.177 grava igual). O clipe nasce do
+      // segment com startSec = s.start, então relativo-ao-segmento ==
+      // relativo-ao-clipe; o render (drawTextLayer) e o painel de
+      // transcrição leem a MESMA fonte. Sem words no segment: campo
+      // ausente, nada muda (highlight segue estimado como antes).
+      const segWords =
+        Array.isArray(s.words) && s.words.length
+          ? s.words.map((w) => ({ w: w.w, s: Math.max(0, w.s), e: Math.max(w.s + 0.12, w.e) }))
+          : undefined;
       const clip: VisualClip = {
         id: `cap_${Date.now().toString(36)}_${Math.floor(Math.random() * 1e6).toString(36)}`,
         name: s.text.slice(0, 24),
         trackIndex: CAPTION_TRACK_INDEX,
         startSec: s.start,
         durationSec: Math.max(0.1, s.end - s.start),
-        text: { ...textProps, content },
+        text: { ...textProps, content, ...(segWords ? { words: segWords } : {}) },
         isCaption: true,
       };
       applyCaptionPosition(clip, pos);
@@ -1066,6 +1091,87 @@ export function insertRetentionEmojis(clips: VisualClip[], params: Record<string
       `${inserted} emoji(s) de retenção inseridos NO TEMPO DA PALAVRA (${density}: ${keep}/${hits.length} keywords casadas — dinheiro/número/emoção) ` +
       `como overlays flutuantes na T1 (${chosen[0].t.toFixed(2)}s…${chosen[chosen.length - 1].t.toFixed(2)}s). Fonte dos tempos: ${Array.isArray(params.words) ? 'words do word-sync' : 'clipes de legenda'}.`,
   };
+}
+
+/* ================================================================== */
+/* [t59] COPILOTO V3 P2 — keyword da fala → tempo REAL da palavra       */
+/* (o molde de coleta é o do insertRetentionEmojis: words do turno OU  */
+/*  text.words dos clipes de legenda — a fonte que o C1 passou a       */
+/*  gravar. Pura: sem DOM, sem rede, determinística.)                  */
+/* ================================================================== */
+
+/** Ocorrência de keyword: a PALAVRA falada com tempo ABSOLUTO na timeline. */
+export interface KeywordHit {
+  w: string;
+  start: number;
+  end: number;
+  /** clipe de legenda de onde a palavra veio (quando veio dos clipes). */
+  clipId?: string;
+}
+
+/** Normalização de token: caixa baixa, sem acento (NFD), sem pontuação das
+ *  bordas — "Insano!" casa "insano", "Renda," casa "renda". */
+export function normalizeWordToken(s: unknown): string {
+  return String(s ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+}
+
+/**
+ * [t59] Acha TODAS as ocorrências da keyword na transcrição, com tempo
+ * ABSOLUTO. Fontes (ordem do molde retention): params.words [{w,start,end}]
+ * absolutos do word-sync do turno → params.segments (words embutidos) →
+ * clipes de legenda com text.words (RELATIVOS ao clipe: startSec + w.s).
+ * Casamento EXATO por token normalizado — previsível pro LLM iterar.
+ */
+export function findKeywordOccurrences(clips: VisualClip[], params: Record<string, any>): KeywordHit[] {
+  const keyword = normalizeWordToken(params.keyword);
+  if (!keyword) return [];
+
+  const hits: KeywordHit[] = [];
+  const pushIfMatch = (rawW: unknown, start: number, end: number, clipId?: string) => {
+    if (normalizeWordToken(rawW) === keyword && Number.isFinite(start)) {
+      hits.push({ w: String(rawW), start, end: Number.isFinite(end) ? end : start + 0.4, ...(clipId ? { clipId } : {}) });
+    }
+  };
+
+  // 1) words soltos do word-sync (tempos ABSOLUTOS) — a forma que o turno
+  //    devolve em data.words; o LLM re-passa quando quer casar na hora.
+  if (Array.isArray(params.words)) {
+    for (const w of params.words as any[]) {
+      pushIfMatch(w?.w ?? w?.word, num(w?.start, NaN), num(w?.end, NaN));
+    }
+    return hits.sort((a, b) => a.start - b.start);
+  }
+
+  // 2) segments com words embutidos (data.segments do word-sync) — o mesmo
+  //    payload que o applyCaptionPreset aceita: s.start (absoluto) + w.s/e
+  //    relativos AO SEGMENTO.
+  if (Array.isArray(params.segments)) {
+    for (const s of params.segments as any[]) {
+      const segStart = num(s?.start, NaN);
+      if (Array.isArray(s?.words) && Number.isFinite(segStart)) {
+        for (const w of s.words as any[]) {
+          pushIfMatch(w?.w, segStart + num(w?.s, NaN), segStart + num(w?.e, NaN));
+        }
+      }
+    }
+    return hits.sort((a, b) => a.start - b.start);
+  }
+
+  // 3) clipes de legenda com text.words (RELATIVOS ao clipe — a fonte
+  //    PERSISTENTE desde o C1: word-sync gravado na timeline).
+  for (const c of clips) {
+    if (num(c.trackIndex, 0) !== CAPTION_TRACK_INDEX || !c.text || (c as any).sticker) continue;
+    const tw = (c.text as any).words as { w?: string; s?: number; e?: number }[] | undefined;
+    if (!Array.isArray(tw)) continue;
+    for (const w of tw) {
+      pushIfMatch(w?.w, num(c.startSec, 0) + num(w?.s, NaN), num(c.startSec, 0) + num(w?.e, NaN), c.id);
+    }
+  }
+  return hits.sort((a, b) => a.start - b.start);
 }
 
 /* ================================================================== */

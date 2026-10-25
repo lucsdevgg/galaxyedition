@@ -59,6 +59,9 @@ import {
   // [t48] keyword de impacto e id de clipe — compartilhados com o highlight
   // (UMA fonte dos padrões dinheiro/número/emoção).
   classifyImpactKeyword,
+  // [t59] Copiloto v3 P2: keyword da fala → tempo REAL da palavra (words do
+  // turno OU text.words das legendas da timeline — a fonte persistente).
+  findKeywordOccurrences,
   stickerId,
 } from './visualTools';
 // [t39/C3] beats = picos de energia sobre PCM (lib PURA, PCM sintético provável)
@@ -2138,18 +2141,60 @@ function stickerMakeCanvas() {
  * biblioteca) e vai ALÉM: cria o clipe na V2 (o que faltava — o download
  * sozinho deixava o usuário sem as imagens NA TIMELINE). IMAGEM primeiro
  * (prioridade de campo da t46); sem canvas de imagem, tenta vídeo. O
- * clip-shaping puro vive no visualTools (buildBrollClip — provável).
+ * clip-shaping puro vive no visualTools (buildBrollClip).
+ *
+ * [t59] COPILOTO V3 P2 — +keyword: o TEMPO deixa de ser adivinhado. Com
+ * keyword, as ocorrências vêm da transcrição word-level
+ * (findKeywordOccurrences: words/segments do turno OU text.words das
+ * legendas da timeline — o C1 passou a gravar) e o b-roll entra NO TEMPO
+ * DE CADA PALAVRA (até max_insertions, 1 download → N clipes). Sem
+ * keyword: start_timestamp manual, como sempre.
  */
 async function insertBroll(ctx: ToolExecutionContext, params: Record<string, any>): Promise<ToolExecutionResult> {
   const q = String(params.search_query ?? params.query ?? '').trim();
-  if (!q) {
+  const keyword = String(params.keyword ?? '').trim();
+  if (!q && !keyword) {
     return {
       ok: false,
-      summary: 'B-roll precisa do termo de busca (search_query) — o que a fala está cobrindo? (ex.: "cidade ao amanhecer")',
+      summary:
+        'B-roll precisa do termo de busca (search_query — ex.: "cidade ao amanhecer") OU de uma keyword (a busca usa a palavra falada, ex.: "cidade").',
     };
   }
+  const query = q || keyword; // [t59] keyword sozinha também resolve a busca
   if (!ctx.addMedia) {
     return { ok: false, summary: 'Biblioteca de mídia não disponível nesta sessão — o download precisa da biblioteca do harness (aba Mídia).' };
+  }
+
+  // [t59] resolve os TEMPOS: keyword (a fala manda) × timestamp (manual).
+  let starts: number[] = [];
+  let keywordNote = '';
+  if (keyword) {
+    const hits = findKeywordOccurrences(ctx.getClips() as any[], params);
+    if (hits.length === 0) {
+      const hasLegend = ctx.getClips().some(
+        (c) => (c as any).trackIndex === 2 && (c as any).text && !(c as any).sticker,
+      );
+      return {
+        ok: false,
+        summary:
+          `A keyword "${keyword}" não casa NENHUMA palavra da transcrição. ` +
+          (hasLegend
+            ? 'As legendas existem mas não têm tempos por palavra — rode subtitle_generate_word_sync e recrie as legendas (o subtitle_apply_preset grava os words agora), ou passe words/segments do word-sync no params.'
+            : 'Ainda não há transcrição com tempos por palavra — rode subtitle_generate_word_sync (e subtitle_apply_preset pra gravar as legendas com words) antes de pedir b-roll por keyword, ou passe words/segments no params.'),
+      };
+    }
+    const maxIns = Math.max(1, Math.floor(Number(params.max_insertions) || 1));
+    starts = hits.slice(0, maxIns).map((h) => h.start);
+    keywordNote = ` no tempo da palavra "${keyword}" (${hits.length} ocorrência(s) na transcrição, ${starts.length} coberta(s): ${starts.map((s) => s.toFixed(2) + 's').join(', ')})`;
+  } else {
+    const st = Number(params.start_timestamp ?? params.start_sec);
+    if (!Number.isFinite(st)) {
+      return {
+        ok: false,
+        summary: 'Sem keyword, o b-roll precisa do start_timestamp (segundos) — ou passe keyword e o tempo vem da palavra falada.',
+      };
+    }
+    starts = [Math.max(0, st)];
   }
 
   // IMAGEM primeiro (prioridade de campo), vídeo como plano B
@@ -2161,12 +2206,12 @@ async function insertBroll(ctx: ToolExecutionContext, params: Record<string, any
   let chosen: { url: string; title?: string; type: 'image' | 'video' } | null = null;
   let lastSearchFail: string | null = null;
   for (const w of wanted) {
-    const res = await searchStockAssets(ctx, { query: q, category: w.category });
+    const res = await searchStockAssets(ctx, { query, category: w.category });
     if (res.ok && Array.isArray((res.data as any)?.results) && (res.data as any).results.length > 0) {
       const cands = ((res.data as any).results as any[]).map((r) => ({ ...r, type: w.type }));
       const pick = chooseBrollAsset(cands);
       if (pick) {
-        chosen = { url: String(pick.url), title: String(pick.title ?? q), type: w.type };
+        chosen = { url: String(pick.url), title: String(pick.title ?? query), type: w.type };
         break;
       }
     } else if (!res.ok) {
@@ -2177,7 +2222,7 @@ async function insertBroll(ctx: ToolExecutionContext, params: Record<string, any
     return {
       ok: false,
       summary:
-        `Nenhum asset de stock utilizável para "${q}"${lastSearchFail ? ` — última busca: ${lastSearchFail}` : ''}. ` +
+        `Nenhum asset de stock utilizável para "${query}"${lastSearchFail ? ` — última busca: ${lastSearchFail}` : ''}. ` +
         'Alternativa honesta: um motion graphic (code_inject_to_timeline_track) cobre a fala com texto animado em vez de stock.',
     };
   }
@@ -2200,14 +2245,40 @@ async function insertBroll(ctx: ToolExecutionContext, params: Record<string, any
     };
   }
 
-  // clipe REAL na V2 (o que faltava pro Luke)
-  const verdict = buildBrollClip(ctx.getClips(), media as any, params);
-  if (verdict.ok !== true || !verdict.clips) {
-    return { ok: false, summary: verdict.summary };
+  // [t59] clipe REAL na V2 pra CADA tempo resolvido — 1 download, N
+  // inserções (o mesmo asset cobre cada ocorrência da keyword).
+  let workingClips = ctx.getClips();
+  const made: string[] = [];
+  for (const start of starts) {
+    const verdict = buildBrollClip(workingClips, media as any, { ...params, start_timestamp: start });
+    if (verdict.ok !== true || !verdict.clips) {
+      return { ok: false, summary: verdict.summary };
+    }
+    workingClips = verdict.clips as typeof workingClips;
+    made.push(`${start.toFixed(2)}s`);
   }
-  ctx.setClips(verdict.clips as TimelineClipLite[]);
-  worklogManager.logDecision('visual_insert_broll', `b-roll ${media.kind} "${name.slice(0, 40)}" em ${params.start_timestamp ?? 0}s`);
-  return { ok: true, summary: verdict.summary, data: { clip: 'last', media_name: name, ...((dl.data as any) ?? {}) } };
+  ctx.setClips(workingClips as TimelineClipLite[]);
+  worklogManager.logDecision(
+    'visual_insert_broll',
+    keyword
+      ? `b-roll ${media.kind} "${name.slice(0, 40)}"${keywordNote}`
+      : `b-roll ${media.kind} "${name.slice(0, 40)}" em ${params.start_timestamp ?? 0}s`,
+  );
+  return {
+    ok: true,
+    summary:
+      (made.length === 1
+        ? `B-roll inserido${keywordNote} ("${name}", ${made[0]}).`
+        : `${made.length} b-rolls inseridos${keywordNote} ("${name}" em ${made.join(', ')}).`) +
+      ' O clipe está na V2 — a prévia acende e o export desenha.',
+    data: {
+      clip: 'last',
+      media_name: name,
+      insertions: made,
+      ...(keyword ? { keyword, occurrences: starts } : {}),
+      ...((dl.data as any) ?? {}),
+    },
+  };
 }
 
 /**

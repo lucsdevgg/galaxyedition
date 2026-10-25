@@ -14,6 +14,8 @@ import { TerminalConsole } from './TerminalConsole';
 import { MediaLibraryPanel, MediaItem } from './MediaLibraryPanel';
 import { RemotionCodeStudio, SessionRemotionProduction } from '@/components/agent/RemotionCodeStudio';
 import { StyleDnaPanel } from './StyleDnaPanel';
+// [t59] COPILOTO V3 P2: edição por transcrição — a 8ª vista do workspace.
+import { TranscriptionPanel } from './TranscriptionPanel';
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
 import { StyleDnaStudioModal } from '@/components/agent/StyleDnaStudioModal';
 import { ModelHubModal } from '@/components/agent/ModelHubModal';
@@ -878,6 +880,21 @@ export function AgentHarnessWorkspace({
 
         <div className={activeView === 'terminal' ? 'h-full bg-[var(--s0)]' : 'hidden'}>
             <TerminalConsole externalLines={terminalLines} sessionKey={projectData.projectName} />
+        </div>
+
+        {/* [t59] COPILOTO V3 P2 — EDIÇÃO POR TRANSCRIÇÃO: o texto clicável da
+            fala (legendas com words do C1). Clique na palavra → seleciona o
+            clipe (t51) + seekTo no tempo exato; CTA "transcrever" pela
+            ponte t54/C5 (mesma máquina do chat — plano t24, revert t25). */}
+        <div className={activeView === 'transcript' ? 'h-full bg-[var(--s0)]' : 'hidden'}>
+            <TranscriptionPanel
+                clips={timelineClips}
+                selectedClipId={timelineSelectedId}
+                onSelectClip={setTimelineSelectedId}
+                onSeek={seekTo}
+                onRequestAgent={requestAgentTurn}
+                onOpenInTimeline={() => setActiveView('timeline')}
+            />
         </div>
       </main>
       </div>

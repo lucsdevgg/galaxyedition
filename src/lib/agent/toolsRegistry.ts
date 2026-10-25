@@ -332,18 +332,26 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
     name: 'visual_insert_broll',
     category: 'Visão & B-Roll',
     // [t39] REAL: busca t36 (imagem primeiro — pedido literal do Luke) →
-    // download com etiqueta de direitos → CLIPE na V2 (o que faltava).
-    description: 'Busca no stock, baixa com etiqueta de direitos e INSERE o b-roll (imagem ou vídeo) como clipe real na trilha V2 — a prévia acende e o export desenha',
+    // download com etiqueta de direitos → CLIPE na V2.
+    // [t59] COPILOTO V3 P2: +keyword — o TEMPO vem da PALAVRA falada
+    // (word-sync t43 lido da timeline ou words do turno): "b-roll de
+    // cidade quando ele fala cidade" sem adivinhar timestamp.
+    description:
+      'Busca no stock, baixa com etiqueta de direitos e INSERE o b-roll (imagem ou vídeo) como clipe real na trilha V2. COM keyword: o tempo de cada inserção vem da PALAVRA transcrita (ex.: keyword "cidade" acha cada "cidade" na fala e cobre com b-roll) — rode subtitle_generate_word_sync/legendas antes ou passe words; SEM keyword: use start_timestamp.',
     parameters: {
       type: 'object',
       properties: {
-        search_query: { type: 'string', description: 'Tema visual para buscar na biblioteca de stock (ex.: "cidade ao amanhecer")' },
-        start_timestamp: { type: 'number' },
+        search_query: { type: 'string', description: 'Tema visual para buscar na biblioteca de stock (ex.: "cidade ao amanhecer") — padrão: a própria keyword' },
+        keyword: { type: 'string', description: 'Palavra DA FALA no tempo da qual o b-roll entra (ex.: "cidade") — casa com a transcrição word-level; usa as legendas da timeline com words (t59) ou words/segments passados no params' },
+        max_insertions: { type: 'number', default: 1, description: 'Quantas ocorrências da keyword cobrir (1 = só a primeira; 0/negativo = 1)' },
+        start_timestamp: { type: 'number', description: 'Início em s — obrigatório SOMENTE sem keyword (com keyword o tempo vem da palavra)' },
         duration: { type: 'number', default: 3.0, description: 'Duração do clipe de b-roll em segundos' },
         track_index: { type: 'number', default: 1, description: '1 = V2 (sobreposição, por cima da V1 no export); 0 = V1' },
         media_kind: { type: 'string', enum: ['image', 'video'], description: 'image (padrão: prioridade de campo) ou video — sem o parâmetro, tenta imagem primeiro e vídeo como plano B' },
+        words: { type: 'array', description: '[{w,start,end}] absolutos do subtitle_generate_word_sync (opcional — sem isto usa as legendas com words da timeline)' },
+        segments: { type: 'array', description: 'segments com words embutidos do word-sync (opcional, mesma forma do subtitle_apply_preset)' },
       },
-      required: ['search_query', 'start_timestamp'],
+      required: ['search_query'],
     },
   },
   {
