@@ -116,6 +116,34 @@ crédito é visível no produto (painel do Modo Ponte e hub de Modelos & APIs).
 
 ---
 
+## 📁 Pasta do Agente — uma pasta do seu PC, por concessão sua
+
+O GalaxyCut nunca varre seu disco. A **Pasta do Agente** é **UMA pasta** que
+você concede pelo chat (`/pasta` → diálogo nativo de escolha de pasta) e pode
+revogar quando quiser — a concessão vive só na sessão (nada persiste em disco)
+e o agente **nunca** escolhe caminho algum; quem aponta é você, no diálogo.
+
+Com a pasta concedida o agente:
+
+- **Vê** a mídia de lá (banco de poses, gameplay, take de voz): nomes com
+  subpasta e tipo, até 4 níveis e 2.000 arquivos — o **nome do arquivo é
+  contrato** (o banco de poses do fluxo Dynamic Shorts funciona assim);
+  arquivos que não são mídia ficam **invisíveis** (só a contagem, sem nomes);
+- **Importa** direto pra biblioteca do projeto **com medição real** de duração
+  e dimensões (`pasta_import_media` com os `rel_paths` da listagem);
+- **Grava** o resultado do trabalho numa subpasta dedicada
+  `<sua-pasta>/galaxycut/` — roteiros `.md`, mapas de edição, notas — e o
+  **export do projeto aponta pra lá por padrão** (o diálogo de export abre na
+  subpasta; vídeo, GIF, SRT, o que você exportar sai no lugar que você escolheu).
+
+Fronteiras de propósito: nada é executado, nada fora de `galaxycut/` é escrito,
+sobrescrever pede confirmação explícita, e a **ponte externa não conhece a
+pasta** — as 4 tools (`pasta_status`/`pasta_list_media`/`pasta_import_media`/
+`pasta_export_file`) são internas do cérebro do app. A especificação completa
+vive em [`docs/spec-t60-pasta-agente.md`](docs/spec-t60-pasta-agente.md).
+
+---
+
 ## 🔒 License & Repository
 
 - **Repository**: Private (`lucasgabrieldevgg/galaxycut-ai`)
