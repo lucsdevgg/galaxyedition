@@ -98,6 +98,10 @@ import {
 // o adaptador abaixo liga localStorage/fetchProviderModels/subAgentRouter.
 import { buildLocalModelsStatus, type LocalModelsInputs } from './localModelsStatus';
 import { fetchProviderModels } from './providers';
+// [t61/bug4] régua de portador de voz — a MESMA fonte de PCM do ducking
+import { isVoiceCarrierClip } from './voiceCarrier';
+// [t61/inst] instrumento de medida (decode repetido por tool — frente 3)
+import { perfBegin } from './perfTrace';
 // [t43] motion graphics: spec derivado do TSX/params — o clipe de código
 // ganha desenho REAL na preview e no export (codeLayer, função pura).
 import { parseCodeLayerSpec, type CodeLayerSpec } from '../editor/codeLayer';
@@ -1423,11 +1427,9 @@ async function styleExportTool(ctx: ToolExecutionContext, params: Record<string,
   // [spec §3] LUFS opcional por clipe de voz — caro (decode), flag explícita
   let lufsByClip: { clipId: string; lufs: number | null }[] = [];
   if (params.measure_lufs === true) {
-    const voice = clips.filter(
-      (c) =>
-        c.mediaUrl &&
-        (c.mediaKind === 'video' || (c.mediaKind === 'audio' && !String(c.name || '').startsWith('music_') && !String(c.name || '').startsWith('sfx_'))),
-    );
+    // [t61/bug4] régua compartilhada — o clipe da biblioteca nasce SEM mediaKind
+    // e o test '=== video' era régua morta; a FONTE (arquivo registrado) decide.
+    const voice = clips.filter((c) => c.mediaUrl && isVoiceCarrierClip(c));
     for (const c of voice.slice(0, 12)) {
       const file = getRegisteredFile(c.mediaUrl!);
       if (!file) continue;
@@ -2340,7 +2342,7 @@ async function generateWordSync(ctx: ToolExecutionContext, params: Record<string
   // caminho de runtime (que só existe no renderer) carrega o motor.
   ctx.log(`transcrevendo "${file.name}" palavra por palavra (Whisper local)…`);
   try {
-    const [{ transcribeFileWordSync }, { useSettings }] = await Promise.all([
+    const [{ transcribeFileWordSync, hasCachedWhisperModel }, { useSettings }] = await Promise.all([
       import('../editor/subtitles'),
       import('../editor/settings'),
     ]);
@@ -2348,6 +2350,21 @@ async function generateWordSync(ctx: ToolExecutionContext, params: Record<string
     const model = (settings as any).whisperModel === 'small' || (settings as any).whisperModel === 'tiny'
       ? (settings as any).whisperModel
       : 'base';
+    // [t61/bug3] PRE-FLIGHT — falhar RÁPIDO: sem modelo em cache a transcrição
+    // penduraria no download DENTRO do worker (rede lenta = turno engolido).
+    // Recusa na hora com instrução clara; nada roda, nada pendura.
+    if (!hasCachedWhisperModel(model as 'tiny' | 'base' | 'small')) {
+      const mb = model === 'tiny' ? '40' : model === 'small' ? '250' : '80';
+      ctx.log(`whisper sem modelo em cache (${model}) — recusa rápida com instrução`);
+      worklogManager.logDecision('subtitle_generate_word_sync', `recusa rápida: modelo ${model} sem cache (t61/bug3)`);
+      return {
+        ok: false,
+        summary:
+          `O modelo de transcrição (${model}) ainda NÃO está em cache neste app — para não pendurar o comando, ` +
+          `NADA rodou (nem download, nem transcrição). Baixe primeiro na aba Modelos → Baixar (~${mb} MB, só na 1ª vez, ` +
+          `fica em cache) — o local_models_status mostra o estado — e reenvie o comando.`,
+      };
+    }
     const segments = await transcribeFileWordSync(file, lang, model, maxWords, (p) => {
       if (p.stage === 'transcribe' && p.pct != null) ctx.log(`whisper: ${Math.round(p.pct * 100)}%`);
     });
@@ -2403,8 +2420,13 @@ async function decodeClipPcm(
   file: File,
   durHint: number,
 ): Promise<{ pcmL: Float32Array; pcmR: Float32Array | null; sampleRate: number }> {
+  // [t61/inst] frente 3: cada tool decodifica o MESMO arquivo de novo (não
+  // existe cache de AudioBuffer por sessão) — medida de campo de quantas
+  // vezes o mesmo PCM é pago no mesmo turno (ducking → normalize → stems).
+  const m = perfBegin('tool.decode-pcm', `${file.name} ${Math.ceil(durHint || 30)}s`);
   const { decodeAudioOf } = await import('../editor/wav');
   const buf = await decodeAudioOf(file, Math.max(5, Math.ceil(durHint || 30)));
+  m.end();
   return {
     pcmL: buf.getChannelData(0),
     pcmR: buf.numberOfChannels > 1 ? buf.getChannelData(1) : null,
@@ -2572,12 +2594,13 @@ async function applyAutoDuckingTool(ctx: ToolExecutionContext, params: Record<st
   const vadNotes: string[] = [];
   if (!intervals.length) {
     source = 'vad';
+    // [t61/bug4] régua unificada + o salva-vidas histórico do ducking
+    // (trackIndex <= 1) PRESERVADO — comportamento de campo não regride.
     const voiceClips = clips.filter(
       (c) =>
         c.mediaUrl &&
         !music.includes(c) &&
-        (c.mediaKind === 'video' || c.trackIndex <= 1 ||
-          (c.mediaKind === 'audio' && !String(c.name || '').startsWith('music_') && !String(c.name || '').startsWith('sfx_'))),
+        (isVoiceCarrierClip(c) || c.trackIndex <= 1),
     );
     for (const c of voiceClips) {
       const file = getRegisteredFile(c.mediaUrl);
@@ -2714,13 +2737,13 @@ async function separateStemsTool(ctx: ToolExecutionContext, params: Record<strin
 async function normalizeLoudnessTool(ctx: ToolExecutionContext, params: Record<string, any>): Promise<ToolExecutionResult> {
   const target = Math.max(-36, Math.min(-6, Number.isFinite(Number(params.target_lufs)) ? Number(params.target_lufs) : -14));
   const clips = ctx.getClips();
-  const isVoiceClip = (c: TimelineClipLite) =>
-    !!c.mediaUrl &&
-    (c.mediaKind === 'video' ||
-      (c.mediaKind === 'audio' && !String(c.name || '').startsWith('music_') && !String(c.name || '').startsWith('sfx_')));
-  const targets = clips.filter(isVoiceClip);
+  // [t61/bug4] RÉGUA CURADA: o clipe de vídeo da biblioteca nasce SEM mediaKind
+  // (harness) e o test '=== video' nunca pegava — o dono ouviu "Nenhum clipe
+  // com voz" numa timeline com fala. Agora a MESMA fonte de PCM do ducking
+  // decide: o ARQUIVO registrado (kindOfMedia) — vídeo/áudio-de-voz contam.
+  const targets = clips.filter((c) => !!c.mediaUrl && isVoiceCarrierClip(c));
   if (!targets.length) {
-    return { ok: false, summary: 'Nenhum clipe com voz pra normalizar — a régua: clipes de vídeo (a voz deles) e áudios que não são trilha/SFX (nomes music_*/sfx_* são poupados).' };
+    return { ok: false, summary: 'Nenhum clipe com voz pra normalizar — a régua: clipes cujo ARQUIVO é vídeo ou áudio de voz (a mesma fonte de PCM que o ducking lê), poupando trilha/SFX (music_*/sfx_*). Se o clipe veio da aba Mídia, o arquivo dele precisa estar em memória.' };
   }
   const byId = new Map(clips.map((c) => [c.id, c]));
   const touched: { name: string; from: string; gainDb: number }[] = [];
