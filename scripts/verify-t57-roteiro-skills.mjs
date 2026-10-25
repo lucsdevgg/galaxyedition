@@ -1,0 +1,200 @@
+#!/usr/bin/env node
+/**
+ * GalaxyCut AI — [t57] Skills de ROTEIRO do dono: prova re-executável.
+ *
+ * A designação (mvzalw9tqwst + quadro t57): os 2 modelos de roteiro que o dono
+ * extraíu do vídeo 1 viram CONTEÚDO de workflowSkill — trabalho de conteúdo
+ * (instrução estruturada + estrutura de cena sugerida + exemplo), custo ~zero,
+ * sem runtime novo — commit docs-only no molde das skills existentes.
+ *
+ *     node scripts/verify-t57-roteiro-skills.mjs
+ *
+ * CENÁRIOS:
+ *   A — COMPILA: tsc local compila a lib de skills (index.ts segue os imports)
+ *        para commonjs num tmp (molde t53/t48) e require() volta vivo.
+ *   B — FORMA: as 2 skills novas existem no MOLDE das existentes — SkillDefinition
+ *        completa (id/nome/categoria/descrição-gatilho/instruções), categoria
+ *        'workflow', relatedTools [] (zero acoplamento de runtime — fronteira
+ *        decretada na assunção).
+ *   C — MODELO 1 roteiro-pergunta-climax: pergunta-impactante-respondida-no-
+ *        final — seções do molde (instrução estruturada + estrutura de cena
+ *        sugerida + exemplo) e as batidas do modelo (hook 0-3s, eliminação,
+ *        re-martelada com dado novo, resposta SÓ no clímax, laço fechado).
+ *   D — MODELO 2 roteiro-premissa-etapas: premissa-forte-progressão-por-etapas
+ *        ('você voltou 500.000 anos') — seções do molde e batidas (premissa
+ *        contrafactual como fato, regra do jogo, etapas numeradas em áudio,
+ *        escalada obrigatória, desenlace).
+ *   E — INTEGRAÇÃO Dynamic Shorts v1.2 (aviso mvo1krcv1hqvh): as DUAS casam o
+ *        roteiro com o formato de saída do dono — mapa de edição (seção 8),
+ *        pose por nome de arquivo do banco, b-roll poucos-e-significantes,
+ *        SFX na palavra de impacto.
+ *   F — CATÁLOGO e SELEÇÃO: 24→26 skills, ids únicos, catálogo por prompt
+ *        contém as 2, instruções por prompt voltam inteiras, e a seleção por
+ *        tokens ACERTA as 2 com texto de tarefa em português.
+ *   G — FRONTEIRA docs-only: merge-base contra agZ/fase-1 = 31f2b15 (base
+ *        declarada), diff da base..HEAD só toca os 3 arquivos decretados
+ *        (workflowSkills.ts + verify + .gitignore); types.ts/index.ts/
+ *        toolsRegistry INTOCADOS; tmp da prova no .gitignore (lição t48).
+ */
+
+import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(__dirname, '..');
+
+const failures = [];
+let checks = 0;
+
+function assert(cond, label) {
+  checks++;
+  if (cond) console.log(`  ✓ ${label}`);
+  else {
+    failures.push(label);
+    console.log(`  ✗ FALHOU: ${label}`);
+  }
+}
+
+function hr(title) {
+  const line = '='.repeat(68);
+  console.log(`\n${line}\n${title}\n${line}`);
+}
+
+const tmp = fs.mkdtempSync(path.join(repoRoot, '.t57verify-'));
+try {
+  /* ---------------- A: compila a lib de skills (molde t53) ---------------- */
+  hr('A — COMPILA: tsc local na lib de skills → tmp commonjs');
+  const tscLocal = path.join(repoRoot, 'node_modules', '.bin', 'tsc');
+  execFileSync(
+    tscLocal,
+    [
+      '--module', 'commonjs',
+      '--target', 'es2020',
+      '--lib', 'es2020,dom',
+      '--esModuleInterop',
+      '--skipLibCheck',
+      '--outDir', tmp,
+      path.join('src', 'lib', 'agent', 'skills', 'index.ts'),
+    ],
+    { cwd: repoRoot, stdio: 'pipe' }
+  );
+  const M = require(path.join(tmp, 'index.js'));
+  assert(!!M.AGENT_SKILLS, 'A: require() vivo — AGENT_SKILLS exporta');
+  assert(!!M.getSkillById && !!M.skillsCatalogForPrompt && !!M.skillInstructionsForPrompt && !!M.selectSkillsForTask, 'A: API do registro inteira presente');
+
+  const SK1 = 'roteiro-pergunta-climax';
+  const SK2 = 'roteiro-premissa-etapas';
+  const s1 = M.getSkillById(SK1);
+  const s2 = M.getSkillById(SK2);
+
+  /* ---------------- B: forma no molde das existentes ---------------- */
+  hr('B — FORMA: SkillDefinition completa, categoria workflow, relatedTools []');
+  assert(!!s1, `B: ${SK1} existe no registro`);
+  assert(!!s2, `B: ${SK2} existe no registro`);
+  for (const [tag, s] of [['modelo-1', s1], ['modelo-2', s2]]) {
+    if (!s) continue;
+    assert(typeof s.id === 'string' && s.id.length > 4, `B: ${tag} id kebab-case`);
+    assert(typeof s.name === 'string' && s.name.startsWith('Roteiro:'), `B: ${tag} nome legível no padrão da casa`);
+    assert(s.category === 'workflow', `B: ${tag} categoria 'workflow' (sem categoria nova = sem runtime novo)`);
+    assert(Array.isArray(s.relatedTools) && s.relatedTools.length === 0, `B: ${tag} relatedTools [] — zero acoplamento de runtime`);
+    assert(typeof s.description === 'string' && s.description.length >= 120, `B: ${tag} descrição-gatilho substancial (${s.description.length} chars)`);
+    assert(typeof s.instructions === 'string' && s.instructions.length >= 1200, `B: ${tag} instruções completas (${s.instructions.length} chars)`);
+    assert(s.instructions.startsWith('# Roteiro:'), `B: ${tag} instruções abrem com título markdown`);
+  }
+
+  /* ---------------- C: modelo 1 — pergunta no clímax ---------------- */
+  hr('C — MODELO 1: pergunta-impactante-respondida-no-final (batidas)');
+  if (s1) {
+    const t = s1.instructions.toLowerCase();
+    const secoes = ['## o modelo', '## quando usar', '## estrutura de cena sugerida', '## regras', '## no formato dynamic shorts', '## exemplo'];
+    for (const sec of secoes) assert(t.includes(sec), `C: seção '${sec}'`);
+    const batidas = ['hook (0-3 s)', 'stakes', 'eliminação', 're-martelada', 'clímax', 'resolução', 'uma única vez', '12 palavras', 'martel', 'laço'];
+    for (const b of batidas) assert(t.includes(b), `C: batida '${b}'`);
+    assert(t.includes('não usar'), 'C: fronteira honesta — quando NÃO usar');
+    assert(t.includes('quanto o youtube pagou'), 'C: exemplo completo com pergunta concreta');
+    assert(t.includes('1,2 milhão de dólares'), 'C: exemplo entrega a resposta no clímax');
+  }
+
+  /* ---------------- D: modelo 2 — premissa + etapas ---------------- */
+  hr('D — MODELO 2: premissa-forte-progressão-por-etapas (batidas)');
+  if (s2) {
+    const t = s2.instructions.toLowerCase();
+    const secoes = ['## o modelo', '## quando usar', '## estrutura de cena sugerida', '## regras', '## no formato dynamic shorts', '## exemplo'];
+    for (const sec of secoes) assert(t.includes(sec), `D: seção '${sec}'`);
+    const batidas = ['premissa (0-5 s)', 'regra do jogo', 'escalada obrigatória', 'desenlace', 'você voltou 500.000 anos', 'primeira etapa', 'segunda etapa', 'terceira etapa', '3-6 etapas', 'segunda pessoa'];
+    for (const b of batidas) assert(t.includes(b), `D: batida '${b}'`);
+    assert(t.includes('não usar'), 'D: fronteira honesta — quando NÃO usar');
+    assert(t.includes('numeradas em áudio'), 'D: o número é gatilho de progressão EM ÁUDIO');
+    assert(t.includes('banco de poses'), 'D: exemplo usa o contrato de poses do dono');
+  }
+
+  /* ---------------- E: integração Dynamic Shorts v1.2 ---------------- */
+  hr('E — INTEGRAÇÃO: casamento com o formato de saída do dono (skill v1.2)');
+  for (const [tag, s] of [['modelo-1', s1], ['modelo-2', s2]]) {
+    if (!s) continue;
+    const t = s.instructions.toLowerCase();
+    assert(t.includes('dynamic shorts'), `E: ${tag} referencia o formato Dynamic Shorts do dono`);
+    assert(t.includes('mapa de edição'), `E: ${tag} casa com o mapa de edição (seção 8 da skill v1.2)`);
+    assert(t.includes('banco de poses'), `E: ${tag} pose escolhida pelo nome do arquivo (seção 2 — contrato)`);
+    assert(t.includes('b-roll'), `E: ${tag} política de b-roll do formato`);
+    assert(t.includes('sfx'), `E: ${tag} SFX na palavra de impacto`);
+  }
+
+  /* ---------------- F: catálogo e seleção ---------------- */
+  hr('F — CATÁLOGO 24→26 e seleção por tokens em português');
+  assert(M.AGENT_SKILLS.length === 26, `F: AGENT_SKILLS tem 26 (24 + as 2 novas) — achei ${M.AGENT_SKILLS.length}`);
+  const ids = M.AGENT_SKILLS.map((s) => s.id);
+  assert(new Set(ids).size === 26, 'F: ids únicos (26 sem colisão)');
+  assert(M.AGENT_SKILLS.filter((s) => s.category === 'workflow').length === 7, 'F: categoria workflow 5→7 (4 no arquivo + export-checklist do editorSkills + as 2 novas)');
+  const catalogo = M.skillsCatalogForPrompt();
+  assert(catalogo.includes(`- [${SK1}]`), 'F: catálogo por prompt lista modelo-1');
+  assert(catalogo.includes(`- [${SK2}]`), 'F: catálogo por prompt lista modelo-2');
+  const joined = M.skillInstructionsForPrompt([SK1, SK2]);
+  assert(joined.includes('# Roteiro: pergunta impactante respondida no clímax'), 'F: instruções por prompt voltam inteiras (modelo-1)');
+  assert(joined.includes('# Roteiro: premissa forte com progressão por etapas'), 'F: instruções por prompt voltam inteiras (modelo-2)');
+  assert(joined.includes('\n\n---\n\n'), 'F: separador do molde entre skills ativas');
+  const sel1 = M.selectSkillsForTask('escreve o roteiro do meu short: uma pergunta forte respondida só no final', []);
+  assert(sel1.includes(SK1), `F: seleção acerta modelo-1 com pedido de roteiro em PT (${sel1.join(', ')})`);
+  const sel2 = M.selectSkillsForTask('escreve um roteiro em etapas: você voltou 500.000 anos', []);
+  assert(sel2.includes(SK2), `F: seleção acerta modelo-2 com pedido de etapas em PT (${sel2.join(', ')})`);
+
+  /* ---------------- G: fronteira docs-only ---------------- */
+  hr('G — FRONTEIRA docs-only: base 31f2b15, diff só nos 3 arquivos decretados');
+  const gitOut = (args) =>
+    execFileSync('git', args, { cwd: repoRoot, stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim();
+  const base = gitOut(['merge-base', 'HEAD', 'origin/agZ/fase-1']);
+  assert(base.startsWith('31f2b15'), `G: merge-base contra agZ/fase-1 = 31f2b15 (base declarada) — achei ${base.slice(0, 7)}`);
+  const diffFiles = gitOut(['diff', '--name-only', `${base}..HEAD`]).split('\n').filter(Boolean);
+  const ALLOWED = new Set([
+    'src/lib/agent/skills/workflowSkills.ts',
+    'scripts/verify-t57-roteiro-skills.mjs',
+    '.gitignore',
+  ]);
+  if (diffFiles.length === 0) {
+    assert(true, 'G: árvore no estado merged (diff vazio) — fronteira trivialmente vale');
+  } else {
+    assert(diffFiles.every((f) => ALLOWED.has(f)), `G: diff ⊆ os 3 arquivos decretados (${diffFiles.join(', ')})`);
+    assert(diffFiles.includes('src/lib/agent/skills/workflowSkills.ts'), 'G: o conteúdo novo está em workflowSkills.ts');
+    assert(!diffFiles.includes('src/lib/agent/skills/types.ts'), 'G: types.ts INTOCADO (sem categoria nova)');
+    assert(!diffFiles.includes('src/lib/agent/skills/index.ts'), 'G: index.ts INTOCADO (registry/seleção intocados)');
+    assert(!diffFiles.includes('src/lib/agent/toolsRegistry.ts'), 'G: toolsRegistry INTOCADO (zero runtime)');
+  }
+  const gi = fs.readFileSync(path.join(repoRoot, '.gitignore'), 'utf-8');
+  assert(gi.includes('.t57verify-'), 'G: tmp da prova no .gitignore (lição t48)');
+  assert(gi.includes('!/scripts/verify-t57-roteiro-skills.mjs'), 'G: prova whitelisted no .gitignore (régua dos verify)');
+} finally {
+  try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* lição t48 */ }
+}
+
+console.log(`\n${'='.repeat(68)}`);
+if (failures.length === 0) {
+  console.log(`t57 ROTEIRO SKILLS — ${checks} verificações, 0 falhas. PROVA VIVA.`);
+} else {
+  console.log(`t57 ROTEIRO SKILLS — ${checks} verificações, ${failures.length} FALHAS:`);
+  for (const f of failures) console.log(`  ✗ ${f}`);
+}
+process.exitCode = failures.length === 0 ? 0 : 1;
