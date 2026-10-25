@@ -51,11 +51,13 @@ next-env.d.ts
 !/scripts/verify-t52-motion.mjs
 !/scripts/verify-t48-audio-real.mjs
 !/scripts/verify-t53-copiloto-v3.mjs
+!/scripts/verify-t54-style-dna.mjs
 
 # tmp das provas que compilam TS (o process.exit(1) pula o finally — lição t48)
 .t48verify-*/
 .t39verify-/
 .t53verify-
+.t54verify-
 !/scripts/verify-thinking-levels.mjs
 !/scripts/verify-usage-quota.mjs
 !/scripts/verify-dead-code.mjs
