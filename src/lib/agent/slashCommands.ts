@@ -11,7 +11,7 @@ export interface SlashCommand {
   /** Texto que entra no input ao selecionar (o agente interpreta). */
   insert?: string;
   /** Ação local direta (sem ir pro agente). */
-  action?: 'list_skills' | 'open_skill_hub' | 'clear_chat';
+  action?: 'list_skills' | 'open_skill_hub' | 'clear_chat' | 'grant_pasta' | 'revoke_pasta';
 }
 
 export const SLASH_COMMANDS: SlashCommand[] = [
@@ -118,6 +118,13 @@ export const SLASH_COMMANDS: SlashCommand[] = [
   },
 
   // Sessão
+  {
+    cmd: '/pasta',
+    title: 'Pasta do agente',
+    desc: 'Aponta a pasta do seu PC que o agente pode ver (lista/importa daqui, exporta pra galaxycut/)',
+    category: 'sessão',
+    action: 'grant_pasta',
+  },
   {
     cmd: '/plan',
     title: 'Plano de edição',

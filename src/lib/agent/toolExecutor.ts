@@ -30,6 +30,12 @@ import {
   probeMediaFile,
   AudioSegment,
 } from './mediaFile';
+// [t60] PASTA DO AGENTE — a régua de contexto em lib PURA (allowlist,
+// extensões, sanitize, seção do prompt) + o estado vivo da concessão no
+// renderer (molde worklogManager: módulo com subscribe — a UI e o contexto
+// leem do MESMO sítio sem a tool re-listar).
+import { safeRelPath, grantSectionForPrompt, GALAXYCUT_SUBDIR } from './pastaGuard';
+import { pastaStore, type PastaGrantSnapshot } from './pastaStore';
 // [t36] STOCK DE BANDEJA — o ouro do editor (stockClient: busca com
 // relevância + PT→EN + tolerância por fonte; download com timeout) ligado
 // à IA. Lib PURA (zero imports próprios — Node-safe para as provas).
@@ -163,6 +169,9 @@ export interface ToolExecutionContext {
   getMediaLibrary?: () => LauncherMediaItem[];
   /** Adiciona mídias à biblioteca do projeto (v1.4.3). */
   addMedia?: (items: LauncherMediaItem[]) => void;
+  /** [t60] retrato vivo da Pasta do Agente (concessão + listagem em cache) —
+   *  alimenta a seção sempre-presente do contexto; sem concessão = null. */
+  getPastaGrant?: () => PastaGrantSnapshot | null;
   /** Move o playhead (v1.4.3). */
   seekTo?: (sec: number) => void;
   /** Estado do playback (v1.4.3). */
@@ -253,7 +262,23 @@ interface DesktopBridge {
   isDesktop: boolean;
   runCommand?: (cmd: string, args: string[], opts?: { cwd?: string; timeoutMs?: number }) => Promise<{ code: number; stdout: string; stderr: string; error?: string }>;
   pickMediaFiles?: () => Promise<{ canceled: boolean; files: { path: string; name: string; size: number }[] }>;
-  readFileAsBase64?: (path: string) => Promise<string>;
+  // [t60] PASTA DO AGENTE — os 6 irmãos IPC (preload). O membro morto
+  // readFileAsBase64 FOI REMOVIDO (d9): nunca existiu no preload nem no
+  // main — interface honesta, sem promessa fantasma.
+  pastaStatus?: () => Promise<{ granted: boolean; path: string | null }>;
+  listPasta?: () => Promise<{ error?: string; path?: string; entries?: PastaListEntry[]; ignoredCount?: number; truncated?: boolean }>;
+  readPastaMedia?: (relPath: string) => Promise<{ error?: string; buffer?: ArrayBuffer; name?: string; size?: number }>;
+  writePasta?: (opts: { name: string; text?: string; arrayBuffer?: ArrayBuffer; subfolder?: string; confirm?: boolean }) => Promise<{ error?: string; written?: string; needsConfirm?: boolean; path?: string; suggestion?: string }>;
+}
+
+/** Entrada de mídia da listagem da pasta (o que o main devolve do scan). */
+interface PastaListEntry {
+  relPath: string;
+  name: string;
+  ext: string;
+  kind: 'video' | 'audio' | 'image';
+  size: number;
+  mtime: number;
 }
 
 function desktopBridge(): DesktopBridge | null {
@@ -463,6 +488,18 @@ async function dispatchTool(ctx: ToolExecutionContext, toolName: string, params:
           return searchStockAssets(ctx, params);
         case 'media_import_local_folder':
           return importLocalMedia(ctx, params);
+
+        /* [t60] PASTA DO AGENTE — 4 tools INTERNAL-ONLY (fora da ponte
+           externa por decreto da Emenda A). status/list = leitura livre;
+           import/export são MUTANTES (gate t24 no planMode). */
+        case 'pasta_status':
+          return pastaStatusTool(ctx);
+        case 'pasta_list_media':
+          return pastaListTool(ctx);
+        case 'pasta_import_media':
+          return pastaImportTool(ctx, params);
+        case 'pasta_export_file':
+          return pastaExportTool(ctx, params);
 
         /* ---------------- Memória ---------------- */
         case 'memory_write_worklog':
@@ -1850,6 +1887,207 @@ async function importLocalMedia(ctx: ToolExecutionContext, params: Record<string
     summary:
       'Na versão web, o agente não acessa o sistema de arquivos. Importe pela aba Mídia (botão "Adicionar mídias") — os arquivos entram na mesma biblioteca que eu vejo.',
   };
+}
+
+/* ------------------------------------------------------------------ */
+/* [t60] PASTA DO AGENTE — os 4 executores (spec docs/                 */
+/* spec-t60-pasta-agente.md · GO d1-d10 + Emendas A/B/C).              */
+/* Leitura (status/list) é livre; import/export são mutantes (gate     */
+/* t24). O main é a ENFORÇAÇÃO de disco; aqui valida entrada com a    */
+/* régua PURA (pastaGuard) e reflete o estado no pastaStore pro       */
+/* contexto do próximo turno e a UI.                                  */
+/* ------------------------------------------------------------------ */
+
+function pastaWebFail(): ToolExecutionResult {
+  return {
+    ok: false,
+    summary:
+      'A Pasta do Agente existe apenas no app desktop. No navegador eu não acesso o sistema de arquivos — importe pela aba Mídia e me diga o que entrou, que eu sigo daí.',
+  };
+}
+
+function pastaNoGrantFail(): ToolExecutionResult {
+  return {
+    ok: false,
+    summary:
+      'Nenhuma pasta concedida nesta sessão. Peça ao dono para usar /pasta no chat (ou o botão "Pasta" do composer) e escolher a pasta no diálogo nativo — a concessão é sempre gesto dele, nunca meu.',
+  };
+}
+
+/** pasta_status — leitura livre: o retrato vivo da concessão. */
+async function pastaStatusTool(ctx: ToolExecutionContext): Promise<ToolExecutionResult> {
+  const bridge = desktopBridge();
+  if (!bridge?.pastaStatus) return pastaWebFail();
+  const st = await bridge.pastaStatus();
+  pastaStore.setGranted(st.granted ? st.path : null);
+  if (!st.granted) return pastaNoGrantFail();
+  const snap = pastaStore.get();
+  ctx.log(`[pasta] concessão ativa: ${snap.folderName}`);
+  return {
+    ok: true,
+    summary:
+      `Pasta concedida: ${st.path} · ${snap.entries.length} mídia(s) na última listagem` +
+      (snap.ignoredCount ? ` · ${snap.ignoredCount} arquivo(s) não-mídia invisível(is)` : '') +
+      (snap.truncated ? ' · listagem truncada (pasta grande — use subpastas)' : '') +
+      `. O export deste projeto gravará em ${GALAXYCUT_SUBDIR}/ dentro dela.`,
+    data: { path: st.path, listed: snap.entries.length, ignored: snap.ignoredCount, truncated: snap.truncated },
+  };
+}
+
+/** pasta_list_media — leitura livre: NOME é contrato (Dynamic Shorts §2). */
+async function pastaListTool(ctx: ToolExecutionContext): Promise<ToolExecutionResult> {
+  const bridge = desktopBridge();
+  if (!bridge?.listPasta) return pastaWebFail();
+  const res = await bridge.listPasta();
+  if (res.error === 'no-grant') return pastaNoGrantFail();
+  if (res.error) return { ok: false, summary: `Falha ao ler a pasta: ${res.error}` };
+  const entries = (res.entries ?? []).map((e) => ({
+    relPath: e.relPath, name: e.name, ext: e.ext, kind: e.kind, depth: e.relPath.split('/').length,
+  }));
+  pastaStore.setGranted(res.path ?? null);
+  pastaStore.setListing(entries, res.ignoredCount ?? 0, !!res.truncated);
+  ctx.log(`[pasta] ${entries.length} mídia(s) listada(s)`);
+
+  // o RETORNO pro LLM: nomes COM subpasta (contrato) — cap honesto de linhas
+  const lines: string[] = [];
+  for (const e of entries.slice(0, 120)) {
+    lines.push(`${e.relPath} · ${e.kind}`);
+  }
+  const truncNote = entries.length > 120 ? `\n…(+${entries.length - 120} — liste por subpasta ou importe direto)` : '';
+  return {
+    ok: true,
+    summary:
+      `${entries.length} mídia(s) na pasta (nomes = contrato: poses/gameplay/take). ` +
+      (res.ignoredCount ? `${res.ignoredCount} arquivo(s) não-mídia ignorado(s) (invisíveis). ` : '') +
+      (res.truncated ? 'ATENÇÃO: listagem truncada no teto de 2000 — prefira subpastas. ' : '') +
+      `Importe com pasta_import_media (rel_paths exatos).`,
+    data: { entries: entries.slice(0, 200), listing: lines.join('\n') + truncNote },
+  };
+}
+
+/** pasta_import_media — MUTANTE: bytes do main → File → probe REAL → biblioteca. */
+async function pastaImportTool(ctx: ToolExecutionContext, params: Record<string, any>): Promise<ToolExecutionResult> {
+  const bridge = desktopBridge();
+  if (!bridge?.readPastaMedia || !bridge?.pastaStatus) return pastaWebFail();
+
+  const raw = Array.isArray(params.rel_paths) ? params.rel_paths : [];
+  const rels: string[] = [];
+  for (const r of raw) {
+    const safe = safeRelPath(String(r ?? ''));
+    if (safe) rels.push(safe);
+  }
+  if (!rels.length) {
+    return { ok: false, summary: 'Informe rel_paths (array) com os caminhos exatos da listagem — ex.: ["poses/ponto-final.png", "take-voz.wav"].' };
+  }
+  if (rels.length > 50) {
+    return { ok: false, summary: `Muitos arquivos de uma vez (${rels.length}). Importe em lotes de até 50 — cada arquivo é lido e medido de verdade.` };
+  }
+
+  const st = await bridge.pastaStatus();
+  if (!st.granted) return pastaNoGrantFail();
+  if (!ctx.addMedia) {
+    return { ok: false, summary: 'Biblioteca de mídia não disponível nesta sessão.' };
+  }
+
+  const imported: LauncherMediaItem[] = [];
+  const failed: { rel: string; reason: string }[] = [];
+  for (const rel of rels) {
+    const res = await bridge.readPastaMedia(rel);
+    if (res.error || !res.buffer) {
+      failed.push({ rel, reason: res.error || 'arquivo vazio' });
+      continue;
+    }
+    try {
+      // o probe REAL (molde t36 do stock): duração/dimensões medidas do
+      // arquivo DE VERDADE — nada de kind hardcoded (a dívida da tool velha)
+      const file = new File([res.buffer], res.name || rel.split('/').pop() || 'arquivo', {
+        type: kindMimeFor((rel.split('.').pop() || '').toLowerCase()),
+      });
+      const probed = await probeMediaFile(file);
+      imported.push({ ...probed, localPath: `${st.path}/${rel}` });
+    } catch (e: any) {
+      failed.push({ rel, reason: String(e?.message || e).slice(0, 80) });
+    }
+  }
+
+  if (imported.length) {
+    ctx.addMedia(imported);
+    pastaStore.setGranted(st.path);
+    worklogManager.logDecision('pasta_import_media', `${imported.length} mídia(s) da Pasta do Agente com probe real`);
+  }
+
+  const durInfo = imported
+    .filter((i) => typeof i.durationSec === 'number')
+    .map((i) => `${i.name} (${i.durationSec!.toFixed(1)}s)`)
+    .slice(0, 10);
+
+  return {
+    ok: imported.length > 0,
+    summary:
+      (imported.length
+        ? `${imported.length} mídia(s) importada(s) com medição real (duração/dimensões) e adicionadas à biblioteca. `
+        : '') +
+      (durInfo.length ? `Durações medidas: ${durInfo.join(', ')}. ` : '') +
+      (failed.length ? `Falhou: ${failed.map((f) => `${f.rel} (${f.reason})`).join('; ')}.` : '') +
+      (imported.length ? 'Os arquivos já estão visíveis na aba Mídia e no meu contexto do próximo turno.' : ''),
+    data: {
+      imported: imported.map((i) => ({ name: i.name, kind: i.kind, durationSec: i.durationSec, width: i.width, height: i.height })),
+      failed,
+    },
+  };
+}
+
+/** pasta_export_file — MUTANTE: texto do agente → <pasta>/galaxycut/ (d3/d8). */
+async function pastaExportTool(ctx: ToolExecutionContext, params: Record<string, any>): Promise<ToolExecutionResult> {
+  const bridge = desktopBridge();
+  if (!bridge?.writePasta) return pastaWebFail();
+
+  const filename = String(params.filename || '').trim();
+  const text = String(params.text ?? '');
+  if (!filename) return { ok: false, summary: 'Informe filename (com extensão md/json/txt/srt) e text (o conteúdo completo).' };
+  if (!text.trim()) return { ok: false, summary: 'text vazio — nada para gravar. Escreva o conteúdo (roteiro, mapa de edição, notas).' };
+  if (text.length > 2_000_000) return { ok: false, summary: 'Conteúdo grande demais (limite 2 MB de texto).' };
+
+  const subfolder = params.subfolder ? String(params.subfolder) : undefined;
+  const confirm = params.confirm_overwrite === true;
+
+  const res = await bridge.writePasta({ name: filename, text, subfolder, confirm });
+
+  if (res.needsConfirm) {
+    // d3 — JAMAIS silencioso: o dono decide entre confirmar e o nome novo
+    return {
+      ok: false,
+      summary:
+        `"${filename}" JÁ EXISTE na pasta (${GALAXYCUT_SUBDIR}/${subfolder ? subfolder + '/' : ''}). ` +
+        `Escolha: (a) pedir confirmação do dono para sobrescrever e re-chamar com confirm_overwrite=true, ou ` +
+        `(b) gravar com outro nome — sugestão: "${res.suggestion}".`,
+      data: { needsConfirm: true, existing: res.path, suggestion: res.suggestion },
+    };
+  }
+  if (res.error) {
+    const teaches =
+      res.error === 'bad-ext'
+        ? ' Extensões aceitas: md, json, txt, srt (texto) e os formatos de mídia.'
+        : res.error === 'no-grant'
+          ? ' Peça ao dono o /pasta primeiro.'
+          : '';
+    return { ok: false, summary: `Não gravei: ${res.error}.${teaches}` };
+  }
+  ctx.log(`[pasta] gravado: ${filename}`);
+  worklogManager.logDecision('pasta_export_file', `gravado ${filename} em ${GALAXYCUT_SUBDIR}/ da Pasta do Agente`);
+  return {
+    ok: true,
+    summary: `"${filename}" gravado em ${res.written} — o dono pega e altera de lá. Render/vídeo saem pelo fluxo de export, que já aponta pra ${GALAXYCUT_SUBDIR}/ por padrão quando a pasta está ativa.`,
+    data: { written: res.written },
+  };
+}
+
+/** mime honesto por extensão (o File do probe usa só como dica). */
+function kindMimeFor(ext: string): string {
+  if (['mp4', 'mkv', 'webm', 'mov', 'avi'].includes(ext)) return `video/${ext === 'mov' ? 'quicktime' : ext}`;
+  if (['mp3', 'wav', 'aac', 'ogg', 'flac', 'm4a'].includes(ext)) return `audio/${ext}`;
+  if (['png', 'jpg', 'jpeg', 'webp', 'gif', 'avif'].includes(ext)) return `image/${ext}`;
+  return 'application/octet-stream';
 }
 
 /* ------------------------------------------------------------------ */

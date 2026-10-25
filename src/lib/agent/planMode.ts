@@ -124,6 +124,11 @@ export const MUTATING_TOOLS: ReadonlySet<string> = new Set([
   'memory_rollback_to_snapshot',
   'system_run_command',
   'media_import_local_folder',
+  // [t60] as 2 mutantes da Pasta do Agente: importa pra biblioteca e
+  // grava na pasta do dono (galaxycut/) — o gate t24 exige plano/
+  // confirmação antes de tocar disco do dono (d3/d8 da spec t60).
+  'pasta_import_media',
+  'pasta_export_file',
 ]);
 
 /** Tools com gate broad-mutation no executor — as únicas com ancoragem COND 2. */

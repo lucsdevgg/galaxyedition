@@ -288,7 +288,9 @@ async function main() {
   /* ---------------- C2 — REGISTRY + PLAN MODE ---------------- */
   hr('C2 — REGISTRY (#50 read-only) + PLAN MODE');
 
-  assert(R.GALAXYCUT_AI_TOOLS.length === 52, `registry tem 52 tools (50 pós-t38 + timeline_get_clips/timeline_update_clip t51) — encontrado ${R.GALAXYCUT_AI_TOOLS.length}`);
+  // [t60/F7b] 52→56: as 4 da PASTA DO AGENTE entraram no registry (entrega
+  // própria t60 — INTERNAL-ONLY na ponte). A t38 segue read-only local.
+  assert(R.GALAXYCUT_AI_TOOLS.length === 56, `registry tem 56 tools (52 + as 4 da Pasta do Agente t60) — encontrado ${R.GALAXYCUT_AI_TOOLS.length}`);
   const def = R.GALAXYCUT_AI_TOOLS.find((t) => t.name === 'local_models_status');
   assert(def !== undefined, 'def local_models_status presente no catálogo do LLM');
   assert(def.category === 'Modelos Locais', 'categoria própria e honesta');
@@ -297,7 +299,9 @@ async function main() {
   assert(deepEq(def.parameters.properties, {}) && (def.parameters.required || []).length === 0, 'sem parâmetros obrigatórios — uma chamada, todo o estado');
   assert(PM.MUTATING_TOOLS.has('local_models_status') === false, 'FORA dos MUTATING_TOOLS — leitura não muta (EX1 t24)');
   assert(PM.GATED_TOOLS.has('local_models_status') === false, 'FORA dos GATED — sem gate de confirmação');
-  assert(PM.MUTATING_TOOLS.size === 14, '14 mutantes inalterados (a t38 não adiciona mutação nenhuma)');
+  // [t60/F7b] 14→16: +pasta_import_media/pasta_export_file (gate t24 pelos
+  // decretos d3/d8 da spec t60). local_models_status segue FORA (agulha acima).
+  assert(PM.MUTATING_TOOLS.size === 16, '16 mutantes (14 + as 2 da Pasta do Agente t60)');
 
   /* ---------------- C3 — CONSCIÊNCIA no prompt ---------------- */
   hr('C3 — systemPrompt: regra estática, zero estado assado');
@@ -317,9 +321,11 @@ async function main() {
 
   assert(P.PONTE_EDITING_ACTIONS.includes('local_models_status') === true, 'PONTE_EDITING_ACTIONS adotou local_models_status SOZINHA (derivação viva)');
   assert(P.PONTE_EDITING_ACTIONS.includes('system_run_command') === false, 'system_run_command segue EXCLUÍDA');
-  eq(P.PONTE_FORBIDDEN_TOOLS, ['system_run_command'], 'PONTE_FORBIDDEN_TOOLS intacta');
-  const derived = R.GALAXYCUT_AI_TOOLS.map((t) => t.name).filter((n) => n !== 'system_run_command');
-  eq(P.PONTE_EDITING_ACTIONS, derived, 'allowlist === registry MENOS system_run_command (byte a byte)');
+  // [t60/F7b] PONTE_FORBIDDEN_TOOLS cresceu de 1 pra 5 (Emenda A do GO):
+  // + as 4 da PASTA DO AGENTE — INTERNAL-ONLY, a ponte externa segue sem fs.
+  eq(P.PONTE_FORBIDDEN_TOOLS, ['system_run_command', 'pasta_status', 'pasta_list_media', 'pasta_import_media', 'pasta_export_file'], 'PONTE_FORBIDDEN_TOOLS = 5 INTERNAL-ONLY (shell + as 4 da pasta t60 — Emenda A)');
+  const derived = R.GALAXYCUT_AI_TOOLS.map((t) => t.name).filter((n) => P.PONTE_FORBIDDEN_TOOLS.includes(n) !== true);
+  eq(P.PONTE_EDITING_ACTIONS, derived, 'allowlist === registry MENOS as 5 INTERNAL-ONLY (byte a byte)');
 
   /* ---------------- C5 — CATÁLOGO HONESTO ---------------- */
   hr('C5 — catálogo: promessas fantasma mortas');

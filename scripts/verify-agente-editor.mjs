@@ -257,7 +257,10 @@ async function main() {
   assert(defCap.parameters.properties.segments && deepEq(defCap.parameters.properties.segments.items.required, ['text', 'start', 'end']), 'segments documentado no registry com shape {text,start,end}');
   // [t38] header andou 49→50 (local_models_status, read-only): a prova
   // acompanha a realidade, mesma lição do fc9f41f.
-  assert(regSrc.includes('50 Official'), 'header do registry honesto: 50 tools pela medida');
+  // [t60/F7b] header 50→56: o header tinha DERIVADO (50) enquanto o registry
+  // real já era 52 (pós-t51) — a entrega t60 re-mede e CONSERTA o drift:
+  // 56 é a contagem REAL de name: no registry (52 + as 4 da Pasta do Agente).
+  assert(regSrc.includes('56 Official'), 'header do registry honesto: 56 tools pela medida (52 reais + as 4 da pasta t60 — o drift 50→52 consertado junto)');
 
   await partTwo({ V, PM, B, SP, SK });
 }

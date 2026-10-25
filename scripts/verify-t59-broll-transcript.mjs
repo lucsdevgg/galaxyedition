@@ -240,9 +240,12 @@ try {
   const vNone = VT.applyCaptionPreset(vc.clips, { preset_id: 'none' });
   assert(vNone.ok === true && vNone.clips.filter((c) => c.trackIndex === 2 && c.text && !c.sticker).length === 0, "C: 'none' ainda remove as legendas (regressão morta)");
 
-  /* ---------------- D: registry — 52 preservados + forma estendida -------- */
-  hr('D — REGISTRY: 52 tools preservados + visual_insert_broll estendida');
-  assert(RG.GALAXYCUT_AI_TOOLS.length === 52, `D: registry com EXATAMENTE 52 tools — tool NOVA quebraria 5 agulhas irmãs (t39/t36×2/plan-mode/ponte-protocol); achou ${RG.GALAXYCUT_AI_TOOLS.length}`);
+  /* ---------------- D: registry — 56 com as 4 da pasta (t60) + forma estendida -------- */
+  hr('D — REGISTRY: 56 tools (52 + as 4 da Pasta do Agente t60) + visual_insert_broll estendida');
+  // [t60/F7b] 52→56: as 4 tools da PASTA DO AGENTE entraram por ENTREGA PRÓPRIA
+  // (a lição do aviso ao A1 do t57: contagem muda com entrega nova, a prova
+  // acompanha COM CAUSA — as 5 agulhas irmãs foram re-ancoradas no t60).
+  assert(RG.GALAXYCUT_AI_TOOLS.length === 56, `D: registry com EXATAMENTE 56 tools (52 + as 4 da Pasta do Agente t60); achou ${RG.GALAXYCUT_AI_TOOLS.length}`);
   const broll = RG.GALAXYCUT_AI_TOOLS.filter((t) => t.name === 'visual_insert_broll');
   assert(broll.length === 1, 'D: visual_insert_broll existe UMA vez (estendida, não duplicada)');
   const B = broll[0];
@@ -338,7 +341,10 @@ try {
   assert(visAtual.includes('export function findKeywordOccurrences'), 'G: lib pura findKeywordOccurrences VIVA na árvore corrente');
   const regAtual = read('src/lib/agent/toolsRegistry.ts');
   assert(regAtual.includes('keyword') && regAtual.includes('max_insertions'), 'G: params keyword/max_insertions VIVOS no registry corrente');
-  assert(PM.MUTATING_TOOLS.size === 14, `G: MUTATING_TOOLS com 14 (verify-plan-mode preservado — a tool estendida segue a gêmea, fora do set; revert t25 cobre); achou ${PM.MUTATING_TOOLS.size}`);
+  // [t60/F7b] 14→16: as 2 mutantes da PASTA DO AGENTE (pasta_import_media,
+  // pasta_export_file) entraram no set — gate t24 exigido pelos decretos d3/d8.
+  // A gêmea visual_insert_broll segue FORA do set (a agulha abaixo NÃO mexeu).
+  assert(PM.MUTATING_TOOLS.size === 16, `G: MUTATING_TOOLS com 16 (14 + pasta_import_media/pasta_export_file da t60); achou ${PM.MUTATING_TOOLS.size}`);
   assert(!PM.MUTATING_TOOLS.has('visual_insert_broll'), 'G: visual_insert_broll segue FORA do set (a gêmea exata de sempre — aditiva, não cirúrgica)');
   const gi = read('.gitignore');
   assert(gi.includes('.t59verify-'), 'G: tmp da prova no .gitignore (lição t48)');

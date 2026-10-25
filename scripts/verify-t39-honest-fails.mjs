@@ -421,7 +421,9 @@ console.log('C3 — BEATS REAIS + B-ROLL REAL');
 }
 
 /* ---------------- formal: registry íntegro ---------------- */
-assert(GALAXYCUT_AI_TOOLS.length === 52, `formal: registry tem 52 defs (50 da t39 + timeline_get_clips/timeline_update_clip da t51 — este verify NÃO conta tools, só acompanha)`);
+// [t60/F7b] 52→56: + as 4 da PASTA DO AGENTE (entrega própria t60,
+// INTERNAL-ONLY na ponte — Emenda A). Este verify NÃO conta tools, acompanha.
+assert(GALAXYCUT_AI_TOOLS.length === 56, `formal: registry tem 56 defs (52 + as 4 da Pasta do Agente t60 — este verify NÃO conta tools, só acompanha)`);
 const gradeDef = GALAXYCUT_AI_TOOLS.find((t) => t.name === 'visual_apply_color_grading');
 assert(gradeDef && Array.isArray(gradeDef.parameters.required) && gradeDef.parameters.required.length === 0, 'formal: grading sem required (preset OU lut_content OU none)');
 assert(gradeDef && new Set(gradeDef.parameters.properties.preset.enum).has('none'), 'formal: enum do grading documenta o none');

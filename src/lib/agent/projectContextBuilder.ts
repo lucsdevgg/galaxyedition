@@ -30,6 +30,8 @@ import type { ToolExecutionContext, TimelineClipLite } from './toolExecutor';
 import { worklogManager } from './worklogManager';
 import { GALAXYCUT_AI_TOOLS } from './toolsRegistry';
 import type { LauncherMediaItem } from './mediaFile';
+// [t60] a régua da seção da Pasta do Agente (lib pura — a MESMA que as provas)
+import { grantSectionForPrompt } from './pastaGuard';
 
 /* ------------------------------------------------------------------ */
 /* Orçamento                                                           */
@@ -59,6 +61,7 @@ export interface ProjectContextStats {
   sections: {
     timeline: { chars: number; clips: number; tracks: number; truncated: boolean };
     media: { chars: number; items: number; truncated: boolean };
+    pasta: { chars: number; items: number };
     worklog: { chars: number; active: boolean; decisions: number; truncated: boolean };
     playhead: { chars: number };
     tools: { chars: number };
@@ -248,7 +251,7 @@ function buildToolsLine(): string {
  * início de cada run(); os getters são frescos por delegação via ref.
  */
 export function buildProjectContext(opts: {
-  ctx: Pick<ToolExecutionContext, 'getClips' | 'getMediaLibrary' | 'getActiveMediaInfo'>;
+  ctx: Pick<ToolExecutionContext, 'getClips' | 'getMediaLibrary' | 'getActiveMediaInfo' | 'getPastaGrant'>;
   budgetChars?: number;
 }): ProjectContextResult {
   const budgetChars = opts.budgetChars && opts.budgetChars > 0 ? opts.budgetChars : DEFAULT_CONTEXT_BUDGET_CHARS;
@@ -264,6 +267,19 @@ export function buildProjectContext(opts: {
   const playheadText = buildPlayheadSection(active, clips);
   const toolsText = buildToolsLine();
 
+  // [t60] PASTA DO AGENTE — seção SEMPRE-PRESENTE com concessão ativa
+  // (cap próprio ~700, régua de grantSectionForPrompt da lib pura).
+  // Sem concessão → string VAZIA: o bloco fica byte a byte o de hoje
+  // (não-regressão aprovada no GO — a prova E1/F17 confere).
+  const pastaSnap = opts.ctx.getPastaGrant?.() ?? null;
+  const pastaText = pastaSnap?.granted && pastaSnap.folderName
+    ? grantSectionForPrompt(pastaSnap.entries, {
+        folderName: pastaSnap.folderName,
+        ignoredCount: pastaSnap.ignoredCount,
+        truncated: pastaSnap.truncated,
+      })
+    : '';
+
   const miscUsed = playheadText.length + toolsText.length;
   const miscCap = Math.floor(budgetChars * SHARE_MISC);
   const leftoverFromMisc = Math.max(0, miscCap - miscUsed);
@@ -278,7 +294,7 @@ export function buildProjectContext(opts: {
   const header = '## Estado real do projeto (neste turno — nada disto é simulado)\n';
   const footer = `Orçamento do bloco: ${fixedUsed + timelineRes.text.length + header.length} chars (~${estimateTokens(fixedUsed + timelineRes.text.length + header.length)} tokens, teto ${estimateTokens(budgetChars)}).\n`;
 
-  const block = header + timelineRes.text + '\n' + mediaRes.text + '\n' + worklogRes.text + '\n' + playheadText + '\n' + toolsText + '\n' + footer;
+  const block = header + timelineRes.text + '\n' + mediaRes.text + '\n' + pastaText + (pastaText ? '\n' : '') + worklogRes.text + '\n' + playheadText + '\n' + toolsText + '\n' + footer;
 
   const usedChars = block.length;
   return {
@@ -295,6 +311,7 @@ export function buildProjectContext(opts: {
           truncated: timelineRes.truncated,
         },
         media: { chars: mediaRes.text.length, items: media.length, truncated: mediaRes.truncated },
+        pasta: { chars: pastaText.length, items: pastaSnap?.entries.length ?? 0 },
         worklog: { chars: worklogRes.text.length, active: worklogRes.active, decisions: worklogRes.decisions, truncated: worklogRes.truncated },
         playhead: { chars: playheadText.length },
         tools: { chars: toolsText.length },

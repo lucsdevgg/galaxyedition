@@ -209,6 +209,109 @@ if (PG) {
 }
 
 /* ------------------------------------------------------------------ */
+/* G — wiring do agente + UI (commit C5)                                */
+/* ------------------------------------------------------------------ */
+{
+  hr('G — registry/executor/planMode/contexto/UI');
+  const reg = readFileSync(join(ROOT, 'src/lib/agent/toolsRegistry.ts'), 'utf8');
+  const ex = readFileSync(join(ROOT, 'src/lib/agent/toolExecutor.ts'), 'utf8');
+  const pm = readFileSync(join(ROOT, 'src/lib/agent/planMode.ts'), 'utf8');
+  const proto = readFileSync(join(ROOT, 'src/lib/agent/ponte/protocol.ts'), 'utf8');
+  const slash = readFileSync(join(ROOT, 'src/lib/agent/slashCommands.ts'), 'utf8');
+  const pcb = readFileSync(join(ROOT, 'src/lib/agent/projectContextBuilder.ts'), 'utf8');
+  const bridgeSrc = readFileSync(join(ROOT, 'src/lib/agent/ponte/bridge.ts'), 'utf8');
+  const accSrc = readFileSync(join(ROOT, 'src/components/harness/AgentCommandCenter.tsx'), 'utf8');
+  const hwwSrc = readFileSync(join(ROOT, 'src/components/harness/AgentHarnessWorkspace.tsx'), 'utf8');
+  const cardSrc = readFileSync(join(ROOT, 'src/components/agent/PastaCard.tsx'), 'utf8');
+  const i18nSrc = readFileSync(join(ROOT, 'src/lib/editor/i18n.ts'), 'utf8');
+
+  // as 4 tools no registry
+  const names = reg.match(/name: '([a-z_0-9]+)'/g) || [];
+  ok(names.length === 56, `G1 registry com EXATAMENTE 56 tools (52 + as 4 da pasta); achou ${names.length}`);
+  for (const n of ['pasta_status', 'pasta_list_media', 'pasta_import_media', 'pasta_export_file']) {
+    ok(reg.includes(`name: '${n}'`), `G2 tool no registry: ${n}`);
+  }
+  ok(/pasta_import_media[\s\S]{0,700}required: \['rel_paths'\]/.test(reg), 'G3 pasta_import_media exige rel_paths (array)');
+  ok(/pasta_export_file[\s\S]{0,900}required: \['filename', 'text'\]/.test(reg), 'G4 pasta_export_file exige filename+text');
+  ok(reg.includes('56 Official'), 'G5 header do registry honesto: 56 Official');
+
+  // executor
+  for (const c of ['pasta_status', 'pasta_list_media', 'pasta_import_media', 'pasta_export_file']) {
+    ok(ex.includes(`case '${c}'`), `G6 dispatch no executor: ${c}`);
+  }
+  ok(/pastaImportTool[\s\S]{0,2000}probeMediaFile/.test(ex), 'G7 import com probe REAL (probeMediaFile — mata o kind hardcoded da tool velha)');
+  ok(/pastaImportTool[\s\S]{0,400}safeRelPath/.test(ex), 'G8 rel_paths validados pela régua PURA antes de tocar a ponte');
+  ok(!ex.includes('readFileAsBase64?'), 'G9 readFileAsBase64 REMOVIDO da interface DesktopBridge (d9 — só resta a menção histórica no comentário)');
+  ok(/pastaExportTool[\s\S]{0,1400}needsConfirm/.test(ex), 'G10 export devolve needsConfirm honesto pro LLM (d3)');
+  ok(/kind: 'video',\n\s*localPath: f\.path/.test(ex), 'G11 d6 não-regressão: a tool VELHA media_import_local_folder segue INTACTA (kind hardcoded dela não foi tocado)');
+
+  // planMode + protocolo
+  ok(/'pasta_import_media',[\s\S]{0,60}'pasta_export_file',/.test(pm), 'G12 MUTATING_TOOLS com as 2 novas (gate t24)');
+  ok(pm.match(/  '[a-z_]+',/g).length >= 16, 'G13 contagem de mutantes ≥ 16 no set');
+  ok(proto.includes("'pasta_status'") && proto.includes("'pasta_export_file'"), 'G14 Emenda A: as 4 tools retidas em PONTE_FORBIDDEN_TOOLS');
+
+  // contexto sempre-presente
+  ok(pcb.includes('getPastaGrant') && pcb.includes('grantSectionForPrompt'), 'G15 projectContextBuilder: seção da pasta via getPastaGrant + régua da lib');
+  ok(/pastaText \? '\\n' : ''/.test(pcb), 'G16 sem concessão a seção SOME sem deixar linha fantasma (não-regressão byte a byte)');
+  ok(pcb.includes('pasta: { chars: pastaText.length'), 'G17 stats.sections.pasta presente (contagem honesta no bloco)');
+
+  // UI
+  ok(slash.includes("cmd: '/pasta'") && slash.includes("action: 'grant_pasta'"), 'G18 /pasta no slash palette com ação local (sem virar turno do LLM)');
+  ok(cardSrc.includes('useSyncExternalStore') && cardSrc.includes('pastaStore'), 'G19 PastaCard lê o store por useSyncExternalStore (zero estado duplicado)');
+  ok(cardSrc.includes('revokePasta'), 'G20 PastaCard com o gesto Revogar');
+  ok(accSrc.includes("cmd.action === 'grant_pasta'") && accSrc.includes('grantPastaFlow'), 'G21 AgentCommandCenter intercepta o /pasta (diálogo nativo, sem turno)');
+  ok(accSrc.includes('<PastaCard />'), 'G22 PastaCard renderizado no composer');
+  ok(hwwSrc.includes('getPastaGrant: () => pastaStore.get()'), 'G23 harness liga o ctx.getPastaGrant no store');
+
+  // i18n ×3
+  const pstaKeys = (i18nSrc.match(/"psta\.[a-zA-Z]+"/g) || []).length;
+  ok(pstaKeys === 42, `G24 i18n psta.*: 14 chaves × PT/EN/ES = 42; achou ${pstaKeys}`);
+  for (const k of ['psta.cardTitle', 'psta.grantedToast', 'psta.webHint']) {
+    ok((i18nSrc.match(new RegExp(`"${k.replace('.', '\\.')}"`, 'g')) || []).length === 3, `G25 chave ${k} nos 3 idiomas`);
+  }
+
+  // fronteira da ponte externa
+  ok(!/\bfs\b|readFile|readdir/.test(bridgeSrc), 'G26 ponte/bridge.ts segue ZERO fs (fronteira externa preservada)');
+}
+
+/* ------------------------------------------------------------------ */
+/* H — Emenda A/B: a derivação da ponte SEM re-ancoragem de irmãos      */
+/* ------------------------------------------------------------------ */
+{
+  hr('H — Emenda A: contagens vivas (registry 56 · ponte 51+3)');
+  // compila protocol.ts + planMode e confere a DERIVAÇÃO (flags do irmão
+  // verify-ponte-protocol: esModuleInterop + lib dom, SEM --strict)
+  try {
+    rmSync(TMP, { recursive: true, force: true });
+    const tscLocal = join(ROOT, 'node_modules', '.bin', 'tsc');
+    const args = ['--module', 'commonjs', '--target', 'es2020', '--lib', 'es2020,dom',
+      '--esModuleInterop', '--skipLibCheck', '--outDir', TMP,
+      join('src', 'lib', 'agent', 'ponte', 'protocol.ts'), join('src', 'lib', 'agent', 'planMode.ts')];
+    if (existsSync(tscLocal)) execFileSync(tscLocal, args, { cwd: ROOT, stdio: 'pipe', timeout: 180000 });
+    else execFileSync('npx', ['--no-install', 'tsc', ...args], { cwd: ROOT, stdio: 'pipe', timeout: 180000 });
+    const P = require(join(TMP, 'agent/ponte/protocol.js'));
+    const PM = require(join(TMP, 'agent/planMode.js'));
+    const R = require(join(TMP, 'agent/toolsRegistry.js'));
+    ok(R.GALAXYCUT_AI_TOOLS.length === 56, `H1 registry vivo com 56; achou ${R.GALAXYCUT_AI_TOOLS.length}`);
+    ok(P.PONTE_EDITING_ACTIONS.length === 51, `H2 Emenda A REGRESSION: a ponte segue com 51 ações de edição (as 4 da pasta retidas); achou ${P.PONTE_EDITING_ACTIONS.length}`);
+    ok(P.PONTE_FIXED_ACTIONS.length === 54, `H3 lista fixa 54 (51+3); achou ${P.PONTE_FIXED_ACTIONS.length}`);
+    ok(P.PONTE_EDITING_ACTIONS.includes('pasta_import_media') === false, 'H4 pasta_import_media FORA da ponte');
+    ok(P.PONTE_EDITING_ACTIONS.includes('pasta_status') === false, 'H5 pasta_status FORA da ponte');
+    ok(P.PONTE_EDITING_ACTIONS.includes('media_import_local_folder') === true, 'H6 a tool VELHA segue NA ponte (não-regressão d6)');
+    ok(PM.MUTATING_TOOLS.size === 16, `H7 MUTATING_TOOLS 16 (14 + as 2 da pasta); achou ${PM.MUTATING_TOOLS.size}`);
+    ok(PM.MUTATING_TOOLS.has('pasta_import_media') && PM.MUTATING_TOOLS.has('pasta_export_file'), 'H8 as 2 mutantes da pasta no set');
+  } catch (e) {
+    ok(false, `H bloco vivo falhou: ${String(e).slice(0, 200)}`);
+  }
+
+  // Emenda C: as needles da spec re medidas NA ÁRVORE NOVA (endereços §8)
+  const ex = readFileSync(join(ROOT, 'src/lib/agent/toolExecutor.ts'), 'utf8');
+  ok(ex.includes('async function importLocalMedia'), 'H9 Emenda C: importLocalMedia re-medida na árvore c399bea+t60 (endereço vivo)');
+  const mainSrc = readFileSync(join(ROOT, 'desktop/main.js'), 'utf8');
+  ok(mainSrc.includes('ipcMain.handle("dialog:pick-media"'), 'H10 dialog:pick-media vivo (molde do pasta:grant)');
+}
+
+/* ------------------------------------------------------------------ */
 /* resumo                                                              */
 /* ------------------------------------------------------------------ */
 console.log(`\n${'═'.repeat(72)}`);

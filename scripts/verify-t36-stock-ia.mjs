@@ -337,7 +337,10 @@ async function main() {
 
   /* ---------------- S0 — fotografia viva + imports vivos ---------------- */
   hr('S0 — FOTOGRAFIA VIVA E IMPORTS VIVOS');
-  assert(registry.GALAXYCUT_AI_TOOLS.length === 52, 'S0a registry com EXATAMENTE 52 tools (50 da fotografia da ponte + timeline_get_clips/timeline_update_clip da t51 — edição fina de clipes)');
+  // [t60/F7b] 52→56: as 4 tools da PASTA DO AGENTE (pasta_status/list/import/export)
+  // entraram no registry — INTERNAL-ONLY, retidas na ponte por PONTE_FORBIDDEN_TOOLS
+  // (Emenda A do GO). A fotografia viva acompanha.
+  assert(registry.GALAXYCUT_AI_TOOLS.length === 56, 'S0a registry com EXATAMENTE 56 tools (52 pós-t51 + as 4 da Pasta do Agente t60 — INTERNAL-ONLY na ponte)');
   const mediaTools = registry.GALAXYCUT_AI_TOOLS.filter((t) => t.name.startsWith('media_'));
   assert(mediaTools.length === 3 && mediaTools.every((t) => t.name === 'media_download_from_url' || t.name === 'media_search_stock_assets' || t.name === 'media_import_local_folder'), 'S0b as 3 tools de mídia com NOMES intactos');
   assert(mediaTools.every((t) => !/ytgrap/i.test(t.category)), 'S0c categoria do registry sem ytgrap (o binário morreu na t31-A — nome honesto)');
@@ -466,7 +469,7 @@ async function main() {
   const beforeB = execFileSync('git', ['show', 'HEAD:src/lib/agent/projectContextBuilder.ts'], { cwd: repoRoot }).toString();
   const afterB = fs.readFileSync(path.join(repoRoot, 'src/lib/agent/projectContextBuilder.ts'), 'utf8');
   assert(countT(beforeB) === countT(afterB), `S6b nenhum setTimeout novo no projectContextBuilder (antes=${countT(beforeB)} · depois=${countT(afterB)})`);
-  assert(registry.GALAXYCUT_AI_TOOLS.length === 52, 'S6c fotografia final: 52 tools no runtime carregado (a ponte fotografa isto)');
+  assert(registry.GALAXYCUT_AI_TOOLS.length === 56, 'S6c fotografia final: 56 tools no runtime carregado (a ponte fotografa 51 — as 4 da pasta ficam retidas)');
 
   /* ---------------- fim ---------------- */
   console.log(`\n${'-'.repeat(68)}`);
