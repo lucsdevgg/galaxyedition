@@ -8,7 +8,9 @@ import { SLASH_COMMANDS, filterSlashCommands, SlashCommand } from '@/lib/agent/s
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
-import { skillsListingForChat } from '@/lib/agent/skills';
+import { skillsListingForChat, getSkillRegistry } from '@/lib/agent/skills';
+import { SkillHubModal } from '@/components/agent/SkillHubModal';
+import { t as i18nT } from '@/lib/editor/i18n';
 import { approveGate, approveRecentGates, looksLikeApproval } from '@/lib/agent/toolExecutor';
 // [t24/P0] PLAN MODE — a UI reflete a MESMA máquina do executor: o card
 // Aprovar/Editar/Rejeitar nasce dentro do turno que propôs o plano.
@@ -78,6 +80,7 @@ import {
   ShieldCheck,
   PenLine,
   Command,
+  Blocks,
 } from 'lucide-react';
 
 /* ------------------------------------------------------------------ */
@@ -124,6 +127,9 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange, onReg
   // arma ("confirmar reversão?"), o 2º executa; "cancelar" desarma. Clique
   // acidental não destrói trabalho — e zero coreografia (família t22 morta).
   const [confirmRevertId, setConfirmRevertId] = useState<string | null>(null);
+  // [t55/C5] hub do marketplace local de skills (prateleiras + import/export)
+  const [skillHubOpen, setSkillHubOpen] = useState(false);
+  const [skillHubFocus, setSkillHubFocus] = useState<string | null>(null);
 
   const runtimeRef = useRef<AgentRuntime | null>(null);
   const toolContextRef = useRef(toolContext);
@@ -472,6 +478,39 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange, onReg
       return;
     }
 
+    // [t55/C5] /skill <id> — ativação EXPLÍCITA: abre o hub no detalhe da
+    // skill (a única rota de uma importada entrar no turno — d2). Sem id
+    // abre o hub genérico; id inexistente recebe resposta local honesta.
+    if (textToRun === '/skill' || textToRun.startsWith('/skill ')) {
+      const wanted = textToRun.slice('/skill'.length).trim();
+      if (!wanted) {
+        setSkillHubFocus(null);
+        setSkillHubOpen(true);
+        return;
+      }
+      const found = getSkillRegistry().find((s) => s.def.id === wanted);
+      if (!found) {
+        setTurns((prev) => [
+          ...prev,
+          {
+            id: `local_${Date.now()}`,
+            userText: textToRun,
+            status: 'done',
+            thinkingSteps: [],
+            modelThoughts: [],
+            thinkingLevel: 'off',
+            subagents: [],
+            tools: [],
+            finalMessage: i18nT('skl.notFound', { id: wanted }),
+          },
+        ]);
+        return;
+      }
+      setSkillHubFocus(wanted);
+      setSkillHubOpen(true);
+      return;
+    }
+
     const turnId = `turn_${Date.now()}`;
     runningTurnIdRef.current = turnId;
     // [t21] captura o nível no INSTANTE do turno (mesma fonte que o runtime
@@ -528,12 +567,29 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange, onReg
       runPrompt('/skills');
       return;
     }
+    if (cmd.action === 'open_skill_hub') {
+      setPrompt('');
+      setSkillHubFocus(null);
+      setSkillHubOpen(true);
+      return;
+    }
     if (cmd.action === 'clear_chat') {
       setTurns([]);
       return;
     }
     setPrompt(cmd.insert || `${cmd.cmd} `);
     inputRef.current?.focus();
+  };
+
+  // [t55/C5] ativação explícita do hub: força a skill no próximo turno
+  // (a ÚNICA rota de uma importada) e dispara o turno com texto honesto —
+  // o usuário VÊ no chat o que entrou (régua de transparência do t24).
+  const handleActivateSkill = (id: string, paramValues?: Record<string, string | number | boolean>) => {
+    const entry = getSkillRegistry().find((s) => s.def.id === id);
+    if (!entry) return;
+    ensureRuntime().forceSkillForNextTurn(id, paramValues);
+    const msg = i18nT('skl.activatedMsg', { name: entry.def.name, id });
+    void runPrompt(msg);
   };
 
   const handleClarificationAnswer = (answer: string) => {
@@ -801,6 +857,26 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange, onReg
               </Tooltip>
             );
           })}
+          {/* [t55/C5] HUB DE SKILLS — o marketplace local na barra de sessão:
+              prateleiras curada + do usuário, import/export, ativação explícita. */}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={() => {
+                  setSkillHubFocus(null);
+                  setSkillHubOpen(true);
+                }}
+                className="ml-2 flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold border bg-[var(--s2)] border-[var(--b1)] text-[var(--t3)] hover:text-[var(--t2)] transition-colors"
+              >
+                <Blocks className="w-3 h-3" />
+                <span>{i18nT('skl.hub')}</span>
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>
+              {i18nT('skl.curated')} · {i18nT('skl.yours')}
+            </TooltipContent>
+          </Tooltip>
         </div>
         <Tooltip>
           <TooltipTrigger asChild>
@@ -951,6 +1027,19 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange, onReg
           aparece que o agente está sendo executado ou o controle é seu pode
           remover"). Nada se perde: PARAR segue no composer (vira ⏹ durante o
           turno) e REVERTER segue por turno nos cards do feed. */}
+
+      {/* [t55/C5] marketplace LOCAL de skills: prateleira curada (oficiais) +
+          prateleira do usuário (importadas) + import/export + ativação explícita.
+          Montagem CONDICIONAL: abrir = montar (estado lazy lê o store na
+          montagem — zero setState-in-effect), fechar = desmontar. */}
+      {skillHubOpen && (
+        <SkillHubModal
+          open
+          onClose={() => setSkillHubOpen(false)}
+          focusSkillId={skillHubFocus}
+          onActivateSkill={handleActivateSkill}
+        />
+      )}
     </div>
   );
 }

@@ -11,13 +11,14 @@ export interface SlashCommand {
   /** Texto que entra no input ao selecionar (o agente interpreta). */
   insert?: string;
   /** Ação local direta (sem ir pro agente). */
-  action?: 'list_skills' | 'clear_chat';
+  action?: 'list_skills' | 'open_skill_hub' | 'clear_chat';
 }
 
 export const SLASH_COMMANDS: SlashCommand[] = [
   // Ajuda
   { cmd: '/help', title: 'Ajuda', desc: 'O que eu sei fazer e como me usar', category: 'ajuda' },
   { cmd: '/skills', title: 'Listar skills', desc: 'Mostra todas as skills que você pode usar', category: 'ajuda', action: 'list_skills' },
+  { cmd: '/skill', title: 'Ativar skill', desc: 'Abre o hub de skills com o detalhe de uma skill (ex.: /skill hormozi-captions)', category: 'ajuda', action: 'open_skill_hub' },
 
   // Edição
   {

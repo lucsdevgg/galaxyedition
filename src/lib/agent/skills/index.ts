@@ -1,47 +1,130 @@
 /**
- * GalaxyCut AI — Registro de Skills + seleção contextual.
+ * GalaxyCut AI — [t55/C4] Registro de Skills + seleção contextual.
  * Progressive disclosure: as DESCRIPTIONS vão sempre no system prompt;
  * as INSTRUCTIONS completas só entram quando a skill é ativada.
+ *
+ * [t55] Skills v2 — o registro vira UNIÃO com tier (spec §3.1):
+ *   - oficiais: as 24 que compilam junto (código TS = fonte da verdade);
+ *   - importadas: artefatos .galaxycut-skill validados no skillStore.
+ *
+ * A REGRA DE CONFIANÇA (d2): importada NUNCA auto-ativa — o
+ * selectSkillsForTask pontua SÓ oficiais; a importada entra no turno
+ * exclusivamente pelo gesto explícito do usuário (/skill <id>), que
+ * força a skill no próximo turno via AgentRuntime.forceSkillForNextTurn.
  */
 
 import { SkillDefinition } from './types';
 import { EDITOR_SKILLS } from './editorSkills';
 import { ANIMATION_SKILLS } from './animationSkills';
 import { WORKFLOW_SKILLS } from './workflowSkills';
+import { listImportedSkills, ImportedSkillRecord } from './skillStore';
+import { substituteParams, SkillParamDef } from './skillPackage';
 
 export type { SkillDefinition, SkillCategory } from './types';
+export type {
+  SkillParamDef,
+  ParsedSkillFile,
+  SkillValidationReport,
+  SkillValidationDeps,
+} from './skillPackage';
 
-/** Todas as skills instaladas no app. */
+/** Todas as skills OFICIAIS do app (fonte da verdade: código TS). */
 export const AGENT_SKILLS: SkillDefinition[] = [
   ...EDITOR_SKILLS,
   ...ANIMATION_SKILLS,
   ...WORKFLOW_SKILLS,
 ];
 
+/* ------------------------------------------------------------------ */
+/* União com tier (spec §3.1)                                          */
+/* ------------------------------------------------------------------ */
+
+export type SkillTier = 'oficial' | 'importada';
+
+export interface SkillRegistryEntry {
+  def: SkillDefinition;
+  tier: SkillTier;
+  version: string;
+}
+
+/** Injeção de importadas para provas (verify) — produção lê o skillStore. */
+let importedOverride: ImportedSkillRecord[] | null = null;
+export function setImportedSkillsForTest(recs: ImportedSkillRecord[] | null): void {
+  importedOverride = recs ?? null;
+}
+
+function currentImported(): ImportedSkillRecord[] {
+  if (importedOverride !== null) return importedOverride;
+  return listImportedSkills();
+}
+
+/** O REGISTRO COMPLETO: oficiais + importadas (com tier e versão). */
+export function getSkillRegistry(): SkillRegistryEntry[] {
+  const oficiais: SkillRegistryEntry[] = AGENT_SKILLS.map((def) => ({
+    def: { ...def, tier: 'oficial' as const, version: def.version || '1.0.0' },
+    tier: 'oficial' as const,
+    version: def.version || '1.0.0',
+  }));
+  const importadas: SkillRegistryEntry[] = currentImported().map((r) => ({
+    def: r.skill as SkillDefinition,
+    tier: 'importada' as const,
+    version: r.skill.version,
+  }));
+  return [...oficiais, ...importadas];
+}
+
 export function getSkillById(id: string): SkillDefinition | undefined {
-  return AGENT_SKILLS.find((s) => s.id === id);
+  return getSkillRegistry().find((s) => s.def.id === id)?.def;
 }
 
 /**
  * Catálogo compacto (1 linha por skill) — vai SEMPRE no system prompt
- * para o agente saber o que existe.
+ * para o agente saber o que existe. [t55] importadas aparecem com o
+ * sufixo de tier: o agente SABE que ela existe, mas só a usa quando o
+ * usuário ativar explicitamente (d2 — a linha traz o aviso).
  */
 export function skillsCatalogForPrompt(): string {
-  return AGENT_SKILLS.map((s) => `- [${s.id}] ${s.name} — ${s.description}`).join('\n');
+  return getSkillRegistry()
+    .map(
+      (s) =>
+        `- [${s.def.id}] ${s.def.name}${s.tier === 'importada' ? ' (importada — usar só se o usuário ativou explicitamente)' : ''} — ${s.def.description}`,
+    )
+    .join('\n');
 }
 
-/** Instruções completas de skills selecionadas. */
-export function skillInstructionsForPrompt(ids: string[]): string {
+/**
+ * Instruções completas de skills selecionadas.
+ * [t55] params (d4): placeholders {{param}} substituídos — sem valores
+ * informados, os DEFAULTS entram (a UI nunca trava por campo vazio);
+ * valores do usuário chegam escapados (escape-first na lib pura).
+ */
+export function skillInstructionsForPrompt(
+  ids: string[],
+  paramValues?: Record<string, Record<string, string | number | boolean>>,
+): string {
   return ids
     .map((id) => getSkillById(id))
     .filter((s): s is SkillDefinition => !!s)
-    .map((s) => s.instructions)
+    .map((s) => {
+      const params: SkillParamDef[] = (s as SkillDefinition & { params?: SkillParamDef[] }).params || [];
+      if (params.length === 0) return s.instructions; // byte a byte o de hoje (não-regressão)
+      const values: Record<string, string | number | boolean> = {};
+      for (const p of params) values[p.name] = p.default;
+      if (paramValues && paramValues[s.id]) {
+        for (const [k, v] of Object.entries(paramValues[s.id])) values[k] = v;
+      }
+      return substituteParams(s.instructions, values, params);
+    })
     .join('\n\n---\n\n');
 }
 
 /**
  * Seleção por palavras-gatilho: pontua cada skill contra o texto da tarefa.
  * Também puxa skills cujas ferramentas relacionadas serão usadas.
+ *
+ * [t55/d2] SÓ OFICIAIS: importada NUNCA entra no auto-score — conteúdo de
+ * fora não entra no turno sem gesto explícito do usuário (a fronteira do
+ * tier). O /skill <id> é o caminho explícito.
  */
 export function selectSkillsForTask(taskText: string, plannedTools: string[] = []): string[] {
   const text = ` ${taskText.toLowerCase()} `;
@@ -79,9 +162,9 @@ export function selectSkillsForTask(taskText: string, plannedTools: string[] = [
 
 /** Gera descrição das skills disponíveis para exibir no chat (/skills). */
 export function skillsListingForChat(): string {
-  const byCat = AGENT_SKILLS.reduce<Record<string, SkillDefinition[]>>((acc, s) => {
-    acc[s.category] = acc[s.category] || [];
-    acc[s.category].push(s);
+  const byCat = getSkillRegistry().reduce<Record<string, SkillRegistryEntry[]>>((acc, s) => {
+    acc[s.def.category] = acc[s.def.category] || [];
+    acc[s.def.category].push(s);
     return acc;
   }, {});
 
@@ -91,16 +174,18 @@ export function skillsListingForChat(): string {
     workflow: 'Workflow do agente',
     audio: 'Áudio',
     visual: 'Visão',
+    custom: 'Importadas por você',
   };
 
   let out = '**Skills disponíveis nesta sessão:**\n';
   for (const [cat, skills] of Object.entries(byCat)) {
     out += `\n**${catNames[cat] || cat}**\n`;
     for (const s of skills) {
-      out += `- \`${s.id}\` — ${s.name}: ${s.description}\n`;
+      out += `- \`${s.def.id}\` v${s.version}${s.tier === 'importada' ? ' · importada' : ''} — ${s.def.name}: ${s.def.description}\n`;
     }
   }
   out += '\nAtivo uma skill automaticamente quando a tarefa for relevante, e sigo as instruções dela.';
+  out += '\nSkills **importadas** nunca ativam sozinhas — use `/skill <id>` para ativar uma.';
   return out;
 }
 

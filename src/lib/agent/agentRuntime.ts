@@ -125,6 +125,13 @@ export class AgentRuntime {
   private userAborted = false;
   /** [t11] true quando algum evento de fim de turno já foi emitido (evita duplicar). */
   private turnConcluded = false;
+  /**
+   * [t55/d2] Skill forçada pelo gesto EXPLÍCITO do usuário (/skill <id>): a
+   * única rota por onde uma skill IMPORTADA entra no turno — nunca o
+   * auto-score. Consumida no próximo run() e limpa (um turno, um gesto).
+   */
+  private forcedSkill: { id: string; paramValues?: Record<string, string | number | boolean> } | null =
+    null;
 
   constructor(
     private ctx: ToolExecutionContext,
@@ -139,6 +146,15 @@ export class AgentRuntime {
 
   public isRunning(): boolean {
     return this.running;
+  }
+
+  /**
+   * [t55] Força uma skill no PRÓXIMO turno (ativação explícita do /skill).
+   * Importada ou oficial — o gesto do usuário é o passe. Params do
+   * formulário entram no bloco via substituição (escape-first na lib).
+   */
+  public forceSkillForNextTurn(id: string, paramValues?: Record<string, string | number | boolean>): void {
+    this.forcedSkill = { id, paramValues };
   }
 
   public abort(): void {
@@ -190,8 +206,15 @@ export class AgentRuntime {
       }
 
       // Skills relevantes para esta tarefa
-      const skillIds = selectSkillsForTask(userText);
-      const skillBlock = skillInstructionsForPrompt(skillIds);
+      // [t55] a skill FORÇADA pelo usuário (/skill) entra na FRENTE — é o
+      // gesto explícito, a única rota de uma importada (d2). Auto-score
+      // segue só com oficiais; conflito de id resolve pela frente (forced).
+      const forced = this.forcedSkill;
+      this.forcedSkill = null; // consumida: um turno, um gesto
+      const autoIds = selectSkillsForTask(userText);
+      const skillIds = forced ? [forced.id, ...autoIds.filter((x) => x !== forced.id)] : autoIds;
+      const paramValues = forced?.paramValues ? { [forced.id]: forced.paramValues } : undefined;
+      const skillBlock = skillInstructionsForPrompt(skillIds, paramValues);
 
       // [t23/P0] PROJECT CONTEXT BUILDER — estado REAL estruturado montado
       // a CADA turno (timeline, mídia, worklog, playhead) com orçamento e
