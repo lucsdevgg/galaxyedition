@@ -91,6 +91,7 @@ import {
   styleDnaFromMeasurements,
   styleDnaFromProjectClips,
   summarizeStyleDna,
+  nearestTheme,
   type FrameLike,
 } from './styleAnalysis';
 // [t38] status REAL dos modelos locais — lib pura com fontes INJETÁDAS;
@@ -432,12 +433,13 @@ async function dispatchTool(ctx: ToolExecutionContext, toolName: string, params:
           return runVisualTool(ctx, 'subtitle_insert_retention_emojis', insertRetentionEmojis, params);
 
         /* ---------------- Style DNA ---------------- */
-        // [t54/C3] AS TOOLS DE LEITURA DEIXAM DE SER PROMESSA: extract e
-        // export medem DE VERDADE (lib styleAnalysis C2 + PCM + frames em
-        // canvas). O apply coreografado (4 blocos, sem re-disparar tools)
-        // chega no C4 — spec §6, ordem d6 ratificada pelo líder.
+        // [t54/C3-C4] AS 3 TOOLS DEIXAM DE SER PROMESSA: extract e export
+        // medem DE VERDADE (lib styleAnalysis + PCM + frames em canvas); o
+        // apply coreografa 4 blocos SEM re-disparar tools (chamada direta,
+        // um plano só) dentro do ciclo t24/t25 — a tool já é MUTATING desde
+        // o planMode t24, o lugar na máquina de confiança sempre existiu.
         case 'style_apply_dna_to_timeline':
-          return applyStyleNotes(ctx, params);
+          return styleApplyTool(ctx, params);
         case 'style_extract_from_finished_video':
           return styleExtractTool(ctx, params);
         case 'style_export_user_project_dna':
@@ -1201,21 +1203,23 @@ function updateClip(ctx: ToolExecutionContext, params: Record<string, any>): Too
 }
 
 /* ------------------------------------------------------------------ */
-/* [t54/C3] STYLE DNA REAL — as tools de LEITURA medem de verdade.      */
+/* [t54/C3-C4] STYLE DNA REAL — o teatro morre, a medição nasce.        */
 /*                                                                     */
 /* ÓBITO DOCUMENTADO (emenda do líder, rodada 11 — decreto):           */
-/* `StyleDnaEngine.extractDnaFromProject` (styleDna.ts ex-L133-189)    */
-/* MORREU neste commit. A "extração" só calculava avgDuration — todo o */
-/* resto era template hardcode com cara de medição (LUFS −24, ducking  */
-/* −14, paleta #A855F7/#06B6D4… sempre os mesmos números). Quem mede   */
-/* agora é a lib pura styleAnalysis.ts (C2), chamada por               */
-/* styleExtractTool (referência) e styleExportTool (próprio projeto).  */
-/* Zero consumidores do método morto: só o próprio arquivo o definia.  */
+/* `applyStyleNotes` (ex-L1190-1198) MORREU neste commit. Concatenar    */
+/* `"style: X"` no campo `notes` de cada clipe e chamar de "aplicado"  */
+/* era teatro puro — nada mudava na prévia nem no export. Substituído  */
+/* por `styleApplyTool`: coreografia REAL de 4 blocos (pacing · som ·   */
+/* legendas · motion) com as funções JÁ existentes do executor, cada   */
+/* passo logado no worklog, revertível pelo ciclo t25.                 */
 /*                                                                     */
-/* ANÚNCIO (chega no C4): o teatro `applyStyleNotes` (ex-L1190-1198 —  */
-/* concatenar "style: X" no campo notes e chamar de aplicado) morre no */
-/* commit seguinte com óbito próprio, substituído pela coreografia     */
-/* REAL de 4 blocos (pacing · som · legendas · motion).                */
+/* ÓBITO DOCUMENTADO nº2 (emenda do líder, decreto):                   */
+/* `StyleDnaEngine.extractDnaFromProject` (styleDna.ts ex-L133-189)    */
+/* MORREU no commit C3. A "extração" só calculava avgDuration — todo o */
+/* resto era template hardcode com cara de medição. Quem mede agora é  */
+/* a lib pura styleAnalysis.ts (C2), chamada por styleExtractTool      */
+/* (referência) e styleExportTool (próprio projeto, com dado exato).   */
+/* Zero consumidores do método morto: só o próprio arquivo o definia.  */
 /* ------------------------------------------------------------------ */
 
 /** Resolve a referência do extract: clipe da timeline, item da biblioteca
@@ -1463,14 +1467,214 @@ async function styleExportTool(ctx: ToolExecutionContext, params: Record<string,
   };
 }
 
-function applyStyleNotes(ctx: ToolExecutionContext, params: Record<string, any>): ToolExecutionResult {
-  const clips = ctx.getClips().map((c) => ({
-    ...c,
-    notes: params.notes ? `${c.notes || ''} | style: ${params.notes}` : c.notes,
-  }));
-  ctx.setClips(clips);
-  worklogManager.logDecision('style_apply_dna_to_timeline', params.style_name || 'Style DNA aplicado');
-  return { ok: true, summary: `Notas de estilo aplicadas a ${clips.length} clipes.` };
+/** [t54/C4] style_apply_dna_to_timeline — a COREOGRAFIA REAL (§4.3): 4
+ * blocos (pacing · som · legendas · motion) SEM re-disparar tools — cada
+ * passo é chamada DIRETA a funções JÁ existentes do executor, um plano
+ * só (t24), snapshot por passo alimentando o REVERTER (t25), worklog por
+ * passo (regra 4 da skill). dry_run devolve o previsto sem mutar. */
+async function styleApplyTool(ctx: ToolExecutionContext, params: Record<string, any>): Promise<ToolExecutionResult> {
+  // 1) resolve o DNA: id salvo OU objeto inline
+  let dna: import('./types').StyleDnaMetrics | null = null;
+  if (params.style && typeof params.style === 'object' && params.style.pacing) {
+    dna = params.style as import('./types').StyleDnaMetrics;
+  } else {
+    const id = String(params.style_dna_id ?? '').trim();
+    if (!id) {
+      return {
+        ok: false,
+        summary: `Informe style_dna_id (o DNA salvo — extraído com style_extract_from_finished_video ou exportado com style_export_user_project_dna) ` +
+          `ou o objeto style inline. DNAs disponíveis: ${styleDnaEngine.getAllStyles().map((s) => `${s.id} (${s.styleName})`).slice(0, 6).join(' · ')}.`,
+      };
+    }
+    dna = styleDnaEngine.getAllStyles().find((s) => s.id === id) ?? null;
+    if (!dna) return { ok: false, summary: `DNA "${id}" não encontrado nos perfis salvos. Disponíveis: ${styleDnaEngine.getAllStyles().map((s) => `${s.id} (${s.styleName})`).slice(0, 6).join(' · ')}.` };
+  }
+
+  // 2) escopo: pacing|sound|subtitles|motion (default: tudo)
+  const applyAll = params.apply == null;
+  const wanted = (block: string): boolean =>
+    applyAll || (Array.isArray(params.apply) ? params.apply.includes(block) : String(params.apply).split(',').map((s: string) => s.trim()).includes(block));
+  const blocks: string[] = [];
+  if (wanted('pacing')) blocks.push('pacing');
+  if (wanted('sound')) blocks.push('sound');
+  if (wanted('subtitles')) blocks.push('subtitles');
+  if (wanted('motion')) blocks.push('motion');
+  if (!blocks.length) {
+    return { ok: false, summary: 'Bloco de apply vazio — use apply: [pacing, sound, subtitles, motion] (ou subconjunto), ou omita pra aplicar tudo.' };
+  }
+  const dryRun = params.dry_run === true;
+
+  const results: string[] = [];
+  const dryPreview: string[] = [];
+  const baseClips = ctx.getClips();
+
+  /* ---------- bloco 1: PACING (adapt-not-force, regra 3 da skill) ---------- */
+  if (blocks.includes('pacing')) {
+    const thresholdSec = Math.max(0.1, Number(dna.pacing.silenceCutoffThresholdSec) || 0.35);
+    const targetAvg = Number(dna.pacing.targetAvgShotDurationSec) || 0;
+    const v1 = ctx.getClips().filter((c) => c.trackIndex === 0 && c.mediaUrl);
+    const long = v1.filter((c) => targetAvg > 0 && c.durationSec / (c.speed || 1) > targetAvg * 1.6);
+
+    if (!v1.length) {
+      results.push('pacing: sem clipes de mídia na V1 — pulado');
+    } else if (dryRun) {
+      dryPreview.push(
+        `pacing: remover silêncios com corte fino de ${thresholdSec.toFixed(2)}s + acelerar ${long.length}/${v1.length} clipe(s) longo(s) rumo à média de ${targetAvg.toFixed(1)}s/tomada (adapt-not-force, clamp 1.15x)`,
+      );
+    } else {
+      // 1a. removeSilences com o corte fino do DNA (gate broad-mutation
+      // respeitado: >20% devolve ok:false e o bloco CONFESSA e segue)
+      const rs = await removeSilences(ctx, {
+        threshold_db: -32,
+        min_silence_duration: thresholdSec,
+        padding_ms: 60,
+      });
+      if (rs.ok) {
+        results.push(`pacing: ${rs.summary}`);
+        worklogManager.logDecision('style_apply_dna_to_timeline', `bloco pacing — silêncios: ${rs.summary}`);
+      } else {
+        results.push(`pacing: silêncios NÃO removidos (${rs.summary.slice(0, 140)}…) — confirme o gate e reaplique`);
+      }
+      // 1b. pacing curve nos clipes longos (segments: SEM gate — cirúrgico)
+      const v1now = ctx.getClips().filter((c) => c.trackIndex === 0 && c.mediaUrl);
+      const segs: { start: number; end: number; speed: number }[] = [];
+      for (const c of v1now) {
+        const eff = c.durationSec / (c.speed || 1);
+        if (targetAvg > 0 && eff > targetAvg * 1.6) {
+          const speed = Math.min(1.15, Math.max(1.0, eff / targetAvg));
+          if (speed > 1.001) segs.push({ start: c.startSec, end: c.startSec + c.durationSec, speed: Math.round(speed * 100) / 100 });
+        }
+      }
+      if (segs.length) {
+        const ps = await applySpeed(ctx, { segments: segs });
+        results.push(`pacing: ${ps.ok ? `${segs.length} clipe(s) acelerado(s) rumo a ${targetAvg.toFixed(1)}s/tomada (máx 1.15x)` : ps.summary}`);
+        worklogManager.logDecision('style_apply_dna_to_timeline', `bloco pacing — curva: ${segs.length} segmento(s), alvo ${targetAvg.toFixed(1)}s`);
+      } else {
+        results.push(`pacing: nenhum clipe acima de ${(targetAvg * 1.6).toFixed(1)}s — ritmo já no DNA (nada forçado)`);
+      }
+    }
+  }
+
+  /* ---------- bloco 2: SOUND (trilha · ducking · normalize) ---------- */
+  if (blocks.includes('sound')) {
+    const hasMusic = ctx.getClips().some((c) => c.mediaKind === 'audio' && (c.trackIndex === 3 || String(c.name || '').startsWith('music_')));
+    if (dryRun) {
+      const theme = nearestTheme(dna.motionGraphics.primaryColor, dna.motionGraphics.secondaryColor);
+      dryPreview.push(
+        `sound: ${hasMusic ? 'trilha existente mantida' : `trilha procedural ${theme.musicMood} a ${dna.soundDesign.backgroundMusicLufs} LUFS (A1)`} · ` +
+          `ducking ${dna.soundDesign.voiceDuckingAttenuationDb} dB · voz normalizada a −14 LUFS`,
+      );
+    } else {
+      if (!hasMusic) {
+        const theme = nearestTheme(dna.motionGraphics.primaryColor, dna.motionGraphics.secondaryColor);
+        const music = await addBackgroundMusicTool(ctx, {
+          genre_or_mood: theme.musicMood,
+          volume_lufs: Number(dna.soundDesign.backgroundMusicLufs) || -24,
+        });
+        results.push(`sound: ${music.ok ? `trilha ${theme.musicMood} adicionada (${dna.soundDesign.backgroundMusicLufs} LUFS alvo)` : `trilha não adicionada — ${music.summary.slice(0, 100)}`}`);
+      } else {
+        results.push('sound: trilha já presente na A1 — mantida (adapt-not-force)');
+      }
+      const duck = await applyAutoDuckingTool(ctx, { ducking_gain_db: Number(dna.soundDesign.voiceDuckingAttenuationDb) || -14 });
+      results.push(`sound: ${duck.ok ? duck.summary.slice(0, 160) : `ducking — ${duck.summary.slice(0, 120)}`}`);
+      const norm = await normalizeLoudnessTool(ctx, { target_lufs: -14 });
+      results.push(`sound: ${norm.ok ? norm.summary.split('. ')[0] : norm.summary.slice(0, 120)}`);
+      worklogManager.logDecision('style_apply_dna_to_timeline', `bloco sound — trilha ${hasMusic ? 'mantida' : 'sintetizada'} · ducking ${dna.soundDesign.voiceDuckingAttenuationDb} dB · voz −14 LUFS`);
+    }
+  }
+
+  /* ---------- bloco 3: SUBTITLES (preset + highlight do DNA) ---------- */
+  if (blocks.includes('subtitles')) {
+    const sub = dna.subtitles;
+    if (dryRun) {
+      dryPreview.push(
+        sub.enabled && sub.presetId && sub.presetId !== 'none'
+          ? `subtitles: preset ${sub.presetId}${sub.colors ? ` + highlight ${sub.colors.highlightKeyword}` : ''}`
+          : 'subtitles: DNA sem legenda (referência não media legendas — §7)',
+      );
+    } else if (sub.enabled && sub.presetId && sub.presetId !== 'none') {
+      const preset = await runVisualTool(ctx, 'subtitle_apply_preset', applyCaptionPreset, { preset_id: sub.presetId });
+      results.push(`subtitles: ${preset.ok ? `preset ${sub.presetId} aplicado` : preset.summary.slice(0, 120)}`);
+      if (sub.colors?.highlightKeyword) {
+        const hl = highlightKeywordsTool(ctx, { color: sub.colors.highlightKeyword, box: sub.presetId === 'amarelao' });
+        results.push(`subtitles: ${hl.ok ? `highlight ${sub.colors.highlightKeyword}` : hl.summary.slice(0, 100)}`);
+      }
+      worklogManager.logDecision('style_apply_dna_to_timeline', `bloco subtitles — preset ${sub.presetId}${sub.colors ? ` · highlight ${sub.colors.highlightKeyword}` : ''}`);
+    } else {
+      results.push('subtitles: DNA sem legenda definida — nada aplicado (OCR de referência é §7/v2)');
+    }
+  }
+
+  /* ---------- bloco 4: MOTION (paleta do DNA na T1) ---------- */
+  if (blocks.includes('motion')) {
+    const hasMotion = ctx.getClips().some((c) => (c.trackIndex === 1 || c.trackIndex === 0) && (c.code || c.tsxCode));
+    if (dryRun) {
+      dryPreview.push(
+        hasMotion
+          ? `motion: ${dna.motionGraphics.primaryColor}/${dna.motionGraphics.secondaryColor} re-estiliza os clipes de motion existentes (accentA/accentB)`
+          : `motion: clipe de motion "${dna.motionGraphics.transitionDefault === 'zoom_punch' ? 'zoom_punch' : 'lower_third'}" na T1 com a paleta ${dna.motionGraphics.primaryColor}/${dna.motionGraphics.secondaryColor}`,
+      );
+    } else {
+      const theme = nearestTheme(dna.motionGraphics.primaryColor, dna.motionGraphics.secondaryColor);
+      const clips = ctx.getClips();
+      const motionClips = clips.filter((c) => c.code || c.tsxCode);
+      if (motionClips.length) {
+        // re-estiliza: paleta do DNA nos accents dos clipes de motion vivos
+        const byId = new Map(clips.map((c) => [c.id, c]));
+        for (const mc of motionClips.slice(0, 20)) {
+          const cur = byId.get(mc.id)!;
+          byId.set(mc.id, {
+            ...cur,
+            code: { ...(cur.code as CodeLayerSpec), accentA: dna.motionGraphics.primaryColor, accentB: dna.motionGraphics.secondaryColor },
+          });
+        }
+        ctx.setClips([...byId.values()]);
+        results.push(`motion: paleta ${dna.motionGraphics.primaryColor}/${dna.motionGraphics.secondaryColor} aplicada em ${motionClips.length} clipe(s) de motion (accentA/accentB)`);
+      } else {
+        // cria UM clipe de motion na T1 com o template do tema + paleta do
+        // DNA (mesmo mecanismo do ClipPropertiesPanel t52 — clip.code direto)
+        const headline =
+          String((clips.find((c) => c.trackIndex === 2 && c.text?.content) as any)?.text?.content ?? '').split(/\s+/).slice(0, 4).join(' ') ||
+          'STYLE DNA';
+        const spec = parseCodeLayerSpec({ headline, animation_style: theme.template, background: '' }, undefined);
+        const clip: TimelineClipLite = {
+          id: `mg_${Date.now().toString(36).slice(-5)}`,
+          name: `style_dna_${theme.template}`,
+          trackIndex: 1,
+          startSec: 0,
+          durationSec: 2.5,
+          code: { ...spec, accentA: dna.motionGraphics.primaryColor, accentB: dna.motionGraphics.secondaryColor },
+          notes: `[t54] motion do DNA ${dna.id} — template ${theme.template}, paleta ${dna.motionGraphics.primaryColor}/${dna.motionGraphics.secondaryColor}`,
+        };
+        ctx.setClips([...clips, clip]);
+        results.push(`motion: clipe "${theme.template}" criado na T1 com a paleta do DNA (headline "${headline}")`);
+      }
+      worklogManager.logDecision('style_apply_dna_to_timeline', `bloco motion — tema ${theme.theme}/${theme.template}, paleta ${dna.motionGraphics.primaryColor}+${dna.motionGraphics.secondaryColor}`);
+    }
+  }
+
+  if (dryRun) {
+    return {
+      ok: true,
+      summary:
+        `DRY RUN do DNA "${dna.styleName}" (nada mutado): ${dryPreview.join(' · ')}. ` +
+        `Provenance do DNA: ${dna.provenance ? 'medido' : 'preset sem medição'}. ` +
+        `Aplique de verdade com dry_run: false (ou sem dry_run) — plano t24 visível, revertível pelo ciclo.`,
+      data: { dry_run: true, preview: dryPreview, style_dna_id: dna.id },
+    };
+  }
+
+  const changed = ctx.getClips().length !== baseClips.length || JSON.stringify(ctx.getClips().map((c) => [c.id, c.durationSec, c.speed, c.volume])) !== JSON.stringify(baseClips.map((c) => [c.id, c.durationSec, c.speed, c.volume]));
+  worklogManager.logDecision('style_apply_dna_to_timeline', `DNA "${dna.styleName}" (${dna.id}) aplicado — blocos: ${blocks.join(', ')}`);
+  return {
+    ok: true,
+    summary:
+      `DNA "${dna.styleName}" APLICADO — blocos: ${blocks.join(' · ')}. ` +
+      results.map((r) => `• ${r}`).join(' ') +
+      ` Cada passo está no worklog (auditável) e o snapshot por passo alimenta o REVERTER do turno (t25). ` +
+      `Resumo do DNA: ${summarizeStyleDna(dna)}.`,
+    data: { style_dna_id: dna.id, blocks, results, changed_clips: changed },
+  };
 }
 
 function saveSnapshot(ctx: ToolExecutionContext, params: Record<string, any>): ToolExecutionResult {

@@ -699,13 +699,22 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
   {
     name: 'style_apply_dna_to_timeline',
     category: 'Engenharia Reversa (Style DNA)',
-    description: 'Aplica as regras de ritmo, SFX, zooms e legendas de um Style DNA salvo no projeto atual',
+    // [t54/C4] COREOGRAFIA REAL: 4 blocos (pacing · som · legendas · motion)
+    // com funções JÁ existentes, chamada direta, um plano só (t24) — cada
+    // passo logado, snapshot por passo alimenta o REVERTER (t25).
+    description:
+      'Aplica um Style DNA salvo à edição atual em 4 blocos coreografados (pacing: remove silêncios + adapta ritmo · som: trilha/ducking/normalize · legendas: preset + highlight · motion: paleta na T1) — adapt-not-force, cada passo no worklog, revertível pelo ciclo. dry_run devolve o previsto sem mutar.',
     parameters: {
       type: 'object',
       properties: {
-        style_dna_id: { type: 'string' },
+        style_dna_id: { type: 'string', description: 'id do DNA salvo (extraído/exportado antes)' },
+        style: { type: 'object', description: 'DNA inline (alternativa ao id — objeto StyleDnaMetrics)' },
+        apply: {
+          description: 'subconjunto de blocos: pacing | sound | subtitles | motion (array ou string separada por vírgula; default: tudo)',
+        },
+        dry_run: { type: 'boolean', description: 'devolve o que MUDARIA sem mutar nada (default false)' },
       },
-      required: ['style_dna_id'],
+      required: [],
     },
   },
 
