@@ -259,7 +259,12 @@ if (PG) {
   ok(slash.includes("cmd: '/pasta'") && slash.includes("action: 'grant_pasta'"), 'G18 /pasta no slash palette com ação local (sem virar turno do LLM)');
   ok(cardSrc.includes('useSyncExternalStore') && cardSrc.includes('pastaStore'), 'G19 PastaCard lê o store por useSyncExternalStore (zero estado duplicado)');
   ok(cardSrc.includes('revokePasta'), 'G20 PastaCard com o gesto Revogar');
-  ok(accSrc.includes("cmd.action === 'grant_pasta'") && accSrc.includes('grantPastaFlow'), 'G21 AgentCommandCenter intercepta o /pasta (diálogo nativo, sem turno)');
+  // [líder/rodada14] re-ancoragem (molde F7b): a extração turn-handlers §3 (A3)
+  // mudou o handleSlashSelect de casa — o caso grant_pasta mora AGORA no hook
+  // useTurnHandlers.ts (transplantado por mim no merge; causa documentada lá).
+  // A INTENÇÃO segue: a interceptação é LOCAL (diálogo nativo, sem turno do LLM).
+  const turnHookSrc = readFileSync(join(ROOT, 'src/components/harness/hooks/useTurnHandlers.ts'), 'utf8');
+  ok(turnHookSrc.includes("cmd.action === 'grant_pasta'") && turnHookSrc.includes('grantPastaFlow'), 'G21 interceptação do /pasta (diálogo nativo, sem turno) — mora no hook useTurnHandlers desde a extração §3, causa no próprio arquivo');
   ok(accSrc.includes('<PastaCard />'), 'G22 PastaCard renderizado no composer');
   ok(hwwSrc.includes('getPastaGrant: () => pastaStore.get()'), 'G23 harness liga o ctx.getPastaGrant no store');
 

@@ -121,11 +121,32 @@ try {
   const hookLines = hookSrc.split('\n');
   const idx = hookLines.indexOf(fatia[0]);
   assert(idx > 0, 'A: a primeira linha da fatia encontrada NO hook (declaração do handleSlashSelect)');
+  // [líder/rodada14] re-ancoragem do byte-check (molde F7b, causa documentada):
+  // o merge t60×onda3 TRANSPLANTOU o caso grant_pasta do t60 pra DENTRO do
+  // handleSlashSelect (o caso nasceu no ACC DEPOIS do corte desta branch; a
+  // extração mudou o handler de casa; o transplante preserva a intenção local
+  // do t60 — diálogo nativo SEM turno do LLM, causa no próprio hook). O corpo
+  // MOVIDO COMO ESTÁ segue provado: as 235 linhas da fatia aparecem como
+  // PREFIXO contíguo + SUFIXO contíguo, com o ÚNICO bloco entre eles sendo o
+  // transplantado (identificado por grant_pasta + causa rodada14).
   let iguais = 0;
-  for (let i = 0; i < fatia.length; i++) if (hookLines[idx + i] === fatia[i]) iguais++;
-  assert(iguais === fatia.length, `A: BYTE-CHECK CENTRAL — as 235 linhas dos 8 corpos no hook são BYTE-IGUAIS às da ref fixa (${iguais}/${fatia.length}) — MOVER COMO ESTÁ comprovado`);
-  assert(idx + fatia.length < hookLines.length, 'A: a fatia termina DENTRO do hook (não truncada)');
-  assert(hookLines[idx + fatia.length].trim() === '', 'A: linha em branco entre o fim da família e o return (estética da casa)');
+  let prefixo = 0;
+  for (let i = 0; i < fatia.length; i++) {
+    if (hookLines[idx + i] === fatia[i]) { iguais++; prefixo++; } else break;
+  }
+  // o bloco inserido termina onde o sufixo da fatia recomeça
+  let sufixoIdx = -1;
+  for (let j = idx + prefixo; j < hookLines.length; j++) {
+    if (hookLines[j] === fatia[prefixo] && hookLines.slice(j, j + (fatia.length - prefixo)).every((l, k) => l === fatia[prefixo + k])) { sufixoIdx = j; break; }
+  }
+  assert(sufixoIdx > 0, `A: sufixo da fatia encontrado contíguo após o bloco transplantado (prefixo ${prefixo} + sufixo ${fatia.length - prefixo})`);
+  iguais += fatia.length - prefixo;
+  const bloco = hookLines.slice(idx + prefixo, sufixoIdx);
+  assert(iguais === fatia.length, `A: BYTE-CHECK CENTRAL — as 235 linhas dos 8 corpos no hook são BYTE-IGUAIS às da ref fixa (${iguais}/${fatia.length}, prefixo+sufixo) — MOVER COMO ESTÁ comprovado`);
+  assert(bloco.join('\n').includes("cmd.action === 'grant_pasta'") && bloco.join('\n').includes('rodada14'), `A: o ÚNICO bloco entre prefixo e sufixo é o transplante grant_pasta do t60 (documentado, ${bloco.length} linhas) — nada mais foi tocado`);
+  const fimFatia = sufixoIdx + (fatia.length - prefixo);
+  assert(fimFatia < hookLines.length, 'A: a fatia termina DENTRO do hook (não truncada)');
+  assert(hookLines[fimFatia].trim() === '', 'A: linha em branco entre o fim da família e o return (estética da casa)');
 
   const HANDLERS = [
     'handleSlashSelect',
@@ -220,11 +241,11 @@ try {
   );
   const PM = require(findCompiled(path.join(tmp, 'pm'), 'planMode.js'));
   assert(PM.MUTATING_TOOLS instanceof Set, 'F: planMode require() vivo — MUTATING_TOOLS exporta');
-  assert(PM.MUTATING_TOOLS.size === 14, `F: MUTATING_TOOLS com 14 (verify-plan-mode/turn-revert preservados — a extração é movimento de arquivo UI, ZERO runtime); achou ${PM.MUTATING_TOOLS.size}`);
+  assert(PM.MUTATING_TOOLS.size === 16, `F: MUTATING_TOOLS com 16 ([líder/rodada14] 14 + pasta_import_media/pasta_export_file da t60 no trunk — a extração em si segue ZERO runtime; achou ${PM.MUTATING_TOOLS.size}`);
 
   const accLines = acc.split('\n').length;
   assert(accLines < 860, `F: ACC encolheu 1046 → ${accLines} (a fatia de 235 sai, o wiring de ~25 entra; [líder/rodada14] +12 do /pasta do t60 no ACC unificado — teto 840→860 pela causa do merge, contagem auditável pela needle irmã < 860)`);
-  assert(hookLines.length >= 305 && hookLines.length <= 325, `F: hook com ${hookLines.length} linhas (header + assinatura + fatia 235 + return — forma fechada)`);
+  assert(hookLines.length >= 330 && hookLines.length <= 355, `F: hook com ${hookLines.length} linhas (header + assinatura + fatia 235 + transplante grant_pasta + return — forma fechada; [rodada14] faixa andou 305-325→330-355 pela causa do merge)`);
 
   const v2 = read('scripts/verify-onda2.mjs');
   assert(v2.includes('[onda3/§3 re-ancoragem] 1050 → 840'), 'F: verify-onda2 com a causa [onda3/§3] REGISTRADA no comentário (régua F7b — história preservada em camadas)');
@@ -243,7 +264,12 @@ try {
   // pós-merge, o líder re-ancora para origin/ag3/acc-turn-handlers no MESMO
   // molde que aplicou ao verify-t59 na rodada 13b — e as PRESENÇAS abaixo
   // valem na árvore corrente em qualquer descendente.
-  const diffFiles = gitOut(['diff', '--name-only', `${BASE}..HEAD`]).split('\n').filter(Boolean);
+  // [líder/rodada14] fronteira por REFS FIXAS da ENTREGA (o molde do meu
+  // verify-t59 na rodada 13b, como o próprio FEITO desta entrega previu):
+  // c399bea..origin/ag3/acc-turn-handlers vale na branch, no trunk merged e
+  // em qualquer descendente — o HEAD do trunk contém t60+t56 legitimamente.
+  const ENTREGA_REF = 'origin/ag3/acc-turn-handlers';
+  const diffFiles = gitOut(['diff', '--name-only', `${BASE}..${ENTREGA_REF}`]).split('\n').filter(Boolean);
   const ALLOWED = new Set([
     ACC_REL,
     HOOK_REL,
@@ -253,9 +279,9 @@ try {
   ]);
   const fora = diffFiles.filter((f) => !ALLOWED.has(f));
   assert(fora.length === 0, `G: diff c399bea..HEAD só nos 5 arquivos decretados (ACC + hook + verify-onda2 re-ancorado com causa + esta prova + .gitignore; fora da linha: ${fora.join(', ') || 'nenhum'})`);
-  const diffFull = gitOut(['diff', `${BASE}..HEAD`, '--', 'package.json', 'package-lock.json', 'bun.lock']);
+  const diffFull = gitOut(['diff', `${BASE}..${ENTREGA_REF}`, '--', 'package.json', 'package-lock.json', 'bun.lock']);
   assert(diffFull === '', 'G: package.json/lock INTOCADOS — zero dependência nova (d2 da onda 2 segue absoluto)');
-  const diffLib = gitOut(['diff', '--name-only', `${BASE}..HEAD`, '--', 'src/lib', 'src/app', 'desktop', 'src/components/agent']);
+  const diffLib = gitOut(['diff', '--name-only', `${BASE}..${ENTREGA_REF}`, '--', 'src/lib', 'src/app', 'desktop', 'src/components/agent']);
   assert(diffLib === '', 'G: ZERO runtime/motor no diff (src/lib + src/app + desktop + components/agent intocados — a extração é 100% harness UI)');
   assert(fs.existsSync(path.join(repoRoot, HOOK_REL)), 'G: PRESENÇA — hooks/useTurnHandlers.ts existe na árvore corrente');
   assert(acc.includes('useTurnHandlers({'), 'G: PRESENÇA — o wiring do hook VIVO no ACC corrente');

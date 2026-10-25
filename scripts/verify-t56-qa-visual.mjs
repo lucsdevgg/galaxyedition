@@ -348,7 +348,12 @@ try {
   assert((agentRt.match(/setTimeout/g) || []).length === 2, 'B agentRuntime setTimeout = 2 (t11/t21 — a t56 não mexeu)');
   const pcTimers = (planCard.match(/setTimeout|setInterval/g) || []).length;
   assert(pcTimers === 2, `B PlanCard com ${pcTimers} timers pré-existentes — ZERO timer novo (o relatório é reflexo do evento da tool)`);
-  assert(proto.includes("PONTE_FORBIDDEN_TOOLS: readonly string[] = ['system_run_command']"), 'B PONTE_FORBIDDEN_TOOLS sem a tool nova → ela DERIVA pra ponte pela lista viva (spec §5)');
+  // [líder/rodada14] re-ancoragem (molde F7b): o t60 expandiu a lista pro
+  // formato multilinha com as 4 pasta_* INTERNAL-ONLY (Emenda A do GO dele).
+  // A INTENÇÃO desta needle segue: timeline_audit_visual NÃO é proibida —
+  // ela DERIVA pra ponte pela lista viva (spec §5).
+  const forb = proto.slice(proto.indexOf('PONTE_FORBIDDEN_TOOLS'), proto.indexOf(']', proto.indexOf('PONTE_FORBIDDEN_TOOLS')));
+  assert(!forb.includes('timeline_audit_visual'), 'B PONTE_FORBIDDEN_TOOLS sem a tool nova → ela DERIVA pra ponte pela lista viva (spec §5; [rodada14] forma multilinha do t60 com as 4 pasta_* INTERNAL-ONLY)');
   assert(!proto.includes("'timeline_audit_visual'"), 'B protocol sem edição manual (derivação viva — a fotografia re-ancorada prova o valor)');
   assert(ws.includes('getProjectAspect: () => aspectRatio,'), 'B workspace injeta o aspecto REAL do projeto');
   assert(pHook.includes("getProjectAspect: () => toolContextRef.current.getProjectAspect?.() ?? '16:9'"), 'B ponte herda o aspecto com fallback honesto');

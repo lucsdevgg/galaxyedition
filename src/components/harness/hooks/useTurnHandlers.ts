@@ -23,7 +23,7 @@ import { getEffectiveThinkingLevel } from '@/lib/agent/thinkingLevels';
 import { approveGate, approveRecentGates, looksLikeApproval } from '@/lib/agent/toolExecutor';
 import { getSkillRegistry } from '@/lib/agent/skills';
 import { t as i18nT } from '@/lib/editor/i18n';
-import { grantPastaFlow } from '../agent/PastaCard'; // [t60] concessão da Pasta do Agente (transplantada no merge rodada14)
+import { grantPastaFlow } from '../../agent/PastaCard'; // [t60] concessão da Pasta do Agente (transplantada no merge rodada14)
 import {
   modeFromClarificationAnswer,
   applyExportFlowDecision,
