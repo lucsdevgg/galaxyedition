@@ -135,7 +135,9 @@ async function main() {
   // [t60/F7b] 52→56 (+ as 4 da Pasta do Agente) e 14→16 (+ as 2 mutantes
   // pasta_import_media/pasta_export_file): entrega própria t60, prova
   // acompanha a realidade COM CAUSA (mesma lição do fc9f41f citada acima).
-  assert(GALAXYCUT_AI_TOOLS.length === 56, `registry tem 56 tools (52 + as 4 da Pasta do Agente t60; prova acompanha a realidade) — encontrado ${GALAXYCUT_AI_TOOLS.length}`);
+  // [t56/F7b] +timeline_audit_visual (READ-ONLY — fora de MUTATING_TOOLS por contrato).
+  // [líder/rodada14] MERGE t60×t56: contagem unificada registry 57 · MUTATING 16.
+  assert(GALAXYCUT_AI_TOOLS.length === 57, `registry tem 57 tools (52 + as 4 da Pasta do Agente t60 + timeline_audit_visual t56; prova acompanha a realidade) — encontrado ${GALAXYCUT_AI_TOOLS.length}`);
   assert(MUTATING_TOOLS.size === 16, `16 mutantes bloqueáveis (14 + pasta_import_media/pasta_export_file da t60) — encontrado ${MUTATING_TOOLS.size}`);
   assert(planMode.phase() === 'planning', 'fase inicial = planning');
 

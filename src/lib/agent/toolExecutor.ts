@@ -109,6 +109,11 @@ import { buildLocalModelsStatus, type LocalModelsInputs } from './localModelsSta
 import { fetchProviderModels } from './providers';
 // [t61/bug4] régua de portador de voz — a MESMA fonte de PCM do ducking
 import { isVoiceCarrierClip } from './voiceCarrier';
+// [t56] QA visual pré-export — lib PURA dos 8 checks (spec t56): relatório
+// tipado SEM mutação; PCM pela MESMA fonte do ducking e o aspect pela
+// tabela ÚNICA do harnessExportBridge (agulha §8: consumida, não duplicada).
+import { auditTimelineVisual, formatQaSummary, isVideoSourceClip, type QaClip, type QaPcm } from './qaVisualAudit';
+import { aspectToProjectSize } from '../editor/harnessExportBridge';
 // [t61/inst] instrumento de medida (decode repetido por tool — frente 3)
 import { perfBegin } from './perfTrace';
 // [t43] motion graphics: spec derivado do TSX/params — o clipe de código
@@ -176,6 +181,10 @@ export interface ToolExecutionContext {
   seekTo?: (sec: number) => void;
   /** Estado do playback (v1.4.3). */
   getActiveMediaInfo?: () => { currentTimeSec: number; isPlaying: boolean; activeClipId: string | null };
+  /** [t56] proporção REAL do projeto (a UI conhece; o executor consome a
+   * tabela única aspectToProjectSize). Opcional: pontes/provas podem omitir
+   * — a tool cai no aspect do params (default '16:9', documentado no schema). */
+  getProjectAspect?: () => string;
 }
 
 export interface ToolExecutionResult {
@@ -358,6 +367,12 @@ async function dispatchTool(ctx: ToolExecutionContext, toolName: string, params:
           return getClipsDetail(ctx, params);
         case 'timeline_update_clip':
           return updateClip(ctx, params);
+        // [t56] QA visual PRÉ-EXPORT: roda os 8 checks da lib pura e devolve
+        // relatório tipado + summary legível. READ-ONLY de verdade — não
+        // entra em MUTATING_TOOLS; a IA lê `data` e corrige na sequência
+        // com as tools de edição (o relatório ENSINA, nunca muta).
+        case 'timeline_audit_visual':
+          return auditVisualTool(ctx, params);
 
         /* ---------------- Sub-agentes ---------------- */
         case 'subagent_delegate_task':
@@ -3097,6 +3112,92 @@ async function normalizeLoudnessTool(ctx: ToolExecutionContext, params: Record<s
       `${notes.length ? `Notas: ${notes.join('; ')}.` : ''}`,
     data: { normalized: touched.length, target_lufs: target, clips: touched },
   };
+}
+
+/** [t56] timeline_audit_visual — QA visual PRÉ-EXPORT (spec t56, READ-ONLY):
+ * roda a lib pura dos 8 checks no estado REAL da timeline e devolve o
+ * RELATÓRIO TIPADO (data — o que a IA consome pra corrigir na sequência) +
+ * summary multi-line legível (o que renderiza no card t24). Zero escrita
+ * no estado; measureText vem do canvas offscreen do preview (mesma fonte
+ * real do render); PCM-tier decodifica até 12 mídias/60s (spec d4) pela
+ * MESMA fonte do ducking (File registrado) — acima, a lib emite a nota
+ * honesta de modo estático. Idioma: params.lang (default 'pt', molde da
+ * casa — params.language da subtitle_generate_word_sync). */
+async function auditVisualTool(ctx: ToolExecutionContext, params: Record<string, any>): Promise<ToolExecutionResult> {
+  const clips = ctx.getClips();
+  const lang = params.lang === 'en' || params.lang === 'es' ? params.lang : 'pt';
+  const aspect = ctx.getProjectAspect ? ctx.getProjectAspect() : String(params.aspect || '16:9');
+  const canvas = aspectToProjectSize(aspect); // tabela ÚNICA (agulha §8)
+
+  // measureText: o canvas REAL do preview (mesma fonte do render); sem DOM
+  // (provas em Node) a régua monoespaçada honesta — a lib aceita qualquer régua.
+  let measure: (text: string, fontPx: number, font: string) => number;
+  if (typeof document !== 'undefined' && typeof document.createElement === 'function') {
+    const oc = document.createElement('canvas');
+    const c2d = oc.getContext('2d');
+    measure = c2d
+      ? (text, fontPx, font) => {
+          c2d.font = `${fontPx}px ${font}`;
+          return c2d.measureText(text).width;
+        }
+      : (text, fontPx) => text.length * fontPx * 0.6;
+  } else {
+    measure = (text, fontPx) => text.length * fontPx * 0.6;
+  }
+
+  // PCM-tier (spec d4): teto 12 mídias / 60s de decode, prioridade pros
+  // vídeos sob legendas (A6-ii) e depois o resto com mídia (A8). O arquivo
+  // é o REGISTRADO (mesma fonte do ducking/normalize — régua voiceCarrier).
+  const MAX_PCM_FILES = 12;
+  const MAX_PCM_SECONDS = 60;
+  const byUrl = new Map<string, QaPcm>();
+  const candUrls: { url: string; dur: number }[] = [];
+  const pushCand = (c: TimelineClipLite) => {
+    if (!c.mediaUrl) return;
+    if (candUrls.some((x) => x.url === c.mediaUrl)) return;
+    candUrls.push({ url: c.mediaUrl, dur: Math.max(5, Math.ceil(c.durationSec ?? 30)) });
+  };
+  const isCap = (c: TimelineClipLite) =>
+    c.isCaption === true || (!!c.text && !c.mediaUrl && !c.tsxCode && !c.code);
+  const captions = clips.filter((c) => isCap(c) && String((c.text as any)?.content ?? '').trim());
+  for (const v of clips) {
+    if (!isVideoSourceClip(v)) continue; // UMA fonte: a régua da lib t56
+    const vs = v.startSec ?? 0;
+    const ve = vs + (v.durationSec ?? 0);
+    if (captions.some((c) => (c.startSec ?? 0) + (c.durationSec ?? 0) > vs && (c.startSec ?? 0) < ve)) pushCand(v);
+  }
+  for (const c of clips) if (c.mediaUrl) pushCand(c);
+  let decodedSec = 0;
+  for (const cand of candUrls) {
+    if (byUrl.size >= MAX_PCM_FILES || decodedSec >= MAX_PCM_SECONDS) break;
+    const file = getRegisteredFile(cand.url);
+    if (!file) continue; // sem arquivo em memória — a lib emite a nota honesta
+    try {
+      const { pcmL, sampleRate } = await decodeClipPcm(file, cand.dur);
+      byUrl.set(cand.url, { pcm: pcmL, sampleRate });
+      decodedSec += cand.dur;
+    } catch {
+      // mídia indecodificável — segue estático pro clipe, nota honesta da lib
+    }
+  }
+  const pcmOf = (clip: QaClip): QaPcm | null => {
+    const u = String(clip.mediaUrl ?? '');
+    return u && byUrl.has(u) ? byUrl.get(u)! : null;
+  };
+
+  const report = auditTimelineVisual(
+    {
+      clips: clips as unknown as QaClip[],
+      aspect,
+      canvas,
+      lang,
+      safeZonePct: Number.isFinite(Number(params.safe_zone_pct)) ? Number(params.safe_zone_pct) : undefined,
+      minGapSec: Number.isFinite(Number(params.min_gap_sec)) ? Number(params.min_gap_sec) : undefined,
+      checks: Array.isArray(params.checks) && params.checks.length ? params.checks : undefined,
+    },
+    { measureText: measure, nowMs: () => Date.now(), pcmOf },
+  );
+  return { ok: true, summary: formatQaSummary(report, lang), data: report };
 }
 
 /** subtitle_highlight_keywords — QUEIMA termos de impacto na legenda:

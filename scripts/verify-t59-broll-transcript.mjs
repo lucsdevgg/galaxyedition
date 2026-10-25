@@ -240,12 +240,13 @@ try {
   const vNone = VT.applyCaptionPreset(vc.clips, { preset_id: 'none' });
   assert(vNone.ok === true && vNone.clips.filter((c) => c.trackIndex === 2 && c.text && !c.sticker).length === 0, "C: 'none' ainda remove as legendas (regressão morta)");
 
-  /* ---------------- D: registry — 56 com as 4 da pasta (t60) + forma estendida -------- */
-  hr('D — REGISTRY: 56 tools (52 + as 4 da Pasta do Agente t60) + visual_insert_broll estendida');
-  // [t60/F7b] 52→56: as 4 tools da PASTA DO AGENTE entraram por ENTREGA PRÓPRIA
-  // (a lição do aviso ao A1 do t57: contagem muda com entrega nova, a prova
-  // acompanha COM CAUSA — as 5 agulhas irmãs foram re-ancoradas no t60).
-  assert(RG.GALAXYCUT_AI_TOOLS.length === 56, `D: registry com EXATAMENTE 56 tools (52 + as 4 da Pasta do Agente t60); achou ${RG.GALAXYCUT_AI_TOOLS.length}`);
+  /* ---------------- D: registry — fotografia que anda com a árvore -------- */
+  hr('D — REGISTRY: 57 tools + visual_insert_broll estendida');
+  // [t60/F7b] 52→56: as 4 tools da PASTA DO AGENTE entraram por ENTREGA PRÓPRIA.
+  // [t56/F7b] +timeline_audit_visual (53ª, READ-ONLY — QA pré-export); a intenção
+  // do D segue: visual_insert_broll continua ÚNICA (estendida, não duplicada).
+  // [líder/rodada14] MERGE t60×t56: contagem unificada 57.
+  assert(RG.GALAXYCUT_AI_TOOLS.length === 57, `D: registry com EXATAMENTE 57 tools (52 da fotografia t59 + timeline_audit_visual da t56 + as 4 da Pasta do Agente t60); achou ${RG.GALAXYCUT_AI_TOOLS.length}`);
   const broll = RG.GALAXYCUT_AI_TOOLS.filter((t) => t.name === 'visual_insert_broll');
   assert(broll.length === 1, 'D: visual_insert_broll existe UMA vez (estendida, não duplicada)');
   const B = broll[0];

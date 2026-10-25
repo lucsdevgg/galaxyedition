@@ -258,9 +258,11 @@ async function main() {
   // [t38] header andou 49→50 (local_models_status, read-only): a prova
   // acompanha a realidade, mesma lição do fc9f41f.
   // [t60/F7b] header 50→56: o header tinha DERIVADO (50) enquanto o registry
-  // real já era 52 (pós-t51) — a entrega t60 re-mede e CONSERTA o drift:
-  // 56 é a contagem REAL de name: no registry (52 + as 4 da Pasta do Agente).
-  assert(regSrc.includes('56 Official'), 'header do registry honesto: 56 tools pela medida (52 reais + as 4 da pasta t60 — o drift 50→52 consertado junto)');
+  // real já era 52 (pós-t51) — a entrega t60 re-mede e CONSERTA o drift.
+  // [t56/F7b] +timeline_audit_visual (53ª, read-only).
+  // [líder/rodada14] MERGE t60×t56: contagem unificada 52 + 4 pasta + 1 audit
+  // = 57 — ambas as causas em camadas, o header segue honesto pela medida.
+  assert(regSrc.includes('57 Official'), 'header do registry honesto: 57 tools pela medida (52 reais + as 4 da pasta t60 + timeline_audit_visual da t56 — o drift 50→52 consertado no caminho)');
 
   await partTwo({ V, PM, B, SP, SK });
 }

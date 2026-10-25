@@ -288,9 +288,11 @@ async function main() {
   /* ---------------- C2 — REGISTRY + PLAN MODE ---------------- */
   hr('C2 — REGISTRY (#50 read-only) + PLAN MODE');
 
-  // [t60/F7b] 52→56: as 4 da PASTA DO AGENTE entraram no registry (entrega
-  // própria t60 — INTERNAL-ONLY na ponte). A t38 segue read-only local.
-  assert(R.GALAXYCUT_AI_TOOLS.length === 56, `registry tem 56 tools (52 + as 4 da Pasta do Agente t60) — encontrado ${R.GALAXYCUT_AI_TOOLS.length}`);
+  // [t60/F7b] 52→56: as 4 da PASTA DO AGENTE entraram no registry (INTERNAL-ONLY
+  // na ponte). A t38 segue read-only local.
+  // [t56/F7b] +timeline_audit_visual (READ-ONLY — só acompanha a contagem).
+  // [líder/rodada14] MERGE t60×t56: contagem unificada 57 (52 + 4 pasta + 1 audit).
+  assert(R.GALAXYCUT_AI_TOOLS.length === 57, `registry tem 57 tools (52 + as 4 da Pasta do Agente t60 + timeline_audit_visual t56) — encontrado ${R.GALAXYCUT_AI_TOOLS.length}`);
   const def = R.GALAXYCUT_AI_TOOLS.find((t) => t.name === 'local_models_status');
   assert(def !== undefined, 'def local_models_status presente no catálogo do LLM');
   assert(def.category === 'Modelos Locais', 'categoria própria e honesta');

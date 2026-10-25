@@ -227,13 +227,13 @@ if (PG) {
 
   // as 4 tools no registry
   const names = reg.match(/name: '([a-z_0-9]+)'/g) || [];
-  ok(names.length === 56, `G1 registry com EXATAMENTE 56 tools (52 + as 4 da pasta); achou ${names.length}`);
+  ok(names.length === 57, `G1 registry com EXATAMENTE 57 tools (52 + as 4 da pasta + timeline_audit_visual t56 — [líder/rodada14] merge t60×t56); achou ${names.length}`);
   for (const n of ['pasta_status', 'pasta_list_media', 'pasta_import_media', 'pasta_export_file']) {
     ok(reg.includes(`name: '${n}'`), `G2 tool no registry: ${n}`);
   }
   ok(/pasta_import_media[\s\S]{0,700}required: \['rel_paths'\]/.test(reg), 'G3 pasta_import_media exige rel_paths (array)');
   ok(/pasta_export_file[\s\S]{0,900}required: \['filename', 'text'\]/.test(reg), 'G4 pasta_export_file exige filename+text');
-  ok(reg.includes('56 Official'), 'G5 header do registry honesto: 56 Official');
+  ok(reg.includes('57 Official'), 'G5 header do registry honesto: 57 Official ([líder/rodada14] merge t60×t56: 52 + 4 pasta + 1 audit)');
 
   // executor
   for (const c of ['pasta_status', 'pasta_list_media', 'pasta_import_media', 'pasta_export_file']) {
@@ -292,9 +292,9 @@ if (PG) {
     const P = require(join(TMP, 'agent/ponte/protocol.js'));
     const PM = require(join(TMP, 'agent/planMode.js'));
     const R = require(join(TMP, 'agent/toolsRegistry.js'));
-    ok(R.GALAXYCUT_AI_TOOLS.length === 56, `H1 registry vivo com 56; achou ${R.GALAXYCUT_AI_TOOLS.length}`);
-    ok(P.PONTE_EDITING_ACTIONS.length === 51, `H2 Emenda A REGRESSION: a ponte segue com 51 ações de edição (as 4 da pasta retidas); achou ${P.PONTE_EDITING_ACTIONS.length}`);
-    ok(P.PONTE_FIXED_ACTIONS.length === 54, `H3 lista fixa 54 (51+3); achou ${P.PONTE_FIXED_ACTIONS.length}`);
+    ok(R.GALAXYCUT_AI_TOOLS.length === 57, `H1 registry vivo com 57 (56 da entrega + timeline_audit_visual t56 no trunk); achou ${R.GALAXYCUT_AI_TOOLS.length}`);
+    ok(P.PONTE_EDITING_ACTIONS.length === 52, `H2 Emenda A REGRESSION: as 4 da pasta SEGUEM retidas (a edição andou 51→52 só porque timeline_audit_visual da t56 derivou pra dentro pela lista viva no trunk — [líder/rodada14] merge); achou ${P.PONTE_EDITING_ACTIONS.length}`);
+    ok(P.PONTE_FIXED_ACTIONS.length === 55, `H3 lista fixa 55 (52+3 — editing +1 pela audit t56 derivada, as 4 da pasta retidas); achou ${P.PONTE_FIXED_ACTIONS.length}`);
     ok(P.PONTE_EDITING_ACTIONS.includes('pasta_import_media') === false, 'H4 pasta_import_media FORA da ponte');
     ok(P.PONTE_EDITING_ACTIONS.includes('pasta_status') === false, 'H5 pasta_status FORA da ponte');
     ok(P.PONTE_EDITING_ACTIONS.includes('media_import_local_folder') === true, 'H6 a tool VELHA segue NA ponte (não-regressão d6)');

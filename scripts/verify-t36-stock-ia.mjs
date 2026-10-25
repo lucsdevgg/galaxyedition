@@ -12,7 +12,7 @@
  *     node scripts/verify-t36-stock-ia.mjs
  *
  * CENÁRIOS CONTADOS:
- *   S0 — fotografia viva: registry com 52 tools (nomes intactos + 2 da t51), categoria
+ *   S0 — fotografia viva: registry com 53 tools (nomes intactos + 2 da t51 + 1 da t56), categoria
  *        sem ytgrap, imports VIVOS (o compilado exige o stockClient real).
  *   S1 — BUSCA REAL (photos, sem chaves): a tool roteia pro searchStock de
  *        verdade — a tradução PT→EN "cidade ao amanhecer"→"city sunrise"
@@ -115,6 +115,14 @@ globalThis.URL.createObjectURL = (file) => `blob:node-${++objUrlSeq}`;
 globalThis.document = {
   // settings.js aplica o accent no boot (applyAccent → documentElement.style)
   documentElement: { style: { setProperty: () => {} } },
+  // [t56/cura-da-prova-viva, causa medida na árvore c399bea ANTES do t56]:
+  // o sonner 2.0.8 do lock insere CSS no boot do módulo (playback → toast)
+  // e faz document.head || document.getElementsByTagName('head')[0] — o
+  // stub velho estourava em Node. Cura mínima: os 2 membros que o sonner
+  // toca, zero semântica do verify muda (nenhuma asserção lê style/head).
+  head: { appendChild: () => {} },
+  getElementsByTagName: () => [{ appendChild: () => {} }],
+  createTextNode: () => ({}),
   createElement: (tag) => {
     const el = {
       preload: '',
@@ -122,6 +130,7 @@ globalThis.document = {
       onloadedmetadata: null,
       onerror: null,
       _src: '',
+      appendChild: () => {}, // (sonner boot) style.appendChild(textNode) — no-op
     };
     if (tag === 'video') {
       el.videoWidth = 1280;
@@ -337,10 +346,10 @@ async function main() {
 
   /* ---------------- S0 — fotografia viva + imports vivos ---------------- */
   hr('S0 — FOTOGRAFIA VIVA E IMPORTS VIVOS');
-  // [t60/F7b] 52→56: as 4 tools da PASTA DO AGENTE (pasta_status/list/import/export)
-  // entraram no registry — INTERNAL-ONLY, retidas na ponte por PONTE_FORBIDDEN_TOOLS
-  // (Emenda A do GO). A fotografia viva acompanha.
-  assert(registry.GALAXYCUT_AI_TOOLS.length === 56, 'S0a registry com EXATAMENTE 56 tools (52 pós-t51 + as 4 da Pasta do Agente t60 — INTERNAL-ONLY na ponte)');
+  // [t60/F7b] 52→56: as 4 tools da PASTA DO AGENTE entraram no registry —
+  // INTERNAL-ONLY, retidas na ponte por PONTE_FORBIDDEN_TOOLS (Emenda A do GO).
+  // [t56/F7b] +timeline_audit_visual (READ-ONLY). [líder/rodada14] merge: 57.
+  assert(registry.GALAXYCUT_AI_TOOLS.length === 57, 'S0a registry com EXATAMENTE 57 tools (52 pós-t51 + as 4 da Pasta do Agente t60 INTERNAL-ONLY + timeline_audit_visual t56)');
   const mediaTools = registry.GALAXYCUT_AI_TOOLS.filter((t) => t.name.startsWith('media_'));
   assert(mediaTools.length === 3 && mediaTools.every((t) => t.name === 'media_download_from_url' || t.name === 'media_search_stock_assets' || t.name === 'media_import_local_folder'), 'S0b as 3 tools de mídia com NOMES intactos');
   assert(mediaTools.every((t) => !/ytgrap/i.test(t.category)), 'S0c categoria do registry sem ytgrap (o binário morreu na t31-A — nome honesto)');
@@ -469,7 +478,7 @@ async function main() {
   const beforeB = execFileSync('git', ['show', 'HEAD:src/lib/agent/projectContextBuilder.ts'], { cwd: repoRoot }).toString();
   const afterB = fs.readFileSync(path.join(repoRoot, 'src/lib/agent/projectContextBuilder.ts'), 'utf8');
   assert(countT(beforeB) === countT(afterB), `S6b nenhum setTimeout novo no projectContextBuilder (antes=${countT(beforeB)} · depois=${countT(afterB)})`);
-  assert(registry.GALAXYCUT_AI_TOOLS.length === 56, 'S6c fotografia final: 56 tools no runtime carregado (a ponte fotografa 51 — as 4 da pasta ficam retidas)');
+  assert(registry.GALAXYCUT_AI_TOOLS.length === 57, 'S6c fotografia final: 57 tools no runtime carregado (a ponte fotografa 52 — as 4 da pasta ficam retidas; [t56] F7b +1 read-only)');
 
   /* ---------------- fim ---------------- */
   console.log(`\n${'-'.repeat(68)}`);

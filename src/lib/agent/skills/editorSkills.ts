@@ -260,14 +260,15 @@ matriz de tropes, traduzidos de UI para estética de vídeo.*`,
     category: 'workflow',
     description:
       'Use antes de exportar ou quando o usuário pedir para renderizar, salvar o vídeo ou "finalizar".',
-    relatedTools: ['session_finish_and_render', 'memory_save_timeline_snapshot'],
+    relatedTools: ['timeline_audit_visual', 'session_finish_and_render', 'memory_save_timeline_snapshot'],
     instructions: `# Checklist de exportação
 
 Antes de chamar \`session_finish_and_render\`:
 1. Confirme formato (resolução, proporção, fps, codec) com o usuário — nunca presuma.
-2. Verifique se não há clipes órfãos/gaps não intencionais na timeline.
-3. Confirme loudness alvo (YouTube: **-14 LUFS** integrado; plataformas só ABAIXAM, nunca sobem).
-4. Salve snapshot final (\`memory_save_timeline_snapshot\`).
-5. Exporte um trecho de 5-10 s de teste quando a edição for longa (valida codec/legenda antes do render completo).`,
+2. Rode \`timeline_audit_visual\` e LEIA o relatório (data.findings): 8 checks pré-export com severidade, clipe, segundo e correção sugerida. Erros = corriga ANTES (texto cortado, legenda fora do canvas/sobreposta, contraste baixo, cena vazia, vídeo mudado sob narração, dessincronia, clipping). O relatório não corrige — quem muta são as tools de edição; re-audite depois de corrigir.
+3. Verifique se não há clipes órfãos/gaps não intencionais na timeline (o check a5 do audit acusa, mas o olho humano confirma).
+4. Confirme loudness alvo (YouTube: **-14 LUFS** integrado; plataformas só ABAIXAM, nunca sobem).
+5. Salve snapshot final (\`memory_save_timeline_snapshot\`).
+6. Exporte um trecho de 5-10 s de teste quando a edição for longa (valida codec/legenda antes do render completo).`,
   },
 ];
