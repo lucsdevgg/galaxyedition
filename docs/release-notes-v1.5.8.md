@@ -105,10 +105,17 @@ conta (bônus da mesma régua).
 - Suíte **37/37** + tsc 0 na árvore do corte (7 provas novas, **696
   asserções**: verify-t55 111 · verify-t56 110 · verify-t57 84 · verify-t59
   79 · verify-t60 136 · verify-t61 75 · verify-acc 101)
-- Needles no binário extraído (asar): `pastaGuard`, `PastaCard`,
-  `pasta:grant`, `timeline_audit_visual`, `qaVisualAudit`,
-  `findKeywordOccurrences`, `TranscriptionPanel`, `isVoiceCarrierClip`,
-  `dispatchPolicy`, `useTurnHandlers`, `SkillHubModal`, `"version": "1.5.8"`
+- Needles no binário extraído (asar), medidas no AppImage REAL: `pastaGuard`
+  (14) · `pasta:grant` (3) · `/pasta` (17) · `pasta_` (61) · `probeMediaFile`
+  (11) · `galaxycut/` (34) · `audit_visual` (20) · `qaVisualAudit` (5) ·
+  `findKeywordOccurrences` (4) · `KaraokeWord` (1) · `Transcrição` (88) ·
+  `isVoiceCarrierClip` (5) · `JSONL` (26) · `perfTrace` (11) · `120000` (13) ·
+  `skl.` (230) · `"version": "1.5.8"` (3). Errata honesta da medição: nomes
+  de SÍMBOLO (`TranscriptionPanel`, `SkillHubModal`, `useTurnHandlers`,
+  `dispatchPolicy`) são minificados pelo webpack de produção e dão 0 no asar —
+  a agulha certa é a STRING que sobrevive (label de rail, chave de i18n, nome
+  de tool/canal IPC, constante de teto); cada feature das rodadas 13+14 tem
+  ao menos uma needle viva na lista acima.
 
 ## §6 — Como atualizar e o E2E de campo
 
