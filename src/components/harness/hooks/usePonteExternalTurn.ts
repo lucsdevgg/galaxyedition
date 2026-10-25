@@ -16,6 +16,9 @@ import { ponteStore } from '@/lib/agent/ponte/ponteStore';
 import { createPontePoller } from '@/lib/agent/ponte/relayClient';
 import { createPonteBridge } from '@/lib/agent/ponte/bridge';
 import { resultPayload, type PonteExternalCommand, type PonteResultPayload } from '@/lib/agent/ponte/protocol';
+// [t61/bug3] política de despacho do turno externo — meta na hora, um pesado
+// por vez, teto de segurança: o loop NUNCA mais morre preso num turno.
+import { decideDispatch, withTurnDeadline } from '@/lib/agent/ponte/dispatchPolicy';
 import { worklogManager } from '@/lib/agent/worklogManager';
 import type { ThinkingLevel } from '@/lib/agent/thinkingLevels';
 import type { ChatTurn } from '../acc-cards/types';
@@ -169,20 +172,75 @@ export function usePonteExternalTurn({
     const halt = { flag: false };
     const halted = (): boolean => halt.flag;
     let timer = 0;
+    // [t61/bug3] UM turno pesado por vez, SEM TRAVAR O LOOP: o turno em voo é
+    // cronometrado pelo teto (dispatchPolicy) e o loop SEGUE pollando — o ping
+    // responde DURANTE a transcrição (E2E do líder). Reentrega do MESMO id é
+    // pulada (o dedup do bridge serve o resultado quando ele chegar).
+    let inflight: { id: number } | null = null;
     const loop = async () => {
       while (halt.flag !== true) {
-        const outcome = await poller.step();
-        ponteStore.recordLink(outcome.snapshot); // P3/P12/P13: o painel lê o REAL
-        for (const cmd of outcome.commands) {
-          if (halted() === true) break;
-          const payload = await runExternalTurnRef.current(cmd);
-          await poller.postResult(payload); // U3-U5: resultado antes do próximo poll
+        try {
+          const outcome = await poller.step();
+          ponteStore.recordLink(outcome.snapshot); // P3/P12/P13: o painel lê o REAL
+          for (const cmd of outcome.commands) {
+            if (halted() === true) break;
+            const decision = decideDispatch(cmd, inflight);
+            if (decision === 'heavy-duplicate-skip') continue; // lease reentregou o turno em voo
+            if (decision === 'heavy-busy-refuse') {
+              await poller.postResult(
+                resultPayload(cmd.id, {
+                  ok: false,
+                  error: 'turno externo em execução (um comando pesado por vez) — reenvie quando o atual terminar',
+                  durationMs: 0,
+                }),
+              );
+              continue;
+            }
+            if (decision === 'meta-serve') {
+              // leitura rápida (ping/status/context): NA HORA, mesmo com turno pesado em voo
+              const payload = await runExternalTurnRef.current(cmd);
+              await poller.postResult(payload); // U3-U5
+              continue;
+            }
+            // heavy-execute: com teto de segurança, SEM await — o loop segue pollando
+            inflight = { id: cmd.id };
+            void withTurnDeadline(runExternalTurnRef.current(cmd), cmd, {
+              set: (fn, ms) => window.setTimeout(fn, ms),
+              clear: (h) => window.clearTimeout(h as number),
+            }, resultPayload)
+              .then(async (payload) => {
+                await poller.postResult(payload); // U3-U5: resultado postado assim que vence
+              })
+              .catch(async (e: unknown) => {
+                // o transporte pega tudo — isto aqui é cinto E suspenso
+                await poller.postResult(
+                  resultPayload(cmd.id, {
+                    ok: false,
+                    error: `host falhou fora do contrato postando o turno: ${e instanceof Error ? e.message : String(e)}`,
+                    durationMs: 0,
+                  }),
+                );
+              })
+              .finally(() => {
+                if (inflight !== null && inflight.id === cmd.id) inflight = null;
+              });
+          }
+          if (outcome.halted === true) break; // 401: pareamento morto (P11) — para de pollar
+          const wait = Math.max(250, outcome.waitMs);
+          await new Promise<void>((resolve) => {
+            timer = window.setTimeout(resolve, wait);
+          });
+        } catch (e) {
+          // [t61/bug3] o loop NÃO morre mais em silêncio: buraco fora do contrato
+          // é registrado no worklog e o transporte respira e segue (backoff 1s).
+          worklogManager.logDecision(
+            'ponte_loop',
+            `exceção fora do contrato (loop segue vivo): ${e instanceof Error ? e.message : String(e)}`,
+          );
+          await new Promise<void>((resolve) => {
+            timer = window.setTimeout(resolve, 1000);
+          });
         }
-        if (outcome.halted === true) break; // 401: pareamento morto (P11) — para de pollar
-        const wait = Math.max(250, outcome.waitMs);
-        await new Promise<void>((resolve) => {
-          timer = window.setTimeout(resolve, wait);
-        });
       }
     };
     void loop();

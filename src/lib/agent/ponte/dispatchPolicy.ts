@@ -1,0 +1,121 @@
+/**
+ * GalaxyCut AI — [t61/bug3] Política de despacho do turno EXTERNO da ponte
+ * (lib PURA, Node-safe — lib FOLHA: zero import do protocolo; o builder de
+ * payload e o relógio são INJETADOS, molde t53 — a suíte prova em Node
+ * determinístico; o hook injeta os do renderer).
+ *
+ * O BUG (dogfood do dono, 3 repros): o loop do host aguardava o turno
+ * INTEIRO (`await runExternalTurn(cmd)`) antes de pollar de novo — SEM
+ * teto. Turno pendurado (Whisper WASM travado, LLM cliente engolido, decode
+ * infinito) = a ponte MORRIA: lastId congelado, comandos órfãos, ping sem
+ * resposta, só reiniciando o app. Transporte (relayClient) à prova de
+ * balas; o buraco era o TURNO sem limites.
+ *
+ * A CURA (fix esperado do t58, ratificado pelo líder):
+ * - META-ACTIONS (ponte_ping/ponte_status/ponte_get_context) são leituras
+ *   rápidas: servidas NA HORA, MESMO com turno pesado em voo — o E2E do
+ *   líder exige ping respondendo DURANTE a transcrição.
+ * - UM comando pesado por vez: duplicata por reentrega do lease é pulada
+ *   (o dedup do bridge serve o resultado quando ele chegar); outro comando
+ *   pesado recebe recusa honesta que ensina o reenvio.
+ * - TETO DE SEGURANÇA por turno: vencido, devolve {ok:false} honesto pela
+ *   ponte e o host SEGUE VIVO pollando. A transcrição tem teto próprio
+ *   (TRANSCRIBE_TIMEOUT_MS = 120s na subtitles); este aqui é a rede de
+ *   segurança do TURNO inteiro (150s), p/ qualquer OUTRA tool pendurada.
+ */
+
+/** Teto do turno externo: acima do teto da transcrição (120s) + margem do
+ * pipeline; abaixo da janela em que o cérebro externo desiste de nós. */
+export const PONTE_EXTERNAL_TURN_TIMEOUT_MS = 150_000;
+
+/** Leituras rápidas do protocolo — sempre servidas, mesmo com turno em voo. */
+export const PONTE_META_ACTIONS: ReadonlySet<string> = new Set([
+  'ponte_ping',
+  'ponte_status',
+  'ponte_get_context',
+]);
+
+export interface DispatchCommandLike {
+  id: number;
+  action: string;
+}
+
+export interface InflightTurnLike {
+  id: number;
+}
+
+export type DispatchDecision =
+  /** leitura rápida: execute e poste AGORA (turno em voo ou não) */
+  | 'meta-serve'
+  /** pesado, nenhum em voo: execute com teto, sem travar o loop */
+  | 'heavy-execute'
+  /** reentrega do lease do MESMO comando em voo: pule (o resultado dele
+   *  chega pelo postResult; a próxima reentrega é servida pelo dedup) */
+  | 'heavy-duplicate-skip'
+  /** pesado com OUTRO em voo: recusa honesta que ensina o reenvio */
+  | 'heavy-busy-refuse';
+
+/** DECIDE o que fazer com um comando que chegou do relay. Pura e total:
+ * nada de esconder policy no loop do hook. */
+export function decideDispatch(
+  cmd: DispatchCommandLike,
+  inflight: InflightTurnLike | null,
+): DispatchDecision {
+  if (PONTE_META_ACTIONS.has(cmd.action)) return 'meta-serve';
+  if (inflight === null) return 'heavy-execute';
+  if (inflight.id === cmd.id) return 'heavy-duplicate-skip';
+  return 'heavy-busy-refuse';
+}
+
+export interface DeadlineClock {
+  set: (fn: () => void, ms: number) => unknown;
+  clear: (handle: unknown) => void;
+}
+
+/** Builder de payload INJETADO (o hook passa o resultPayload do protocolo —
+ * truncagem e formato ficam lá, um só dono). */
+export type ResultBuilder = (id: number, outcome: { ok: boolean; error?: string; durationMs?: number }) => unknown;
+
+/** Corre a promessa do turno contra o TETO. Vencido: payload honesto
+ * {ok:false} pra postar (o host segue vivo); o turno-zumbi, se um dia
+ * vencer, ainda limpa os cards dele sozinho — nada de dado falso. */
+export function withTurnDeadline<T>(
+  turn: Promise<T>,
+  cmd: DispatchCommandLike,
+  clock: DeadlineClock,
+  buildResult: ResultBuilder,
+  timeoutMs: number = PONTE_EXTERNAL_TURN_TIMEOUT_MS,
+): Promise<T> {
+  return new Promise<T>((resolve) => {
+    const handle = clock.set(() => {
+      resolve(
+        buildResult(cmd.id, {
+          ok: false,
+          error:
+            `turno excedeu o teto de segurança de ${Math.round(timeoutMs / 1000)}s — ` +
+            `o app segue vivo e pollando; nada foi perdido. Reenvie o comando ` +
+            `(se for transcrição, o modelo pode estar pendurado — o teto interno de 120s dele mata o worker).`,
+          durationMs: timeoutMs,
+        }) as T,
+      );
+    }, timeoutMs);
+    turn.then(
+      (payload) => {
+        clock.clear(handle);
+        resolve(payload);
+      },
+      (err) => {
+        // o runExternalTurn NUNCA rejeita (transporte pega tudo) — mas se
+        // um dia rejeitar, a promessa daqui tem que vencer do mesmo jeito.
+        clock.clear(handle);
+        resolve(
+          buildResult(cmd.id, {
+            ok: false,
+            error: `turno externo falhou fora do contrato: ${err instanceof Error ? err.message : String(err)}`,
+            durationMs: 0,
+          }) as T,
+        );
+      },
+    );
+  });
+}
