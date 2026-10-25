@@ -174,7 +174,7 @@ function buildDurableFacts(worklog: MemoryWorklogInput | null | undefined, cap: 
   const open = (worklog.pendingTasks ?? []).filter((t) => !t.completed && (t.title ?? '').trim());
   if (open.length) {
     lines.push(`Tarefas abertas (${open.length}):`);
-    for (const t of open) lines.push(`- [ ] ${snippetOf(t.title, 90)}`);
+    for (const t of open) lines.push(`- [ ] ${snippetOf(t.title ?? '', 90)}`);
   }
 
   const groups = new Map<string, { tool: string; count: number; lastTs: number; example: string }>();

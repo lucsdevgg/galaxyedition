@@ -28,6 +28,10 @@ import { planMode } from './planMode';
 // [t25/P0] REVERTER TURNO — o snapshot pré-turno (J6) nasce no run():
 // worklogManager fotografando ctx.getClips() ANTES de qualquer tool.
 import { worklogManager } from './worklogManager';
+// [t53/P1.5] MEMÓRIA MULTI-TURN (Copiloto v3, parte 1): o corte fixo de 20
+// mensagens morre — janela verbatim ORÇADA + resumo do histórico velho +
+// fatos duráveis do worklog; lib pura determinística (relógio injetado).
+import { buildConversationMemory } from './conversationMemory';
 
 /* ------------------------------------------------------------------ */
 /* Prompts de papel dos sub-agentes                                    */
@@ -210,15 +214,38 @@ export class AgentRuntime {
         environmentNote: this.project.environmentNote,
       });
 
+      // [t53/P1.5] MEMÓRIA MULTI-TURN: o histórico velho vira RESUMO por
+      // janelas + fatos duráveis do worklog (bloco com cota própria no
+      // regime 8k do t23) e os turnos recentes seguem VERBATIM na conversa.
+      // A lib é determinística: o relógio é INJETADO aqui (nunca lido na
+      // lib), e o recomputo por turno é idempotente — a fonte da verdade é
+      // o log integral do chat (filosofia t23: nada stale, nada escondido).
+      const conversationMemory = buildConversationMemory({
+        turns: history
+          .filter((m): m is AgentChatMessage & { sender: 'user' | 'agent' } => m.sender === 'user' || m.sender === 'agent')
+          .map((m) => ({ sender: m.sender, text: m.text, timestamp: m.timestamp })),
+        worklog: worklogManager.getCurrentSession(),
+        nowMs: Date.now(),
+      });
+      this.ctx.log(
+        `[memória t53] verbatim ${conversationMemory.stats.turnsVerbatim} turno(s) (${conversationMemory.stats.verbatimChars} chars) · resumo ${conversationMemory.stats.turnsSummarized} turno(s) em ${conversationMemory.stats.windows} janela(s)${conversationMemory.stats.windowsDropped ? `, ${conversationMemory.stats.windowsDropped} fora do orçamento` : ''} · fatos duráveis ${conversationMemory.stats.factsDurable} · total ${conversationMemory.stats.usedChars} chars (~${conversationMemory.stats.estimatedTokens} tokens, teto ${conversationMemory.stats.budgetChars})`
+      );
+
       const withSkills = skillBlock
         ? `${systemPrompt}\n\n## Skills ativadas para esta tarefa (siga rigorosamente)\n${skillBlock}`
         : systemPrompt;
       // [t23] contexto por ÚLTIMO: recência máxima no fim do system prompt
       const withContext = `${withSkills}\n\n${projectContext.block}`;
+      // [t53/P1.5] memória da conversa (resumo do velho + fatos duráveis)
+      // entra DEPOIS do estado do projeto e ANTES do planMode — a fase
+      // corrente continua sendo a diretiva MAIS operacional do turno.
+      const withMemory = conversationMemory.block
+        ? `${withContext}\n\n${conversationMemory.block}`
+        : withContext;
       // [t24/P0] PLAN MODE por último de todos: a fase corrente da máquina
       // de estados é a diretiva MAIS operacional do turno (read-only em
       // planning/proposed; execução contra o plano em executing).
-      const fullSystem = `${withContext}\n\n${planMode.promptBlock()}`;
+      const fullSystem = `${withMemory}\n\n${planMode.promptBlock()}`;
 
       const tools: ChatToolDef[] = GALAXYCUT_AI_TOOLS.map((t) => ({
         name: t.name,
@@ -251,13 +278,9 @@ export class AgentRuntime {
 
       const messages: ChatMessageIn[] = [
         { role: 'system', content: fullSystem },
-        ...history
-          .filter((m) => m.sender === 'user' || m.sender === 'agent')
-          .slice(-20)
-          .map((m) => ({
-            role: m.sender === 'user' ? ('user' as const) : ('assistant' as const),
-            content: m.text,
-          })),
+        // [t53/P1.5] janela verbatim ORÇADA da lib (antes: corte fixo das
+        // últimas 20 mensagens inteiras, sem resumo e sem teto — t28-a)
+        ...conversationMemory.verbatimMessages,
         { role: 'user', content: finalUserText },
       ];
 
