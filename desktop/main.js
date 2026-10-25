@@ -42,6 +42,37 @@ function log(...args) {
   }
 }
 
+// ---------- telemetria do fluxo de update (t58, bug 1 do dogfood v1.5.6) ----------
+// JSONL dedicado (logs/update-flow.log): cada evento do fluxo com timestamp e
+// dados estruturados — telemetria local de campo (o arquivo é texto puro, fácil
+// de anexar num relato). Telemetria NUNCA derruba o fluxo: qualquer erro aqui é
+// engolido silenciosamente.
+function updateFlowLog(event, data) {
+  try {
+    const logDir = path.join(app.getPath("userData"), "logs");
+    fs.mkdirSync(logDir, { recursive: true });
+    const line =
+      JSON.stringify(
+        Object.assign({ t: new Date().toISOString(), ev: event, running: APP_VERSION }, data || {})
+      ) + "\n";
+    fs.appendFileSync(path.join(logDir, "update-flow.log"), line);
+  } catch {
+    /* noop */
+  }
+  log("[update-flow]", event, data ? JSON.stringify(data) : "");
+}
+
+// marcos de download pra telemetria (o evento download-progress chega a cada
+// poucos ms — registrar TODOS incharia o log; registramos só saltos de 10%)
+let lastProgressMilestone = -1;
+function progressMilestone(pct) {
+  const step = Math.floor(pct * 10);
+  if (step > lastProgressMilestone) {
+    lastProgressMilestone = step;
+    updateFlowLog("download-progress", { pct: Math.round(pct * 100) });
+  }
+}
+
 // v7.1: auto-update
 let autoUpdater = null;
 try {
@@ -295,22 +326,29 @@ async function checkUpdates() {
 // ---------- eventos do auto-update (baixa sozinho, instala quando o dono aceita) ----------
 function wireAutoUpdater() {
   if (!autoUpdater) return;
-  autoUpdater.on("checking-for-update", () => log("autoUpdater: verificando se há nova versão..."));
+  autoUpdater.on("checking-for-update", () => {
+    log("autoUpdater: verificando se há nova versão...");
+    updateFlowLog("checking-for-update");
+  });
   autoUpdater.on("update-available", (info) => {
     log("autoUpdater: versão nova disponível:", info?.version);
+    updateFlowLog("update-available", { version: info?.version });
   });
   autoUpdater.on("download-progress", (p) => {
+    const pct = Math.max(0, Math.min(1, (p && p.percent) / 100 || 0));
     if (win && !win.isDestroyed()) {
       win.webContents.send("update-progress", {
-        pct: Math.max(0, Math.min(1, (p && p.percent) / 100 || 0)),
+        pct,
         transferred: p && p.transferred,
         total: p && p.total,
         bps: p && p.bytesPerSecond,
       });
     }
+    progressMilestone(pct);
   });
   autoUpdater.on("update-downloaded", (info) => {
     log("autoUpdater: atualização baixada com sucesso:", info?.version);
+    updateFlowLog("update-downloaded", { version: info?.version });
     if (win && !win.isDestroyed()) {
       win.webContents.send("update-ready", { version: info?.version });
     }
@@ -321,6 +359,7 @@ function wireAutoUpdater() {
   autoUpdater.on("error", (e) => {
     // Log silencioso e elegante: não assusta o usuário se estiver offline ou privado
     log("autoUpdater (status normal/offline):", e.message || String(e));
+    updateFlowLog("updater-error", { message: e?.message || String(e) });
     // se o download automático da inicialização falhou, o renderer fecha o
     // overlay e a pessoa continua usando a versão atual normalmente
     if (startupFlow) {
@@ -340,17 +379,23 @@ async function startupAutoUpdate() {
   if (startupCheckDone || !autoUpdater) return;
   startupCheckDone = true;
   try {
+    updateFlowLog("startup-check-begin");
     const u = await checkUpdates();
-    if (!u?.hasUpdate || !win || win.isDestroyed()) return;
+    if (!u?.hasUpdate || !win || win.isDestroyed()) {
+      updateFlowLog("startup-check-end", { hasUpdate: Boolean(u?.hasUpdate) });
+      return;
+    }
     // [t6/P0-a] "Perguntar antes de baixar" (mata D1 do diagnóstico t2):
     // o boot NÃO baixa nem instala mais — só AVISA que existe versão nova.
     // Download/instalação só quando a UI invocar "update:download"/"update:install".
     // (Canal aditivo: renderer que ainda não trate "update-available" apenas
     // ignora — nada muda para quem não pediu.)
     log(`[startup] atualização v${u.version} disponível — aguardando decisão do usuário`);
+    updateFlowLog("startup-update-available", { version: u.version });
     win.webContents.send("update-available", u);
   } catch (e) {
     log("[startup] checagem de atualização falhou:", e?.message || String(e));
+    updateFlowLog("startup-check-failed", { message: e?.message || String(e) });
   }
 }
 
@@ -767,29 +812,69 @@ ipcMain.handle("save-export", async (_ev, arrayBuffer, ext) => {
 ipcMain.handle("check-updates", () => checkUpdates());
 
 // v7.1: instala a atualização já baixada (reinicia o app sozinho)
-ipcMain.handle("update:install", () => {
+// [t58, bug 1 do dogfood v1.5.6] O quitAndInstall segue como caminho PRIMÁRIO,
+// mas no Linux/AppImage ele pode falhar EM SILÊNCIO: o processo segue vivo e a
+// UI fica presa no overlay 'restarting' (sintoma do dono: "atualiza ainda fica
+// em cinza e tenho que fechar e abrir de novo"). Rede de segurança: se o
+// processo NÃO cair em UPDATE_INSTALL_GUARD_MS, o fallback assume —
+// app.relaunch() resolve o caminho do binário ANTES do exit (imune ao sumiço
+// do mount do AppImage quando o pai morre) e app.exit(0) fecha o processo;
+// autoInstallOnAppQuit=true aplica a versão nova no quit e o relance traz o
+// app de volta JÁ NA VERSÃO NOVA. O guard é mais CURTO que o timeout de 30s da
+// UI (StartupUpdateOverlay) de propósito: o app renasce sozinho antes de o
+// botão manual virar o caminho. Clicar "Reiniciar agora" de novo enquanto o
+// guard está armado não rearma nada (chamada repetida de quitAndInstall é
+// inócua — a atualização já está baixada).
+const UPDATE_INSTALL_GUARD_MS = 10000;
+let updateInstallGuard = null;
+
+function installUpdateWithFallback(via) {
   if (!autoUpdater) return { ok: false };
   try {
+    updateFlowLog("install-requested", { via: via || "ui", guardMs: UPDATE_INSTALL_GUARD_MS });
     autoUpdater.quitAndInstall(false, true);
+    updateFlowLog("quit-and-install-called");
+    if (!updateInstallGuard) {
+      updateInstallGuard = setTimeout(() => {
+        updateInstallGuard = null;
+        // chegamos aqui = o processo AINDA está vivo UPDATE_INSTALL_GUARD_MS após
+        // o quitAndInstall — relance primário não derrubou o app (caso Linux/
+        // AppImage). Assume-se relance falho e o fallback manual entra.
+        updateFlowLog("install-guard-fired", { aliveAfterMs: UPDATE_INSTALL_GUARD_MS });
+        let relaunched = false;
+        try {
+          relaunched = app.relaunch();
+        } catch (e) {
+          updateFlowLog("fallback-relaunch-error", { error: String(e) });
+        }
+        updateFlowLog("fallback-exit", { relaunched });
+        app.exit(0);
+      }, UPDATE_INSTALL_GUARD_MS);
+    }
     return { ok: true };
   } catch (e) {
     log("update:install:", String(e));
+    updateFlowLog("install-error", { via: via || "ui", error: String(e) });
     // [t6/P0-c] falha de instalação PROPAGADA ao renderer (mata D3 do diagnóstico t2:
     // overlay nunca mais fica preso em "Reiniciando..." quando o quitAndInstall falha)
     startupFlow = false;
     if (win && !win.isDestroyed()) win.webContents.send("startup-update-failed", {});
     return { ok: false };
   }
-});
+}
+
+ipcMain.handle("update:install", () => installUpdateWithFallback("update:install"));
 
 // força o download (caso o autoDownload não tenha disparado)
 ipcMain.handle("update:download", async () => {
   if (!autoUpdater) return { ok: false };
   try {
+    updateFlowLog("download-requested");
     await autoUpdater.downloadUpdate();
     return { ok: true };
   } catch (e) {
     log("update:download:", String(e));
+    updateFlowLog("download-request-failed", { error: String(e) });
     return { ok: false };
   }
 });

@@ -46,7 +46,8 @@ export function UpdateDialog() {
     const offR = bridge.onUpdateReady?.(() => {
       setDlState("ready");
       setPct(1);
-      toast.success("Atualização baixada com sucesso! Reiniciando o app...");
+      // [t58] era PT hard-coded furando o i18n — agora vem do dicionário
+      toast.success(t("upd.downloadedToast"));
       setTimeout(() => {
         void bridge.installUpdate();
       }, 1500);
@@ -125,10 +126,10 @@ export function UpdateDialog() {
           </p>
         )}
 
-        {/* Dica de atualização sem desinstalar */}
+        {/* Dica de atualização sem desinstalar ([t58] textos externos pro dicionário — eram PT hard-coded) */}
         <div className="rounded-lg border border-[var(--b1)] bg-[var(--s1)] p-3 space-y-1.5 text-xs">
           <p className="text-[var(--t2)] leading-relaxed">
-            <strong>Atualização sem desinstalar:</strong> seus projetos, chaves de API e configurações salvos continuam intactos.
+            <strong>{t("upd.noWipe")}</strong> {t("upd.noWipeNote")}
           </p>
           <div className="flex items-center justify-between gap-2 rounded border border-[var(--b1)] bg-[var(--s0)] px-2 py-1 font-mono text-[10px] text-[var(--t1)]">
             <span className="truncate">github.com/lucasgabrieldevgg/galaxycut-ai-releases</span>
@@ -136,16 +137,20 @@ export function UpdateDialog() {
               type="button"
               onClick={() => {
                 navigator.clipboard.writeText("https://github.com/lucasgabrieldevgg/galaxycut-ai-releases");
-                toast.success("Link das releases copiado!");
+                toast.success(t("upd.linkCopied"));
               }}
               className="shrink-0 text-[#4d6bfe] hover:underline font-sans text-[10px]"
             >
-              Copiar
+              {t("upd.copyLink")}
             </button>
           </div>
         </div>
 
-        <DialogFooter className="gap-2">
+        {/* [t58] flex-wrap: os botões são whitespace-nowrap/shrink-0 por padrão —
+            sem wrap os 3 labels somados transbordam o card max-w-md em PT-BR
+            (e pioram no zoom 125%); com wrap eles quebram pra linha de baixo
+            DENTRO do card em qualquer largura/zoom/idioma. */}
+        <DialogFooter className="flex-wrap gap-2">
           <Button
             variant="ghost"
             size="sm"
