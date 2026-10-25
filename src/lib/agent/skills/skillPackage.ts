@@ -191,6 +191,8 @@ interface ParseOutcome {
   ok: boolean;
   doc?: YamlDoc;
   body?: string;
+  /** Linha 1-based onde o conteúdo real do corpo começa (para rótulos com linha exata). */
+  bodyFirstLine?: number;
   /** Erro fatal com linha (parse estrito: para no primeiro). */
   error?: { line: number; reason: string };
   frontmatterLines: number;
@@ -239,7 +241,14 @@ export function parseSkillFile(raw: string): ParseOutcome {
   }
 
   const fmLines = lines.slice(start + 1, end);
-  const body = lines.slice(end + 1).join('\n').replace(/^\n+/, '');
+  const rawBody = lines.slice(end + 1);
+  // whitespace final de arquivo é volátil (editores adicionam/removem) —
+  // a régua de arquivo de texto: corpo com trimEnd honesto
+  const body = rawBody.join('\n').replace(/^\n+/, '').replace(/\s+$/, '');
+  // linha real onde o conteúdo do corpo começa (ignora linhas vazias pós-'---')
+  let k = 0;
+  while (k < rawBody.length && rawBody[k].trim() === '') k++;
+  const bodyFirstLine = end + 2 + k;
 
   // 3) parser de linha a linha
   const doc: YamlDoc = {};
@@ -291,16 +300,44 @@ export function parseSkillFile(raw: string): ParseOutcome {
         }
         const itemLine = docLine(i);
         const itemText = fmLines[i].trim().replace(/^-\s+/, '');
-        // item de objeto: '- name: x' com campos seguintes MAIS indentados
+        // item de objeto: '- name: x' com campos seguintes INDENTADOS —
+        // incluindo campo vazio com LISTA aninhada (ex.: enum:)
         if (/^[A-Za-z][A-Za-z0-9_-]*:\s/.test(itemText) || /^[A-Za-z][A-Za-z0-9_-]*:$/.test(itemText)) {
           const fields: Record<string, YamlValue> = {};
           const first = /^([A-Za-z][A-Za-z0-9_-]*):\s*(.*)$/.exec(itemText);
-          if (first) fields[first[1]] = { value: scalar(first[2].trim()), line: itemLine };
-          i++;
-          while (i < fmLines.length && /^[ \t]+[A-Za-z][A-Za-z0-9_-]*:\s/.test(fmLines[i])) {
-            const sub = /^([A-Za-z][A-Za-z0-9_-]*):\s*(.*)$/.exec(fmLines[i].trim());
-            if (sub) fields[sub[1]] = { value: scalar(sub[2].trim()), line: docLine(i) };
+          if (first && first[2].trim() !== '') fields[first[1]] = { value: scalar(first[2].trim()), line: itemLine };
+          else if (first) {
+            // o próprio item começou com campo vazio (raro) — lista vem a seguir
+            const subItems: YamlItem[] = [];
             i++;
+            while (i < fmLines.length && (fmLines[i].trim() === '' || /^\s+-\s/.test(fmLines[i]))) {
+              if (fmLines[i].trim() !== '') subItems.push({ scalar: scalar(fmLines[i].trim().replace(/^-\s+/, '')), line: docLine(i) });
+              i++;
+            }
+            fields[first[1]] = { value: subItems, line: itemLine };
+          }
+          i++;
+          // consome campos do objeto: linha INDENTADA que é "chave: valor",
+          // "chave:" (vazio → lista aninhada) — para em chave top-level
+          // (sem indentação), em outro item ou em linha fora do formato.
+          while (i < fmLines.length && /^[ \t]+[A-Za-z][A-Za-z0-9_-]*:/.test(fmLines[i])) {
+            const subTrim = fmLines[i].trim();
+            const sub = /^([A-Za-z][A-Za-z0-9_-]*):\s*(.*)$/.exec(subTrim);
+            if (!sub) break;
+            const subLine = docLine(i);
+            if (sub[2].trim() === '') {
+              // campo vazio → lista aninhada nos itens '- x' seguintes
+              const subItems: YamlItem[] = [];
+              i++;
+              while (i < fmLines.length && (fmLines[i].trim() === '' || /^\s+-\s/.test(fmLines[i]))) {
+                if (fmLines[i].trim() !== '') subItems.push({ scalar: scalar(fmLines[i].trim().replace(/^-\s+/, '')), line: docLine(i) });
+                i++;
+              }
+              fields[sub[1]] = { value: subItems, line: subLine };
+            } else {
+              fields[sub[1]] = { value: scalar(sub[2].trim()), line: subLine };
+              i++;
+            }
           }
           items.push({ fields, line: itemLine });
         } else {
@@ -318,7 +355,7 @@ export function parseSkillFile(raw: string): ParseOutcome {
     i++;
   }
 
-  return { ok: true, doc, body, frontmatterLines: fmLines.length };
+  return { ok: true, doc, body, bodyFirstLine, frontmatterLines: fmLines.length };
 }
 
 /** Converte texto de scalar YAML → string|number|boolean (cruso e previsível). */
@@ -391,7 +428,7 @@ export function validateSkillPackage(
   if (!id) {
     rejections.push({ field: 'id', line: 1, reason: 'campo obrigatório ausente', fix: 'Adicione "id: nome-da-skill" no frontmatter (kebab-case, 3-64 chars).' });
   } else if (!SKILL_ID_RE.test(id)) {
-    rejections.push({ field: 'id', line: lineOf('id'), reason: `id "${id}" fora da régua kebab-case 3-64`, fix: 'Use só letras minúsculas, dígitos e hífen — ex.: "hormozi-captions".' });
+    rejections.push({ field: 'id', line: lineOf('id'), reason: `id "${id}" fora da régua kebab-case 3-64`, fix: 'Use kebab-case (minúsculas, dígitos, hífen) — ex.: "hormozi-captions".' });
   }
 
   const name = str('name');
@@ -546,7 +583,7 @@ export function validateSkillPackage(
   }
 
   // ---- rótulos de suspeita: injeção no CORPO (com linha real do arquivo) ----
-  const bodyOffset = (parsed.frontmatterLines ?? 0) + 2; // 1 de abertura + N de frontmatter + 1 de fechamento
+  const bodyOffset = parsed.bodyFirstLine ?? (parsed.frontmatterLines ?? 0) + 2;
   const bodyLines = body.split('\n');
   for (let li = 0; li < bodyLines.length; li++) {
     for (const p of INJECTION_PATTERNS) {
@@ -715,12 +752,21 @@ export function exportSkillBundle(skill: ExportableSkill, appVersion = '1.5.7'):
   lines.push(`version: ${skill.version || '1.0.0'}`);
   lines.push(`category: ${yamlScalar(skill.category)}`);
   lines.push(`galaxycutMin: ${appVersion}`);
-  // description em folded block — legível no bloco de notas (humano-primeiro)
+  // description em folded block — legível no bloco de notas (humano-primeiro).
+  // Wrap POR PALAVRAS (nunca corta no meio): a junção folded com espaço no
+  // re-import reproduz o texto original exato (idempotente).
   lines.push('description: >');
   const desc = skill.description.replace(/\s+/g, ' ').trim();
-  for (let i = 0; i < desc.length; i += 78) {
-    lines.push(`  ${desc.slice(i, i + 78)}`);
+  let cur = '';
+  for (const word of desc.split(' ')) {
+    if (cur === '') cur = word;
+    else if ((cur + ' ' + word).length <= 78) cur += ' ' + word;
+    else {
+      lines.push(`  ${cur}`);
+      cur = word;
+    }
   }
+  if (cur !== '') lines.push(`  ${cur}`);
   if (skill.relatedSubAgentRole) {
     lines.push(`relatedSubAgentRole: ${yamlScalar(skill.relatedSubAgentRole)}`);
   }
