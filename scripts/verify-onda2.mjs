@@ -193,7 +193,15 @@ async function main() {
   // forceSkillForNextTurn + botão do hub na barra de sessão + montagem do
   // SkillHubModal — a ativação explícita d2; o HUB em si mora no próprio
   // arquivo, o ACC só faz a ponte; molde F7b, causa documentada)
-  assert(accLines < 1050, `ACC cortado PELA METADE (1725 base → ${accLines} — os handlers turn-handlers seguem no arquivo por NÃO estarem no decreto d1 dos 4 movimentos; t54/C5 +8l de registro de turno; t55/C5 +71l da ativação explícita de skill)`);
+  // [onda3/§3 re-ancoragem] 1050 → 840: a família turn-handlers (8 handlers,
+  // 235 linhas — slash · ativação de skill t55/C5 · clarificação t23 ·
+  // plano aprova/rejeita/edita t24 · reverter turno/passo t25) SAIU do ACC
+  // para a casa própria hooks/useTurnHandlers.ts — movimento MECÂNICO
+  // ratificado pelo líder na rodada 13 (a candidatura §3 desta spec, que a
+  // onda 2 deixou no arquivo por estar FORA do decreto d1 dos 4 movimentos;
+  // a INTENÇÃO desta needle inverteu: os handlers não seguem mais no
+  // arquivo; molde F7b, causa documentada)
+  assert(accLines < 840, `ACC cortado PELA METADE E RASO (1725 base → ${accLines} — os handlers turn-handlers moram em hooks/useTurnHandlers.ts desde a extração §3 ratificada na rodada 13; FICAM no ACC: a porta de entrada runPrompt, o coração ensureRuntime e o JSX)`);
   assert(ponteHook.includes('const runExternalTurn = async') && ponteHook.includes('createPontePoller') && ponteHook.includes('timer = window.setTimeout(resolve, wait)'), 'hooks/usePonteExternalTurn: turno externo + host + o timer ÚNICO do waitMs moram aqui');
   assert(ponteHook.includes('markPlanOrigin') && ponteHook.includes('recordCommandResult'), 'P5/P7 do turno externo preservados (plano da ponte + resultado)');
   assert(autoexport.includes('maybeAutoExport') && autoexport.includes('deliverExport') && autoexport.includes('toast.error(`Auto-export falhou:'), 'hooks/useAutoExport: o motor real de fim de turno mora aqui (honestidade EX2 nas 3 falhas)');
