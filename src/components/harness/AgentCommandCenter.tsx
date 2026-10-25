@@ -92,13 +92,17 @@ interface AgentCommandCenterProps {
     environmentNote?: string;
   };
   onStatusChange?: (status: 'idle' | 'thinking' | 'executing') => void;
+  /** [t54/C5] registra o runPrompt no pai (workspace) — os botões de 1 clique
+   * dos painéis (Style DNA etc.) despacham TURNO pela MESMA máquina do chat:
+   * plano t24 visível, aprovação, revert t25. Zero bypass do ciclo (d3). */
+  onRegisterPromptRunner?: (run: (text: string) => void) => void;
 }
 
 
 
 
 
-export function AgentCommandCenter({ toolContext, project, onStatusChange }: AgentCommandCenterProps) {
+export function AgentCommandCenter({ toolContext, project, onStatusChange, onRegisterPromptRunner }: AgentCommandCenterProps) {
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [prompt, setPrompt] = useState('');
   const [isRunning, setIsRunning] = useState(false);
@@ -503,6 +507,20 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange }: Age
       )
     );
   };
+
+  // [t54/C5] expõe o runPrompt ao workspace (registro por ref, sem re-render):
+  // os botões de 1 clique dos painéis despacham turno por ESSA máquina —
+  // mesmo chat, mesmo plano t24, mesmo revert t25. A dependência é só o
+  // callback de registro (identidade estável no pai); runPrompt fecha sobre
+  // o estado vivo via closures/setters, e o guard isRunning protege turnos
+  // simultâneos do mesmo jeito que protege o input do chat.
+  const registerRef = useRef(onRegisterPromptRunner);
+  registerRef.current = onRegisterPromptRunner;
+  useEffect(() => {
+    registerRef.current?.((text: string) => {
+      void runPrompt(text);
+    });
+  }, []);
 
   const handleSlashSelect = (cmd: SlashCommand) => {
     if (cmd.action === 'list_skills') {

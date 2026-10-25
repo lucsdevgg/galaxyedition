@@ -527,6 +527,16 @@ export function AgentHarnessWorkspace({
     [timelineClips, appendTerminal, mediaItems, seekTo, currentTimeSec, isPlaying, activeVideoClip]
   );
 
+  // [t54/C5] ponte painel→agente: o AgentCommandCenter registra o runPrompt
+  // aqui na montagem; os botões de 1 clique (Style DNA) despacham TURNO pela
+  // mesma máquina do chat — e a view salta pro harness pra o usuário VER o
+  // plano t24 nascer (nada aplicado às cegas).
+  const agentRunnerRef = useRef<((text: string) => void) | null>(null);
+  const requestAgentTurn = useCallback((text: string) => {
+    setActiveView('harness');
+    agentRunnerRef.current?.(text);
+  }, []);
+
   const environmentNote = desktop
     ? 'App desktop (Electron) com ponte IPC disponível (comandos do sistema e importação de arquivos via agente).'
     : 'Navegador/web — comandos de sistema indisponíveis; análise de áudio funciona com mídia importada na sessão.';
@@ -572,6 +582,11 @@ export function AgentHarnessWorkspace({
                   aspectRatio,
                   fps: projectData.fps,
                   environmentNote,
+                }}
+                onRegisterPromptRunner={(run) => {
+                  // [t54/C5] o chat registra o dispatcher aqui — os botões de
+                  // 1 clique chamam por referenceAgentTurn (mesma máquina)
+                  agentRunnerRef.current = run;
                 }}
                 onStatusChange={(s) => setAgentStatus(s)}
               />
@@ -850,11 +865,14 @@ export function AgentHarnessWorkspace({
         {/* [t45/C3] Style DNA deixa de ser caso especial de prop e vira VIEW de
             verdade — mesma máquina das outras 6. O painel continua o MESMO
             componente da t43 (StyleDnaPanel); só o endereço muda. */}
+        {/* [t54/C5] o console.log-teatro MORREU (era o wiring 'onApplyStyle' →
+            nada): 'Aplicar à Edição' despacha um TURNO do agente pela MESMA
+            máquina do chat (plano t24 → aprovação → revert t25, d3), e o
+            dropdown de referência recebe a biblioteca viva da aba Mídia. */}
         <div className={activeView === 'style_dna' ? 'h-full bg-[var(--s0)]' : 'hidden'}>
             <StyleDnaPanel
-              onApplyStyle={(style) => {
-                console.log('Applied Style DNA:', style);
-              }}
+              onRequestAgent={requestAgentTurn}
+              mediaLibrary={mediaItems}
             />
         </div>
 
@@ -900,10 +918,13 @@ export function AgentHarnessWorkspace({
       <StyleDnaStudioModal
         isOpen={isStyleDnaOpen}
         onClose={() => setIsStyleDnaOpen(false)}
-        onApplyStyleToTimeline={(style) => {
-          console.log('Applied Style DNA:', style);
+        onRequestAgent={(text) => {
+          // [t54/C5] o 1 clique do MODAL também vira turno — o console.log
+          // MORREU junto com o do painel (spec §5: zero bypass do ciclo).
           setIsStyleDnaOpen(false);
+          requestAgentTurn(text);
         }}
+        mediaLibrary={mediaItems}
       />
 
     </div>
