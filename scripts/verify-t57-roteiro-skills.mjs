@@ -38,10 +38,12 @@
  */
 
 import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..');
 
@@ -147,7 +149,7 @@ try {
   assert(M.AGENT_SKILLS.length === 26, `F: AGENT_SKILLS tem 26 (24 + as 2 novas) — achei ${M.AGENT_SKILLS.length}`);
   const ids = M.AGENT_SKILLS.map((s) => s.id);
   assert(new Set(ids).size === 26, 'F: ids únicos (26 sem colisão)');
-  assert(M.AGENT_SKILLS.filter((s) => s.category === 'workflow').length === 9, 'F: categoria workflow 7→9');
+  assert(M.AGENT_SKILLS.filter((s) => s.category === 'workflow').length === 7, 'F: categoria workflow 5→7 (4 no arquivo + export-checklist do editorSkills + as 2 novas)');
   const catalogo = M.skillsCatalogForPrompt();
   assert(catalogo.includes(`- [${SK1}]`), 'F: catálogo por prompt lista modelo-1');
   assert(catalogo.includes(`- [${SK2}]`), 'F: catálogo por prompt lista modelo-2');
