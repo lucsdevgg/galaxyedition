@@ -188,7 +188,12 @@ async function main() {
   // [t54/C5 re-ancoragem] 950 → 975: o ACC ganhou ~8 linhas LIMPAS no t54/C5
   // (prop onRegisterPromptRunner + useEffect de registro do runPrompt — a
   // ponte painel→turno do Style DNA, d3; molde F7b de re-ancorar com causa)
-  assert(accLines < 975, `ACC cortado PELA METADE (1725 base → ${accLines} — os handlers turn-handlers seguem no arquivo por NÃO estarem no decreto d1 dos 4 movimentos; t54/C5 +8l de registro de turno)`);
+  // [t55/C5 re-ancoragem] 975 → 1050: +71 linhas do Skills v2 no ACC
+  // (interceptação local do /skill <id> + handleActivateSkill com
+  // forceSkillForNextTurn + botão do hub na barra de sessão + montagem do
+  // SkillHubModal — a ativação explícita d2; o HUB em si mora no próprio
+  // arquivo, o ACC só faz a ponte; molde F7b, causa documentada)
+  assert(accLines < 1050, `ACC cortado PELA METADE (1725 base → ${accLines} — os handlers turn-handlers seguem no arquivo por NÃO estarem no decreto d1 dos 4 movimentos; t54/C5 +8l de registro de turno; t55/C5 +71l da ativação explícita de skill)`);
   assert(ponteHook.includes('const runExternalTurn = async') && ponteHook.includes('createPontePoller') && ponteHook.includes('timer = window.setTimeout(resolve, wait)'), 'hooks/usePonteExternalTurn: turno externo + host + o timer ÚNICO do waitMs moram aqui');
   assert(ponteHook.includes('markPlanOrigin') && ponteHook.includes('recordCommandResult'), 'P5/P7 do turno externo preservados (plano da ponte + resultado)');
   assert(autoexport.includes('maybeAutoExport') && autoexport.includes('deliverExport') && autoexport.includes('toast.error(`Auto-export falhou:'), 'hooks/useAutoExport: o motor real de fim de turno mora aqui (honestidade EX2 nas 3 falhas)');
