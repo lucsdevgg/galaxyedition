@@ -73,6 +73,8 @@ contextBridge.exposeInMainWorld("galaxyDesktop", {
   runCommand: (cmd, args, opts) => ipcRenderer.invoke("shell:run", cmd, args, opts || {}),
   /** abre o diálogo nativo de seleção de mídias (o agente importa arquivos do PC) */
   pickMediaFiles: () => ipcRenderer.invoke("dialog:pick-media"),
+  /** [t55] diálogo nativo de SAVE de skill (.galaxycut-skill) — devolve caminho ou cancelado */
+  saveSkillFile: (defaultName, text) => ipcRenderer.invoke("dialog:save-skill", defaultName, text),
   /** fetch sem restrições de CORS (para Ollama e provedores localhost) */
   netFetch: (url, options) => ipcRenderer.invoke("net:fetch", url, options || {}),
 

@@ -419,8 +419,8 @@ try {
 
   /* ============ E: UI por fonte ============ */
   /* [t55/C5] acrescido na família da UI — cresce com o commit dela. */
-  const hubPath = path.join(repoRoot, 'src', 'components', 'agent', 'SkillHubModal.tsx');
-  if (fs.existsSync(hubPath)) {
+  const hubRel = path.join('src', 'components', 'agent', 'SkillHubModal.tsx');
+  if (fs.existsSync(path.join(repoRoot, hubRel))) {
     console.log('E — UI por fonte:');
     const i18nSrc = read(path.join('src', 'lib', 'editor', 'i18n.ts'));
     const sklKeys = [...i18nSrc.matchAll(/"(skl\.[a-zA-Z.]+)":/g)].map((m) => m[1]);
@@ -433,7 +433,7 @@ try {
     assert(/dialog:save-skill/.test(mainSrc), 'E3: main.js tem o diálogo save-skill');
     const preloadSrc = read(path.join('desktop', 'preload.js'));
     assert(/saveSkillFile/.test(preloadSrc), 'E4: preload expõe saveSkillFile');
-    const hub = read(hubPath);
+    const hub = read(hubRel);
     assert(/console\.log/.test(hub) === false, 'E5: SkillHubModal sem console.log-teatro');
     assert(/curadoria|curated/i.test(hub), 'E5: prateleira curada ROTULADA');
     assert(/importada/i.test(hub), 'E5: prateleira do usuário com tier importada');

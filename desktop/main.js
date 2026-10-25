@@ -883,6 +883,34 @@ ipcMain.handle("show-in-folder", (_ev, p) => {
   if (typeof p === "string" && p.startsWith(exportDir())) shell.showItemInFolder(p);
 });
 
+// [t55/C5] exporta um ARTEFATO .galaxycut-skill (spec §6.1 — handler irmão do
+// dialog:pick-media): pergunta ONDE salvar com filtro/título próprios e grava
+// UTF-8. Nunca sobrescreve sem o usuário ver o diálogo nativo de save.
+ipcMain.handle("dialog:save-skill", async (_ev, defaultName, text) => {
+  const safe =
+    String(defaultName || "skill.galaxycut-skill")
+      .replace(/[^a-zA-Z0-9._-]/g, "-")
+      .slice(0, 120) || "skill.galaxycut-skill";
+  const result = await dialog.showSaveDialog({
+    title: "Exportar skill",
+    defaultPath: safe,
+    filters: [
+      { name: "GalaxyCut Skill", extensions: ["galaxycut-skill"] },
+      { name: "Markdown", extensions: ["md"] },
+      { name: "All files", extensions: ["*"] },
+    ],
+  });
+  if (result.canceled || !result.filePath) return { canceled: true };
+  try {
+    await fsp.writeFile(result.filePath, String(text), "utf8");
+    log("skill exportada:", result.filePath);
+    return { canceled: false, path: result.filePath };
+  } catch (e) {
+    log("dialog:save-skill:", String(e));
+    return { canceled: false, error: String(e) };
+  }
+});
+
 ipcMain.handle("open-external", (_ev, url) => {
   if (typeof url === "string" && /^https:\/\/(github\.com|galaxycut\.vercel\.app|lucasgabrieldevgg\.github\.io)/.test(url)) shell.openExternal(url);
 });
