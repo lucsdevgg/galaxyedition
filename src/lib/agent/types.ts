@@ -156,12 +156,34 @@ export interface VideoExportPresetConfig {
   filename: string;
 }
 
+export type StyleDnaSourceType =
+  | 'user_created'
+  | 'analyzed_youtube_video'
+  | 'custom_preset'
+  // [t54/d1] DNA extraído de referência REAL da biblioteca (frames+PCM
+  // medidos) — o campo deixa de prometer YouTube que não baixa (régua t36).
+  | 'analyzed_reference';
+
+/** [t54/C2] MÉTODO por métrica — honestidade auditável: cada número do
+ * DNA carrega como nasceu (spec-t54 §3). A UI mostra embaixo de cada
+ * campo; o verify confere que todo DNA medido tem provenance. */
+export interface StyleDnaProvenance {
+  pacing?: Partial<Record<'targetAvgShotDurationSec' | 'silenceCutoffThresholdSec' | 'jumpCutFrequencyPercent' | 'zoomInIntervalSec' | 'zoomScaleDefault', string>>;
+  soundDesign?: Partial<Record<'backgroundMusicLufs' | 'voiceDuckingAttenuationDb' | 'sfxFrequencyPerMinute', string>>;
+  subtitles?: Partial<Record<'enabled' | 'presetId' | 'colors', string>>;
+  motionGraphics?: Partial<Record<'defaultTheme' | 'primaryColor' | 'secondaryColor' | 'transitionDefault', string>>;
+}
+
 export interface StyleDnaMetrics {
   id: string;
   styleName: string;
-  sourceType: 'user_created' | 'analyzed_youtube_video' | 'custom_preset';
+  sourceType: StyleDnaSourceType;
   author?: string;
   dateCreated: string;
+  /** [t54/C2] como cada métrica foi medida (rótulos pcm_silence_proxy /
+   * lufs_nonspeech / rms_delta_proxy / transient_count / rgb_histogram /
+   * exact_project / not_measured_v1) — ausente nos presets antigos. */
+  provenance?: StyleDnaProvenance;
   pacing: {
     targetAvgShotDurationSec: number;
     silenceCutoffThresholdSec: number;
