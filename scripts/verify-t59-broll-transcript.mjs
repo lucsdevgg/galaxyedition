@@ -311,10 +311,15 @@ try {
     'src/components/harness/WorkspaceRail.tsx',
     'src/components/harness/AgentHarnessWorkspace.tsx',
     'scripts/verify-t59-broll-transcript.mjs',
+    // re-ancoragem F7b DECRETADA desta entrega: a needle C3 do verify-t39
+    // acompanhava a forma textual antiga do buildBrollClip (chamada única);
+    // o loop de N inserções do t59 mudou a forma, a INTENÇÃO segue — causa
+    // documentada no próprio verify-t39 (régua F7b da casa, molde t55 24→26).
+    'scripts/verify-t39-honest-fails.mjs',
     '.gitignore',
   ]);
   const fora = diffFiles.filter((f) => !ALLOWED.has(f));
-  assert(fora.length === 0, `G: diff 097846a..HEAD só nos 8 arquivos decretados (fora da linha: ${fora.join(', ') || 'nenhum'})`);
+  assert(fora.length === 0, `G: diff 097846a..HEAD só nos 9 arquivos decretados (8 da entrega + verify-t39 re-ancorado F7b; fora da linha: ${fora.join(', ') || 'nenhum'})`);
   const diffFull = gitOut(['diff', '097846a96a9ee4bb6dcf34eac87628433e740dbf..' + HEAD_REF, '--', 'package.json', 'package-lock.json', 'bun.lock']);
   assert(diffFull === '', 'G: package.json/lock INTOCADOS — zero dependência nova');
   assert(PM.MUTATING_TOOLS.size === 14, `G: MUTATING_TOOLS com 14 (verify-plan-mode preservado — a tool estendida segue a gêmea, fora do set; revert t25 cobre); achou ${PM.MUTATING_TOOLS.size}`);

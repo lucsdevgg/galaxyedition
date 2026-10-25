@@ -399,7 +399,12 @@ console.log('C3 — BEATS REAIS + B-ROLL REAL');
   assert(ex.includes("category: 'photos', type: 'image' }, { category: 'videos', type: 'video' }") || ex.includes("{ category: 'photos', type: 'image' }"), 'C3: insertBroll busca fotos PRIMEIRO (prioridade de campo)');
   assert(ex.includes('await downloadStockAsset(ctx, { url: chosen.url })'), 'C3: download consumido do t36 (eu consumo, não modifico)');
   assert(ex.includes('ctx.getMediaLibrary'), 'C3: acha a mídia baixada na biblioteca');
-  assert(ex.includes('buildBrollClip(ctx.getClips(), media as any, params)'), 'C3: clipe criado via lib pura');
+  // [t59] RE-ANCORAGEM F7b (causa documentada): o insertBroll ganhou o
+  // caminho keyword (Copiloto v3 P2) e cria o clipe num LOOP de N inserções
+  // — buildBrollClip(workingClips, media, { ...params, start_timestamp: start })
+  // por ocorrência da palavra. A INTENÇÃO desta needle não mudou: o clipe
+  // continua nascendo da LIB PURA buildBrollClip (a forma textual andou).
+  assert(ex.includes('buildBrollClip(workingClips, media as any, { ...params, start_timestamp: start })'), 'C3: clipe criado via lib pura (loop t59: 1 download → N clipes no tempo da palavra)');
   assert(ex.includes('code_inject_to_timeline_track'), 'C3: honest-fail da busca sugere motion graphic (o acerto do GC no teste)');
   assert(ex.includes('Nenhum asset de stock utilizável'), 'C3: busca sem resultado → honest-fail');
   assert(!/case 'visual_insert_broll':\s*\n\s*return mediaAnalysisRequired/.test(ex), 'C3: honest-fail antigo do b-roll MORREU');

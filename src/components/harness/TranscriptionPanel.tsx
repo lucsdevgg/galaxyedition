@@ -107,7 +107,7 @@ export function TranscriptionPanel({
         <div className="mx-auto flex max-w-xl flex-col items-center gap-4 rounded-xl border border-[var(--b1)] bg-[var(--s1)] p-8 text-center">
           <Captions className="h-10 w-10 text-[var(--gc-blue)]" aria-hidden />
           <div>
-            <h2 className="text-lg font-semibold text-[var(--t0)]">Ainda não há transcrição neste projeto</h2>
+            <h2 className="text-lg font-semibold text-[var(--t1)]">Ainda não há transcrição neste projeto</h2>
             <p className="mt-2 text-sm leading-relaxed text-[var(--t2)]">
               A transcrição aparece aqui quando as legendas têm tempos por palavra (word-sync). Gere com o agente:
               ele transcreve o áudio, cria as legendas e aí cada palavra vira clicável — clique seleciona o trecho
@@ -142,7 +142,7 @@ export function TranscriptionPanel({
     <div className="h-full overflow-auto bg-[var(--s0)]">
       <div className="mx-auto max-w-3xl p-6">
         <header className="mb-4 flex items-baseline justify-between gap-4">
-          <h2 className="text-lg font-semibold text-[var(--t0)]">Transcrição</h2>
+          <h2 className="text-lg font-semibold text-[var(--t1)]">Transcrição</h2>
           <p className="text-xs text-[var(--t2)]">
             {segments.length} segmento(s){totalWords > 0 ? ` · ${totalWords} palavras` : ' · sem tempos por palavra'} — clique numa
             palavra pra selecionar o trecho e mover o playhead
@@ -193,7 +193,7 @@ export function TranscriptionPanel({
                 </div>
 
                 {seg.hasWordTimes ? (
-                  <p className="flex flex-wrap gap-x-1 gap-y-1.5 text-[15px] leading-snug text-[var(--t0)]">
+                  <p className="flex flex-wrap gap-x-1 gap-y-1.5 text-[15px] leading-snug text-[var(--t1)]">
                     {seg.words.map((w, i) => (
                       <button
                         key={`${seg.clipId}-${i}`}
@@ -216,7 +216,7 @@ export function TranscriptionPanel({
                       onSelectClip(seg.clipId);
                       onSeek(seg.clipStart);
                     }}
-                    className="text-left text-[15px] leading-snug text-[var(--t0)] transition-colors hover:text-[var(--gc-blue)]"
+                    className="text-left text-[15px] leading-snug text-[var(--t1)] transition-colors hover:text-[var(--gc-blue)]"
                     title="Selecionar o trecho e mover o playhead pro começo do segmento"
                   >
                     {seg.plainText}
