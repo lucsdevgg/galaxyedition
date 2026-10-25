@@ -67,8 +67,8 @@ next-env.d.ts
 .t55verify-
 .t57verify-
 .t61verify-
-.t56smoke-
-.t56verify-
+.t56smoke-*/
+.t56verify-*/
 !/scripts/verify-thinking-levels.mjs
 !/scripts/verify-usage-quota.mjs
 !/scripts/verify-dead-code.mjs

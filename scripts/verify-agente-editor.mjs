@@ -257,7 +257,9 @@ async function main() {
   assert(defCap.parameters.properties.segments && deepEq(defCap.parameters.properties.segments.items.required, ['text', 'start', 'end']), 'segments documentado no registry com shape {text,start,end}');
   // [t38] header andou 49→50 (local_models_status, read-only): a prova
   // acompanha a realidade, mesma lição do fc9f41f.
-  assert(regSrc.includes('50 Official'), 'header do registry honesto: 50 tools pela medida');
+  // [t56/F7b] header ANDOU (causa documentada): '50 Official' → '53 Official' — a t56
+  // adicionou timeline_audit_visual (53ª, read-only) e o header acompanha a medida.
+  assert(regSrc.includes('53 Official'), 'header do registry honesto: 53 tools pela medida');
 
   await partTwo({ V, PM, B, SP, SK });
 }

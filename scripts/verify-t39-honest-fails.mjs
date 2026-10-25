@@ -421,7 +421,8 @@ console.log('C3 — BEATS REAIS + B-ROLL REAL');
 }
 
 /* ---------------- formal: registry íntegro ---------------- */
-assert(GALAXYCUT_AI_TOOLS.length === 52, `formal: registry tem 52 defs (50 da t39 + timeline_get_clips/timeline_update_clip da t51 — este verify NÃO conta tools, só acompanha)`);
+// [t56/F7b] fotografia ANDOU (causa documentada): +timeline_audit_visual (read-only).
+assert(GALAXYCUT_AI_TOOLS.length === 53, `formal: registry tem 53 defs (50 da t39 + timeline_get_clips/timeline_update_clip da t51 + timeline_audit_visual da t56 — este verify NÃO conta tools, só acompanha)`);
 const gradeDef = GALAXYCUT_AI_TOOLS.find((t) => t.name === 'visual_apply_color_grading');
 assert(gradeDef && Array.isArray(gradeDef.parameters.required) && gradeDef.parameters.required.length === 0, 'formal: grading sem required (preset OU lut_content OU none)');
 assert(gradeDef && new Set(gradeDef.parameters.properties.preset.enum).has('none'), 'formal: enum do grading documenta o none');

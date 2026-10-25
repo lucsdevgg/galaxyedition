@@ -7,7 +7,7 @@
  *     node scripts/verify-ponte-protocol.mjs
  *
  * Cenários contados (spec t30 — diretriz do líder 20/10):
- *   A — lista fixa DERIVADA do registry (camada 1, molde t32: 49 + 3 meta = 52 pós-t51)
+ *   A — lista fixa DERIVADA do registry (camada 1, molde t32: 52 + 3 meta = 55 pós-t56)
  *   B — parser da gramática da skill (formato {action, args?})
  *   C — modos FÍSICOS camada 3 (Observar/Editar/Editar+Renderizar; recusa que ensina)
  *   D — args obrigatórias pelo schema VIVO do registry (derivação, zero cópia)
@@ -123,7 +123,11 @@ function main() {
   // adicionou local_models_status (read-only — a ponte a adota pela DERIVAÇÃO
   // VIVA sem edição manual; o que envelhece é o NÚMERO, não o código).
   // Causa: 49→50 registry · 48→49 edição · 51→52 fixa · ping 49+3.
-  assert(Array.isArray(R.GALAXYCUT_AI_TOOLS) && R.GALAXYCUT_AI_TOOLS.length === 52, 'M4 registry de partida: 52 tools (fotografia viva — 50 pós-t38 + timeline_get_clips/timeline_update_clip da t51, read-only)');
+  // [t56] fotografia ANDOU de novo (F7b, causa documentada): timeline_audit_visual
+  // (QA visual pré-export, READ-ONLY) entrou no registry 52→53 e derivou sozinha
+  // pra cá (edição 51→52 · fixa 54→55 · ping 52+3) — a spec t56 §5 decreta que a
+  // ponte ganha a tool no catálogo; o número acompanhou o código.
+  assert(Array.isArray(R.GALAXYCUT_AI_TOOLS) && R.GALAXYCUT_AI_TOOLS.length === 53, 'M4 registry de partida: 53 tools (fotografia viva — 50 pós-t38 + timeline_get_clips/timeline_update_clip da t51 + timeline_audit_visual da t56, read-only)');
   assert(typeof req(bldPath).buildProjectContext === 'function', 'M5 builder real carregado: buildProjectContext é função (worklogManager import-safe em Node)');
 
   /* ---------------- A — LISTA FIXA (camada 1, derivação viva) -------------- */
@@ -133,9 +137,9 @@ function main() {
   const registryNames = R.GALAXYCUT_AI_TOOLS.map((t) => t.name);
   const derived = registryNames.filter((n) => ['system_run_command'].includes(n) !== true);
   eq(P.PONTE_EDITING_ACTIONS, derived, 'A1 PONTE_EDITING_ACTIONS === registry MENOS system_run_command (byte a byte)');
-  assert(P.PONTE_EDITING_ACTIONS.length === 51, `A2 51 tools de edição na lista (registry 52 − 1 excluída; recebi ${P.PONTE_EDITING_ACTIONS.length})`);
+  assert(P.PONTE_EDITING_ACTIONS.length === 52, `A2 52 tools de edição na lista (registry 53 − 1 excluída; [t56] o QA audit_visual derivou sozinha pela lista viva; recebi ${P.PONTE_EDITING_ACTIONS.length})`);
   assert(P.PONTE_META_ACTIONS.length === 3, 'A3 3 meta-ações ponte_* (ping/get_context/status)');
-  assert(P.PONTE_FIXED_ACTIONS.length === 54, `A4 lista fixa completa = 54 (51 + 3; recebi ${P.PONTE_FIXED_ACTIONS.length})`);
+  assert(P.PONTE_FIXED_ACTIONS.length === 55, `A4 lista fixa completa = 55 (52 + 3; [t56] F7b: +1 edição derivada; recebi ${P.PONTE_FIXED_ACTIONS.length})`);
   assert(P.PONTE_EDITING_ACTIONS.includes('system_run_command') !== true, 'A5 system_run_command EXCLUÍDA — exclusiva do cérebro interno');
   assert(P.PONTE_FIXED_ACTIONS.includes('plan_propose') === true, 'A6 plan_propose ESTÁ na lista (47ª tool, P7 — o turno externo planeja)');
   assert(new Set(P.PONTE_FIXED_ACTIONS).size === P.PONTE_FIXED_ACTIONS.length, 'A7 zero nomes duplicados na lista fixa');
@@ -280,7 +284,7 @@ function main() {
 
   const ping = P.pontePingData('editar');
   assert(ping.ok === true && ping.data.version === P.PONTE_PROTOCOL_VERSION, 'G1 ping carrega a versão do protocolo');
-  assert(ping.data.tools === 51 && ping.data.meta === 3, 'G2 ping reporta a contagem VIVA da lista (51+3 pós-t51, deriva junto)');
+  assert(ping.data.tools === 52 && ping.data.meta === 3, 'G2 ping reporta a contagem VIVA da lista (52+3 pós-t56, deriva junto)');
   assert(ping.data.modeLabel === 'Editar' && ping.data.mode === 'editar', 'G3 ping reporta o modo atual com rótulo humano');
   assert(ping.data.boundary.includes('arquivo') && ping.data.boundary.includes('não existem'), 'G4 ping declara a fronteira por extenso (a skill externa lê isto)');
   const st5 = P.ponteStatusData({ mode: 'observar', lastSeenMs: 10_000, nowMs: 20_000, unconfirmedResults: 2 });

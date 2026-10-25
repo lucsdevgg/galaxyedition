@@ -240,9 +240,15 @@ try {
   const vNone = VT.applyCaptionPreset(vc.clips, { preset_id: 'none' });
   assert(vNone.ok === true && vNone.clips.filter((c) => c.trackIndex === 2 && c.text && !c.sticker).length === 0, "C: 'none' ainda remove as legendas (regressão morta)");
 
-  /* ---------------- D: registry — 52 preservados + forma estendida -------- */
-  hr('D — REGISTRY: 52 tools preservados + visual_insert_broll estendida');
-  assert(RG.GALAXYCUT_AI_TOOLS.length === 52, `D: registry com EXATAMENTE 52 tools — tool NOVA quebraria 5 agulhas irmãs (t39/t36×2/plan-mode/ponte-protocol); achou ${RG.GALAXYCUT_AI_TOOLS.length}`);
+  /* ---------------- D: registry — as irmãs + a herança (F7b) ------------- */
+  hr('D — REGISTRY: visual_insert_broll estendida + a fotografia que anda com a árvore');
+  // [t56/F7b] RE-ANCORADA COM CAUSA: o '52 preservados' era a fotografia da MINHA
+  // entrega (a t59 estendeu SEM tool nova); a t56 adicionou timeline_audit_visual
+  // (53ª, READ-ONLY — QA pré-export) e as 5 agulhas irmãs foram re-ancoradas
+  // cada uma com causa (t39/t36×2/plan-mode/ponte-protocol + ponte-seed/t58...
+  // o mapa completo vive no verify-t56-qa-visual.mjs C-block). A intenção do
+  // D segue: visual_insert_broll continua ÚNICA (estendida, não duplicada).
+  assert(RG.GALAXYCUT_AI_TOOLS.length === 53, `D: registry com EXATAMENTE 53 tools (52 da fotografia t59 + timeline_audit_visual da t56, read-only); achou ${RG.GALAXYCUT_AI_TOOLS.length}`);
   const broll = RG.GALAXYCUT_AI_TOOLS.filter((t) => t.name === 'visual_insert_broll');
   assert(broll.length === 1, 'D: visual_insert_broll existe UMA vez (estendida, não duplicada)');
   const B = broll[0];

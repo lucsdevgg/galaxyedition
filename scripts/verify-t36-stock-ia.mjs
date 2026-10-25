@@ -12,7 +12,7 @@
  *     node scripts/verify-t36-stock-ia.mjs
  *
  * CENÁRIOS CONTADOS:
- *   S0 — fotografia viva: registry com 52 tools (nomes intactos + 2 da t51), categoria
+ *   S0 — fotografia viva: registry com 53 tools (nomes intactos + 2 da t51 + 1 da t56), categoria
  *        sem ytgrap, imports VIVOS (o compilado exige o stockClient real).
  *   S1 — BUSCA REAL (photos, sem chaves): a tool roteia pro searchStock de
  *        verdade — a tradução PT→EN "cidade ao amanhecer"→"city sunrise"
@@ -115,6 +115,14 @@ globalThis.URL.createObjectURL = (file) => `blob:node-${++objUrlSeq}`;
 globalThis.document = {
   // settings.js aplica o accent no boot (applyAccent → documentElement.style)
   documentElement: { style: { setProperty: () => {} } },
+  // [t56/cura-da-prova-viva, causa medida na árvore c399bea ANTES do t56]:
+  // o sonner 2.0.8 do lock insere CSS no boot do módulo (playback → toast)
+  // e faz document.head || document.getElementsByTagName('head')[0] — o
+  // stub velho estourava em Node. Cura mínima: os 2 membros que o sonner
+  // toca, zero semântica do verify muda (nenhuma asserção lê style/head).
+  head: { appendChild: () => {} },
+  getElementsByTagName: () => [{ appendChild: () => {} }],
+  createTextNode: () => ({}),
   createElement: (tag) => {
     const el = {
       preload: '',
@@ -122,6 +130,7 @@ globalThis.document = {
       onloadedmetadata: null,
       onerror: null,
       _src: '',
+      appendChild: () => {}, // (sonner boot) style.appendChild(textNode) — no-op
     };
     if (tag === 'video') {
       el.videoWidth = 1280;
@@ -337,7 +346,9 @@ async function main() {
 
   /* ---------------- S0 — fotografia viva + imports vivos ---------------- */
   hr('S0 — FOTOGRAFIA VIVA E IMPORTS VIVOS');
-  assert(registry.GALAXYCUT_AI_TOOLS.length === 52, 'S0a registry com EXATAMENTE 52 tools (50 da fotografia da ponte + timeline_get_clips/timeline_update_clip da t51 — edição fina de clipes)');
+  // [t56/F7b] fotografia ANDOU (causa documentada): +timeline_audit_visual (QA visual
+  // pré-export, READ-ONLY) — o número acompanha a árvore, o código não envelhece.
+  assert(registry.GALAXYCUT_AI_TOOLS.length === 53, 'S0a registry com EXATAMENTE 53 tools (50 da fotografia da ponte + timeline_get_clips/timeline_update_clip da t51 + timeline_audit_visual da t56)');
   const mediaTools = registry.GALAXYCUT_AI_TOOLS.filter((t) => t.name.startsWith('media_'));
   assert(mediaTools.length === 3 && mediaTools.every((t) => t.name === 'media_download_from_url' || t.name === 'media_search_stock_assets' || t.name === 'media_import_local_folder'), 'S0b as 3 tools de mídia com NOMES intactos');
   assert(mediaTools.every((t) => !/ytgrap/i.test(t.category)), 'S0c categoria do registry sem ytgrap (o binário morreu na t31-A — nome honesto)');
@@ -466,7 +477,7 @@ async function main() {
   const beforeB = execFileSync('git', ['show', 'HEAD:src/lib/agent/projectContextBuilder.ts'], { cwd: repoRoot }).toString();
   const afterB = fs.readFileSync(path.join(repoRoot, 'src/lib/agent/projectContextBuilder.ts'), 'utf8');
   assert(countT(beforeB) === countT(afterB), `S6b nenhum setTimeout novo no projectContextBuilder (antes=${countT(beforeB)} · depois=${countT(afterB)})`);
-  assert(registry.GALAXYCUT_AI_TOOLS.length === 52, 'S6c fotografia final: 52 tools no runtime carregado (a ponte fotografa isto)');
+  assert(registry.GALAXYCUT_AI_TOOLS.length === 53, 'S6c fotografia final: 53 tools no runtime carregado (a ponte fotografa isto; [t56] F7b +1 read-only)');
 
   /* ---------------- fim ---------------- */
   console.log(`\n${'-'.repeat(68)}`);

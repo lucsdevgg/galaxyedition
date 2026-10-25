@@ -377,8 +377,10 @@ async function main() {
   const pingBody = (relay.state.resultsById.get(cmd4.body.id) ?? []).find((r) => r.status === 200);
   assert(
     // [t51] fotografia ATUALIZADA: 49→51 — timeline_get_clips + timeline_update_clip (registry 52).
-  pingBody !== undefined && pingBody.body.ok === true && pingBody.body.data.tools === 51 && pingBody.body.data.meta === 3,
-    'T7 ponte_ping serviu a lista VIVA (51 tools + 3 meta — derivação do registry na ponta da rede)'
+    // [t56/F7b] fotografia ANDOU: registry 53 (+timeline_audit_visual, read-only) —
+    // a lista VIVA derivou 51→52 sozinha; causa documentada na entrega t56.
+  pingBody !== undefined && pingBody.body.ok === true && pingBody.body.data.tools === 52 && pingBody.body.data.meta === 3,
+    'T7 ponte_ping serviu a lista VIVA (52 tools + 3 meta — derivação do registry na ponta da rede)'
   );
   assert(executorCalls.length === 1, 'T8 meta-ação NÃO toca o executor (leitura pura, gates intactos)');
 

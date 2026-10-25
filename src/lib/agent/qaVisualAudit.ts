@@ -292,7 +292,9 @@ const ES: Record<QaKey, string> = {
   'summary.more': '(+{n} hallazgo(s) suprimido(s) en el resumen — el informe completo va en data)',
 };
 
-const QA_TEXT: Record<QaLang, Record<QaKey, string>> = { pt: PT, en: EN, es: ES };
+/** Catálogos AUDITÁVEIS (exportados p/ a prova viva C3 e futura UI):
+ * a régua t58 exige as 3 línguas COMPLETAS — o verify confere chave a chave. */
+export const QA_TEXT: Record<QaLang, Record<QaKey, string>> = { pt: PT, en: EN, es: ES };
 
 /** resolve {param} — chaves controladas pela própria lib (zero injeção de fora). */
 function fmt(lang: QaLang, key: QaKey, params?: Record<string, string | number>): string {
@@ -792,7 +794,7 @@ const ES_FIX: Record<QaKey, string> = {
   'summary.header': '', 'summary.clean': '', 'summary.more': '',
 };
 
-const QA_FIX: Record<QaLang, Record<QaKey, string>> = { pt: PT_FIX, en: EN_FIX, es: ES_FIX };
+export const QA_FIX: Record<QaLang, Record<QaKey, string>> = { pt: PT_FIX, en: EN_FIX, es: ES_FIX };
 
 /** correção sugerida de um achado (chave → texto no idioma da chamada). */
 function fixOf(lang: QaLang, key: QaKey): string {
@@ -903,8 +905,13 @@ function checkA6(x: Ctx): void {
     const cap = over[0];
     const cs = cap.startSec ?? 0;
     const ce = Math.min(cs + (cap.durationSec ?? 0), ve);
-    const from = Math.max(0, (Math.max(cs, vs) - vs)) * pcm.sampleRate;
-    const to = Math.max(from, (ce - vs)) * pcm.sampleRate;
+    // janela do overlap EM AMOSTRAS (relativa ao início do clipe de vídeo):
+    // segundos × sampleRate — nunca misturar unidade com índice (bug que o
+    // verify-t56 pegou no C3: Math.max(from_amostras, segundos) explodia `to`)
+    const ovStartSec = Math.max(0, Math.max(cs, vs) - vs);
+    const ovEndSec = Math.max(ovStartSec, ce - vs);
+    const from = ovStartSec * pcm.sampleRate;
+    const to = ovEndSec * pcm.sampleRate;
     const CHUNKS = 10;
     const step = Math.max(1, Math.floor((to - from) / CHUNKS));
     let silent = 0;

@@ -288,7 +288,9 @@ async function main() {
   /* ---------------- C2 — REGISTRY + PLAN MODE ---------------- */
   hr('C2 — REGISTRY (#50 read-only) + PLAN MODE');
 
-  assert(R.GALAXYCUT_AI_TOOLS.length === 52, `registry tem 52 tools (50 pós-t38 + timeline_get_clips/timeline_update_clip t51) — encontrado ${R.GALAXYCUT_AI_TOOLS.length}`);
+  // [t56/F7b] fotografia ANDOU (causa documentada): +timeline_audit_visual (QA visual
+  // pré-export, READ-ONLY — não toca modelos locais, só acompanha a contagem).
+  assert(R.GALAXYCUT_AI_TOOLS.length === 53, `registry tem 53 tools (50 pós-t38 + timeline_get_clips/timeline_update_clip t51 + timeline_audit_visual t56) — encontrado ${R.GALAXYCUT_AI_TOOLS.length}`);
   const def = R.GALAXYCUT_AI_TOOLS.find((t) => t.name === 'local_models_status');
   assert(def !== undefined, 'def local_models_status presente no catálogo do LLM');
   assert(def.category === 'Modelos Locais', 'categoria própria e honesta');

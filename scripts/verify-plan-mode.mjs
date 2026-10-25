@@ -132,7 +132,9 @@ async function main() {
   // [t38] fotografia 49→50: local_models_status entra como a 50ª (read-only,
   // fora dos MUTATING_TOOLS — leitura livre em planning/executing; a ponte a
   // adota pela derivação viva). Causa comentada, molde do fc9f41f.
-  assert(GALAXYCUT_AI_TOOLS.length === 52, `registry tem 52 tools (50 pós-t38 + timeline_get_clips/timeline_update_clip da t51; prova acompanha a realidade) — encontrado ${GALAXYCUT_AI_TOOLS.length}`);
+  // [t56/F7b] fotografia ANDOU (causa documentada): +timeline_audit_visual (QA visual
+  // pré-export, READ-ONLY — fora de MUTATING_TOOLS por contrato, o plan-mode segue).
+  assert(GALAXYCUT_AI_TOOLS.length === 53, `registry tem 53 tools (50 pós-t38 + timeline_get_clips/timeline_update_clip da t51 + timeline_audit_visual da t56; prova acompanha a realidade) — encontrado ${GALAXYCUT_AI_TOOLS.length}`);
   assert(MUTATING_TOOLS.size === 14, `14 mutantes bloqueáveis (11 da auditoria do líder + as 3 tools visuais da t34) — encontrado ${MUTATING_TOOLS.size}`);
   assert(planMode.phase() === 'planning', 'fase inicial = planning');
 
