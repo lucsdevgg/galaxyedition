@@ -32,9 +32,11 @@
  *        primeiras intacta), TranscriptionPanel com palavras clicáveis
  *        (onSelectClip + onSeek), estado vazio honesto + CTA pela ponte
  *        t54/C5, workspace roteando com as props reais.
- *   G — FRONTEIRA: diff entre REFS FIXAS 097846a..HEAD só nos arquivos
- *        decretados; package.json intocado; MUTATING_TOOLS.size === 14
- *        (verify-plan-mode preservado); tmp da prova no .gitignore.
+ *   G — FRONTEIRA: diff entre REFS FIXAS da entrega (097846a..origin/
+ *        ag3/t59-copiloto-v3-p2) só nos arquivos decretados + PRESENÇA das
+ *        peças-chave na árvore corrente; package.json intocado;
+ *        MUTATING_TOOLS.size === 14 (verify-plan-mode preservado); tmp da
+ *        prova no .gitignore.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -295,14 +297,18 @@ try {
   assert(awh.includes('WORKSPACE_VIEWS[n - 1]'), 'F: keydown lê a tabela — ⌘8 nasce de graça (nada hardcoded)');
 
   /* ---------------- G: fronteira (refs fixas — régua F7b) --------------- */
-  hr('G — FRONTEIRA: refs fixas 097846a..HEAD, só os arquivos decretados');
+  hr('G — FRONTEIRA: refs fixas da entrega 097846a..origin/ag3/t59-copiloto-v3-p2, arquivos decretados');
   const gitOut = (args) =>
     execFileSync('git', args, { cwd: repoRoot, stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim();
-  // A base é a REF FIXA da entrega (097846a = trunk do veredito t57, onde a
-  // branch foi cortada) — NÃO merge-base: vale na branch, no trunk merged e
-  // em qualquer descendente (a lição F7b que o líder re-ancorou no meu verify-t57).
-  const HEAD_REF = gitOut(['rev-parse', 'HEAD']);
-  const diffFiles = gitOut(['diff', '--name-only', '097846a96a9ee4bb6dcf34eac87628433e740dbf..' + HEAD_REF]).split('\n').filter(Boolean);
+  // RE-ANCORAGEM pós-merge (líder, rodada 13b): a fronteira prova-se entre REFS FIXAS da
+  // entrega — 097846a (base declarada, trunk do veredito t57) .. origin/ag3/t59-copiloto-v3-p2
+  // (a entrega, imutável no remoto). Assim o verify vale na branch original, no trunk merged
+  // (que contém o t61, o qual legitimamente toca main.js/subtitles/exporter/etc.) e em
+  // qualquer descendente futuro — o mesmo molde que o líder decretou no verify-t57 na
+  // rodada 13. A PRESENÇA das peças-chave na árvore CORRENTE garante-se lendo os arquivos
+  // daqui (painel novo + caminho keyword vivo no executor/registry/lib).
+  const ENTREGA_REF = 'origin/ag3/t59-copiloto-v3-p2';
+  const diffFiles = gitOut(['diff', '--name-only', '097846a96a9ee4bb6dcf34eac87628433e740dbf..' + ENTREGA_REF]).split('\n').filter(Boolean);
   const ALLOWED = new Set([
     'src/lib/agent/visualTools.ts',
     'src/lib/agent/toolsRegistry.ts',
@@ -319,9 +325,19 @@ try {
     '.gitignore',
   ]);
   const fora = diffFiles.filter((f) => !ALLOWED.has(f));
-  assert(fora.length === 0, `G: diff 097846a..HEAD só nos 9 arquivos decretados (8 da entrega + verify-t39 re-ancorado F7b; fora da linha: ${fora.join(', ') || 'nenhum'})`);
-  const diffFull = gitOut(['diff', '097846a96a9ee4bb6dcf34eac87628433e740dbf..' + HEAD_REF, '--', 'package.json', 'package-lock.json', 'bun.lock']);
+  assert(fora.length === 0, `G: diff 097846a..${ENTREGA_REF} só nos 9 arquivos decretados (8 da entrega + verify-t39 re-ancorado F7b; fora da linha: ${fora.join(', ') || 'nenhum'})`);
+  const diffFull = gitOut(['diff', '097846a96a9ee4bb6dcf34eac87628433e740dbf..' + ENTREGA_REF, '--', 'package.json', 'package-lock.json', 'bun.lock']);
   assert(diffFull === '', 'G: package.json/lock INTOCADOS — zero dependência nova');
+  // [rodada 13b] PRESENÇA na árvore CORRENTE (o trunk merged contém a entrega viva):
+  const painelAtual = path.join(repoRoot, 'src', 'components', 'harness', 'TranscriptionPanel.tsx');
+  assert(fs.existsSync(painelAtual), 'G: TranscriptionPanel.tsx PRESENTE na árvore corrente (a entrega vive no trunk)');
+  const exAtual = read('src/lib/agent/toolExecutor.ts');
+  assert(exAtual.includes('findKeywordOccurrences'), 'G: caminho keyword VIVO no toolExecutor corrente');
+  assert(exAtual.includes('buildBrollClip(workingClips, media as any, { ...params, start_timestamp: start })'), 'G: loop de N inserções VIVO no executor corrente');
+  const visAtual = read('src/lib/agent/visualTools.ts');
+  assert(visAtual.includes('export function findKeywordOccurrences'), 'G: lib pura findKeywordOccurrences VIVA na árvore corrente');
+  const regAtual = read('src/lib/agent/toolsRegistry.ts');
+  assert(regAtual.includes('keyword') && regAtual.includes('max_insertions'), 'G: params keyword/max_insertions VIVOS no registry corrente');
   assert(PM.MUTATING_TOOLS.size === 14, `G: MUTATING_TOOLS com 14 (verify-plan-mode preservado — a tool estendida segue a gêmea, fora do set; revert t25 cobre); achou ${PM.MUTATING_TOOLS.size}`);
   assert(!PM.MUTATING_TOOLS.has('visual_insert_broll'), 'G: visual_insert_broll segue FORA do set (a gêmea exata de sempre — aditiva, não cirúrgica)');
   const gi = read('.gitignore');
