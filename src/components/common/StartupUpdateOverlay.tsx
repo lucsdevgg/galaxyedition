@@ -11,9 +11,18 @@
  */
 
 import { useEffect, useState } from 'react';
+import { RefreshCw } from 'lucide-react';
 import { desktop } from '@/lib/editor/desktop';
+import { useT } from '@/lib/editor/i18n';
 
 type Phase = 'idle' | 'downloading' | 'restarting';
+
+// [t58] tempo que o 'restarting' pode ficar na tela sem o processo morrer
+// antes de o overlay admitir que o renascimento falhou e oferecer a fuga.
+// 30s de propósito: bem MAIOR que o guard de 10s do main (update:install),
+// então se ambos estiverem vivos o app renasce sozinho ANTES de a mensagem
+// de fuga aparecer — o timeout da UI só entra em cena se até o guard falhou.
+const RESTARTING_TIMEOUT_MS = 30000;
 
 interface OverlayState {
   phase: Phase;
@@ -31,6 +40,10 @@ function fmtBytes(b?: number): string | null {
 
 export function StartupUpdateOverlay() {
   const [state, setState] = useState<OverlayState>({ phase: 'idle', version: '', pct: 0 });
+  // [t58] true quando o 'restarting' passou de RESTARTING_TIMEOUT_MS sem o
+  // processo morrer — liga a mensagem de fuga + o link de continuar nesta versão
+  const [stalled, setStalled] = useState(false);
+  const t = useT();
 
   useEffect(() => {
     if (!desktop) return;
@@ -70,6 +83,15 @@ export function StartupUpdateOverlay() {
 
     return () => offs.forEach((off) => off());
   }, []);
+
+  // [t58] timeout de segurança do 'restarting': se o app não renasceu sozinho em
+  // 30s (guard do main falhou ou o quitAndInstall travou de vez), o overlay para
+  // de prometer um reinício que não vem e entrega a fuga manual ao usuário.
+  useEffect(() => {
+    if (state.phase !== 'restarting') return;
+    const id = setTimeout(() => setStalled(true), RESTARTING_TIMEOUT_MS);
+    return () => clearTimeout(id);
+  }, [state.phase]);
 
   if (state.phase === 'idle') return null;
 
@@ -121,14 +143,43 @@ export function StartupUpdateOverlay() {
             </p>
           </div>
         ) : (
-          <div className="flex items-start gap-2.5 rounded-lg border border-[var(--ok-border)] bg-[var(--ok-soft)] p-3">
-            <svg className="h-4 w-4 shrink-0 mt-0.5 text-[var(--ok)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M20 6 9 17l-5-5" />
-            </svg>
-            <div>
-              <p className="text-[13px] font-medium text-[var(--ok-text)]">Atualização baixada</p>
-              <p className="text-[12px] text-[var(--t2)] mt-0.5">Reiniciando o app para aplicar a nova versão...</p>
+          <div className="space-y-3">
+            <div className="flex items-start gap-2.5 rounded-lg border border-[var(--ok-border)] bg-[var(--ok-soft)] p-3">
+              <svg className="h-4 w-4 shrink-0 mt-0.5 text-[var(--ok)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M20 6 9 17l-5-5" />
+              </svg>
+              <div>
+                <p className="text-[13px] font-medium text-[var(--ok-text)]">Atualização baixada</p>
+                <p className="text-[12px] text-[var(--t2)] mt-0.5">Reiniciando o app para aplicar a nova versão...</p>
+              </div>
             </div>
+
+            {/* [t58] fuga manual SEMPRE visível no 'restarting': o botão é o mesmo
+                canal update:install — o main re-tenta o quitAndInstall e, se ele
+                de novo não derrubar o processo, o guard de lá relança e sai. */}
+            <button
+              type="button"
+              onClick={() => void desktop?.installUpdate()}
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-[var(--gc-blue)] px-4 py-2 text-[13px] font-medium text-white transition-colors hover:bg-[var(--gc-blue-hover)]"
+            >
+              <RefreshCw className="h-4 w-4" /> {t('suo.restartNow')}
+            </button>
+
+            {stalled && (
+              <div className="space-y-2 rounded-lg border border-[var(--b1)] bg-[var(--s2)] p-3">
+                <p className="text-[12px] leading-relaxed text-[var(--t2)]">{t('suo.stalledHint')}</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStalled(false);
+                    setState((s) => ({ ...s, phase: 'idle' }));
+                  }}
+                  className="text-[12px] font-medium text-[var(--gc-blue)] hover:underline"
+                >
+                  {t('suo.keepCurrent')}
+                </button>
+              </div>
+            )}
           </div>
         )}
 
