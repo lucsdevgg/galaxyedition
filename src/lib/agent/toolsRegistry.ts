@@ -653,25 +653,45 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
   {
     name: 'style_extract_from_finished_video',
     category: 'Engenharia Reversa (Style DNA)',
-    description: 'Analisa vídeo finalizado de um canal (MP4 ou YouTube) e extrai o perfil style_dna.json',
+    // [t54/C3] REAL: mede a referência da BIBLIOTECA (PCM + frames em
+    // canvas, lib styleAnalysis) e salva o DNA com provenance por campo.
+    // A promessa "(MP4 ou YouTube)" morreu — YouTube é honest-fail (régua t36).
+    description:
+      'Extrai o Style DNA de um vídeo/áudio de referência IMPORTADO na aba Mídia (MP4/WebM/MOV/MP3): mede ritmo (cortes por silêncio/VAD), LUFS sem fala, ducking, densidade de SFX e paleta por histograma RGB; salva o perfil e devolve os números com o método de cada métrica. URL de YouTube não é baixada automaticamente — no desktop peça via system_run_command com ytgrap.',
     parameters: {
       type: 'object',
       properties: {
-        video_path_or_url: { type: 'string' },
-        style_name: { type: 'string' },
+        reference_media_url: {
+          type: 'string',
+          description: 'objectUrl da mídia de referência na biblioteca (aba Mídia); aceita também o nome do arquivo',
+        },
+        reference_clip_id: {
+          type: 'string',
+          description: 'id de um clipe da timeline que aponte para a referência (alternativa ao url)',
+        },
+        video_path_or_url: {
+          type: 'string',
+          description: 'alias legado aceito (compatibilidade) — mesmo significado de reference_media_url',
+        },
+        style_name: { type: 'string', description: 'nome do DNA (ex.: "Estilo MrBeast")' },
+        author: { type: 'string', description: 'autor/canal de origem (opcional)' },
       },
-      required: ['video_path_or_url', 'style_name'],
+      required: ['style_name'],
     },
   },
   {
     name: 'style_export_user_project_dna',
     category: 'Engenharia Reversa (Style DNA)',
-    description: 'Exporta o DNA das edições manuais feitas pelo usuário com notas de intenção',
+    // [t54/C3] REAL: assinatura EXATA da edição atual (fronteiras reais dos
+    // clipes, TextProps vivos, clip.code da T1, music_*/sfx_*, ducking).
+    description:
+      'Exporta o Style DNA da SUA edição atual: cortes = fronteiras reais dos clipes, legendas = TextProps vivos, motion = clip.code, trilha/SFX = clipes music_*/sfx_*, ducking = polígono agendado. 100% medição doméstica (sem visão, sem download). O jeito de aprender com o que você já cortou.',
     parameters: {
       type: 'object',
       properties: {
-        style_name: { type: 'string' },
-        creator_notes: { type: 'array', items: { type: 'string' } },
+        style_name: { type: 'string', description: 'nome do DNA do projeto (ex.: "Meu estilo de corte")' },
+        creator_notes: { type: 'array', items: { type: 'string' }, description: 'regras de intenção do criador (viram creatorIntentRules)' },
+        measure_lufs: { type: 'boolean', description: 'medir LUFS por clipe de voz (decode custa — default false, nada pago escondido)' },
       },
       required: ['style_name'],
     },

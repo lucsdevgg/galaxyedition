@@ -130,63 +130,29 @@ export class StyleDnaEngine {
     }
   }
 
-  public extractDnaFromProject(
-    styleName: string,
-    creatorNotes: string[],
-    clipsCount: number,
-    totalDurationSec: number,
-    appliedPreset: string
-  ): StyleDnaMetrics {
-    const avgDuration = clipsCount > 0 ? totalDurationSec / clipsCount : 2.5;
-    const isSubtitlesEnabled = appliedPreset !== 'none' && appliedPreset !== '';
-
-    const newStyle: StyleDnaMetrics = {
-      id: `dna_${Date.now()}`,
-      styleName,
-      sourceType: 'user_created',
-      dateCreated: new Date().toISOString().split('T')[0],
-      pacing: {
-        targetAvgShotDurationSec: Math.round(avgDuration * 10) / 10,
-        silenceCutoffThresholdSec: 0.35,
-        jumpCutFrequencyPercent: 30,
-        zoomInIntervalSec: 7.0,
-        zoomScaleDefault: 1.2,
-      },
-      soundDesign: {
-        backgroundMusicLufs: -24,
-        voiceDuckingAttenuationDb: -14,
-        sfxTriggers: {
-          on_topic_change: 'whoosh_fast',
-          on_keyword_pop: 'pop_bubble',
-        },
-      },
-      subtitles: {
-        enabled: isSubtitlesEnabled,
-        presetId: isSubtitlesEnabled ? appliedPreset || 'amarelao' : undefined,
-        fontFamily: 'Montserrat',
-        fontSizePercent: 8.0,
-        textTransform: 'uppercase',
-        wordsPerScreen: 2,
-        colors: {
-          textPrimary: '#FFFFFF',
-          highlightKeyword: '#FFE600',
-          strokeColor: '#000000',
-          strokeWidth: 5,
-        },
-        highlightAnimation: 'scale_pop',
-      },
-      motionGraphics: {
-        defaultTheme: 'neon_purple_cyan',
-        primaryColor: '#A855F7',
-        secondaryColor: '#06B6D4',
-        transitionDefault: 'zoom_punch',
-      },
-      creatorIntentRules: creatorNotes.length > 0 ? creatorNotes : ['Edição personalizada pelo usuário'],
-    };
-
-    this.saveStyle(newStyle);
-    return newStyle;
-  }
+  /* ------------------------------------------------------------------ */
+  /* ÓBITO DOCUMENTADO (emenda do líder à spec t54, rodada 11 — decreto) */
+  /*                                                                     */
+  /* `extractDnaFromProject(styleName, creatorNotes, clipsCount,         */
+  /* totalDurationSec, appliedPreset)` (ex-L133-189) MORREU neste        */
+  /* commit (t54/C3). Motivo do óbito: a "extração" só calculava          */
+  /* avgDuration = totalDurationSec / clipsCount — TODO o resto era       */
+  /* template hardcode com cara de medição (LUFS −24, ducking −14,        */
+  /* paleta #A855F7/#06B6D4, jumpCut 30%… sempre os mesmos números,       */
+  /* fosse qual fosse o projeto). Prometer assinatura e entregar          */
+  /* constante é teatro de medição.                                      */
+  /*                                                                     */
+  /* Quem mede agora: `styleDnaFromProjectClips` (lib pura               */
+  /* styleAnalysis.ts, t54/C2) — chamada por `styleExportTool` no         */
+  /* toolExecutor (t54/C3) — lê os clipes REAIS (fronteiras, TextProps,   */
+  /* clip.code, music_* / sfx_*, polígono de ducking) e preenche o DNA     */
+  /* campo a campo com provenance `exact_project`.                        */
+  /*                                                                     */
+  /* Zero consumidores quebrados: nenhum código fora deste arquivo       */
+  /* chamava o método (verificado por rg antes do corte — needle          */
+  /* `extractDnaFromProject` = só a definição, agora só este             */
+  /* óbito). O painel UI e as tools passam a chamar a lib C2.            */
+  /* ------------------------------------------------------------------ */
 }
 
 export const styleDnaEngine = new StyleDnaEngine();

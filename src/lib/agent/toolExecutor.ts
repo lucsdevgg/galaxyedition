@@ -78,9 +78,21 @@ import {
   encodeWavPcm,
   dbToGain,
   mergeIntervals,
+  rmsOf,
   type StemMode,
   type SpeechSegment,
 } from './audioTools';
+// [t54/C3] STYLE DNA REAL: as tools de leitura medem DE VERDADE com a lib
+// pura C2 (PCM decodificado + frames amostrados em canvas); o apply (C4)
+// coreografa 4 blocos com as funções JÁ existentes. A promessa falsa
+// "disponível no app desktop com mídia importada" MORREU.
+import { styleDnaEngine } from './styleDna';
+import {
+  styleDnaFromMeasurements,
+  styleDnaFromProjectClips,
+  summarizeStyleDna,
+  type FrameLike,
+} from './styleAnalysis';
 // [t38] status REAL dos modelos locais — lib pura com fontes INJETÁDAS;
 // o adaptador abaixo liga localStorage/fetchProviderModels/subAgentRouter.
 import { buildLocalModelsStatus, type LocalModelsInputs } from './localModelsStatus';
@@ -420,15 +432,16 @@ async function dispatchTool(ctx: ToolExecutionContext, toolName: string, params:
           return runVisualTool(ctx, 'subtitle_insert_retention_emojis', insertRetentionEmojis, params);
 
         /* ---------------- Style DNA ---------------- */
+        // [t54/C3] AS TOOLS DE LEITURA DEIXAM DE SER PROMESSA: extract e
+        // export medem DE VERDADE (lib styleAnalysis C2 + PCM + frames em
+        // canvas). O apply coreografado (4 blocos, sem re-disparar tools)
+        // chega no C4 — spec §6, ordem d6 ratificada pelo líder.
         case 'style_apply_dna_to_timeline':
           return applyStyleNotes(ctx, params);
         case 'style_extract_from_finished_video':
+          return styleExtractTool(ctx, params);
         case 'style_export_user_project_dna':
-          return {
-            ok: false,
-            summary:
-              'Extração de Style DNA requer análise do vídeo de referência (mídia + visão). Disponível no app desktop com mídia importada.',
-          };
+          return styleExportTool(ctx, params);
 
         /* ---------------- Mídia ---------------- */
         // [t36] STOCK DE BANDEJA: busca e download REAIS no stockClient do
@@ -1184,6 +1197,269 @@ function updateClip(ctx: ToolExecutionContext, params: Record<string, any>): Too
     ok: true,
     summary: `Clipe "${next.name}" atualizado — ${changes.join(', ')}. A prévia reflete na hora (aba Timeline / stage).`,
     data: { id: next.id, kind, changes },
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* [t54/C3] STYLE DNA REAL — as tools de LEITURA medem de verdade.      */
+/*                                                                     */
+/* ÓBITO DOCUMENTADO (emenda do líder, rodada 11 — decreto):           */
+/* `StyleDnaEngine.extractDnaFromProject` (styleDna.ts ex-L133-189)    */
+/* MORREU neste commit. A "extração" só calculava avgDuration — todo o */
+/* resto era template hardcode com cara de medição (LUFS −24, ducking  */
+/* −14, paleta #A855F7/#06B6D4… sempre os mesmos números). Quem mede   */
+/* agora é a lib pura styleAnalysis.ts (C2), chamada por               */
+/* styleExtractTool (referência) e styleExportTool (próprio projeto).  */
+/* Zero consumidores do método morto: só o próprio arquivo o definia.  */
+/*                                                                     */
+/* ANÚNCIO (chega no C4): o teatro `applyStyleNotes` (ex-L1190-1198 —  */
+/* concatenar "style: X" no campo notes e chamar de aplicado) morre no */
+/* commit seguinte com óbito próprio, substituído pela coreografia     */
+/* REAL de 4 blocos (pacing · som · legendas · motion).                */
+/* ------------------------------------------------------------------ */
+
+/** Resolve a referência do extract: clipe da timeline, item da biblioteca
+ * ou (fallback amigo) a mídia avulsa única da biblioteca. YouTube segue
+ * honest-fail INSTRUTIVO (régua t36 — download é decisão do usuário). */
+function resolveStyleReference(
+  ctx: ToolExecutionContext,
+  params: Record<string, any>,
+): { file: File; source: string; name: string; durationHint: number } | { ok: false; summary: string } {
+  const clips = ctx.getClips();
+  const lib = ctx.getMediaLibrary?.() ?? [];
+
+  const byClipId = params.reference_clip_id
+    ? clips.find((c) => c.id === params.reference_clip_id && c.mediaUrl)
+    : undefined;
+  if (byClipId) {
+    const f = getRegisteredFile(byClipId.mediaUrl!);
+    if (!f) return { ok: false, summary: `O clipe "${byClipId.name}" não tem o arquivo em memória (sessão recarregada) — reimporte a referência pela aba Mídia e tente de novo.` };
+    return { file: f, source: `clipe "${byClipId.name}" na timeline`, name: String(byClipId.name), durationHint: byClipId.durationSec ?? 60 };
+  }
+
+  const url = String(params.reference_media_url ?? params.video_path_or_url ?? '').trim();
+  if (url) {
+    // YouTube: honest-fail INSTRUTIVO (régua t36 — nunca baixamos por trás)
+    if (/(youtube\.com|youtu\.be)/i.test(url)) {
+      return {
+        ok: false,
+        summary:
+          `Download de YouTube não é automático (decisão sua, não minha): importe o arquivo da referência na aba Mídia ` +
+          `e chame style_extract_from_finished_video com reference_media_url do item importado — ou, no desktop, ` +
+          `peça explicitamente o download via system_run_command (ytgrap) e importe o arquivo baixado. ` +
+          `A extração em si (ritmo, LUFS, ducking, SFX, paleta) é 100% local e REAL assim que a mídia está na biblioteca.`,
+      };
+    }
+    const item = lib.find((m) => m.objectUrl === url || m.name === url);
+    if (!item) {
+      return { ok: false, summary: `Nenhuma mídia da biblioteca casa com reference_media_url "${url}" — as disponíveis: ${lib.map((m) => m.name).slice(0, 8).join(', ') || '(biblioteca vazia — importe na aba Mídia)'}.` };
+    }
+    const f = getRegisteredFile(item.objectUrl ?? '');
+    if (!f) return { ok: false, summary: `O arquivo de "${item.name}" não está mais em memória (sessão recarregada). Reimporte pela aba Mídia.` };
+    return { file: f, source: `item "${item.name}" da biblioteca`, name: String(item.name), durationHint: 60 };
+  }
+
+  // fallback amigo: mídia avulsa única de vídeo/áudio na biblioteca
+  const candidates = lib.filter((m) => m.kind === 'video' || m.kind === 'audio' || /\.(mp4|webm|mov|mkv|mp3|wav|aac|m4a)$/i.test(String(m.name)));
+  if (candidates.length === 1) {
+    const item = candidates[0];
+    const f = getRegisteredFile(item.objectUrl ?? '');
+    if (f) return { file: f, source: `item "${item.name}" da biblioteca (única mídia)`, name: String(item.name), durationHint: 60 };
+  }
+  return {
+    ok: false,
+    summary:
+      `Preciso da referência: informe reference_clip_id (clipe da timeline) ou reference_media_url (item da aba Mídia). ` +
+      `Biblioteca atual: ${lib.length} item(ns)${candidates.length ? ` — candidatos: ${candidates.slice(0, 6).map((m) => m.name).join(', ')}` : ' (importe o vídeo de referência primeiro)'}. ` +
+      `YouTube não baixa sozinho (régua t36): importe o arquivo ou peça o download explicitamente.`,
+  };
+}
+
+/** Amostra N frames uniformemente no <video> via canvas (o mesmo direito
+ * do sticker t34 — drawImage + getImageData, matemática pura, sem ML). */
+async function sampleVideoFrames(file: File, maxFrames = 10): Promise<FrameLike[]> {
+  if (typeof document === 'undefined' || !file.type.startsWith('video')) return [];
+  const url = URL.createObjectURL(file);
+  const video = document.createElement('video');
+  video.muted = true;
+  video.preload = 'auto';
+  video.src = url;
+  const cleanup = () => {
+    try {
+      video.pause();
+      video.removeAttribute('src');
+      video.load();
+    } catch {
+      /* noop */
+    }
+    URL.revokeObjectURL(url);
+  };
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error('timeout no load do vídeo')), 15000);
+      video.onloadeddata = () => {
+        clearTimeout(t);
+        resolve();
+      };
+      video.onerror = () => {
+        clearTimeout(t);
+        reject(new Error('vídeo indecodificável pelo elemento <video>'));
+      };
+    });
+    const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+    if (!dur || !video.videoWidth) return [];
+    const w = 160;
+    const h = Math.max(1, Math.round((160 * video.videoHeight) / video.videoWidth));
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const c2d = canvas.getContext('2d', { willReadFrequently: true });
+    if (!c2d) return [];
+    const count = Math.max(3, Math.min(maxFrames, 12));
+    const frames: FrameLike[] = [];
+    for (let i = 0; i < count; i++) {
+      const t = ((i + 0.5) / count) * dur;
+      await new Promise<void>((resolve) => {
+        const to = setTimeout(() => resolve(), 4000); // seek teimoso não trava o turno
+        video.onseeked = () => {
+          clearTimeout(to);
+          resolve();
+        };
+        video.currentTime = t;
+      });
+      try {
+        c2d.drawImage(video, 0, 0, w, h);
+        const img = c2d.getImageData(0, 0, w, h);
+        frames.push({ width: w, height: h, data: img.data });
+      } catch {
+        break; // frame protegido/corrompido — fica com os que deu
+      }
+    }
+    return frames;
+  } catch {
+    return [];
+  } finally {
+    cleanup();
+  }
+}
+
+/** [t54/C3] style_extract_from_finished_video — REAL: decodifica o PCM da
+ * referência, amostra frames (se vídeo), mede com a lib pura C2, salva o
+ * DNA e devolve os NÚMEROS com a provenance de cada campo. */
+async function styleExtractTool(ctx: ToolExecutionContext, params: Record<string, any>): Promise<ToolExecutionResult> {
+  const styleName = String(params.style_name ?? '').trim();
+  if (!styleName) {
+    return { ok: false, summary: 'Informe style_name — o nome do DNA (ex.: "Estilo MrBeast", "Meu documentário").' };
+  }
+  const ref = resolveStyleReference(ctx, params);
+  if (!('file' in ref)) return { ok: false, summary: ref.summary };
+
+  ctx.log(`style DNA: decodificando áudio de "${ref.name}" (${(ref.file.size / 1024 / 1024).toFixed(1)} MB)…`);
+  let pcm: { pcmL: Float32Array; pcmR: Float32Array | null; sampleRate: number };
+  try {
+    pcm = await decodeClipPcm(ref.file, ref.durationHint);
+  } catch (e: any) {
+    return { ok: false, summary: `Não consegui decodificar o áudio da referência (${String(e?.message || e).slice(0, 100)}) — a análise de ritmo/som precisa de áudio decodificável. Importe um MP4/WebM/MOV/MP3 válido.` };
+  }
+
+  // guard do fallback de silêncio do decoder (MKV/AVIetc): PCM zerado =
+  // medição de mentira — confessa e segue só com o que der (paleta).
+  const silenceFallback = rmsOf(pcm.pcmL) < 1e-6;
+  if (silenceFallback) {
+    ctx.log('style DNA: PCM zerado (decoder caiu no fallback de silêncio) — métricas de áudio ficarão not_measured');
+  }
+
+  ctx.log('style DNA: amostrando frames para a paleta…');
+  const frames = await sampleVideoFrames(ref.file, 10);
+  const durationSec = pcm.pcmL.length / pcm.sampleRate;
+
+  const { dna, notes } = styleDnaFromMeasurements({
+    id: `dna_${Date.now().toString(36)}`,
+    styleName,
+    author: params.author ? String(params.author) : undefined,
+    dateCreated: new Date().toISOString().split('T')[0],
+    measurements: { pcmL: pcm.pcmL, pcmR: pcm.pcmR, sampleRate: pcm.sampleRate, frames, durationSec },
+  });
+  if (silenceFallback) {
+    notes.unshift('áudio indecodificável (PCM zerado): pacing/LUFS/ducking/SFX não medidos nesta referência');
+  }
+  styleDnaEngine.saveStyle(dna);
+  worklogManager.logDecision('style_extract_from_finished_video', `DNA "${styleName}" extraído de ${ref.source} — ${summarizeStyleDna(dna)}`);
+
+  const prov = dna.provenance!;
+  return {
+    ok: true,
+    summary:
+      `DNA "${styleName}" EXTRAÍDO E SALVO de ${ref.source} (${durationSec.toFixed(1)}s analisados): ` +
+      `${summarizeStyleDna(dna)}. ` +
+      `Provenance: ritmo=pcm_silence_proxy · LUFS=${prov.soundDesign?.backgroundMusicLufs} · ducking=${prov.soundDesign?.voiceDuckingAttenuationDb} · ` +
+      `SFX=${prov.soundDesign?.sfxFrequencyPerMinute} · paleta=${prov.motionGraphics?.primaryColor}. ` +
+      (frames.length ? `${frames.length} frames amostrados (histograma RGB). ` : 'SEM frames — referência de áudio puro, paleta não medida. ') +
+      (notes.length ? `Notas honestas: ${notes.join(' · ')}. ` : '') +
+      `Aplique com style_apply_dna_to_timeline (style_dna_id: ${dna.id}) — plano visível e revertível.`,
+    data: { style_dna: dna, style_dna_id: dna.id, measured_sec: Number(durationSec.toFixed(1)), frames: frames.length },
+  };
+}
+
+/** [t54/C3] style_export_user_project_dna — REAL: assinatura EXATA da
+ * edição atual (fronteiras reais, TextProps vivos, clip.code, clipes
+ * music_ e sfx_, polígono de ducking). LUFS por clipe só se pedido
+ * (measure_lufs — decode custa, não se paga escondido). */
+async function styleExportTool(ctx: ToolExecutionContext, params: Record<string, any>): Promise<ToolExecutionResult> {
+  const styleName = String(params.style_name ?? '').trim();
+  if (!styleName) {
+    return { ok: false, summary: 'Informe style_name — o nome do DNA do seu projeto (ex.: "Meu estilo de corte").' };
+  }
+  const clips = ctx.getClips();
+  if (!clips.length) {
+    return { ok: false, summary: 'Timeline vazia — o export do DNA lê a edição REAL (clipes, legendas, trilha, motion). Monte algo primeiro.' };
+  }
+  const notes: string[] = [];
+
+  // [spec §3] LUFS opcional por clipe de voz — caro (decode), flag explícita
+  let lufsByClip: { clipId: string; lufs: number | null }[] = [];
+  if (params.measure_lufs === true) {
+    const voice = clips.filter(
+      (c) =>
+        c.mediaUrl &&
+        (c.mediaKind === 'video' || (c.mediaKind === 'audio' && !String(c.name || '').startsWith('music_') && !String(c.name || '').startsWith('sfx_'))),
+    );
+    for (const c of voice.slice(0, 12)) {
+      const file = getRegisteredFile(c.mediaUrl!);
+      if (!file) continue;
+      try {
+        ctx.log(`style DNA: medindo LUFS de "${String(c.name).slice(0, 28)}"…`);
+        const { pcmL, pcmR, sampleRate } = await decodeClipPcm(file, c.durationSec ?? 30);
+        const l = measureIntegratedLufs(pcmR ? [pcmL, pcmR] : [pcmL], sampleRate);
+        lufsByClip.push({ clipId: c.id, lufs: l });
+      } catch {
+        lufsByClip.push({ clipId: c.id, lufs: null });
+      }
+    }
+    if (!lufsByClip.length) notes.push('measure_lufs: nenhum clipe de voz decodificável');
+  }
+
+  const { dna } = styleDnaFromProjectClips({
+    id: `dna_${Date.now().toString(36)}`,
+    styleName,
+    dateCreated: new Date().toISOString().split('T')[0],
+    clips,
+    creatorNotes: Array.isArray(params.creator_notes) ? params.creator_notes.map(String) : undefined,
+    lufsByClip,
+  });
+  styleDnaEngine.saveStyle(dna);
+  worklogManager.logDecision('style_export_user_project_dna', `DNA "${styleName}" exportado do projeto (${clips.length} clipes) — ${summarizeStyleDna(dna)}`);
+
+  return {
+    ok: true,
+    summary:
+      `DNA "${styleName}" EXPORTADO da sua edição (${clips.length} clipes) e SALVO: ${summarizeStyleDna(dna)}. ` +
+      `Assinatura exata do projeto: cortes=fronteiras reais da V1 · legendas=${dna.subtitles.enabled ? `preset ${dna.subtitles.presetId ?? '?'}` : 'desligadas'} · ` +
+      `motion=${dna.motionGraphics.defaultTheme} · SFX=${dna.soundDesign.sfxFrequencyPerMinute}/min · ducking=${dna.soundDesign.voiceDuckingAttenuationDb} dB. ` +
+      (lufsByClip.length ? `LUFS medido em ${lufsByClip.filter((x) => x.lufs != null).length}/${lufsByClip.length} clipe(s). ` : '') +
+      (notes.length ? `${notes.join(' · ')}. ` : '') +
+      `Aplique em projetos novos com style_apply_dna_to_timeline (style_dna_id: ${dna.id}).`,
+    data: { style_dna: dna, style_dna_id: dna.id, clips: clips.length },
   };
 }
 
