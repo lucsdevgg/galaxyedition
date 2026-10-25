@@ -147,4 +147,127 @@ Orçamento: máx. N tool calls. Retorne resultado + confiança 0-1 + gaps encont
 3. Ao aplicar em projeto novo: adapte (não force) — o conteúdo do usuário manda no ritmo final.
 4. Documente o DNA aplicado no worklog (decisões ficam auditáveis).`,
   },
+  {
+    id: 'roteiro-pergunta-climax',
+    name: 'Roteiro: pergunta impactante respondida no clímax',
+    category: 'workflow',
+    description:
+      'Use quando escrever roteiro ou script de Short/vídeo narrado com retenção por curiosidade: uma pergunta impactante martelada no hook e respondida SÓ no clímax. Gatilhos: roteiro, script, hook, pergunta, retenção, curiosidade, viral, "segurar até o final".',
+    relatedTools: [],
+    instructions: `# Roteiro: pergunta impactante respondida no clímax
+
+## O modelo
+O vídeo inteiro é UM laço de curiosidade: uma pergunta de alto impacto é cravada
+no primeiro segundo, martelada ao longo da narrativa e respondida UMA única vez,
+só no clímax. A pergunta é uma dívida narrativa — cada seção paga um juro
+(informação parcial, hipótese eliminada) sem jamais quitar o principal. Quem quer
+a resposta fica até o final; a retenção nasce do desenho do script, não da edição.
+
+## Quando usar
+- Short/narrado curto em torno de UMA dúvida genuína (número, nome, lugar, veredito).
+- O usuário pedir retenção por curiosidade, "hook agressivo", "segurar até o final".
+- NÃO usar quando a resposta for óbvia de cara, nem em tutorial passo a passo
+  (quem quer executar se frustra com resposta adiada — use lista direta).
+
+## Estrutura de cena sugerida (30-60 s)
+1. HOOK (0-3 s): a pergunta cravada como fato incompleto. Sem saudação, sem
+   contexto, 12 palavras no máximo. Ex.: "Por que 99% dos canais morrem em 2026?"
+2. STAKES (3-8 s): por que a resposta importa + a regra do jogo ("no final eu te
+   dou o número exato").
+3. ELIMINAÇÃO (8-40 s): 2-4 hipóteses parciais descartadas UMA A UNA — cada
+   descarte abre um mini-lançamento ("mas aí aparece o detalhe que ninguém comenta...").
+4. RE-MARTELADA (~50% do vídeo): a pergunta volta com outras palavras + um dado
+   novo que aperta a curiosidade ("segura essa pergunta por mais 10 segundos").
+5. CLÍMAX (últimos 15-25%): A resposta. Limpa, uma vez, sem enrolação.
+6. RESOLUÇÃO (5-10 s): consequência prática + fechamento do laço.
+
+## Regras
+- A resposta NUNCA aparece antes do clímax — nem por tabela, nem no b-roll, nem na legenda.
+- Nenhuma seção passa de ~15 s sem tocar a pergunta (eco, menção ou reformulação).
+- Cada seção fecha um mini-lançamento e abre o próximo — laços encadeados.
+- A pergunta é CONCRETA: número, nome, lugar ou veredito. "Será que...?" vago é proibido.
+- Martelar = 2-3 reformulações ao longo do vídeo, nunca a mesma frase repetida.
+- A re-martelada do meio traz um dado NOVO — eco sem informação é enrolação.
+
+## No formato Dynamic Shorts do dono (skill v1.2)
+- HOOK: pose de veredito (braços cruzados, olhos fechados), SFX de impacto na
+  palavra-chave da pergunta, b-roll do OBJETO da pergunta na zona do topo.
+- ELIMINAÇÃO: uma pose por hipótese (preocupado/confuso conforme a linha); b-roll
+  só quando mostra o que a palavra sozinha não mostra.
+- CLÍMAX: pose confiante, legenda de 1-2 palavras com a resposta, SFX no momento exato.
+- Mapa de edição (seção 8 da skill): uma linha por chunk — a pose é escolhida pelo
+  NOME do arquivo do banco de poses, trocada no fim da frase, nunca no meio.
+
+## Exemplo (modelo aplicado)
+Pergunta: "Quanto o YouTube pagou por UMA hora de vídeo?"
+- HOOK: "Uma hora. Um único vídeo. O YouTube pagou um valor que quase ninguém acredita."
+- STAKES: "Não é RPM, não é anúncio — e no final eu te dou o número exato."
+- ELIMINAÇÃO: "Não foi pelos anúncios..." → "Não foi pelos membros..." →
+  "e o detalhe que sobra muda tudo."
+- RE-MARTELADA: "Então quanto foi? Segura essa pergunta por mais 10 segundos."
+- CLÍMAX: "1,2 milhão de dólares. Por UMA hora."
+- RESOLUÇÃO: "E é por isso que o formato vale mais que o canal."`,
+  },
+  {
+    id: 'roteiro-premissa-etapas',
+    name: 'Roteiro: premissa forte com progressão por etapas',
+    category: 'workflow',
+    description:
+      'Use quando escrever roteiro ou script em progressão por etapas numeradas a partir de uma premissa forte ("você voltou 500.000 anos..."). Gatilhos: roteiro, script, premissa, etapas, níveis, progressão, "what if", narrativa escalada.',
+    relatedTools: [],
+    instructions: `# Roteiro: premissa forte com progressão por etapas
+
+## O modelo
+O vídeo abre com uma premissa contrafactual cravada como FATO — segunda pessoa,
+tempo presente ("Você voltou 500.000 anos no tempo.") — e avança por ETAPAS
+NUMERADAS que escalam em escala e consequência: primeira etapa, segunda, terceira.
+O número é o ritmo: dá orientação (o espectador sabe onde está) e promete
+progressão (quer saber o que vem na próxima). Cada etapa termina com um gancho
+curto que puxa a seguinte; a última guarda a virada.
+
+## Quando usar
+- Conteúdo de "e se...?": viagem no tempo, simulação, processo com níveis, escada de degraus.
+- O usuário pedir roteiro com "etapas", "níveis", "progressão", "degraus", "what if".
+- NÃO usar quando as etapas não escalam (tutorial com passos equivalentes — use
+  lista simples) nem quando a premissa não for visceral em 5 segundos.
+
+## Estrutura de cena sugerida (30-90 s)
+1. PREMISSA (0-5 s): o cenário contrafactual como fato, SEM "imagine que".
+   "Você acordou em 500.000 a.C. com uma única coisa: um isqueiro cheio."
+2. REGRA DO JOGO (5-10 s): o que você tem e o que falta. 1-2 frases.
+3. ETAPAS (corpo, 10-25 s cada): "Primeira etapa:..." — o que acontece →
+   consequência → gancho da próxima em UMA frase. A última etapa guarda a virada.
+4. ESCALADA OBRIGATÓRIA: cada etapa supera a anterior em escala OU em surpresa;
+   se duas etapas pesam igual, una as duas.
+5. DESENLACE (últimos 10-15%): a etapa final resolve a premissa e devolve o
+   espectador ao presente com o insight ("e é por isso que, hoje...").
+
+## Regras
+- Segunda pessoa, presente, do primeiro ao último segundo — a voz da premissa
+  nunca se quebra para dar explicação externa.
+- Etapas numeradas EM ÁUDIO ("primeira... segunda...") — o número é o gatilho de
+  progressão e não fica só na legenda.
+- 3-6 etapas: menos vira lista, mais vira aula.
+- A premissa carrega um NÚMERO, LUGAR ou DATA — concreto é o que faz "e se" virar real.
+- Nenhuma etapa termina em ponto morto: sempre o gancho de 1 frase para a próxima.
+
+## No formato Dynamic Shorts do dono (skill v1.2)
+- PREMISSA: pose de impacto (veredito/confuso conforme a linha), SFX pesado na
+  queda da premissa, b-roll do cenário (época/lugar) na zona do topo.
+- ETAPAS: uma pose por etapa, trocada no fim da frase (o NOME do arquivo do
+  banco de poses é o contrato — seção 2 da skill); o número da etapa ("segunda,") é um
+  chunk natural de legenda de 1-2 palavras.
+- DESENLACE: pose neutra/feliz e a música resolve junto (ducking alivia na última frase).
+- Mapa de edição (seção 8): uma linha por chunk do roteiro.
+
+## Exemplo (premissa real do dono, aplicada)
+"Você voltou 500.000 anos."
+- PREMISSA: "Você voltou 500.000 anos. Sem mapa, sem faca, sem sinal."
+- REGRA DO JOGO: "Você tem uma coisa que nenhum humano daqui tem: um isqueiro cheio."
+- ETAPA 1: "Primeira etapa: não morrer hoje." — água antes da noite. "Achou? Amanhã fica pior."
+- ETAPA 2: "Segunda etapa: o fogo." — "nenhum animal do planeta sabe fazer isso. Só você."
+- ETAPA 3: "Terceira etapa: a tribo aparece." — "e aí o problema deixa de ser a natureza."
+- DESENLACE: "Em 3 dias você virou o humano mais importante da história.
+  Conhecimento vale mais que força."`,
+  },
 ];
