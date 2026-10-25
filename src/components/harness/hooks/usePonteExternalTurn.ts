@@ -140,6 +140,9 @@ export function usePonteExternalTurn({
       seekTo: (t) => toolContextRef.current.seekTo?.(t),
       getActiveMediaInfo: () =>
         toolContextRef.current.getActiveMediaInfo?.() ?? { currentTimeSec: 0, isPlaying: false, activeClipId: null },
+      // [t56] o QA visual precisa do formato REAL do projeto (fallback 16:9
+      // honesto quando o ref não preenche — o schema documenta o default)
+      getProjectAspect: () => toolContextRef.current.getProjectAspect?.() ?? '16:9',
       askClarification: (q) => askClarPonteRef.current(q), // P6: o gate abre NO APP
       // sub-agente = o MESMO cérebro de delegação (sem key: falha honesta do provider)
       runSubAgent: (role, task, context) => runSubAgentOnce(role, task, context),

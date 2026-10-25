@@ -1,6 +1,8 @@
 /**
- * GalaxyCut AI — Tools & Skills Registry (50 Official MCP Tools with General Subagents & System Execution)
+ * GalaxyCut AI — Tools & Skills Registry (53 Official MCP Tools with General Subagents & System Execution)
  * [t38] local_models_status é a 50ª: estado REAL dos modelos locais (read-only).
+ * [t56] timeline_audit_visual é a 53ª: QA visual pré-export (read-only) — a
+ * contagem acima acompanha a realidade medida na árvore (header honesto).
  */
 
 // [t32/P1] schema honesto: enums DERIVADOS do exportPresetMap (fonte única do t29) —
@@ -177,6 +179,30 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
         deviation_reason: { type: 'string', description: 'OBRIGATÓRIO ao usar fora do passo corrente do plano aprovado: por que está desviando' },
       },
       required: ['clip_id'],
+    },
+  },
+  {
+    // [t56] QA visual pré-export — a lacuna da auditoria externa: NADA na
+    // casa detectava os 8 defeitos ANTES do render. READ-ONLY de verdade
+    // (não entra em MUTATING_TOOLS): o relatório ENSINA com endereço e
+    // correção, quem muta são as tools de edição.
+    name: 'timeline_audit_visual',
+    category: 'Qualidade & Export',
+    description:
+      'QA visual pré-EXPORT (read-only): roda os 8 checks no estado REAL da timeline e devolve um relatório tipado com severidade (erro/aviso/info), endereço (clipe/segundo) e correção sugerida — NÃO corrige nada, só ensina. Checks: a1 texto_cortado (palavra indomável/altura) · a2 fora_do_canvas (bbox + safe-zone 5%) · a3 sobreposicao_de_legendas (cruzamento temporal na mesma faixa) · a4 contraste_baixo (WCAG só contra fundo determinável: caixa/fundo do template) · a5 cena_vazia (gaps na faixa 0, ≥30% = erro) · a6 video_sem_audio_com_narracao (vídeo mudado/silêncio sob legenda; ouve o PCM até 12 mídias/60s) · a7 dessincronia_de_legenda (word-sync: overflow/sobra morta/estrutural) · a8 audio_com_clipping (janelas de 50ms ao 0.995, clamp). Use ANTES de session_finish_and_render ou quando o usuário pedir "audita/confere antes de exportar"; leia data.findings e corrija com as tools de edição na sequência.',
+    parameters: {
+      type: 'object',
+      properties: {
+        checks: {
+          type: 'array',
+          items: { type: 'string', enum: ['a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8'] },
+          description: 'Subconjunto de checks (default: as 8 todas)',
+        },
+        lang: { type: 'string', enum: ['pt', 'en', 'es'], description: 'Idioma do relatório (default pt)' },
+        safe_zone_pct: { type: 'number', description: 'Margem de segurança das bordas em % (default 5)' },
+        min_gap_sec: { type: 'number', description: 'Gap mínimo pra acusar cena vazia em s (default 1.0)' },
+        aspect: { type: 'string', enum: ['16:9', '9:16', '1:1', '4:5', '21:9'], description: 'Fallback de formato quando o projeto não informa (default 16:9)' },
+      },
     },
   },
 

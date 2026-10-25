@@ -525,8 +525,11 @@ export function AgentHarnessWorkspace({
         isPlaying,
         activeClipId: activeVideoClip?.id ?? null,
       }),
+      // [t56] o projeto conhece o formato — o executor consome a tabela
+      // única (aspectToProjectSize) pro canvas do QA visual pré-export.
+      getProjectAspect: () => aspectRatio,
     }),
-    [timelineClips, appendTerminal, mediaItems, seekTo, currentTimeSec, isPlaying, activeVideoClip]
+    [timelineClips, appendTerminal, mediaItems, seekTo, currentTimeSec, isPlaying, activeVideoClip, aspectRatio]
   );
 
   // [t54/C5] ponte painel→agente: o AgentCommandCenter registra o runPrompt

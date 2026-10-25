@@ -474,7 +474,7 @@ function contrastRatio(fgHex: string, bgHex: string): number | null {
 /* trilha/SFX pelo nome segue na regra de voz, aqui só vídeo importa)  */
 /* ------------------------------------------------------------------ */
 
-function isVideoSourceClip(c: QaClip): boolean {
+export function isVideoSourceClip(c: QaClip): boolean {
   if (!c.mediaUrl) return false;
   if (c.mediaKind === 'video') return true; // b-roll t39 explícito
   if (c.mediaKind === 'image' || c.mediaKind === 'audio') return false;
