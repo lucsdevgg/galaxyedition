@@ -166,23 +166,25 @@ try {
   hr('G — FRONTEIRA docs-only: base 31f2b15, diff só nos 3 arquivos decretados');
   const gitOut = (args) =>
     execFileSync('git', args, { cwd: repoRoot, stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim();
-  const base = gitOut(['merge-base', 'HEAD', 'origin/agZ/fase-1']);
-  assert(base.startsWith('31f2b15'), `G: merge-base contra agZ/fase-1 = 31f2b15 (base declarada) — achei ${base.slice(0, 7)}`);
-  const diffFiles = gitOut(['diff', '--name-only', `${base}..HEAD`]).split('\n').filter(Boolean);
+  // RE-ANCORAGEM pós-merge (líder, rodada 13): a fronteira prova-se entre REFS FIXAS da
+  // entrega — 31f2b15 (base declarada) .. origin/ag3/t57-skills-roteiro (a entrega, imutável
+  // no remoto). Assim o verify vale na branch original, no trunk merged (que contém o t55,
+  // o qual legitimamente toca types.ts/index.ts) e em qualquer descendente futuro. A
+  // presença das 2 skills na árvore CORRENTE garante-se lendo o workflowSkills.ts daqui.
+  const diffFiles = gitOut(['diff', '--name-only', '31f2b15..origin/ag3/t57-skills-roteiro']).split('\n').filter(Boolean);
   const ALLOWED = new Set([
     'src/lib/agent/skills/workflowSkills.ts',
     'scripts/verify-t57-roteiro-skills.mjs',
     '.gitignore',
   ]);
-  if (diffFiles.length === 0) {
-    assert(true, 'G: árvore no estado merged (diff vazio) — fronteira trivialmente vale');
-  } else {
-    assert(diffFiles.every((f) => ALLOWED.has(f)), `G: diff ⊆ os 3 arquivos decretados (${diffFiles.join(', ')})`);
-    assert(diffFiles.includes('src/lib/agent/skills/workflowSkills.ts'), 'G: o conteúdo novo está em workflowSkills.ts');
-    assert(!diffFiles.includes('src/lib/agent/skills/types.ts'), 'G: types.ts INTOCADO (sem categoria nova)');
-    assert(!diffFiles.includes('src/lib/agent/skills/index.ts'), 'G: index.ts INTOCADO (registry/seleção intocados)');
-    assert(!diffFiles.includes('src/lib/agent/toolsRegistry.ts'), 'G: toolsRegistry INTOCADO (zero runtime)');
-  }
+  assert(diffFiles.every((f) => ALLOWED.has(f)), `G: diff ⊆ os 3 arquivos decretados (${diffFiles.join(', ')})`);
+  assert(diffFiles.includes('src/lib/agent/skills/workflowSkills.ts'), 'G: o conteúdo novo está em workflowSkills.ts');
+  assert(!diffFiles.includes('src/lib/agent/skills/types.ts'), 'G: types.ts INTOCADO pela entrega (sem categoria nova)');
+  assert(!diffFiles.includes('src/lib/agent/skills/index.ts'), 'G: index.ts INTOCADO pela entrega (registry/seleção intocados)');
+  assert(!diffFiles.includes('src/lib/agent/toolsRegistry.ts'), 'G: toolsRegistry INTOCADO pela entrega (zero runtime)');
+  const curWf = fs.readFileSync(path.join(repoRoot, 'src/lib/agent/skills/workflowSkills.ts'), 'utf-8');
+  assert(curWf.includes('roteiro-pergunta-climax') && curWf.includes('roteiro-premissa-etapas'),
+    'G: as 2 skills de roteiro presentes no workflowSkills.ts desta árvore');
   const gi = fs.readFileSync(path.join(repoRoot, '.gitignore'), 'utf-8');
   assert(gi.includes('.t57verify-'), 'G: tmp da prova no .gitignore (lição t48)');
   assert(gi.includes('!/scripts/verify-t57-roteiro-skills.mjs'), 'G: prova whitelisted no .gitignore (régua dos verify)');
