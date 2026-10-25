@@ -13,6 +13,8 @@ import { drawFrame } from "./render";
 import { Clip, ProjectMeta, clipEnd, fmtSrtTime } from "./types";
 import { GIFEncoder, quantize, applyPalette } from "gifenc";
 import { exportOffline, offlineSupported, OfflineProgressInfo, renderAudioMix } from "./exportEngine";
+// [t61/inst] instrumento de medida (diagnóstico de main thread no export)
+import { perfBegin } from "../agent/perfTrace";
 
 export type VideoFormat = "mp4" | "webm9" | "webm8" | "mov" | "mkv" | "gif" | "wav" | "mp3" | "png" | "jpg";
 
@@ -311,6 +313,10 @@ export async function exportWav(onProgress: (p: number) => void): Promise<Export
 }
 
 function encodeWavFromBuffer(buf: AudioBuffer): Blob {
+  // [t61/inst] frente 5 (render/export): loop SINCRONO de amostras no main
+  // thread (O(len x canais)) — medida de campo de quanto tempo o UI/ponte
+  // ficam sem respirar durante o encode do áudio do export.
+  const m = perfBegin('export.encode-wav', `${buf.numberOfChannels}ch ${(buf.length / buf.sampleRate).toFixed(1)}s`);
   const numCh = Math.min(2, buf.numberOfChannels);
   const len = buf.length;
   const bytes = 44 + len * numCh * 2;
@@ -341,6 +347,7 @@ function encodeWavFromBuffer(buf: AudioBuffer): Blob {
       off += 2;
     }
   }
+  m.end();
   return new Blob([ab], { type: "audio/wav" });
 }
 
