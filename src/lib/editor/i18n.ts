@@ -855,6 +855,22 @@ const PT: Dict = {
   "skl.hideInstructions": "Ocultar instruções",
   "skl.line": "linha {n}",
   "skl.importFailedStore": "Falha ao registrar a skill importada",
+
+  // ---- [t60] Pasta do Agente — concessão de UMA pasta ----
+  "psta.cardTitle": "Pasta do agente",
+  "psta.granted": "Concedida",
+  "psta.none": "Nenhuma pasta concedida",
+  "psta.grantBtn": "Pasta",
+  "psta.grantAction": "Apontar pasta",
+  "psta.revoke": "Revogar",
+  "psta.refresh": "Atualizar",
+  "psta.mediaCount": "{n} mídia(s)",
+  "psta.ignored": "{n} não-mídia invisível(is)",
+  "psta.truncated": "listagem truncada (2000) — use subpastas",
+  "psta.canceled": "Nenhuma pasta escolhida",
+  "psta.grantedToast": "Pasta concedida: {name}",
+  "psta.revokedToast": "Pasta do agente revogada",
+  "psta.webHint": "A pasta do agente existe só no app desktop",
 };
 
 const EN: Dict = {
@@ -1666,6 +1682,22 @@ const EN: Dict = {
   "skl.hideInstructions": "Hide instructions",
   "skl.line": "line {n}",
   "skl.importFailedStore": "Failed to register the imported skill",
+
+  // ---- [t60] Agent Folder — one-folder grant ----
+  "psta.cardTitle": "Agent folder",
+  "psta.granted": "Granted",
+  "psta.none": "No folder granted",
+  "psta.grantBtn": "Folder",
+  "psta.grantAction": "Pick folder",
+  "psta.revoke": "Revoke",
+  "psta.refresh": "Refresh",
+  "psta.mediaCount": "{n} media file(s)",
+  "psta.ignored": "{n} non-media hidden",
+  "psta.truncated": "listing capped (2000) — use subfolders",
+  "psta.canceled": "No folder chosen",
+  "psta.grantedToast": "Folder granted: {name}",
+  "psta.revokedToast": "Agent folder revoked",
+  "psta.webHint": "The agent folder only exists in the desktop app",
 };
 
 const ES: Dict = {
@@ -2477,6 +2509,22 @@ const ES: Dict = {
   "skl.hideInstructions": "Ocultar instrucciones",
   "skl.line": "línea {n}",
   "skl.importFailedStore": "Fallo al registrar la skill importada",
+
+  // ---- [t60] Carpeta del agente — concesión de UNA carpeta ----
+  "psta.cardTitle": "Carpeta del agente",
+  "psta.granted": "Concedida",
+  "psta.none": "Ninguna carpeta concedida",
+  "psta.grantBtn": "Carpeta",
+  "psta.grantAction": "Elegir carpeta",
+  "psta.revoke": "Revocar",
+  "psta.refresh": "Actualizar",
+  "psta.mediaCount": "{n} medio(s)",
+  "psta.ignored": "{n} no-media invisible(s)",
+  "psta.truncated": "listado cortado (2000) — usa subcarpetas",
+  "psta.canceled": "Ninguna carpeta elegida",
+  "psta.grantedToast": "Carpeta concedida: {name}",
+  "psta.revokedToast": "Carpeta del agente revocada",
+  "psta.webHint": "La carpeta del agente solo existe en la app de escritorio",
 };
 
 const DICTS: Record<LangId, Dict> = { pt: PT, en: EN, es: ES };

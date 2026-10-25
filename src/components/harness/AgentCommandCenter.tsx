@@ -16,6 +16,7 @@ import { approveGate, approveRecentGates, looksLikeApproval } from '@/lib/agent/
 // Aprovar/Editar/Rejeitar nasce dentro do turno que propôs o plano.
 import { planMode, PlanView, MUTATING_TOOLS } from '@/lib/agent/planMode';
 import { PlanCard } from '@/components/agent/PlanCard';
+import { PastaCard, grantPastaFlow } from '@/components/agent/PastaCard';
 // [onda2/F7a] sub-componentes movidos MECANICAMENTE para ./acc-cards/
 // (MOVER COMO ESTÁ, zero reescrita — needle: mesmas funções, nova casa).
 import { EmptyState } from './acc-cards/EmptyState';
@@ -577,6 +578,13 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange, onReg
       setTurns([]);
       return;
     }
+    // [t60] concessão da Pasta do Agente: diálogo nativo SEM virar turno do
+    // LLM — o gesto é do dono, o reflexo mora no pastaStore (card + contexto)
+    if (cmd.action === 'grant_pasta') {
+      setPrompt('');
+      void grantPastaFlow(i18nT);
+      return;
+    }
     setPrompt(cmd.insert || `${cmd.cmd} `);
     inputRef.current?.focus();
   };
@@ -940,6 +948,10 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange, onReg
               onActiveChange={setSlashIndex}
             />
           )}
+
+          {/* [t60] PastaCard — o estado vivo da concessão (render só com
+              concessão ativa no desktop; sem ela o composer segue limpo) */}
+          <PastaCard />
 
           <div className="rounded-2xl border border-[var(--b2)] bg-[var(--s0)] focus-within:border-[var(--gc-blue)] focus-within:ring-2 focus-within:ring-[var(--gc-blue)]/15 transition-all shadow-[0_2px_8px_rgba(20,30,70,0.04)] overflow-hidden">
             <Textarea

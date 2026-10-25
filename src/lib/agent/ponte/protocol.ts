@@ -39,9 +39,19 @@ import { buildProjectContext, type ProjectContextResult } from '../projectContex
 /**
  * Tools do registry EXCLUÍDAS da ponte. `system_run_command` é exclusiva do
  * cérebro interno: a IA externa não ganha shell nem por trás de nome bonito.
- * (Fotografia viva: o que entrar aqui sai da lista sozinho, sem editar string.)
+ * [t60/Emenda A do GO] As 4 da PASTA DO AGENTE são INTERNAL-ONLY também: a
+ * concessão de UMA pasta do dono é gesto do chat interno (diálogo nativo),
+ * e a fronteira da spec t60 §7.6 decretou ponte externa SEM fs — como
+ * PONTE_EDITING_ACTIONS deriva AO VIVO do registry (fotografia viva: o que
+ * entrar aqui sai da lista sozinho), sem isto elas VAZARIAM pra ponte.
  */
-export const PONTE_FORBIDDEN_TOOLS: readonly string[] = ['system_run_command'];
+export const PONTE_FORBIDDEN_TOOLS: readonly string[] = [
+  'system_run_command',
+  'pasta_status',
+  'pasta_list_media',
+  'pasta_import_media',
+  'pasta_export_file',
+];
 
 /** Meta-ações da própria ponte — leitura/status, sempre presentes (P3/P4). */
 export const PONTE_META_ACTIONS = ['ponte_ping', 'ponte_get_context', 'ponte_status'] as const;

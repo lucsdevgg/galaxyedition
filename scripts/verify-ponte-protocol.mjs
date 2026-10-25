@@ -123,7 +123,11 @@ function main() {
   // adicionou local_models_status (read-only — a ponte a adota pela DERIVAÇÃO
   // VIVA sem edição manual; o que envelhece é o NÚMERO, não o código).
   // Causa: 49→50 registry · 48→49 edição · 51→52 fixa · ping 49+3.
-  assert(Array.isArray(R.GALAXYCUT_AI_TOOLS) && R.GALAXYCUT_AI_TOOLS.length === 52, 'M4 registry de partida: 52 tools (fotografia viva — 50 pós-t38 + timeline_get_clips/timeline_update_clip da t51, read-only)');
+  // [t60/F7b] 52→56 registry · edição segue 51 · fixa segue 54 · ping 51+3:
+  // as 4 da PASTA DO AGENTE entram no registry E em PONTE_FORBIDDEN_TOOLS
+  // juntas (Emenda A do GO — a fronteira da spec t60 §7.6 é decretada NA
+  // DERIVAÇÃO, não na string), então a lista da ponte NÃO mexeu.
+  assert(Array.isArray(R.GALAXYCUT_AI_TOOLS) && R.GALAXYCUT_AI_TOOLS.length === 56, 'M4 registry de partida: 56 tools (52 + as 4 da Pasta do Agente t60, INTERNAL-ONLY — a ponte não as vê)');
   assert(typeof req(bldPath).buildProjectContext === 'function', 'M5 builder real carregado: buildProjectContext é função (worklogManager import-safe em Node)');
 
   /* ---------------- A — LISTA FIXA (camada 1, derivação viva) -------------- */
@@ -131,8 +135,12 @@ function main() {
   hr('A — lista fixa DERIVADA do registry (camada 1)');
 
   const registryNames = R.GALAXYCUT_AI_TOOLS.map((t) => t.name);
-  const derived = registryNames.filter((n) => ['system_run_command'].includes(n) !== true);
-  eq(P.PONTE_EDITING_ACTIONS, derived, 'A1 PONTE_EDITING_ACTIONS === registry MENOS system_run_command (byte a byte)');
+  // [t60/F7b] a exclusão derivada AGORA retém as 5 INTERNAL-ONLY: o shell
+  // (sempre) + as 4 da pasta (Emenda A — a REGRESSÃO que prova o decreto:
+  // A2/A4/G2 abaixo sobreviveram SEM re-ancoragem porque a lista não mudou).
+  const forbiddenNow = ['system_run_command', 'pasta_status', 'pasta_list_media', 'pasta_import_media', 'pasta_export_file'];
+  const derived = registryNames.filter((n) => forbiddenNow.includes(n) !== true);
+  eq(P.PONTE_EDITING_ACTIONS, derived, 'A1 PONTE_EDITING_ACTIONS === registry MENOS as 5 INTERNAL-ONLY (system_run_command + as 4 da pasta t60 — Emenda A)');
   assert(P.PONTE_EDITING_ACTIONS.length === 51, `A2 51 tools de edição na lista (registry 52 − 1 excluída; recebi ${P.PONTE_EDITING_ACTIONS.length})`);
   assert(P.PONTE_META_ACTIONS.length === 3, 'A3 3 meta-ações ponte_* (ping/get_context/status)');
   assert(P.PONTE_FIXED_ACTIONS.length === 54, `A4 lista fixa completa = 54 (51 + 3; recebi ${P.PONTE_FIXED_ACTIONS.length})`);

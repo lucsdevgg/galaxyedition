@@ -193,7 +193,11 @@ async function main() {
   // forceSkillForNextTurn + botão do hub na barra de sessão + montagem do
   // SkillHubModal — a ativação explícita d2; o HUB em si mora no próprio
   // arquivo, o ACC só faz a ponte; molde F7b, causa documentada)
-  assert(accLines < 1050, `ACC cortado PELA METADE (1725 base → ${accLines} — os handlers turn-handlers seguem no arquivo por NÃO estarem no decreto d1 dos 4 movimentos; t54/C5 +8l de registro de turno; t55/C5 +71l da ativação explícita de skill)`);
+  // [t60/C5 re-ancoragem] 1050 → 1075: +12 linhas da PASTA DO AGENTE no ACC
+  // (import do PastaCard + interceptação local do /pasta com grantPastaFlow
+  // — ação local SEM turno do LLM — + render do card no composer; a lógica
+  // vive no PastaCard/pastaStore, o ACC só faz a ponte; mesma régua F7b).
+  assert(accLines < 1075, `ACC cortado PELA METADE (1725 base → ${accLines} — os handlers turn-handlers seguem no arquivo por NÃO estarem no decreto d1 dos 4 movimentos; t54/C5 +8l · t55/C5 +71l · t60/C5 +12l da ponte do /pasta)`);
   assert(ponteHook.includes('const runExternalTurn = async') && ponteHook.includes('createPontePoller') && ponteHook.includes('timer = window.setTimeout(resolve, wait)'), 'hooks/usePonteExternalTurn: turno externo + host + o timer ÚNICO do waitMs moram aqui');
   assert(ponteHook.includes('markPlanOrigin') && ponteHook.includes('recordCommandResult'), 'P5/P7 do turno externo preservados (plano da ponte + resultado)');
   assert(autoexport.includes('maybeAutoExport') && autoexport.includes('deliverExport') && autoexport.includes('toast.error(`Auto-export falhou:'), 'hooks/useAutoExport: o motor real de fim de turno mora aqui (honestidade EX2 nas 3 falhas)');

@@ -152,7 +152,9 @@ async function main() {
 
   /* ---------------- invariantes de base ---------------- */
   hr('BASE — máquina, classificação e fonte do turn-revert');
-  assert(MUTATING_TOOLS.size === 14, '14 mutantes (11 da auditoria do líder + as 3 tools visuais da t34) — o gate do botão conta dessas');
+  // [t60/F7b] 14→16: +pasta_import_media/pasta_export_file (gate t24 pelos
+  // decretos d3/d8 da spec t60 — tocar disco do dono pede plano/confirmo).
+  assert(MUTATING_TOOLS.size === 16, '16 mutantes (14 + as 2 da Pasta do Agente t60) — o gate do botão conta dessas');
   assert(planMode.phase() === 'planning', 'fase inicial = planning');
 
   /* ---------------- C1: snapshot pré-turno (J6 no nascedouro) ---------------- */

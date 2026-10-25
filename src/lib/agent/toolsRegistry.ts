@@ -1,6 +1,9 @@
 /**
- * GalaxyCut AI — Tools & Skills Registry (50 Official MCP Tools with General Subagents & System Execution)
- * [t38] local_models_status é a 50ª: estado REAL dos modelos locais (read-only).
+ * GalaxyCut AI — Tools & Skills Registry (56 Official MCP Tools with General Subagents & System Execution)
+ * [t38] local_models_status é a 50ª (read-only).
+ * [t60] as 4 da PASTA DO AGENTE (pasta_status/list/import/export) são a 53ª-56ª:
+ * INTERNAL-ONLY — nunca na ponte externa (PONTE_FORBIDDEN_TOOLS, Emenda A do GO).
+ * Header re-medido honesto em cada entrega: a contagem REAL de name: manda.
  */
 
 // [t32/P1] schema honesto: enums DERIVADOS do exportPresetMap (fonte única do t29) —
@@ -773,6 +776,65 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
         folder_path: { type: 'string' },
       },
       required: ['folder_path'],
+    },
+  },
+
+  // -------------------------------------------------------------
+  // [t60] PASTA DO AGENTE — UMA pasta do dono por concessão explícita
+  // (spec docs/spec-t60-pasta-agente.md · GO d1-d10). As 4 são
+  // INTERNAL-ONLY: PONTE_FORBIDDEN_TOOLS as retém na ponte externa
+  // (Emenda A do veredito — PONTE_EDITING_ACTIONS deriva AO VIVO do
+  // registry e o que entra aqui sai da lista sozinho).
+  // -------------------------------------------------------------
+  {
+    name: 'pasta_status',
+    category: 'Mídia & Stock',
+    description: 'Estado da Pasta do Agente: qual pasta o dono concedeu nesta sessão e quantas mídias estão listadas',
+    parameters: {
+      type: 'object',
+      properties: {},
+      required: [],
+    },
+  },
+  {
+    name: 'pasta_list_media',
+    category: 'Mídia & Stock',
+    description: 'Lista a mídia da pasta concedida pelo dono (banco de poses, gameplay, take de voz): nome do arquivo = contrato, com subpasta, tipo e tamanho — ler ANTES de importar',
+    parameters: {
+      type: 'object',
+      properties: {},
+      required: [],
+    },
+  },
+  {
+    name: 'pasta_import_media',
+    category: 'Mídia & Stock',
+    description: 'Importa arquivos da pasta concedida para a biblioteca do projeto com medição real de duração e dimensões (relPath exato da listagem)',
+    parameters: {
+      type: 'object',
+      properties: {
+        rel_paths: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Caminhos relativos exatos como aparecem na listagem (ex.: poses/ponto-final.png)',
+        },
+      },
+      required: ['rel_paths'],
+    },
+  },
+  {
+    name: 'pasta_export_file',
+    category: 'Mídia & Stock',
+    description: 'Grava um arquivo de texto do agente (roteiro .md, mapa de edição, notas .json/.txt) na subpasta galaxycut/ DENTRO da pasta do dono — ele pega e altera de lá',
+    parameters: {
+      type: 'object',
+      properties: {
+        filename: { type: 'string', description: 'Nome do arquivo (extensão md/json/txt/srt)' },
+        text: { type: 'string', description: 'Conteúdo completo do arquivo' },
+        subfolder: { type: 'string', description: 'Subpasta opcional dentro de galaxycut/ (ex.: roteiros)' },
+        confirm_overwrite: { type: 'boolean', description: 'true para sobrescrever arquivo existente (só após o dono confirmar)' },
+      },
+      required: ['filename', 'text'],
     },
   },
 

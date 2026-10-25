@@ -78,6 +78,22 @@ contextBridge.exposeInMainWorld("galaxyDesktop", {
   /** fetch sem restrições de CORS (para Ollama e provedores localhost) */
   netFetch: (url, options) => ipcRenderer.invoke("net:fetch", url, options || {}),
 
+  // ---- [t60] PASTA DO AGENTE — UMA pasta do dono, por concessão explícita ----
+  // O renderer NUNCA envia caminho absoluto: a concessão nasce do diálogo
+  // nativo (pasta:grant) e toda leitura/escrita é relativa a ela (d2/d5/d8).
+  /** abre o diálogo nativo de PASTA (openDirectory) — a concessão do dono */
+  grantPasta: () => ipcRenderer.invoke("pasta:grant"),
+  /** estado vivo da concessão (sem disco: {granted, path}) */
+  pastaStatus: () => ipcRenderer.invoke("pasta:status"),
+  /** varre a concessão (≤4 níveis, ≤2000 mídias) — nomes de mídia + contagem de ignorados */
+  listPasta: () => ipcRenderer.invoke("pasta:list"),
+  /** lê UM arquivo de mídia da concessão (relPath) → bytes pro probe real no renderer */
+  readPastaMedia: (relPath) => ipcRenderer.invoke("pasta:read-media", relPath),
+  /** grava em <pasta>/galaxycut/[sub/] — destino existente sem confirm devolve needsConfirm (d3) */
+  writePasta: (opts) => ipcRenderer.invoke("pasta:write", opts || {}),
+  /** revoga a concessão (idempotente) */
+  revokePasta: () => ipcRenderer.invoke("pasta:revoke"),
+
   // ---- [t28-c] MODO PONTE — transporte no main, EXECUÇÃO no renderer ----
   /** pede ao main para pollar o relay (o renderer mantém o pareamento/token) */
   ponteHostStart: (cfg) => ipcRenderer.invoke("ponte:host-start", cfg),

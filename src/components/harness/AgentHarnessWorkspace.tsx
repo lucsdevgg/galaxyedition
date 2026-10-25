@@ -43,6 +43,8 @@ import { worklogManager } from '@/lib/agent/worklogManager';
 import { subAgentRouter } from '@/lib/agent/subAgentRouter';
 import { runSubAgentOnce } from '@/lib/agent/agentRuntime';
 import { ToolExecutionContext } from '@/lib/agent/toolExecutor';
+// [t60] o estado vivo da concessão da Pasta do Agente (UI + contexto)
+import { pastaStore } from '@/lib/agent/pastaStore';
 import { desktop } from '@/lib/editor/desktop';
 import { NewProjectFormData } from '@/components/setup/ProjectLauncherHub';
 import {
@@ -519,6 +521,10 @@ export function AgentHarnessWorkspace({
       },
       getMediaLibrary: () => mediaItems,
       addMedia: (items) => setMediaItems((prev) => [...prev, ...items]),
+      // [t60] o retrato vivo da Pasta do Agente alimenta a seção
+      // sempre-presente do contexto (sem concessão = granted:false → seção
+      // some, bloco byte a byte o de hoje)
+      getPastaGrant: () => pastaStore.get(),
       seekTo,
       getActiveMediaInfo: () => ({
         currentTimeSec,
