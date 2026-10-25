@@ -42,6 +42,32 @@ function log(...args) {
   }
 }
 
+// ---------- [t61/bug3] guards de processo do main ----------
+// Rejeição não-tratada ou exceção fora de contrato NO MAIN não podem matar o
+// app do dono em silêncio (dogfood: app fechado na mão sem explicação). A
+// regra da casa: registrar em JSONL dedicado (logs/runtime-guards.log, texto
+// puro fácil de anexar) e MANTER O PROCESSO VIVO — o guard NUNCA encadeia
+// erro novo. Electron aguenta, mas sem guard o log não conta a história.
+function runtimeGuardLog(event, data) {
+  try {
+    const logDir = path.join(app.getPath("userData"), "logs");
+    fs.mkdirSync(logDir, { recursive: true });
+    const line = JSON.stringify({ ts: new Date().toISOString(), event, ...data }) + "\n";
+    fs.appendFileSync(path.join(logDir, "runtime-guards.log"), line);
+  } catch {
+    /* telemetria nunca derruba o app */
+  }
+}
+process.on("unhandledRejection", (reason) => {
+  const message = reason instanceof Error ? `${reason.name}: ${reason.message}` : String(reason);
+  runtimeGuardLog("unhandled-rejection", { message });
+  log(`[guard] unhandledRejection capturada (app segue vivo): ${message}`);
+});
+process.on("uncaughtException", (err) => {
+  runtimeGuardLog("uncaught-exception", { name: err?.name, message: err?.message, stack: String(err?.stack || "").slice(0, 4000) });
+  log(`[guard] uncaughtException capturada (app segue vivo): ${err?.name}: ${err?.message}`);
+});
+
 // ---------- telemetria do fluxo de update (t58, bug 1 do dogfood v1.5.6) ----------
 // JSONL dedicado (logs/update-flow.log): cada evento do fluxo com timestamp e
 // dados estruturados — telemetria local de campo (o arquivo é texto puro, fácil
