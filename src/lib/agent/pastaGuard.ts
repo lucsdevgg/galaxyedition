@@ -247,9 +247,14 @@ export function grantSectionForPrompt(
     lines.push(`- ${e.name} · ${e.kind}${dim}`);
   }
   const header = `### Pasta do agente (${opts.folderName} · ${entries.length} mídia(s)${opts.ignoredCount ? ` · ${opts.ignoredCount} arquivo(s) não-mídia ignorado(s)` : ''})\n`;
+  const hint = `\nUse pasta_import_media para importar da pasta (relPath exato acima; NOME = contrato do banco de poses). Export escreve em ${GALAXYCUT_SUBDIR}/ dentro da pasta.`;
+  // o ORÇAMENTO reserva hint + aviso de truncagem ANTES do loop — a
+  // seção final (linhas + aviso + dica) cabe no cap de verdade, não
+  // só as linhas (a prova E5 pega o cap furado no fim).
+  const budget = cap - hint.length - 120;
   let out = lines;
   let truncated = false;
-  while (header.length + out.join('\n').length + 1 > cap && out.length > 1) {
+  while (header.length + out.join('\n').length + 1 > budget && out.length > 1) {
     out = out.slice(0, -1);
     truncated = true;
   }
@@ -257,6 +262,5 @@ export function grantSectionForPrompt(
     truncated || opts.truncated
       ? `\n…(+${entries.length - out.length} mídia(s) não listadas — peça pasta_list_media com subpasta para ver mais)\n`
       : '\n';
-  const hint = `\nUse pasta_import_media para importar da pasta (relPath exato acima; NOME = contrato do banco de poses). Export escreve em ${GALAXYCUT_SUBDIR}/ dentro da pasta.`;
   return header + out.join('\n') + truncLine + hint;
 }

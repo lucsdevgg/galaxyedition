@@ -1,0 +1,192 @@
+#!/usr/bin/env node
+/* ------------------------------------------------------------------ */
+/* [t60] verify-t60-pasta-agente.mjs — a prova da Pasta do Agente.    */
+/* ------------------------------------------------------------------ */
+/**
+ * Estrutura (contada, molde t53/t55/t57):
+ *   A — a LIB compila sozinha (tsc em tmp) e require() vive em Node
+ *   B — allowlist: canonicalize/isInsideGrant/safeRelPath (ataques)
+ *   C — sandbox de leitura: MEDIA_EXTENSIONS/splitMediaEntries (d5)
+ *   D — escrita: sanitizeFileName/uniqueChildName (d3/d8)
+ *   E — grantSectionForPrompt: cap, truncagem honesta, NOME=contrato
+ *   F — wiring main+preload (entra no commit C4)
+ *   G — wiring agente+UI+fronteiras (entra no commit C5)
+ *   H — Emenda A/B: ponte proibida + contagens + header honesto (C5)
+ *
+ * Roda em Node puro contra a árvore corrente. Exit 0 = tudo verde.
+ */
+
+import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const ROOT = resolve(HERE, '..');
+const require = createRequire(import.meta.url);
+
+let pass = 0;
+let fail = 0;
+const failures = [];
+function ok(cond, label) {
+  if (cond) { pass++; }
+  else { fail++; failures.push(label); console.error(`  ✗ ${label}`); }
+}
+function hr(t) { console.log(`\n── ${t} ${'─'.repeat(Math.max(0, 66 - t.length))}`); }
+
+/* ------------------------------------------------------------------ */
+/* A — a LIB compila sozinha e require() vive                          */
+/* ------------------------------------------------------------------ */
+const TMP = join(ROOT, '.t60verify');
+let PG = null;
+try {
+  rmSync(TMP, { recursive: true, force: true });
+  mkdirSync(TMP, { recursive: true });
+  execFileSync('npx', ['tsc', '--target', 'es2020', '--module', 'commonjs',
+    '--moduleResolution', 'node', '--strict', '--skipLibCheck',
+    '--outDir', TMP, 'src/lib/agent/pastaGuard.ts'], { cwd: ROOT, stdio: 'pipe', timeout: 120000 });
+  PG = require(join(TMP, 'pastaGuard.js'));
+  hr('A — lib pura compila sozinha + require() vivo');
+  ok(!!PG, 'A1 pastaGuard compila com tsc --strict e require() funciona em Node');
+  ok(typeof PG.canonicalize === 'function' && typeof PG.isInsideGrant === 'function'
+    && typeof PG.splitMediaEntries === 'function' && typeof PG.sanitizeFileName === 'function'
+    && typeof PG.uniqueChildName === 'function' && typeof PG.grantSectionForPrompt === 'function'
+    && typeof PG.safeRelPath === 'function' && typeof PG.kindOfExt === 'function',
+    'A2 as 8 funções exportadas vivem');
+} catch (e) {
+  hr('A — lib pura');
+  ok(false, `A1 compilação da lib falhou: ${String(e).slice(0, 200)}`);
+}
+
+/* pureza: sem fs/DOM/relógio no FONTE */
+if (PG) {
+  const src = readFileSync(join(ROOT, 'src/lib/agent/pastaGuard.ts'), 'utf8');
+  ok(!/\brequire\s*\(|from\s+['"]node:/.test(src), 'A3 zero require/import de node: — lib é módulo puro');
+  ok(!/Date\.now|new Date\(|Math\.random/.test(src), 'A4 zero Date.now/new Date/Math.random — determinística');
+  ok(!/\bdocument\b|\bwindow\b/.test(src), 'A5 zero DOM — Node-safe');
+}
+
+/* ------------------------------------------------------------------ */
+/* B — allowlist: os ataques morrem na porta                           */
+/* ------------------------------------------------------------------ */
+if (PG) {
+  hr('B — allowlist de UMA pasta (isInsideGrant/safeRelPath)');
+  const G = '/home/dono/mina-pasta';
+  ok(PG.isInsideGrant(G, G) === true, 'B1 a própria concessão está dentro (raiz legível)');
+  ok(PG.isInsideGrant(G, '/home/dono/mina-pasta/poses/ponto-final.png') === true, 'B2 filho profundo dentro');
+  ok(PG.isInsideGrant(G, '/home/dono/mina-pasta-2') === false, 'B3 ATAQUE prefixo falso (mina-pasta-2) rejeitado — a guarda de separador');
+  ok(PG.isInsideGrant(G, '/home/dono/outro') === false, 'B4 irmã fora');
+  ok(PG.isInsideGrant(G, '/home/dono/mina-pasta/../../../etc') === false, 'B5 ATAQUE .. escapa — canonicalize sobe e cai fora');
+  ok(PG.isInsideGrant(G, 'C:\\Users\\dono\\mina-pasta\\x.png') === false, 'B6 separador Windows não casa com grant POSIX');
+  ok(PG.isInsideGrant('C:\\Users\\dono\\pasta', 'C:\\Users\\dono\\pasta\\x.mp4') === true, 'B7 grant Windows: separadores \\ e / canônicos casam (drive minúsculo)');
+  ok(PG.isInsideGrant('', '/x') === false && PG.isInsideGrant(G, '') === false, 'B8 vazios rejeitados');
+
+  ok(PG.safeRelPath('poses/ponto-final.png') === 'poses/ponto-final.png', 'B9 relPath limpo passa');
+  ok(PG.safeRelPath('..') === null && PG.safeRelPath('a/../..') === null, 'B10 relPath com .. rejeitado');
+  ok(PG.safeRelPath('C:/abs/x.png') === null, 'B11 relPath absoluto (drive) rejeitado');
+  ok(PG.safeRelPath('') === null && PG.safeRelPath(null) === null, 'B12 relPath vazio/nulo rejeitado');
+  ok(PG.safeRelPath('a\\b.png') === 'a/b.png', 'B13 separador \\ normalizado');
+
+  ok(PG.canonicalize('a//b/./c/') === 'a/b/c', 'B14 canonicalize: //, . e trailing / somem');
+  ok(PG.canonicalize('/x/y') === 'x/y', 'B15 canonicalize: / inicial some (relativo canônico)');
+}
+
+/* ------------------------------------------------------------------ */
+/* C — sandbox de leitura: só mídia é visível                          */
+/* ------------------------------------------------------------------ */
+if (PG) {
+  hr('C — MEDIA_EXTENSIONS/splitMediaEntries (d5: não-mídia invisível)');
+  const exts = [...PG.MEDIA_EXTENSIONS];
+  ok(exts.length === 17, `C1 17 extensões (16 do dialog:pick-media + avif); achou ${exts.length}`);
+  for (const e of ['mp4', 'mkv', 'webm', 'mov', 'avi', 'mp3', 'wav', 'aac', 'ogg', 'flac', 'm4a', 'png', 'jpg', 'jpeg', 'webp', 'gif', 'avif']) {
+    ok(PG.MEDIA_EXTENSIONS.has(e), `C2 extensão de mídia aceita: ${e}`);
+  }
+  ok(!PG.MEDIA_EXTENSIONS.has('exe') && !PG.MEDIA_EXTENSIONS.has('js') && !PG.MEDIA_EXTENSIONS.has('sh')
+    && !PG.MEDIA_EXTENSIONS.has('srt') && !PG.MEDIA_EXTENSIONS.has('json'), 'C3 executáveis/scripts/legenda fora do Set');
+
+  const split = PG.splitMediaEntries([
+    { relPath: 'poses/ponto-final.png', name: 'ponto-final.png' },
+    { relPath: 'take-voz.wav', name: 'take-voz.wav' },
+    { relPath: 'gameplay/parte-1.mp4', name: 'parte-1.mp4' },
+    { relPath: 'notas.txt', name: 'notas.txt' },
+    { relPath: 'setup.exe', name: 'setup.exe' },
+  ]);
+  ok(split.media.length === 3 && split.ignoredCount === 2, `C4 3 mídias + 2 ignoradas; achou ${split.media.length}/${split.ignoredCount}`);
+  ok(split.media.every((m) => !['notas.txt', 'setup.exe'].includes(m.name)), 'C5 NOMES de não-mídia JAMAIS aparecem no resultado (d5)');
+  ok(split.media.find((m) => m.name === 'ponto-final.png').depth === 2
+    && split.media.find((m) => m.name === 'take-voz.wav').depth === 1, 'C6 profundidade correta (1 = raiz)');
+  ok(split.media.find((m) => m.name === 'ponto-final.png').kind === 'image'
+    && split.media.find((m) => m.name === 'take-voz.wav').kind === 'audio'
+    && split.media.find((m) => m.name === 'parte-1.mp4').kind === 'video', 'C7 kind derivado da extensão');
+  ok(JSON.stringify(split.media.map((m) => m.relPath)) === JSON.stringify(['gameplay/parte-1.mp4', 'poses/ponto-final.png', 'take-voz.wav']),
+    'C8 ordem determinística por relPath');
+
+  const split2 = PG.splitMediaEntries([{ relPath: 'X.PNG', name: 'X.PNG' }]);
+  ok(split2.media.length === 1 && split2.media[0].ext === 'png', 'C9 extensão caçada em minúscula (case-insensitive)');
+
+  ok(PG.PASTA_MAX_DEPTH === 4 && PG.PASTA_MAX_MEDIA_ENTRIES === 2000 && PG.GALAXYCUT_SUBDIR === 'galaxycut',
+    'C10 constantes de fronteira: depth 4 · cap 2000 · subpasta galaxycut (d1/d8)');
+}
+
+/* ------------------------------------------------------------------ */
+/* D — escrita: nome seguro, colisão desviada                          */
+/* ------------------------------------------------------------------ */
+if (PG) {
+  hr('D — sanitizeFileName/uniqueChildName (d3/d8)');
+  ok(PG.sanitizeFileName('roteiro-final.md') === 'roteiro-final.md', 'D1 nome limpo passa intacto');
+  ok(PG.sanitizeFileName('..\\/..\\/etc\\/passwd'.replace(/\\\\/g, '\\')) === '..-..-etc-passwd'.replace(/\\\\/g, '\\')
+    || PG.sanitizeFileName('..\\..\\etc\\passwd') === '..-..-etc-passwd', 'D2 separadores viram -: não há travessia');
+  ok(PG.sanitizeFileName('a/b/c.png') === 'a-b-c.png', 'D3 / também vira -');
+  ok(PG.sanitizeFileName('   ') === null && PG.sanitizeFileName('') === null, 'D4 vazio → null (chamador recusa)');
+  ok(PG.sanitizeFileName('vídeo do dono 🎬.mp4') !== null, 'D5 Unicode preservado (PT-BR do dono)');
+  ok(PG.sanitizeFileName('x'.repeat(300)).length <= 120, 'D6 comprimento capado em 120');
+  ok(PG.sanitizeFileName("nome:'com\"?<reservados>|.mp4") === "nome-'com---reservados--.mp4", 'D7 caracteres reservados do Win (:*?"<>|) trocados por -');
+
+  ok(PG.uniqueChildName(new Set(), 'roteiro', 'md') === 'roteiro.md', 'D8 sem colisão: nome base');
+  ok(PG.uniqueChildName(new Set(['roteiro.md']), 'roteiro', 'md') === 'roteiro (1).md', 'D9 colisão → (1)');
+  ok(PG.uniqueChildName(new Set(['roteiro.md', 'roteiro (1).md']), 'roteiro', 'md') === 'roteiro (2).md', 'D10 colisão dupla → (2)');
+  ok(PG.uniqueChildName(new Set(['ROTEIRO.md']), 'roteiro', 'md') === 'roteiro (1).md', 'D11 colisão case-insensitive (Win)');
+  ok(PG.uniqueChildName(new Set(['roteiro.md']), 'roteiro', '.md') === 'roteiro (1).md', 'D12 ext com ponto inicial normalizada');
+}
+
+/* ------------------------------------------------------------------ */
+/* E — grantSectionForPrompt: cap, truncagem honesta, contrato         */
+/* ------------------------------------------------------------------ */
+if (PG) {
+  hr('E — grantSectionForPrompt (contexto sempre-presente, cap 700)');
+  const mk = (i) => ({ relPath: `poses/pose-${String(i).padStart(3, '0')}.png`, name: `pose-${String(i).padStart(3, '0')}.png`, ext: 'png', kind: 'image', depth: 2 });
+  const cem = Array.from({ length: 100 }, (_, i) => mk(i + 1));
+
+  ok(PG.grantSectionForPrompt([], { folderName: 'x', ignoredCount: 0 }) === '', 'E1 SEM mídia → string VAZIA (não-regressão: sem concessão o contexto é byte a byte o de hoje)');
+
+  const s = PG.grantSectionForPrompt(cem.slice(0, 3), { folderName: 'assets-do-dono', ignoredCount: 4 });
+  ok(s.startsWith('### Pasta do agente (assets-do-dono · 3 mídia(s) · 4 arquivo(s) não-mídia ignorado(s))'), 'E2 header com pasta + contagens (não-mídia = SÓ número, d5)');
+  ok(s.includes('- pose-001.png · image · poses'), 'E3 linha com NOME (contrato) + kind + subpasta');
+  ok(s.includes('pasta_import_media') && s.includes('galaxycut/'), 'E4 dica de import + destino de export na seção');
+
+  const big = PG.grantSectionForPrompt(cem, { folderName: 'x', ignoredCount: 0 });
+  ok(big.length <= 700 + 200, `E5 cap respeitado (~700 + tolerância do aviso); achou ${big.length}`);
+  ok(/…\(\+\d+ mídia\(s\) não listadas/.test(big), 'E6 truncagem HONESTA: declara quanto ficou de fora');
+  ok(!big.includes('pose-100.png'), 'E7 as cortadas de fato não aparecem');
+
+  const truncFlag = PG.grantSectionForPrompt(cem.slice(0, 2), { folderName: 'x', ignoredCount: 0, truncated: true });
+  ok(/não listadas/.test(truncFlag), 'E8 flag truncated do handler também confessa');
+}
+
+/* ------------------------------------------------------------------ */
+/* F/G/H — wiring (entram nos commits C4/C5)                           */
+/* ------------------------------------------------------------------ */
+
+/* ------------------------------------------------------------------ */
+/* resumo                                                              */
+/* ------------------------------------------------------------------ */
+console.log(`\n${'═'.repeat(72)}`);
+console.log(`verify-t60-pasta-agente: ${pass} ok, ${fail} falha(s) — ${pass + fail} asserções`);
+if (fail > 0) {
+  console.error('FALHAS:');
+  for (const f of failures) console.error(`  ✗ ${f}`);
+  process.exit(1);
+}
+console.log('PASTA DO AGENTE (lib): TODA VERDE.');
+process.exit(0);
