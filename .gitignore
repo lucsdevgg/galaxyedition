@@ -119,6 +119,7 @@ android/captures/
 !/scripts/verify-ui-fase2.mjs
 !/scripts/verify-t59-broll-transcript.mjs
 !/scripts/verify-t60-pasta-agente.mjs
+!/scripts/verify-acc-turn-handlers.mjs
 
 # [t43] temporários das provas verify-*.mjs (mkdtemp no repoRoot — o
 # process.exit antigo impedia o finally de limpar quando havia falha)
@@ -127,3 +128,4 @@ android/captures/
 .t36verify-*/
 .t59verify-
 .t60verify/
+.accverify-
