@@ -327,7 +327,7 @@ try {
   /* ============ B: A PROVA RAINHA — round-trip das 24 ============ */
   console.log('B — round-trip byte a byte das oficiais (a prova rainha):');
   {
-    assert(OFFICIAL.length === 24, `B0: 24 skills oficiais medidas (achou ${OFFICIAL.length})`);
+    assert(OFFICIAL.length === 26, `B0: 26 skills oficiais medidas — 24 originais + 2 de roteiro do t57 (achou ${OFFICIAL.length})`);
     let idOk = 0;
     let instrOk = 0;
     let reexportOk = 0;
@@ -356,9 +356,9 @@ try {
       );
       if (reexported === exported) reexportOk++;
     }
-    assert(idOk === 24, `B1: campos idênticos nas 24 (idOk=${idOk})`);
-    assert(instrOk === 24, `B2: instructions BYTE A BYTE iguais nas 24 (instrOk=${instrOk})`);
-    assert(reexportOk === 24, `B3: re-export byte a byte = export nas 24 (reexportOk=${reexportOk})`);
+    assert(idOk === 26, `B1: campos idênticos nas 26 (idOk=${idOk})`);
+    assert(instrOk === 26, `B2: instructions BYTE A BYTE iguais nas 26 (instrOk=${instrOk})`);
+    assert(reexportOk === 26, `B3: re-export byte a byte = export nas 26 (reexportOk=${reexportOk})`);
     assert(
       OFFICIAL.every((s) => P.validateSkillPackage(P.exportSkillBundle(s, '1.5.7'), { knownTools: ALL_TOOL_NAMES, appVersion: '1.5.7' }).warnings.length === 0),
       'B4: nenhuma oficial gera rótulo de injeção no próprio export',
