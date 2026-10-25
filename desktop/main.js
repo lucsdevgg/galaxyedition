@@ -784,14 +784,27 @@ ipcMain.handle("app-info", () => ({
 
 // v7.3: a pessoa ESCOLHE onde salvar (diálogo nativo). Pergunta o caminho
 // ANTES de a exportação começar — cancelar no diálogo não joga fora o render.
+// [t60/d7] com a PASTA DO AGENTE concedida, o DEFAULT do diálogo vira a
+// subpasta galaxycut/ DENTRO da pasta do dono (a dor #1: "não consigo
+// exportar os arquivos") — ele continua vendo/voltando o diálogo nativo.
 ipcMain.handle("export:askpath", async (ev, name) => {
   try {
     const safe = String(name || "GalaxyCut.mp4").replace(/[\\/:*?"<>|]/g, "_").slice(0, 120);
     const ext = (safe.split(".").pop() || "mp4").toLowerCase();
     const win = BrowserWindow.fromWebContents(ev.sender);
+    let defaultDir = exportDir();
+    if (pastaGrant) {
+      const gc = path.join(pastaGrant.path, "galaxycut");
+      try {
+        await fsp.mkdir(gc, { recursive: true });
+        defaultDir = gc;
+      } catch {
+        /* sem permissão de criar: cai no default clássico — honesto */
+      }
+    }
     const result = await dialog.showSaveDialog(win, {
       title: "Salvar vídeo",
-      defaultPath: path.join(exportDir(), safe),
+      defaultPath: path.join(defaultDir, safe),
       filters: [
         { name: ext.toUpperCase() + " file", extensions: [ext] },
         { name: "All files", extensions: ["*"] },
@@ -906,7 +919,10 @@ ipcMain.handle("update:download", async () => {
 });
 
 ipcMain.handle("show-in-folder", (_ev, p) => {
-  if (typeof p === "string" && p.startsWith(exportDir())) shell.showItemInFolder(p);
+  // [t60/d7] além da pasta clássica de export, revela também o que foi
+  // gravado na subpasta galaxycut/ da concessão ativa
+  const gcRoot = pastaGrant ? path.join(pastaGrant.path, "galaxycut") : null;
+  if (typeof p === "string" && (p.startsWith(exportDir()) || (gcRoot && p.startsWith(gcRoot)))) shell.showItemInFolder(p);
 });
 
 // [t55/C5] exporta um ARTEFATO .galaxycut-skill (spec §6.1 — handler irmão do
@@ -1028,6 +1044,191 @@ ipcMain.handle("dialog:pick-media", async () => {
     } catch {}
   }
   return { canceled: false, files };
+});
+
+// ---- [t60] PASTA DO AGENTE — UMA pasta do dono, por concessão explícita ----
+// A régua de CONTEXTO (seção do prompt, vocabulário, NOME=contrato) vive em
+// src/lib/agent/pastaGuard.ts (renderer). A ENFORÇAÇÃO de disco vive AQUI —
+// o empacotamento decreta main.js como CJS standalone (files: [main.js,
+// preload.js, www, ponte]), então os dois lados carregam a MESMA régua em
+// gêmeos citados um ao outro, e o verify-t60-pasta-agente.mjs prova que os
+// DOIS matam os mesmos ataques (allowlist, extensões, depth/cap, subpasta).
+// Decretos do GO d1-d10: d2 concessão em MEMÓRIA (não persiste entre
+// sessões) · d1 scan ≤4 níveis / ≤2000 mídias · d5 não-mídia invisível
+// (contagem sem nomes) · d8 escrita SÓ em <pasta>/galaxycut/ · d3
+// sobrescrever JAMAIS silencioso (needsConfirm) · o renderer NUNCA manda
+// caminho absoluto — só relPath contra a concessão do diálogo.
+let pastaGrant = null; // { path } | null — UMA pasta por vez; nova concessão substitui
+
+const PASTA_MEDIA_EXTS = new Set([
+  "mp4", "mkv", "webm", "mov", "avi", "mp3", "wav", "aac", "ogg", "flac",
+  "m4a", "png", "jpg", "jpeg", "webp", "gif", "avif",
+]); // = dialog:pick-media:1019 + avif — gêmeo de pastaGuard.MEDIA_EXTENSIONS
+const PASTA_WRITE_EXTS = new Set([...PASTA_MEDIA_EXTS, "md", "json", "txt", "srt"]); // mídia + texto; NUNCA executável
+const PASTA_MAX_DEPTH = 4; // d1
+const PASTA_MAX_MEDIA = 2000; // d1
+const PASTA_SUBDIR = "galaxycut"; // d8
+
+/** O candidato está DENTRO da concessão? (idioma canônico path.relative — imune a prefixo falso) */
+function pastaInsideGrant(candidate) {
+  if (!pastaGrant || typeof candidate !== "string") return false;
+  const rel = path.relative(pastaGrant.path, path.resolve(candidate));
+  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+}
+
+/** Extensão de mídia? (mesma peneira do sandbox de leitura d5) */
+function pastaIsMediaName(name) {
+  const ext = (String(name || "").split(".").pop() || "").toLowerCase();
+  return PASTA_MEDIA_EXTS.has(ext);
+}
+
+/** Nome de arquivo seguro pra gravar (gêmeo de pastaGuard.sanitizeFileName). */
+function pastaSanitizeName(name) {
+  const cleaned = String(name || "")
+    .replace(/[\\/:*?"<>|]/g, "-")
+    .replace(/[\u0000-\u001f\u007f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 120);
+  if (!cleaned || cleaned === "." || cleaned === "..") return null;
+  return cleaned;
+}
+
+// d1: o scan — profundidade ≤4, só mídia visível, cap 2000 com flag honesta
+async function pastaScan(dir, depth, base, acc) {
+  if (depth > PASTA_MAX_DEPTH || acc.truncated) return;
+  let entries;
+  try {
+    entries = await fsp.readdir(dir, { withFileTypes: true });
+  } catch {
+    return; // subpasta ilegível: invisível, sem quebrar o scan
+  }
+  for (const e of entries) {
+    if (acc.truncated) return;
+    if (e.isFile()) {
+      if (pastaIsMediaName(e.name)) {
+        const rel = path.relative(base, path.join(dir, e.name)).split(path.sep).join("/");
+        acc.media.push({ relPath: rel, name: e.name });
+        if (acc.media.length >= PASTA_MAX_MEDIA) acc.truncated = true;
+      } else {
+        acc.ignored++; // d5: nome de não-mídia JAMAIS sai daqui — só a contagem
+      }
+    } else if (e.isDirectory()) {
+      await pastaScan(path.join(dir, e.name), depth + 1, base, acc);
+    }
+  }
+}
+
+ipcMain.handle("pasta:grant", async (ev) => {
+  const win = BrowserWindow.fromWebContents(ev.sender);
+  const res = await dialog.showOpenDialog(win, {
+    title: "Pasta do agente — escolha a pasta que eu posso ver",
+    properties: ["openDirectory"],
+  });
+  if (res.canceled || !res.filePaths.length) return { granted: false, path: null };
+  pastaGrant = { path: res.filePaths[0] }; // UMA pasta; nova concessão SUBSTITUI
+  log("pasta do agente concedida:", pastaGrant.path);
+  return { granted: true, path: pastaGrant.path };
+});
+
+ipcMain.handle("pasta:status", () => ({
+  granted: !!pastaGrant,
+  path: pastaGrant ? pastaGrant.path : null,
+}));
+
+ipcMain.handle("pasta:revoke", () => {
+  pastaGrant = null;
+  log("pasta do agente revogada");
+  return { granted: false, path: null };
+});
+
+ipcMain.handle("pasta:list", async () => {
+  if (!pastaGrant) return { error: "no-grant" };
+  const acc = { media: [], ignored: 0, truncated: false };
+  await pastaScan(pastaGrant.path, 1, pastaGrant.path, acc);
+  const entries = [];
+  for (const m of acc.media) {
+    try {
+      const st = await fsp.stat(path.join(pastaGrant.path, m.relPath));
+      const ext = (m.name.split(".").pop() || "").toLowerCase();
+      const kind = ["mp4", "mkv", "webm", "mov", "avi"].includes(ext)
+        ? "video"
+        : ["mp3", "wav", "aac", "ogg", "flac", "m4a"].includes(ext)
+          ? "audio"
+          : "image";
+      entries.push({ relPath: m.relPath, name: m.name, ext, kind, size: st.size, mtime: Math.round(st.mtimeMs) });
+    } catch {
+      // sumiu entre o scan e o stat: não lista (sem mentira)
+    }
+  }
+  return { path: pastaGrant.path, entries, ignoredCount: acc.ignored, truncated: acc.truncated };
+});
+
+// lê UM arquivo de mídia da concessão → bytes pro renderer virar File
+// (o probe real acontece no renderer — probeMediaFile/registry). Só relPath:
+// caminho absoluto é resolvido CONTRA a concessão e conferido DENTRO dela.
+ipcMain.handle("pasta:read-media", async (_ev, relPath) => {
+  if (!pastaGrant) return { error: "no-grant" };
+  const rel = String(relPath || "");
+  if (!rel.trim() || rel.includes("..")) return { error: "invalid-path" };
+  const abs = path.resolve(pastaGrant.path, rel);
+  if (!pastaInsideGrant(abs)) return { error: "forbidden" }; // fora da concessão
+  if (!pastaIsMediaName(path.basename(abs))) return { error: "not-media" }; // d5
+  try {
+    const buf = await fsp.readFile(abs);
+    return { buffer: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), name: path.basename(abs), size: buf.length };
+  } catch (e) {
+    return { error: String(e && e.message ? e.message : e) };
+  }
+});
+
+// grava em <pasta>/galaxycut/[sub/] — gravação atômica (molde export:saveat).
+// d3: destino existente SEM confirm → needsConfirm com sugestão de nome
+// novo (nunca silencioso); confirm:true explícito sobrescreve.
+ipcMain.handle("pasta:write", async (_ev, opts) => {
+  if (!pastaGrant) return { error: "no-grant" };
+  const o = opts && typeof opts === "object" ? opts : {};
+  const name = pastaSanitizeName(o.name);
+  if (!name) return { error: "invalid-name" };
+  const ext = (name.split(".").pop() || "").toLowerCase();
+  if (!PASTA_WRITE_EXTS.has(ext)) return { error: "bad-ext", allowed: [...PASTA_WRITE_EXTS].sort() };
+  const sub = o.subfolder ? pastaSanitizeName(o.subfolder) : "";
+  if (o.subfolder && !sub) return { error: "invalid-subfolder" };
+  const gcRoot = path.join(pastaGrant.path, PASTA_SUBDIR);
+  const abs = path.join(gcRoot, sub || "", name);
+  const relGc = path.relative(gcRoot, abs);
+  if (relGc.startsWith("..") || path.isAbsolute(relGc)) return { error: "forbidden" }; // d8: só dentro de galaxycut/
+  let exists = false;
+  try {
+    await fsp.stat(abs);
+    exists = true;
+  } catch {}
+  if (exists && o.confirm !== true) {
+    // d3 — sugestão determinística de nome novo (gêmeo do uniqueChildName)
+    const dot = name.lastIndexOf(".");
+    const base = dot > 0 ? name.slice(0, dot) : name;
+    let sug = `${base} (1).${ext}`;
+    for (let i = 2; i < 1000; i++) {
+      try {
+        await fsp.stat(path.join(gcRoot, sub || "", `${base} (${i}).${ext}`));
+      } catch {
+        sug = `${base} (${i}).${ext}`;
+        break;
+      }
+    }
+    return { needsConfirm: true, path: abs, suggestion: sug };
+  }
+  try {
+    await fsp.mkdir(path.dirname(abs), { recursive: true });
+    const tmp = abs + ".gctmp";
+    const data = o.arrayBuffer != null ? Buffer.from(o.arrayBuffer) : Buffer.from(String(o.text ?? ""), "utf8");
+    await fsp.writeFile(tmp, data);
+    await fsp.rename(tmp, abs); // atômico: nunca sobra arquivo pela metade
+    log("pasta do agente gravou:", path.basename(abs));
+    return { written: abs };
+  } catch (e) {
+    return { error: String(e && e.message ? e.message : e) };
+  }
 });
 
 // fetch sem restrições de CORS no processo principal (Ollama e provedores localhost)

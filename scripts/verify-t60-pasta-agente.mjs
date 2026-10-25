@@ -175,8 +175,38 @@ if (PG) {
 }
 
 /* ------------------------------------------------------------------ */
-/* F/G/H — wiring (entram nos commits C4/C5)                           */
+/* F — wiring do main + preload (commit C4)                             */
 /* ------------------------------------------------------------------ */
+{
+  hr('F — main.js: 6 handlers + enforçação de disco');
+  const mainSrc = readFileSync(join(ROOT, 'desktop/main.js'), 'utf8');
+  const preSrc = readFileSync(join(ROOT, 'desktop/preload.js'), 'utf8');
+
+  for (const h of ['pasta:grant', 'pasta:status', 'pasta:list', 'pasta:read-media', 'pasta:write', 'pasta:revoke']) {
+    ok(mainSrc.includes(`ipcMain.handle("${h}"`), `F1 handler no main: ${h}`);
+  }
+  ok(mainSrc.includes('properties: ["openDirectory"]'), 'F2 concessão por diálogo nativo de DIRETÓRIO (o renderer nunca manda caminho)');
+  ok(/let pastaGrant = null/.test(mainSrc) && !/JSON\.stringify\(pastaGrant/.test(mainSrc), 'F3 concessão em MEMÓRIA do main (let + nada serializado — d2: não persiste)');
+  ok(/pastaInsideGrant[\s\S]{0,200}path\.relative\(pastaGrant\.path/.test(mainSrc) && /!rel\.startsWith\("\.\."\)/.test(mainSrc), 'F4 contenção por path.relative — imune a prefixo falso (gêmeo do isInsideGrant da lib)');
+  ok(/PASTA_MEDIA_EXTS[\s\S]{0,400}"avif"/.test(mainSrc), 'F5 Set de mídia no main com avif (gêmeo de MEDIA_EXTENSIONS)');
+  ok(/PASTA_MAX_DEPTH = 4/.test(mainSrc) && /PASTA_MAX_MEDIA = 2000/.test(mainSrc) && /PASTA_SUBDIR = "galaxycut"/.test(mainSrc), 'F6 depth 4 · cap 2000 · subpasta galaxycut (d1/d8)');
+  ok(/pastaScan[\s\S]{0,900}acc\.ignored\+\+/.test(mainSrc), 'F7 não-mídia só incrementa CONTADOR no scan (d5: nome não sai)');
+  ok(/pasta:read-media[\s\S]{0,500}rel\.includes\("\.\."\)/.test(mainSrc) && /pasta:read-media[\s\S]{0,900}not-media/.test(mainSrc), 'F8 read-media rejeita .. e não-mídia');
+  ok(/pasta:write[\s\S]{0,1500}needsConfirm: true/.test(mainSrc), 'F9 write existente SEM confirm → needsConfirm (d3: nunca silencioso)');
+  ok(/pasta:write[\s\S]{0,2000}\.gctmp/.test(mainSrc), 'F10 gravação atômica .gctmp→rename (molde export:saveat)');
+  ok(/pasta:write[\s\S]{0,1200}PASTA_WRITE_EXTS/.test(mainSrc) && !/PASTA_WRITE_EXTS[\s\S]{0,200}"exe"/.test(mainSrc), 'F11 whitelist de escrita = mídia + texto, SEM executável');
+  ok(/export:askpath[\s\S]{0,700}pastaGrant/.test(mainSrc) && /export:askpath[\s\S]{0,700}"galaxycut"/.test(mainSrc), 'F12 d7: default do export vira <pasta>/galaxycut/ com concessão ativa');
+  ok(/show-in-folder[\s\S]{0,300}gcRoot/.test(mainSrc), 'F13 show-in-folder revela também o gravado em galaxycut/');
+
+  hr('F — preload.js: 6 exposições (39 membros)');
+  for (const m of ['grantPasta', 'pastaStatus', 'listPasta', 'readPastaMedia', 'writePasta', 'revokePasta']) {
+    ok(new RegExp(`\\b${m}:\\s*\\(`).test(preSrc), `F14 preload expõe: ${m}`);
+  }
+  ok(!/readFileAsBase64/.test(preSrc), 'F15 preload segue SEM readFileAsBase64 (membro morto nunca existiu aqui)');
+  const bodySlice = preSrc.slice(preSrc.indexOf('exposeInMainWorld'), preSrc.lastIndexOf('});'));
+  const members = bodySlice.match(/^\s{2}[a-zA-Z]+:/gm) || [];
+  ok(members.length === 39, `F16 preload com 39 membros (33 + 6 da pasta); achou ${members.length}`);
+}
 
 /* ------------------------------------------------------------------ */
 /* resumo                                                              */
