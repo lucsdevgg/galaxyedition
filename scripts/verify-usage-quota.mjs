@@ -606,14 +606,29 @@ async function main() {
   // continua sendo EXATAMENTE 1, o waitMs da lib; o ACC em si segue com 0
   // setTimeout( reais (só comentários).
   const ponteHookSrc = fs.readFileSync(path.join(repoRoot, 'src/components/harness/hooks/usePonteExternalTurn.ts'), 'utf8');
+  // [t61/F7b] re-ancoragem COM CAUSA: o bug 3 do dogfood (turno pendurado
+  // congela a ponte) ganhou +2 setTimeout nomeados no hook — (1) o relógio
+  // INJETADO no withTurnDeadline (a lib dispatchPolicy é timer-free por
+  // construção — o host injeta os timers, a mesma filosofia do waitMs);
+  // (2) o backoff de 1s do catch do loop (exceção fora do contrato → registra
+  // no worklog e respira — o loop nunca mais morre em silêncio). Agora são
+  // EXATAMENTE 3, todos nomeados; qualquer OUTRO timer neste arquivo falha AQUI.
   const accTimers = (accSrc.match(/setTimeout\s*\(/g) || []).concat(ponteHookSrc.match(/setTimeout\s*\(/g) || []);
   assert(
-    accTimers.length === 1,
-    `U4 família ACC: exatamente 1 setTimeout (o agendador do poller da ponte, t30/C4 — casa nova hooks/usePonteExternalTurn desde onda2/F7b) — zero coreografia (${accTimers.length} encontrados)`,
+    accTimers.length === 3,
+    `U4 família ACC: exatamente 3 setTimeout (waitMs do poller t30/C4 + relógio do teto t61/bug3 + backoff 1s do catch t61/bug3 — casa hooks/usePonteExternalTurn desde onda2/F7b) — zero coreografia (${accTimers.length} encontrados)`,
   );
   assert(
     ponteHookSrc.includes('timer = window.setTimeout(resolve, wait)'),
-    'U4b o timer ÚNICO é o waitMs devolvido pela lib (step()/waitMs — o host dorme, molde commit 2; casa nova do hook desde onda2/F7b)',
+    'U4b o timer do poller é o waitMs devolvido pela lib (step()/waitMs — o host dorme, molde commit 2; casa nova do hook desde onda2/F7b)',
+  );
+  assert(
+    ponteHookSrc.includes('set: (fn, ms) => window.setTimeout(fn, ms)'),
+    'U4c [t61/bug3] o 2º timer é o relógio INJETADO do teto do turno (withTurnDeadline — a lib é timer-free, o host injeta)',
+  );
+  assert(
+    ponteHookSrc.includes('timer = window.setTimeout(resolve, 1000)'),
+    'U4d [t61/bug3] o 3º timer é o backoff de 1s do catch (exceção fora do contrato → worklog + respira)',
   );
   assert(accSrc.includes('HUD DA SESSÃO'), 'U5 chip com rótulo de provenance [t20] no fonte (rastreável na revisão)');
 

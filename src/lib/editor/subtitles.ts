@@ -71,33 +71,58 @@ interface WorkerMsg {
   model?: string;
 }
 
+// [t61/bug3] TETO DE SEGURANÇA — o WASM mora no worker, mas se a inferência
+// pendurar (classe de falha real: q8/wasm + return_timestamps:"word" — a
+// v7.1 documenta o tail de cross-attentions), a promessa NUNCA vence e quem
+// aguarda morre junto (dogfood do dono: 3 repros, ponte congelada 2,5-5+min,
+// app fechado na mão). O teto mata o worker suspeito, devolve erro honesto e
+// a próxima transcrição recria o worker (pegando o modelo do cache em segundos).
+export const TRANSCRIBE_TIMEOUT_MS = 120_000;
+/** [t61/bug3] Teto maior pro DOWNLOAD explícito (botão Modelos): 1ª vez pode
+ * demorar em rede lenta — progresso segue visível, mas rede estacada morre
+ * honesta em 5min em vez de pendurar para sempre. */
+export const DOWNLOAD_TIMEOUT_MS = 300_000;
+
+// [t61/bug3] LISTENERS POR JOB — antes: UMA escuta global solta; duas
+// transcrições sobrepostas roubavam a resposta uma da outra (a segunda
+// sobrescrevia a escuta e a primeira ficava órfã para sempre). Agora cada
+// job tem a sua escuta no Map, o onmessage despacha pela etiqueta do job e
+// um crash do worker (onerror, sem job) avisa TODOS os vivos.
 let whisperWorker: Worker | null = null;
 let whisperJobSeq = 0;
-let workerListener: ((m: WorkerMsg) => void) | null = null;
-/** rejeição pendente do job atual (o botão Cancelar dispara isso) */
-let pendingCancel: ((reason: Error) => void) | null = null;
+const workerListeners = new Map<number, (m: WorkerMsg) => void>();
+/** rejeições pendentes por job (o botão Cancelar dispara todas) */
+const pendingCancels = new Map<number, (reason: Error) => void>();
 
 function ensureWhisperWorker(): Worker {
   if (whisperWorker) return whisperWorker;
   const blob = new Blob([WORKER_SRC], { type: "text/javascript" });
   const url = URL.createObjectURL(blob);
   const w = new Worker(url, { type: "module" });
-  w.onmessage = (ev: MessageEvent) => workerListener?.(ev.data as WorkerMsg);
-  w.onerror = (e) => workerListener?.({ type: "error", message: e.message || "o worker de IA não abriu" });
+  w.onmessage = (ev: MessageEvent) => {
+    const m = ev.data as WorkerMsg;
+    const listener = m?.job != null ? workerListeners.get(m.job) : workerListeners.values().next().value;
+    listener?.(m);
+  };
+  w.onerror = (e) => {
+    // crash de worker NÃO tem etiqueta de job: avisa todos os escutantes vivos
+    const err: WorkerMsg = { type: "error", message: e.message || "o worker de IA não abriu" };
+    for (const listener of [...workerListeners.values()]) listener(err);
+  };
   whisperWorker = w;
   return w;
 }
 
 /** Cancela a transcrição em andamento — o worker é morto na hora. */
 export function cancelTranscription() {
-  const reject = pendingCancel;
   if (whisperWorker) {
     whisperWorker.terminate();
     whisperWorker = null;
   }
-  workerListener = null;
-  pendingCancel = null;
-  if (reject) reject(new Error("cancelada pelo usuário"));
+  const rejects = [...pendingCancels.values()];
+  workerListeners.clear();
+  pendingCancels.clear();
+  for (const reject of rejects) reject(new Error("cancelada pelo usuário"));
 }
 
 /** [t38] chave do cache de prontidão — exportada p/ localModelsStatus ler a MESMA chave (fonte única). */
@@ -445,6 +470,27 @@ export async function transcribeFileWordSync(
   return segs;
 }
 
+/** MATA o worker suspeito — compartilhado pelo teto de segurança (transcrição/
+ * download pendurado) e pelo cancelamento. A próxima chamada recria o worker
+ * e repega o modelo do cache do navegador em segundos. */
+function killSuspectWorker() {
+  if (whisperWorker) {
+    whisperWorker.terminate();
+    whisperWorker = null;
+  }
+}
+
+/** [t61/bug3] Pre-flight da tool: existe ALGUM modelo da cadeia em cache?
+ * Sem cache a transcrição penduraria no download dentro do worker — a tool
+ * recusa RÁPIDO com instrução clara em vez de engolir o turno inteiro. */
+export function hasCachedWhisperModel(model: WhisperModelId): boolean {
+  try {
+    return fallbackChain(model).some((repoId) => modelCached(repoId));
+  } catch {
+    return false;
+  }
+}
+
 /** Roda UMA transcrição no worker persistente com protocolo de jobs (as
  *  mensagens voltam etiquetadas — nada de resposta cruzada entre tentativas). */
 async function transcribeInWorkerOnce(
@@ -458,10 +504,11 @@ async function transcribeInWorkerOnce(
   const job = ++whisperJobSeq;
   const cached = modelCached(repoId);
   const est = makeEstimatingProgress(onProgress, cached);
+  let timer: ReturnType<typeof setTimeout> | null = null;
   try {
     const words = await new Promise<RawWord[]>((resolve, reject) => {
-      pendingCancel = reject; // o botão Cancelar dispara esta rejeição
-      workerListener = (m) => {
+      pendingCancels.set(job, reject);
+      workerListeners.set(job, (m) => {
         if (m.job !== job) return; // resposta de outro job
         if (m.type === "asrReady") {
           markModelCached(String(m.model ?? repoId));
@@ -476,16 +523,30 @@ async function transcribeInWorkerOnce(
           return;
         }
         est.feed(m);
-      };
+      });
+      // [t61/bug3] TETO DE SEGURANÇA: WASM pendurado = promessa órfã = ponte
+      // morta (dogfood: lastId congelado, comandos órfãos, app fechado na
+      // mão). Vencido o teto: mata o worker suspeito e devolve erro honesto.
+      timer = setTimeout(() => {
+        killSuspectWorker();
+        reject(
+          new Error(
+            `timeout de segurança de ${Math.round(TRANSCRIBE_TIMEOUT_MS / 1000)}s na transcrição — ` +
+              `o worker pendurou e foi morto (recria sozinho na próxima). Tente de novo, use um modelo mais leve (tiny) ` +
+              `ou corte o áudio em pedaços menores.`
+          )
+        );
+      }, TRANSCRIBE_TIMEOUT_MS);
       worker.postMessage({ job, type: "run", pcm, lang, model: repoId });
     });
     onProgress({ stage: "transcribe", pct: 0.98, perWinSec: est.perWinSec });
     if (!words.length) return [];
     return groupWords(words, Math.max(1, Math.min(6, maxWords))); // [t39] honra-o-1: idem — mínimo REAL 1
   } finally {
+    if (timer != null) clearTimeout(timer);
     est.stop();
-    pendingCancel = null;
-    workerListener = null;
+    workerListeners.delete(job);
+    pendingCancels.delete(job);
   }
 }
 
@@ -506,10 +567,11 @@ export async function downloadModel(
   const job = ++whisperJobSeq;
   const cached = modelCached(repoId);
   const est = makeEstimatingProgress(onProgress, cached);
+  let timer: ReturnType<typeof setTimeout> | null = null;
   try {
     await new Promise<void>((resolve, reject) => {
-      pendingCancel = reject;
-      workerListener = (m) => {
+      pendingCancels.set(job, reject);
+      workerListeners.set(job, (m) => {
         if (m.job !== job) return;
         if (m.type === "asrReady") {
           markModelCached(String(m.model ?? repoId));
@@ -524,13 +586,25 @@ export async function downloadModel(
           return;
         }
         est.feed(m);
-      };
+      });
+      // [t61/bug3] download também tem teto: rede estacada pendura o botão
+      // Baixar para sempre — 5min e erro honesto (progresso REAL até lá).
+      timer = setTimeout(() => {
+        killSuspectWorker();
+        reject(
+          new Error(
+            `timeout de segurança de ${Math.round(DOWNLOAD_TIMEOUT_MS / 60000)}min no download do modelo — ` +
+              `a rede estacou; o worker foi morto e recria sozinho. Tente de novo com rede estável.`
+          )
+        );
+      }, DOWNLOAD_TIMEOUT_MS);
       worker.postMessage({ job, type: "download", model: repoId });
     });
   } finally {
+    if (timer != null) clearTimeout(timer);
     est.stop();
-    pendingCancel = null;
-    workerListener = null;
+    workerListeners.delete(job);
+    pendingCancels.delete(job);
   }
 }
 

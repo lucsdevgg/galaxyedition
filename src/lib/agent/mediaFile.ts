@@ -8,6 +8,8 @@
  */
 
 import React from 'react';
+// [t61/inst] instrumento de medida (diagnóstico de import grande)
+import { perfBegin } from './perfTrace';
 
 /* ------------------------------------------------------------------ */
 /* Tipos                                                               */
@@ -134,10 +136,16 @@ export function probeMediaFile(file: File): Promise<LauncherMediaItem> {
 }
 
 export async function probeMediaFiles(files: File[]): Promise<LauncherMediaItem[]> {
+  // [t61/inst] frente 3 (import grande): o probe é SEQUENCIAL por arquivo —
+  // medida de campo pra achar quem come os ~10s do b-roll de 14MB do dono.
+  const total = perfBegin('import.probe-batch', `${files.length} arquivo(s)`);
   const out: LauncherMediaItem[] = [];
   for (const f of files) {
+    const one = perfBegin('import.probe', `${f.name} ${(f.size / 1024 / 1024).toFixed(1)}MB`);
     out.push(await probeMediaFile(f));
+    one.end();
   }
+  total.end();
   return out;
 }
 

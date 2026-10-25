@@ -411,8 +411,8 @@ async function main() {
   );
   const ponteHookSrc = read('src/components/harness/hooks/usePonteExternalTurn.ts');
   assert(
-    (accSrc.match(/setTimeout/g) || []).length + (ponteHookSrc.match(/setTimeout/g) || []).length === 3,
-    'G3 [zero timers] família ACC: 3 setTimeout PRÉ-EXISTENTES (o poller t30 contado U4 — casa nova hooks/usePonteExternalTurn desde onda2/F7b — + comentários) — minha faixa zero'
+    (accSrc.match(/setTimeout/g) || []).length + (ponteHookSrc.match(/setTimeout/g) || []).length === 5,
+    'G3 [zero timers] família ACC: 5 setTimeout PRÉ-EXISTENTES+NOMEADOS (poller t30 contado U4 — casa hooks/usePonteExternalTurn desde onda2/F7b — + [t61/F7b re-ancoragem COM CAUSA: relógio do teto do turno e backoff 1s do catch, os 2 do fix do bug 3 do dogfood, contados e nomeados em U4c/U4d da verify-usage-quota) — minha faixa zero'
   );
   assert(
     (launcherSrc.match(/setTimeout/g) || []).length === 1,
