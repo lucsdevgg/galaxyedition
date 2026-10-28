@@ -94,6 +94,13 @@ contextBridge.exposeInMainWorld("galaxyDesktop", {
   /** revoga a concessão (idempotente) */
   revokePasta: () => ipcRenderer.invoke("pasta:revoke"),
 
+  // ---- [t64] OS OLHOS DO AGENTE — captura de frame do FONTE (READ-ONLY) ----
+  // O renderer resolve o alvo (lib eyes: address do relatório t56 | clip_id |
+  // track_index) e manda SÓ o caminho em disco + t_fonte + width: o DECODE,
+  // o cache e o rate-limit vivem no main (uma fronteira pros dois cérebros).
+  /** captura o frame do fonte em t_fonte → {ok, frame:{base64, mime, width, height, size_bytes, cached}} | {ok:false, error} */
+  captureFrame: (opts) => ipcRenderer.invoke("timeline:capture-frame", opts || {}),
+
   // ---- [t28-c] MODO PONTE — transporte no main, EXECUÇÃO no renderer ----
   /** pede ao main para pollar o relay (o renderer mantém o pareamento/token) */
   ponteHostStart: (cfg) => ipcRenderer.invoke("ponte:host-start", cfg),

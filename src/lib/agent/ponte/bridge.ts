@@ -199,7 +199,10 @@ export function createPonteBridge(cfg: PonteBridgeConfig): {
 
     // AÇÕES DE EDIÇÃO → o MESMO executor (gates t24 + orçamento do plano +
     // snapshots t25/J7 + desvio EX3 + clarificação t18: tudo DENTRO dele).
-    let outcome: { ok: boolean; summary: string; data?: unknown };
+    // [t64] o campo bulk (payload grande — ex: base64 do frame capturado)
+    // viaja NO payload da ponte: a IA externa VÊ; o agentRuntime do cérebro
+    // interno não o serializa (custo de token sob controle, spec t64 §5/d7).
+    let outcome: { ok: boolean; summary: string; data?: unknown; bulk?: unknown };
     try {
       outcome = await cfg.executor(cmd.action, cmd.args);
     } catch (e) {
@@ -211,7 +214,7 @@ export function createPonteBridge(cfg: PonteBridgeConfig): {
     if (outcome.ok === true) {
       const payload = resultPayload(id, {
         ok: true,
-        data: { summary: outcome.summary, data: outcome.data },
+        data: { summary: outcome.summary, data: outcome.data, bulk: outcome.bulk },
         durationMs,
       });
       audit({ id, action: cmd.action, ok: true, ts: now(), durationMs });

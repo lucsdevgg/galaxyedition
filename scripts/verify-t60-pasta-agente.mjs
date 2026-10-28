@@ -205,7 +205,10 @@ if (PG) {
   ok(!/readFileAsBase64/.test(preSrc), 'F15 preload segue SEM readFileAsBase64 (membro morto nunca existiu aqui)');
   const bodySlice = preSrc.slice(preSrc.indexOf('exposeInMainWorld'), preSrc.lastIndexOf('});'));
   const members = bodySlice.match(/^\s{2}[a-zA-Z]+:/gm) || [];
-  ok(members.length === 39, `F16 preload com 39 membros (33 + 6 da pasta); achou ${members.length}`);
+  // [t64/F7b] 39→40: captureFrame (os olhos do agente) exposto no preload —
+  // o membro NOVO é leitura de frame (timeline:capture-frame), a fronteira da
+  // pasta segue intocada (renderer nunca manda caminho de concessão por ele).
+  ok(members.length === 40, `F16 preload com 40 membros (33 + 6 da pasta + captureFrame t64 — re-ancoragem F7b com causa); achou ${members.length}`);
 }
 
 /* ------------------------------------------------------------------ */
@@ -227,13 +230,14 @@ if (PG) {
 
   // as 4 tools no registry
   const names = reg.match(/name: '([a-z_0-9]+)'/g) || [];
-  ok(names.length === 57, `G1 registry com EXATAMENTE 57 tools (52 + as 4 da pasta + timeline_audit_visual t56 — [líder/rodada14] merge t60×t56); achou ${names.length}`);
+  // [t64/F7b] 57→58: timeline_capture_frame (OS OLHOS — read-only, ponte viva).
+  ok(names.length === 58, `G1 registry com EXATAMENTE 58 tools (52 + as 4 da pasta + timeline_audit_visual t56 + timeline_capture_frame t64); achou ${names.length}`);
   for (const n of ['pasta_status', 'pasta_list_media', 'pasta_import_media', 'pasta_export_file']) {
     ok(reg.includes(`name: '${n}'`), `G2 tool no registry: ${n}`);
   }
   ok(/pasta_import_media[\s\S]{0,700}required: \['rel_paths'\]/.test(reg), 'G3 pasta_import_media exige rel_paths (array)');
   ok(/pasta_export_file[\s\S]{0,900}required: \['filename', 'text'\]/.test(reg), 'G4 pasta_export_file exige filename+text');
-  ok(reg.includes('57 Official'), 'G5 header do registry honesto: 57 Official ([líder/rodada14] merge t60×t56: 52 + 4 pasta + 1 audit)');
+  ok(reg.includes('58 Official'), 'G5 header do registry honesto: 58 Official ([t64] 57 + capture_frame — header re-medido)');
 
   // executor
   for (const c of ['pasta_status', 'pasta_list_media', 'pasta_import_media', 'pasta_export_file']) {
@@ -297,9 +301,11 @@ if (PG) {
     const P = require(join(TMP, 'agent/ponte/protocol.js'));
     const PM = require(join(TMP, 'agent/planMode.js'));
     const R = require(join(TMP, 'agent/toolsRegistry.js'));
-    ok(R.GALAXYCUT_AI_TOOLS.length === 57, `H1 registry vivo com 57 (56 da entrega + timeline_audit_visual t56 no trunk); achou ${R.GALAXYCUT_AI_TOOLS.length}`);
-    ok(P.PONTE_EDITING_ACTIONS.length === 52, `H2 Emenda A REGRESSION: as 4 da pasta SEGUEM retidas (a edição andou 51→52 só porque timeline_audit_visual da t56 derivou pra dentro pela lista viva no trunk — [líder/rodada14] merge); achou ${P.PONTE_EDITING_ACTIONS.length}`);
-    ok(P.PONTE_FIXED_ACTIONS.length === 55, `H3 lista fixa 55 (52+3 — editing +1 pela audit t56 derivada, as 4 da pasta retidas); achou ${P.PONTE_FIXED_ACTIONS.length}`);
+    ok(R.GALAXYCUT_AI_TOOLS.length === 58, `H1 registry vivo com 58 (57 no trunk + timeline_capture_frame t64); achou ${R.GALAXYCUT_AI_TOOLS.length}`);
+    // [t64/F7b] edição 52→53: a capture_frame derivou pra dentro pela lista
+    // viva (decreto t64: a IA externa é quem VÊ o frame — INTERNAL-ONLY não).
+    ok(P.PONTE_EDITING_ACTIONS.length === 53, `H2 Emenda A REGRESSION: as 4 da pasta SEGUEM retidas (a edição andou 52→53 só porque timeline_capture_frame da t64 derivou pra dentro pela lista viva); achou ${P.PONTE_EDITING_ACTIONS.length}`);
+    ok(P.PONTE_FIXED_ACTIONS.length === 56, `H3 lista fixa 56 (53+3 — editing +1 pela capture_frame t64 derivada, as 4 da pasta retidas); achou ${P.PONTE_FIXED_ACTIONS.length}`);
     ok(P.PONTE_EDITING_ACTIONS.includes('pasta_import_media') === false, 'H4 pasta_import_media FORA da ponte');
     ok(P.PONTE_EDITING_ACTIONS.includes('pasta_status') === false, 'H5 pasta_status FORA da ponte');
     ok(P.PONTE_EDITING_ACTIONS.includes('media_import_local_folder') === true, 'H6 a tool VELHA segue NA ponte (não-regressão d6)');

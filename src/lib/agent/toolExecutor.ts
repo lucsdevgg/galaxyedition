@@ -36,6 +36,17 @@ import {
 // leem do MESMO sítio sem a tool re-listar).
 import { safeRelPath, grantSectionForPrompt, GALAXYCUT_SUBDIR } from './pastaGuard';
 import { pastaStore, type PastaGrantSnapshot } from './pastaStore';
+// [t64] OS OLHOS DO AGENTE — a régua de decisão em lib PURA (endereço do
+// relatório t56, chave de cache, budget, escada, envelope); o decode/cache/
+// rate-limit vivem NO MAIN (handler timeline:capture-frame) e chegam aqui
+// pelo DesktopBridge.captureFrame — o executor só resolve o alvo e monta
+// o resultado (data LEVE + bulk com o base64 pra ponte externa).
+import {
+  resolveCaptureTarget,
+  captureOutcome,
+  clampWidth,
+  type CaptureToolParams,
+} from './eyes/frameCapture';
 // [t36] STOCK DE BANDEJA — o ouro do editor (stockClient: busca com
 // relevância + PT→EN + tolerância por fonte; download com timeout) ligado
 // à IA. Lib PURA (zero imports próprios — Node-safe para as provas).
@@ -196,6 +207,11 @@ export interface ToolExecutionResult {
   ok: boolean;
   summary: string;
   data?: unknown;
+  /** [t64] Payload GRANDE que NÃO viaja pro LLM interno: o agentRuntime
+   * serializa {ok,summary,data} como tool-result (contexto do modelo) — o
+   * bulk fica de FORA por construção; o BRIDGE da ponte o embute no
+   * resultPayload pra IA externa VER (spec t64 §5/d7). */
+  bulk?: unknown;
 }
 
 export type ToolExecutor = (toolName: string, params: Record<string, any>) => Promise<ToolExecutionResult>;
@@ -276,6 +292,14 @@ interface DesktopBridge {
   isDesktop: boolean;
   runCommand?: (cmd: string, args: string[], opts?: { cwd?: string; timeoutMs?: number }) => Promise<{ code: number; stdout: string; stderr: string; error?: string }>;
   pickMediaFiles?: () => Promise<{ canceled: boolean; files: { path: string; name: string; size: number }[] }>;
+  // [t64] OS OLHOS — o decode/cache/rate-limit vivem no main; o renderer
+  // manda SÓ {localPath, tFonte, width} (nada de bytes: Files não atravessam
+  // IPC; o disco é a fonte que sobrevive ao restart).
+  captureFrame?: (opts: { localPath: string; tFonte: number; width: number }) => Promise<{
+    ok: boolean;
+    error?: string;
+    frame?: { mime: string; width: number | null; height: number | null; sizeBytes: number; base64: string; cached: boolean };
+  }>;
   // [t60] PASTA DO AGENTE — os 6 irmãos IPC (preload). O membro morto
   // readFileAsBase64 FOI REMOVIDO (d9): nunca existiu no preload nem no
   // main — interface honesta, sem promessa fantasma.
@@ -378,6 +402,11 @@ async function dispatchTool(ctx: ToolExecutionContext, toolName: string, params:
         // com as tools de edição (o relatório ENSINA, nunca muta).
         case 'timeline_audit_visual':
           return auditVisualTool(ctx, params);
+
+        // [t64] OS OLHOS: frame do FONTE no tempo T — READ-ONLY (fora do
+        // MUTATING); o base64 vai no bulk (ponte externa vê, LLM interno não).
+        case 'timeline_capture_frame':
+          return captureFrameTool(ctx, params);
 
         /* ---------------- Sub-agentes ---------------- */
         case 'subagent_delegate_task':
@@ -3203,6 +3232,81 @@ async function auditVisualTool(ctx: ToolExecutionContext, params: Record<string,
     { measureText: measure, nowMs: () => Date.now(), pcmOf },
   );
   return { ok: true, summary: formatQaSummary(report, lang), data: report };
+}
+
+/** [t64] timeline_capture_frame — OS OLHOS DO AGENTE (spec t64 §2):
+ * resolve o alvo (address do relatório t56 | clip_id | track_index; tempo
+ * de TIMELINE), acha o FONTE em disco na mediaLibrary (kind da library é a
+ * régua de vídeo — mp3 em faixa 0 do flatten fantasma NÃO engana) e pede o
+ * frame ao MAIN (DesktopBridge.captureFrame: decode Chromium na janela
+ * oculta + cache + rate-limit 8/180s + teto 64KB com escada). O resultado
+ * leva data LEVE (metadados pro LLM interno e card t24) e bulk com o
+ * base64 (SÓ o bridge da ponte embute — o resultText do runtime fica
+ * longe do custo, §5/d7). READ-ONLY: zero setClips, fora do MUTATING. */
+async function captureFrameTool(ctx: ToolExecutionContext, params: Record<string, any>): Promise<ToolExecutionResult> {
+  const clips = ctx.getClips();
+  const library = ctx.getMediaLibrary?.() ?? [];
+  // a régua de vídeo INJETADA pela mediaLibrary (molde pcmOf/t56): o kind do
+  // item manda; sem library (provas), a heurística estrutural da lib.
+  const kindByUrl = new Map<string, string>();
+  for (const it of library) {
+    if (it.objectUrl) kindByUrl.set(it.objectUrl, it.kind);
+  }
+  const resolveResult = resolveCaptureTarget(clips, params as CaptureToolParams, {
+    isVideo: (c) => {
+      const url = String(c.mediaUrl ?? '');
+      if (!url) return false;
+      const kind = kindByUrl.get(url);
+      if (kind) return kind === 'video' || kind === 'image'; // poses também têm olhos
+      return (c.trackIndex ?? 0) <= 1; // sem library: heurística estrutural V1/V2
+    },
+  });
+  if (resolveResult.ok !== true) {
+    return { ok: false, summary: resolveResult.error };
+  }
+  const target = resolveResult.target;
+
+  // o FONTE em disco: mediaLibrary por objectUrl === mediaUrl do clipe
+  const fonte = library.find((it) => it.objectUrl === target.mediaUrl);
+  if (!fonte) {
+    return {
+      ok: false,
+      summary: `a mídia "${target.clipName}" não está na biblioteca do projeto — reimporte ou capture um clipe de vídeo importado (o frame vem do FONTE em disco)`,
+    };
+  }
+  if (!fonte.localPath) {
+    return {
+      ok: false,
+      summary: `a mídia "${target.clipName}" (${fonte.name}) não tem caminho em disco (localPath) — só mídia local/arquivo é capturável; o decode lê o FONTE registrado, não o blob da sessão`,
+    };
+  }
+
+  const bridge = desktopBridge();
+  if (!bridge?.captureFrame) {
+    return {
+      ok: false,
+      summary: 'captura de frame exige o app de desktop (Electron) — o decode vive no processo main (janela oculta com os codecs do preview)',
+    };
+  }
+
+  const width = clampWidth(params.width);
+  const res = await bridge.captureFrame({ localPath: fonte.localPath, tFonte: target.tFonte, width });
+  if (res.ok !== true || !res.frame) {
+    return { ok: false, summary: `captura falhou: ${res.error ?? 'erro não especificado do main'}` };
+  }
+  const outcome = captureOutcome(
+    target,
+    { name: fonte.name, localPath: fonte.localPath },
+    {
+      mime: res.frame.mime,
+      width: res.frame.width ?? width,
+      height: res.frame.height ?? 0,
+      sizeBytes: res.frame.sizeBytes,
+      jpegBase64: res.frame.base64,
+      cached: res.frame.cached,
+    },
+  );
+  return { ok: true, summary: outcome.summary, data: outcome.data, bulk: outcome.bulk };
 }
 
 /** subtitle_highlight_keywords — QUEIMA termos de impacto na legenda:

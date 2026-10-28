@@ -144,6 +144,34 @@ vive em [`docs/spec-t60-pasta-agente.md`](docs/spec-t60-pasta-agente.md).
 
 ---
 
+## 👁️ Os Olhos do Agente — a IA edita VENDO o vídeo
+
+O relatório de QA visual (`timeline_audit_visual`, 8 checks) **ensina com
+endereço** — e desde a t64 cada achado traz um `capture_address`
+(`clipId@segundos`). A IA (a externa do Modo Ponte, que tem olhos
+multimodais) passa esse endereço pra `timeline_capture_frame` e **recebe o
+frame daquele momento** (JPEG ≤640px, ≤64KB, decodado do **arquivo fonte em
+disco** no processo main — os mesmos codecs do preview) no campo `bulk` do
+resultado. O loop de trabalho vira regra, não promessa:
+
+```
+timeline_audit_visual → para cada achado: timeline_capture_frame
+(capture_address) → VEJA o frame → corrija → timeline_audit_visual (re-audit)
+```
+
+Fronteiras de propósito: a tool é **read-only** (fora das mutantes), o frame é
+do **fonte** (não da composição renderizada — o que senta em cima continua
+descrito pelo relatório medido), e o custo fica **sob controle por
+construção**: 8 decodes por janela de 180s (cache em disco não conta — mesma
+fonte+tempo = mesmo frame), largura teto de 640px, JPEG teto de 64KB com
+qualidade adaptativa (0,82 → 0,62 → 0,45 antes de recusar ensinando). O
+cérebro interno do app lê só `summary`+`data` — o base64 viaja **apenas** no
+canal da ponte externa (`bulk`), nunca no contexto do LLM interno. A
+especificação completa vive em
+[`docs/spec-t64-olhos-agente.md`](docs/spec-t64-olhos-agente.md).
+
+---
+
 ## 🔒 License & Repository
 
 - **Repository**: Private (`lucasgabrieldevgg/galaxycut-ai`)

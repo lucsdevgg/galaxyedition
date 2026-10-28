@@ -1231,6 +1231,249 @@ ipcMain.handle("pasta:write", async (_ev, opts) => {
   }
 });
 
+// ---- [t64] OS OLHOS DO AGENTE — timeline:capture-frame (READ-ONLY) ------
+// A IA captura o frame do FONTE no tempo T e OLHA antes de corrigir (o loop
+// audit→capture→see→fix→re-audit do decreto). O DECODE é AQUI no main: o
+// fonte é o ARQUIVO REGISTRADO em disco (localPath da mediaLibrary — Files
+// NÃO atravessam IPC; o disco sobrevive ao restart), a decodificação é o
+// próprio Chromium numa JANELA OCULTA dedicada (os MESMOS codecs do preview
+// do dono — se o preview reproduz, a captura decoda; zero dependência nova,
+// ffmpeg NÃO é dependência do app), o cache mora em userData/frame-cache e
+// o rate-limit é UMA régua que os DOIS cérebros atravessam.
+// Gêmeos citados (molde t60/pasta): os NÚMEROS vivem aqui E em
+// src/lib/agent/eyes/frameCapture.ts (renderer/prova) — o verify-t64 bloco
+// D prova que os dois lados carregam os MESMOS valores.
+const CAPTURE_WIDTH_DEFAULT = 640; // d1 — 640 é o TETO (custo sob controle por construção)
+const CAPTURE_WIDTH_MIN = 320;
+const CAPTURE_WIDTH_MAX = 640;
+const CAPTURE_JPEG_MAX_BYTES = 65536; // d2 — base64 ~87k chars, envelope da ponte 150k com folga 2x
+const CAPTURE_QUALITY_LADDER = [0.82, 0.62, 0.45]; // d3 — escada adaptativa antes do honest-fail
+const CAPTURE_RATE_MAX_DECODES = 8; // d4 — 'por turno': a janela cobre o turno interno e apara a rajada da ponte
+const CAPTURE_RATE_WINDOW_MS = 180000;
+const CAPTURE_TIME_QUANTUM_SEC = 0.5; // d5 — buckets [k*0,5; k+1) na chave do cache
+const CAPTURE_CACHE_MAX_FILES = 200; // d6 — LRU honesto
+const CAPTURE_CACHE_MAX_BYTES = 104857600;
+const CAPTURE_DECODE_TIMEOUT_MS = 12000; // d10 — nada pendura o turno
+const CAPTURE_VIDEO_EXTS = new Set(["mp4", "mkv", "webm", "mov", "avi", "m4v", "mpg", "mpeg", "3gp", "ogv"]);
+const CAPTURE_IMAGE_EXTS = new Set(["png", "jpg", "jpeg", "webp", "gif", "avif", "bmp"]); // poses do Dynamic Shorts também têm olhos
+
+// o rate-limit: janela deslizante de DECODES (cache HIT não é trabalho — d4)
+let captureBudget = { decodeTs: [], max: CAPTURE_RATE_MAX_DECODES, windowMs: CAPTURE_RATE_WINDOW_MS };
+function captureBudgetTry(nowMs) {
+  const windowStart = nowMs - captureBudget.windowMs;
+  while (captureBudget.decodeTs.length > 0 && captureBudget.decodeTs[0] <= windowStart) captureBudget.decodeTs.shift();
+  if (captureBudget.decodeTs.length >= captureBudget.max) {
+    const retryInMs = Math.max(1, captureBudget.decodeTs[0] + captureBudget.windowMs - nowMs + 1);
+    return {
+      ok: false,
+      error: `teto de ${captureBudget.max} capturas em ${Math.round(captureBudget.windowMs / 1000)}s atingido — faltam ${Math.ceil(retryInMs / 1000)}s; priorize os findings severity=erro ou reutilize frames já em cache`,
+    };
+  }
+  captureBudget.decodeTs.push(nowMs);
+  return { ok: true };
+}
+
+// mediaKey gêmeo da lib (FNV-1a x2 — estável entre sessões, muda com size/mtime)
+function captureFnv1a(str, seed) {
+  let h = seed >>> 0;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, "0");
+}
+function captureMediaKey(localPath, size, mtimeMs) {
+  const raw = `${localPath}|${size}|${mtimeMs}`;
+  return captureFnv1a(raw, 0x811c9dc5) + captureFnv1a(raw, 0x9747b28c);
+}
+function captureCacheName(mediaKey, tFonte, width) {
+  const halves = Math.max(0, Math.floor(tFonte / CAPTURE_TIME_QUANTUM_SEC));
+  return `f${mediaKey}-t${halves}-w${width}.jpg`;
+}
+function captureCacheDir() {
+  return path.join(getUserDataDir(), "frame-cache");
+}
+
+// LRU honesto do cache (d6): remove os mais velhos até caber nos tetos
+async function captureCacheEvict(cacheDir) {
+  try {
+    const names = await fsp.readdir(cacheDir);
+    const stats = [];
+    for (const n of names) {
+      const p = path.join(cacheDir, n);
+      const s = await fsp.stat(p).catch(() => null);
+      if (s && s.isFile()) stats.push({ p, size: s.size, mtimeMs: s.mtimeMs });
+    }
+    stats.sort((a, b) => a.mtimeMs - b.mtimeMs); // velho primeiro
+    let total = stats.reduce((acc, x) => acc + x.size, 0);
+    let count = stats.length;
+    for (const s of stats) {
+      if (count <= CAPTURE_CACHE_MAX_FILES && total <= CAPTURE_CACHE_MAX_BYTES) break;
+      await fsp.rm(s.p, { force: true }).catch(() => {});
+      count -= 1;
+      total -= s.size;
+    }
+  } catch {
+    /* diretório ausente — nada a evictar */
+  }
+}
+
+// dimensões de um JPEG já no disco (parse SOF — sem decodificar de novo; o HIT devolve height REAL)
+function captureJpegSize(buf) {
+  try {
+    let i = 2; // pula SOI
+    while (i + 9 < buf.length) {
+      if (buf[i] !== 0xff) { i += 1; continue; }
+      const marker = buf[i + 1];
+      if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) { i += 2; continue; }
+      const len = buf.readUInt16BE(i + 2);
+      if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+        return { height: buf.readUInt16BE(i + 5), width: buf.readUInt16BE(i + 7) };
+      }
+      i += 2 + len;
+    }
+  } catch {
+    /* JPEG fora do padrão — height fica null (honesto) */
+  }
+  return { height: null, width: null };
+}
+
+// A página de captura: userData/frame-capture.html, escrita 1x — existe SÓ
+// pra ser origem file:// (o vídeo file:// é mesma origem: canvas LIMPO, o
+// toDataURL não morre de taint; zero mudança no packaging/files do builder).
+const CAPTURE_PAGE_HTML =
+  "<!doctype html><html><head><meta charset=\"utf-8\"><title>galaxycut frame capture</title></head><body></body></html>";
+let captureWin = null;
+async function capturePagePath() {
+  const p = path.join(getUserDataDir(), "frame-capture.html");
+  try {
+    await fsp.access(p);
+  } catch {
+    await fsp.writeFile(p, CAPTURE_PAGE_HTML, "utf8");
+  }
+  return p;
+}
+function captureFileUrl(localPath) {
+  const norm = String(localPath).replace(/\\/g, "/");
+  return "file://" + encodeURI(norm).replace(/#/g, "%23").replace(/\?/g, "%3F");
+}
+async function captureDecodeWindow() {
+  if (captureWin && !captureWin.isDestroyed()) return captureWin;
+  captureWin = new BrowserWindow({
+    show: false,
+    webPreferences: { nodeIntegration: false, contextIsolation: true, webSecurity: true },
+  });
+  captureWin.on("closed", () => { captureWin = null; });
+  const page = await capturePagePath();
+  await captureWin.loadFile(page);
+  return captureWin;
+}
+// O decode de UM frame: <video> (ou <img> pra poses) na janela oculta, seek,
+// canvas com resize proporcional, toDataURL JPEG na qualidade pedida.
+async function captureDecodeFrame(localPath, tFonte, width, quality) {
+  const win = await captureDecodeWindow();
+  const ext = path.extname(localPath).slice(1).toLowerCase();
+  const isImage = CAPTURE_IMAGE_EXTS.has(ext);
+  const fileUrl = captureFileUrl(localPath);
+  const script = `(async () => {
+    const src = ${JSON.stringify(fileUrl)};
+    let w = 0, h = 0, drawable = null;
+    if (${isImage}) {
+      const img = new Image();
+      await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error("imagem não carregou")); img.src = src; });
+      drawable = img; w = img.naturalWidth; h = img.naturalHeight;
+    } else {
+      const v = document.createElement("video");
+      v.preload = "auto"; v.muted = true; v.src = src;
+      await new Promise((res, rej) => { v.onloadedmetadata = res; v.onerror = () => rej(new Error("metadata não carregou — codec não suportado pelo Chromium (o preview do app usa o mesmo decoder)")); });
+      const dur = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : ${tFonte};
+      const t = Math.min(Math.max(${tFonte}, 0), Math.max(dur - 0.05, 0));
+      await new Promise((res, rej) => { v.onseeked = res; v.onerror = () => rej(new Error("seek falhou")); v.currentTime = t; });
+      drawable = v; w = v.videoWidth; h = v.videoHeight;
+    }
+    if (!(w > 0) || !(h > 0)) throw new Error("sem faixa visual decodável (só áudio?)");
+    const scale = ${width} / w;
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(w * scale));
+    c.height = Math.max(1, Math.round(h * scale));
+    c.getContext("2d").drawImage(drawable, 0, 0, c.width, c.height);
+    return { dataUrl: c.toDataURL("image/jpeg", ${quality}), width: c.width, height: c.height };
+  })()`;
+  let timer = null;
+  try {
+    const out = await Promise.race([
+      win.webContents.executeJavaScript(script, true),
+      new Promise((_, rej) => {
+        timer = setTimeout(() => rej(new Error(`decode passou de ${Math.round(CAPTURE_DECODE_TIMEOUT_MS / 1000)}s (vídeo pesado ou codec exótico)`)), CAPTURE_DECODE_TIMEOUT_MS);
+      }),
+    ]);
+    const dataUrl = String((out || {}).dataUrl || "");
+    const b64 = dataUrl.split(",")[1] || "";
+    if (!b64) throw new Error("toDataURL vazio — frame não desenhável");
+    return { base64: b64, width: (out || {}).width, height: (out || {}).height };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+ipcMain.handle("timeline:capture-frame", async (_ev, opts) => {
+  const o = opts && typeof opts === "object" ? opts : {};
+  if (typeof o.localPath !== "string" || !o.localPath.trim()) return { ok: false, error: "localPath obrigatório (o caminho do FONTE em disco — o renderer resolve o clipe e manda só isso)" };
+  if (typeof o.tFonte !== "number" || !Number.isFinite(o.tFonte) || o.tFonte < 0) return { ok: false, error: "tFonte inválido (segundos DENTRO do fonte, >= 0)" };
+  const width = Math.min(CAPTURE_WIDTH_MAX, Math.max(CAPTURE_WIDTH_MIN, Math.round(typeof o.width === "number" && Number.isFinite(o.width) ? o.width : CAPTURE_WIDTH_DEFAULT)));
+  const ext = path.extname(o.localPath).slice(1).toLowerCase();
+  if (!CAPTURE_VIDEO_EXTS.has(ext) && !CAPTURE_IMAGE_EXTS.has(ext)) {
+    return { ok: false, error: `extensão .${ext || "?"} não é mídia visual (vídeo/imagen) — o fonte precisa decodar um frame` };
+  }
+  let st;
+  try {
+    st = await fsp.stat(o.localPath);
+  } catch {
+    return { ok: false, error: `fonte não encontrada no disco: ${o.localPath}` };
+  }
+  const mediaKey = captureMediaKey(o.localPath, st.size, Math.round(st.mtimeMs));
+  const cacheDir = captureCacheDir();
+  const cacheFile = path.join(cacheDir, captureCacheName(mediaKey, o.tFonte, width));
+  // HIT não conta no rate-limit (d4: cache não é trabalho) e NÃO decoda nada
+  if (fs.existsSync(cacheFile)) {
+    try {
+      const buf = await fsp.readFile(cacheFile);
+      const dims = captureJpegSize(buf);
+      return { ok: true, frame: { mime: "image/jpeg", width: dims.width || width, height: dims.height, sizeBytes: buf.length, base64: buf.toString("base64"), cached: true } };
+    } catch {
+      /* cache corrompido — cai no decode de verdade e regrava */
+    }
+  }
+  const gate = captureBudgetTry(Date.now());
+  if (gate.ok !== true) return { ok: false, error: gate.error };
+  let decodeError = null;
+  for (let attempt = 0; attempt < CAPTURE_QUALITY_LADDER.length; attempt++) {
+    const quality = CAPTURE_QUALITY_LADDER[attempt];
+    let r;
+    try {
+      r = await captureDecodeFrame(o.localPath, o.tFonte, width, quality);
+    } catch (e) {
+      decodeError = String(e && e.message ? e.message : e);
+      break; // codec/seek falhou — qualidade menor não salva; honest-fail já
+    }
+    const buf = Buffer.from(r.base64, "base64");
+    if (buf.length <= CAPTURE_JPEG_MAX_BYTES) {
+      try {
+        await fsp.mkdir(cacheDir, { recursive: true });
+        const tmp = cacheFile + ".gctmp";
+        await fsp.writeFile(tmp, buf);
+        await fsp.rename(tmp, cacheFile); // atômico, molde export:saveat/pasta:write
+        await captureCacheEvict(cacheDir); // LRU depois de gravar (o novo é fresco — nunca sai)
+      } catch {
+        /* cache falhou — o frame ainda é entregue (cache é otimização, não lei) */
+      }
+      return { ok: true, frame: { mime: "image/jpeg", width: r.width, height: r.height, sizeBytes: buf.length, base64: r.base64, cached: false } };
+    }
+  }
+  if (decodeError) return { ok: false, error: `decode falhou: ${decodeError}` };
+  return { ok: false, error: `frame denso demais em ${width}px — mesmo na última qualidade (${CAPTURE_QUALITY_LADDER[CAPTURE_QUALITY_LADDER.length - 1]}) passa de ${CAPTURE_JPEG_MAX_BYTES}B; capture com width ${CAPTURE_WIDTH_MIN}` };
+});
+
 // fetch sem restrições de CORS no processo principal (Ollama e provedores localhost)
 ipcMain.handle("net:fetch", async (_ev, url, options) => {
   try {
@@ -1435,5 +1678,7 @@ ipcMain.handle("ponte:audit", async (_ev, line) => {
 // espera o lease do relay na próxima sessão (nada se perde, nada executa 2×)
 app.on("before-quit", () => {
   if (ponteTransport.host) ponteTransport.host.stop();
+  // [t64] a janela oculta dos olhos morre com o app (recriada sob demanda)
+  if (captureWin && !captureWin.isDestroyed()) captureWin.destroy();
 });
 
