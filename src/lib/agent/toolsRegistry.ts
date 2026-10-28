@@ -1,12 +1,16 @@
 /**
- * GalaxyCut AI — Tools & Skills Registry (57 Official MCP Tools with General Subagents & System Execution)
+ * GalaxyCut AI — Tools & Skills Registry (58 Official MCP Tools with General Subagents & System Execution)
  * [t38] local_models_status é a 50ª (read-only).
  * [t56] timeline_audit_visual é a 53ª: QA visual pré-export (read-only) — a
  * contagem acima acompanha a realidade medida na árvore (header honesto).
  * [t60] as 4 da PASTA DO AGENTE (pasta_status/list/import/export) são a 54ª-57ª:
  * INTERNAL-ONLY — nunca na ponte externa (PONTE_FORBIDDEN_TOOLS, Emenda A do GO).
+ * [t64] timeline_capture_frame é a 58ª: OS OLHOS DO AGENTE (read-only) — o frame
+ * do FONTE no tempo T, decodado no main e servido como JPEG base64 no bulk
+ * (a ponte deriva ela pra IA externa SOZINHA; FORA do MUTATING).
  * Header re-medido honesto em cada entrega: a contagem REAL de name: manda.
  * [líder/rodada14] contagem unificada do merge t60×t56: 52 + 4 pasta + 1 audit = 57.
+ * [t64/rodada15] 57 + capture_frame = 58.
  */
 
 // [t32/P1] schema honesto: enums DERIVADOS do exportPresetMap (fonte única do t29) —
@@ -207,6 +211,28 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
         min_gap_sec: { type: 'number', description: 'Gap mínimo pra acusar cena vazia em s (default 1.0)' },
         aspect: { type: 'string', enum: ['16:9', '9:16', '1:1', '4:5', '21:9'], description: 'Fallback de formato quando o projeto não informa (default 16:9)' },
       },
+    },
+  },
+  {
+    // [t64] OS OLHOS DO AGENTE — a 58ª. READ-ONLY de verdade (não entra em
+    // MUTATING_TOOLS): decoda o frame do FONTE registrado no tempo T e devolve
+    // JPEG base64 ≤64KB ≤640px — o custo de token sob controle por construção.
+    // A IA EXTERNA é quem VÊ (o bulk viaja no resultPayload da ponte; o LLM
+    // interno lê só summary+data). O loop: audit→capture→see→fix→re-audit.
+    name: 'timeline_capture_frame',
+    category: 'Qualidade & Export',
+    description: 'OS OLHOS DO AGENTE (read-only): captura o frame do FONTE do clipe no tempo T e devolve JPEG base64 (≤640px, ≤64KB) + metadados — a imagem viaja no campo bulk (a ponte externa entrega à IA que VÊ; no chat interno o result segue leve). Aceita o capture_address do relatório timeline_audit_visual ("clipId@segundos") — finding de legenda resolve pro vídeo ATIVO sob ele (o fundo que a IA julga) — ou clip_id/track_index + at_sec (tempo de TIMELINE, a régua do relatório). Use com timeline_audit_visual: audit → capture (o endereço de cada finding) → VEJA o frame → corrija com as tools de edição → re-audit. Cache em disco (mesma fonte+tempo = mesmo frame, reutilize), rate-limit 8 decodes/180s (cache não conta). O frame é do FONTE, não da composição renderizada.',
+    parameters: {
+      type: 'object',
+      properties: {
+        address: { type: 'string', description: 'capture_address do finding do timeline_audit_visual — formato "clipId@segundos" (ex: "clip_3@12.34")' },
+        clip_id: { type: 'string', description: 'clipe direto (com fonte de vídeo em disco)' },
+        track_index: { type: 'number', description: 'faixa da timeline cobrindo at_sec (alternativa ao clip_id)' },
+        at_sec: { type: 'number', description: 'tempo de TIMELINE em segundos (obrigatório com clip_id/track_index; sozinho captura o vídeo ativo naquele momento)' },
+        width: { type: 'number', description: 'largura do JPEG em px (default 640; clamp [320,640] — 640 é o teto de custo)' },
+      },
+      // required vazio de PROPÓSITO: address OU (clip_id|track_index + at_sec)
+      // — a validação semântica vive na tool e a recusa ENSINA os 4 caminhos.
     },
   },
 

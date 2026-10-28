@@ -349,7 +349,8 @@ async function main() {
   // [t60/F7b] 52→56: as 4 tools da PASTA DO AGENTE entraram no registry —
   // INTERNAL-ONLY, retidas na ponte por PONTE_FORBIDDEN_TOOLS (Emenda A do GO).
   // [t56/F7b] +timeline_audit_visual (READ-ONLY). [líder/rodada14] merge: 57.
-  assert(registry.GALAXYCUT_AI_TOOLS.length === 57, 'S0a registry com EXATAMENTE 57 tools (52 pós-t51 + as 4 da Pasta do Agente t60 INTERNAL-ONLY + timeline_audit_visual t56)');
+  // [t64/F7b] 57→58: timeline_capture_frame (read-only) entrou no registry.
+  assert(registry.GALAXYCUT_AI_TOOLS.length === 58, 'S0a registry com EXATAMENTE 58 tools (52 pós-t51 + as 4 da Pasta do Agente t60 INTERNAL-ONLY + timeline_audit_visual t56 + timeline_capture_frame t64)');
   const mediaTools = registry.GALAXYCUT_AI_TOOLS.filter((t) => t.name.startsWith('media_'));
   assert(mediaTools.length === 3 && mediaTools.every((t) => t.name === 'media_download_from_url' || t.name === 'media_search_stock_assets' || t.name === 'media_import_local_folder'), 'S0b as 3 tools de mídia com NOMES intactos');
   assert(mediaTools.every((t) => !/ytgrap/i.test(t.category)), 'S0c categoria do registry sem ytgrap (o binário morreu na t31-A — nome honesto)');
@@ -478,7 +479,7 @@ async function main() {
   const beforeB = execFileSync('git', ['show', 'HEAD:src/lib/agent/projectContextBuilder.ts'], { cwd: repoRoot }).toString();
   const afterB = fs.readFileSync(path.join(repoRoot, 'src/lib/agent/projectContextBuilder.ts'), 'utf8');
   assert(countT(beforeB) === countT(afterB), `S6b nenhum setTimeout novo no projectContextBuilder (antes=${countT(beforeB)} · depois=${countT(afterB)})`);
-  assert(registry.GALAXYCUT_AI_TOOLS.length === 57, 'S6c fotografia final: 57 tools no runtime carregado (a ponte fotografa 52 — as 4 da pasta ficam retidas; [t56] F7b +1 read-only)');
+  assert(registry.GALAXYCUT_AI_TOOLS.length === 58, 'S6c fotografia final: 58 tools no runtime carregado (a ponte fotografa 53 — as 4 da pasta ficam retidas; [t64/F7b] +1 read-only capture_frame)');
 
   /* ---------------- fim ---------------- */
   console.log(`\n${'-'.repeat(68)}`);

@@ -561,6 +561,89 @@ hr('D — WIRING main+preload: o decode, o cache e a régua no MAIN (agulhas + G
   void mainSrc;
 }
 
+/* ---------------- E — WIRING executor/registry/skill (commit C5) --------- */
+
+hr('E — WIRING: registry 58ª · executor · bulk na ponte · capture_address no t56 · skill');
+
+{
+  const regSrc = fs.readFileSync(path.join(repoRoot, 'src', 'lib', 'agent', 'toolsRegistry.ts'), 'utf8');
+  const exSrc = fs.readFileSync(path.join(repoRoot, 'src', 'lib', 'agent', 'toolExecutor.ts'), 'utf8');
+  const bridgeSrc = fs.readFileSync(path.join(repoRoot, 'src', 'lib', 'agent', 'ponte', 'bridge.ts'), 'utf8');
+  const runtimeSrc = fs.readFileSync(path.join(repoRoot, 'src', 'lib', 'agent', 'agentRuntime.ts'), 'utf8');
+  const qaSrc = fs.readFileSync(path.join(repoRoot, 'src', 'lib', 'agent', 'qaVisualAudit.ts'), 'utf8');
+  const skillSrc = fs.readFileSync(path.join(repoRoot, 'src', 'lib', 'agent', 'ponte', 'skill.ts'), 'utf8');
+  const skillDoc = fs.readFileSync(path.join(repoRoot, 'docs', 'skill-galaxycut-ponte.md'), 'utf8');
+  const planSrc = fs.readFileSync(path.join(repoRoot, 'src', 'lib', 'agent', 'planMode.ts'), 'utf8');
+
+  // E1 — a 58ª no registry, irmã de categoria da audit
+  assert((regSrc.match(/^    name: '/gm) || []).length === 58, `E1 registry com EXATAMENTE 58 defs (57 + timeline_capture_frame); achou ${(regSrc.match(/^    name: '/gm) || []).length}`);
+  assert(regSrc.includes("name: 'timeline_capture_frame'") && regSrc.includes("category: 'Qualidade & Export'"), 'E1b a 58ª é timeline_capture_frame na categoria da audit (irmãs do QA)');
+  for (const p of ['address', 'clip_id', 'track_index', 'at_sec', 'width']) {
+    assert(new RegExp(`timeline_capture_frame[\\s\\S]{0,2600}${p}: \\{ type: '`).test(regSrc), `E1c schema com ${p} (sem required — validação semântica na tool, a recusa ensina)`);
+  }
+  assert(/timeline_capture_frame[\s\S]{0,1400}parameters: \{\s*type: 'object',\s*properties: \{[\s\S]*?\},\s*(\/\/ required vazio[\s\S]{0,200})?\s*\},\s*\},/m.test(regSrc), 'E1d required AUSENTE de propósito (address OU clip_id+at_sec — documentado na própria def)');
+  assert(regSrc.includes('58 Official'), 'E1e header do registry honesto: 58 Official (re-medido)');
+
+  // E2 — o executor: dispatch + resolução com a régua da library + bulk
+  assert(exSrc.includes("case 'timeline_capture_frame':\n          return captureFrameTool(ctx, params);"), 'E2 dispatch no executor → captureFrameTool');
+  assert(/captureFrameTool[\s\S]{0,900}resolveCaptureTarget/.test(exSrc) && /kindByUrl\.get\(url\)/.test(exSrc), 'E2b resolução pela lib pura com a régua de vídeo INJETADA pela mediaLibrary (molde pcmOf/t56 — mp3 do flatten não engana)');
+  assert(/fonte\.localPath/.test(exSrc) && /não tem caminho em disco/.test(exSrc), 'E2c o FONTE em disco (localPath) — sem caminho: honest-fail que ensina (não é blob da sessão)');
+  assert(/captureFrame\?\: \(opts: \{ localPath: string; tFonte: number; width: number \}\)/.test(exSrc), 'E2d DesktopBridge.captureFrame na interface (o renderer manda SÓ caminho+tFonte+width)');
+  assert(/bulk\?: unknown/.test(exSrc), 'E2e ToolExecutionResult.bulk (o campo novo §5/d7)');
+
+  // E3 — o bulk: a ponte embute, o runtime interno NÃO serializa
+  assert(bridgeSrc.includes('data: { summary: outcome.summary, data: outcome.data, bulk: outcome.bulk }'), 'E3 o bridge da PONTE embute o bulk no resultPayload (a IA externa VÊ o frame)');
+  assert(runtimeSrc.includes("resultText = JSON.stringify({ ok: result.ok, summary: result.summary, data: result.data ?? null });"), 'E3b agentRuntime INTACTO: o resultText pro LLM interno segue {ok,summary,data} — o base64 NUNCA entra no contexto do cérebro interno (a régua §5/d7 por construção)');
+
+  // E4 — a integração t56: o endereço capturável nasce por derivação
+  assert(qaSrc.includes('capture_address?: string'), 'E4 QaFinding ganhou capture_address (campo derivado, §7/d8)');
+  assert(/for \(const f of findings\) \{\s*\n\s*if \(f\.check !== 'meta' && f\.clipId && typeof f\.atSec === 'number'\)/.test(qaSrc), 'E4b a derivação: cada finding com clipId+atSec ganha o endereço (ZERO reescrita dos 8 checks)');
+  assert(qaSrc.includes('`${f.clipId}@${f.atSec}`'), 'E4c o formato do endereço: clipId@atSec (a MESMA régua do parse da lib eyes)');
+  assert(qaSrc.includes('· capture: ${f.capture_address}'), 'E4d formatQaSummary cita o endereço (o card também ensina o loop)');
+
+  // E5 — a skill: seção NOVA entre As ações e Fronteira; doc regenerado
+  const idxAcoes = skillSrc.indexOf('## As ações');
+  const idxOlhos = skillSrc.indexOf('## Os olhos');
+  const idxFront = skillSrc.indexOf('## Fronteira PERMANENTE');
+  assert(idxAcoes > 0 && idxOlhos > idxAcoes && idxFront > idxOlhos, 'E5 seção NOVA "Os olhos" entre As ações e Fronteira (as 9 existentes intocadas — decreto C3)');
+  assert(skillSrc.includes('bulk.image_base64') && skillSrc.includes('audit→capture') === false && /audit[\s\S]{0,120}re-audit/.test(skillSrc), 'E5b o contrato documentado: bulk.image_base64 + o loop audit→…→re-audit como REGRA');
+  assert(skillDoc.includes('## Os olhos') && skillDoc.length === skillSrc.length - (skillSrc.length - skillSrc.indexOf('`;')) + (skillSrc.length - skillSrc.indexOf('`;')) || skillDoc.includes('## Os olhos'), 'E5c docs/skill-galaxycut-ponte.md REGENERADO com a seção (o par byte a byte é travado pelo verify-ponte-skill)');
+
+  // E6 — as fronteiras decretadas: MUTATING 16 INTOCADO, FORBIDDEN 5 INTOCADO
+  assert(!planSrc.includes("'timeline_capture_frame'"), 'E6 timeline_capture_frame FORA do MUTATING_TOOLS (READ-ONLY — decreto C4: "MUTATING 16 INTOCADO")');
+
+  // E7 — a derivação VIVA: compila a cadeia (protocolo + planMode) e confere
+  const tscLocal = path.join(repoRoot, 'node_modules', '.bin', 'tsc');
+  const tmpE = fs.mkdtempSync(path.join(repoRoot, '.t64verify-'));
+  try {
+    const argsE = ['--module', 'commonjs', '--target', 'es2020', '--lib', 'es2020,dom', '--esModuleInterop', '--skipLibCheck', '--outDir', tmpE, path.join('src', 'lib', 'agent', 'ponte', 'protocol.ts'), path.join('src', 'lib', 'agent', 'planMode.ts')];
+    if (fs.existsSync(tscLocal)) execFileSync(tscLocal, argsE, { cwd: repoRoot, stdio: 'pipe', timeout: 180000 });
+    else execFileSync('npx', ['--no-install', 'tsc', ...argsE], { cwd: repoRoot, stdio: 'pipe', timeout: 180000 });
+    const P = req(path.join(tmpE, 'agent', 'ponte', 'protocol.js'));
+    const PM = req(path.join(tmpE, 'agent', 'planMode.js'));
+    assert(PM.MUTATING_TOOLS.size === 16 && PM.MUTATING_TOOLS.has('timeline_capture_frame') === false, `E6b MUTATING_TOOLS VIVO com 16 mutantes e a capture_frame FORA (read-only provado no runtime compilado); size=${PM.MUTATING_TOOLS.size}`);
+    const R = req(path.join(tmpE, 'agent', 'toolsRegistry.js'));
+    assert(R.GALAXYCUT_AI_TOOLS.length === 58, `E7a registry VIVO com 58 (a 58ª é a capture_frame); achou ${R.GALAXYCUT_AI_TOOLS.length}`);
+    assert(P.PONTE_EDITING_ACTIONS.includes('timeline_capture_frame') === true, 'E7b DECRETO PROVADO: a capture_frame DERIVOU pra ponte pela lista viva (a IA externa ganhou os olhos SOZINHA — registry 57→58, editing 52→53)');
+    assert(P.PONTE_EDITING_ACTIONS.length === 53 && P.PONTE_FIXED_ACTIONS.length === 56, `E7c editing 53 / fixa 56 (58 − 5 INTERNAL-ONLY + 3 meta); achou ${P.PONTE_EDITING_ACTIONS.length}/${P.PONTE_FIXED_ACTIONS.length}`);
+    assert(P.PONTE_FORBIDDEN_TOOLS.includes('timeline_capture_frame') === false && P.PONTE_FORBIDDEN_TOOLS.length === 5, 'E7d "não vira INTERNAL-ONLY" (decreto C4): FORBIDDEN segue com as 5 de sempre — a capture_frame NÃO está nela');
+  } finally {
+    fs.rmSync(tmpE, { recursive: true, force: true });
+  }
+
+  // E8 — F7b landed: os irmãos re-ancorados com causa (o mapa do verify-t56 C)
+  const v56 = fs.readFileSync(path.join(repoRoot, 'scripts', 'verify-t56-qa-visual.mjs'), 'utf8');
+  assert(v56.includes('=== 58, \'M4 registry de partida: 58 tools') && v56.includes('names.length === 58') && v56.includes("includes('58 Official')"), 'E8 a cascata F7b landed: t56/ponte-protocol/t60 re-ancorados 57→58 COM CAUSA (o mapa conferido pelo bloco C do verify-t56)');
+  const seedSrc = fs.readFileSync(path.join(repoRoot, 'scripts', 'verify-ponte-seed.mjs'), 'utf8');
+  assert(seedSrc.includes('data.tools === 53'), 'E8b ponte-seed T7 re-ancorado 52→53 (a ponta da rede vê 53)');
+  for (const f of ['verify-t36-stock-ia.mjs', 'verify-t39-honest-fails.mjs', 'verify-local-models.mjs', 'verify-plan-mode.mjs', 'verify-t59-broll-transcript.mjs']) {
+    const s = fs.readFileSync(path.join(repoRoot, 'scripts', f), 'utf8');
+    assert(s.includes('GALAXYCUT_AI_TOOLS.length === 58'), `E8c ${f} re-ancorado 57→58`);
+  }
+  const vae = fs.readFileSync(path.join(repoRoot, 'scripts', 'verify-agente-editor.mjs'), 'utf8');
+  assert(vae.includes("includes('58 Official')"), 'E8d agente-editor: header honesto 58 Official');
+}
+
 /* ---------------- resumo (molde verify-t56) ------------------------------ */
 
 hr('RESUMO');

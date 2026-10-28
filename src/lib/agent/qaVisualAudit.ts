@@ -141,6 +141,11 @@ export interface QaFinding {
   atSec?: number;
   evidence: string;
   fix: string;
+  /** [t64] Endereço CAPTURÁVEL — derivado dos campos que JÁ existem
+   * (clipId@atSec): a IA copia e cola em timeline_capture_frame e recebe o
+   * frame do momento sinalizado (finding de legenda resolve pro vídeo ATIVO
+   * sob ele). Presente só quando o finding tem clipId+atSec (spec §7/d8). */
+  capture_address?: string;
 }
 
 export interface QaReport {
@@ -1114,6 +1119,14 @@ export function auditTimelineVisual(input: AuditInput, deps: AuditDeps): QaRepor
     x.out({ check: 'meta', severity: 'info', evidence: fmt(lang, 'meta.no_canvas'), fix: '' });
   }
   for (const k of checks) CHECK_FN[k](x);
+  // [t64] o endereço CAPTURÁVEL nasce por DERIVAÇÃO (zero reescrita dos
+  // checks): clipId@atSec de cada finding — o loop audit→capture→see→fix
+  // →re-audit fecha com a IA VENDO o fundo que julgou (spec t64 §7).
+  for (const f of findings) {
+    if (f.check !== 'meta' && f.clipId && typeof f.atSec === 'number') {
+      f.capture_address = `${f.clipId}@${f.atSec}`;
+    }
+  }
   if (truncatedClips > 0) {
     x.out({ check: 'meta', severity: 'info', evidence: fmt(lang, 'meta.clip_ceiling', { n: truncatedClips, max: QA_CLIP_CEILING }), fix: '' });
   }
@@ -1160,7 +1173,8 @@ export function formatQaSummary(report: QaReport, lang: QaLang = 'pt', maxLines 
   for (const f of shown) {
     const at = typeof f.atSec === 'number' ? ` @${f.atSec}s` : '';
     const clip = f.clipName ? ` "${f.clipName}"` : '';
-    lines.push(`[${f.check}${f.severity !== 'info' ? `/${f.severity}` : ''}]${clip}${at} — ${f.evidence}${f.fix ? ` → ${f.fix}` : ''}`);
+    const cap = f.capture_address ? ` · capture: ${f.capture_address}` : ''; // [t64] o endereço pra timeline_capture_frame
+    lines.push(`[${f.check}${f.severity !== 'info' ? `/${f.severity}` : ''}]${clip}${at} — ${f.evidence}${f.fix ? ` → ${f.fix}` : ''}${cap}`);
   }
   if (report.findings.length > maxLines) {
     lines.push(fmt(lang, 'summary.more', { n: report.findings.length - maxLines }));

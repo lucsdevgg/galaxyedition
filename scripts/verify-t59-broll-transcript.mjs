@@ -241,12 +241,14 @@ try {
   assert(vNone.ok === true && vNone.clips.filter((c) => c.trackIndex === 2 && c.text && !c.sticker).length === 0, "C: 'none' ainda remove as legendas (regressão morta)");
 
   /* ---------------- D: registry — fotografia que anda com a árvore -------- */
-  hr('D — REGISTRY: 57 tools + visual_insert_broll estendida');
+  hr('D — REGISTRY: 58 tools + visual_insert_broll estendida');
   // [t60/F7b] 52→56: as 4 tools da PASTA DO AGENTE entraram por ENTREGA PRÓPRIA.
   // [t56/F7b] +timeline_audit_visual (53ª, READ-ONLY — QA pré-export); a intenção
   // do D segue: visual_insert_broll continua ÚNICA (estendida, não duplicada).
   // [líder/rodada14] MERGE t60×t56: contagem unificada 57.
-  assert(RG.GALAXYCUT_AI_TOOLS.length === 57, `D: registry com EXATAMENTE 57 tools (52 da fotografia t59 + timeline_audit_visual da t56 + as 4 da Pasta do Agente t60); achou ${RG.GALAXYCUT_AI_TOOLS.length}`);
+  // [t64/F7b] 57→58: timeline_capture_frame (OS OLHOS, read-only) — a intenção
+  // do D segue viva: visual_insert_broll continua ÚNICA.
+  assert(RG.GALAXYCUT_AI_TOOLS.length === 58, `D: registry com EXATAMENTE 58 tools (52 da fotografia t59 + timeline_audit_visual t56 + as 4 da Pasta t60 + timeline_capture_frame t64); achou ${RG.GALAXYCUT_AI_TOOLS.length}`);
   const broll = RG.GALAXYCUT_AI_TOOLS.filter((t) => t.name === 'visual_insert_broll');
   assert(broll.length === 1, 'D: visual_insert_broll existe UMA vez (estendida, não duplicada)');
   const B = broll[0];

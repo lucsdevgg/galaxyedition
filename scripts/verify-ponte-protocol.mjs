@@ -7,7 +7,7 @@
  *     node scripts/verify-ponte-protocol.mjs
  *
  * Cenários contados (spec t30 — diretriz do líder 20/10):
- *   A — lista fixa DERIVADA do registry (camada 1, molde t32: 52 + 3 meta = 55 pós-t56)
+ *   A — lista fixa DERIVADA do registry (camada 1, molde t32: 53 + 3 meta = 56 pós-t64)
  *   B — parser da gramática da skill (formato {action, args?})
  *   C — modos FÍSICOS camada 3 (Observar/Editar/Editar+Renderizar; recusa que ensina)
  *   D — args obrigatórias pelo schema VIVO do registry (derivação, zero cópia)
@@ -129,7 +129,10 @@ function main() {
   // [t56/F7b] +timeline_audit_visual (READ-ONLY) que derivou sozinha pra cá
   // (edição 51→52 — a spec t56 §5 decreta o catálogo externo).
   // [líder/rodada14] MERGE t60×t56: registry 57 · edição 52 (57 − 5 INTERNAL-ONLY).
-  assert(Array.isArray(R.GALAXYCUT_AI_TOOLS) && R.GALAXYCUT_AI_TOOLS.length === 57, 'M4 registry de partida: 57 tools (52 + as 4 da Pasta do Agente t60 INTERNAL-ONLY + timeline_audit_visual t56 read-only — a ponte vê só 52 delas)');
+  // [t64/F7b] 57→58 registry: timeline_capture_frame (OS OLHOS, read-only) —
+  // entra na ponte SOZINHA pela derivação viva (edição 52→53): a IA externa
+  // VÊ o frame; FORA do MUTATING_TOOLS (decreto t64 C4).
+  assert(Array.isArray(R.GALAXYCUT_AI_TOOLS) && R.GALAXYCUT_AI_TOOLS.length === 58, 'M4 registry de partida: 58 tools (52 + as 4 da Pasta do Agente t60 INTERNAL-ONLY + timeline_audit_visual t56 + timeline_capture_frame t64 — a ponte vê só 53 delas)');
   assert(typeof req(bldPath).buildProjectContext === 'function', 'M5 builder real carregado: buildProjectContext é função (worklogManager import-safe em Node)');
 
   /* ---------------- A — LISTA FIXA (camada 1, derivação viva) -------------- */
@@ -142,12 +145,13 @@ function main() {
   // [t56/F7b] timeline_audit_visual NÃO é proibida — derivou sozinha pra lista
   // (a spec t56 §5 decreta o catálogo externo com o QA).
   // [líder/rodada14] MERGE: editing = 57 − 5 proibidas = 52.
+  // [t64/F7b] editing = 58 − 5 = 53 (timeline_capture_frame derivou pra dentro).
   const forbiddenNow = ['system_run_command', 'pasta_status', 'pasta_list_media', 'pasta_import_media', 'pasta_export_file'];
   const derived = registryNames.filter((n) => forbiddenNow.includes(n) !== true);
   eq(P.PONTE_EDITING_ACTIONS, derived, 'A1 PONTE_EDITING_ACTIONS === registry MENOS as 5 INTERNAL-ONLY (system_run_command + as 4 da pasta t60 — Emenda A; timeline_audit_visual da t56 derivou pra dentro)');
-  assert(P.PONTE_EDITING_ACTIONS.length === 52, `A2 52 tools de edição na lista (registry 57 − 5 INTERNAL-ONLY; a audit da t56 derivou sozinha; recebi ${P.PONTE_EDITING_ACTIONS.length})`);
+  assert(P.PONTE_EDITING_ACTIONS.length === 53, `A2 53 tools de edição na lista (registry 58 − 5 INTERNAL-ONLY; a capture_frame t64 derivou sozinha; recebi ${P.PONTE_EDITING_ACTIONS.length})`);
   assert(P.PONTE_META_ACTIONS.length === 3, 'A3 3 meta-ações ponte_* (ping/get_context/status)');
-  assert(P.PONTE_FIXED_ACTIONS.length === 55, `A4 lista fixa completa = 55 (52 + 3; [t56] F7b: +1 edição derivada; recebi ${P.PONTE_FIXED_ACTIONS.length})`);
+  assert(P.PONTE_FIXED_ACTIONS.length === 56, `A4 lista fixa completa = 56 (53 + 3; [t64/F7b]: +1 edição derivada; recebi ${P.PONTE_FIXED_ACTIONS.length})`);
   assert(P.PONTE_EDITING_ACTIONS.includes('system_run_command') !== true, 'A5 system_run_command EXCLUÍDA — exclusiva do cérebro interno');
   assert(P.PONTE_FIXED_ACTIONS.includes('plan_propose') === true, 'A6 plan_propose ESTÁ na lista (47ª tool, P7 — o turno externo planeja)');
   assert(new Set(P.PONTE_FIXED_ACTIONS).size === P.PONTE_FIXED_ACTIONS.length, 'A7 zero nomes duplicados na lista fixa');
@@ -292,7 +296,7 @@ function main() {
 
   const ping = P.pontePingData('editar');
   assert(ping.ok === true && ping.data.version === P.PONTE_PROTOCOL_VERSION, 'G1 ping carrega a versão do protocolo');
-  assert(ping.data.tools === 52 && ping.data.meta === 3, 'G2 ping reporta a contagem VIVA da lista (52+3 pós-t56, deriva junto)');
+  assert(ping.data.tools === 53 && ping.data.meta === 3, 'G2 ping reporta a contagem VIVA da lista (53+3 pós-t64, deriva junto)');
   assert(ping.data.modeLabel === 'Editar' && ping.data.mode === 'editar', 'G3 ping reporta o modo atual com rótulo humano');
   assert(ping.data.boundary.includes('arquivo') && ping.data.boundary.includes('não existem'), 'G4 ping declara a fronteira por extenso (a skill externa lê isto)');
   const st5 = P.ponteStatusData({ mode: 'observar', lastSeenMs: 10_000, nowMs: 20_000, unconfirmedResults: 2 });
