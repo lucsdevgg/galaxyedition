@@ -56,8 +56,12 @@ next-env.d.ts
 !/scripts/verify-t55-skills-v2.mjs
 !/scripts/verify-t57-roteiro-skills.mjs
 !/scripts/verify-t61-otimizacao.mjs
+!.t61verify-/
 !/scripts/smoke-t56-qa-visual.mjs
 !/scripts/verify-t56-qa-visual.mjs
+!/scripts/verify-t64-olhos-agente.mjs
+.t64verify-/
+.t64smoke-/
 
 # tmp das provas que compilam TS (o process.exit(1) pula o finally — lição t48)
 .t48verify-*/

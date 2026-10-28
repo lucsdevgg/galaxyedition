@@ -307,7 +307,9 @@ export function mediaKeyOf(localPath: string, size: number, mtimeMs: number): st
  * quantizado a 0,5s (d5: o frame a ±0,25s é o mesmo julgamento visual).
  */
 export function cacheFileName(mediaKey: string, tFonte: number, width: number): string {
-  const halves = Math.max(0, Math.round(tFonte / CAPTURE_TIME_QUANTUM_SEC));
+  // floor (não round): a janela do bucket é [k·0,5; (k+1)·0,5) — 12,3 e 12,4
+  // caem juntas, 12,6 já é o bucket seguinte.
+  const halves = Math.max(0, Math.floor(tFonte / CAPTURE_TIME_QUANTUM_SEC));
   return `f${mediaKey}-t${halves}-w${width}.jpg`;
 }
 
