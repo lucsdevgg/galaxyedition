@@ -66,6 +66,11 @@ export interface HarnessTimelineClip {
   /** [t62/C1] âncora de re-atação no desktop: caminho absoluto do arquivo
    * na máquina (t60 importLocalMedia seta) — o canal MAIS forte do remap. */
   mediaLocalPath?: string;
+  /** [t62/C3] órfão honesto: a mídia morreu (blob: do restart) e o
+   * arquivo NÃO está na biblioteca fresca — o clipe mantém a ESTRUTURA
+   * (tempos/track/legenda/código) mas o preview NUNCA desenha o que não
+   * existe (mediaUrl removido — nunca clipe teatro). */
+  mediaMissing?: boolean;
 }
 
 /** Mídia da biblioteca — estruturalmente LauncherMediaItem (duck-typed). */
@@ -74,6 +79,7 @@ export interface HarnessMediaLike {
   objectUrl?: string;
   durationSec?: number;
   localPath?: string;
+  kind?: 'video' | 'image' | 'audio' | 'other';
 }
 
 /** O registro GRAVADO — campo versionado (decreto C1). */
@@ -92,6 +98,11 @@ export interface HarnessTimelineInit {
   restored: boolean;
   /** quantos clips estavam gravados (contagem do terminal). */
   savedCount: number;
+  /** [t62/C3] mídias re-Atadas no restore (blob: morto → objectUrl fresco). */
+  remapped: number;
+  /** [t62/C3] órfãos honestos: a mídia morreu e o arquivo não está na
+   *  biblioteca fresca — ficam VISÍVEIS (badge + contexto + terminal). */
+  orphans: number;
 }
 
 export const HARNESS_TIMELINE_STORE_VERSION = 1;
@@ -211,6 +222,73 @@ export function clearHarnessTimeline(projectId: string): boolean {
 }
 
 /* ------------------------------------------------------------------ */
+/* C3 — re-atar a mídia (remap por name/localPath contra a fresca)       */
+/* ------------------------------------------------------------------ */
+
+/** Resultado do remap — contagens honestas pro terminal/worklog. */
+export interface HarnessTimelineRemap {
+  clips: HarnessTimelineClip[];
+  /** mídias re-Atadas (blob: morto → objectUrl fresco da biblioteca). */
+  remapped: number;
+  /** órfãos honestos (mediaMissing: true, mediaUrl removido). */
+  orphans: number;
+}
+
+/**
+ * RE-ATA os clips restaurados à biblioteca FRESCA (decreto C3): os blob:
+ * da sessão velha morrem no restart. Canais em ordem de força:
+ * 1. mediaUrl ainda vivo na biblioteca (mesma sessão — remount, não restart);
+ * 2. mediaLocalPath (desktop — caminho absoluto, o canal mais forte);
+ * 3. mediaName (o NOME do arquivo original, gravado no save);
+ * 4. name do clipe (o fallback — clip de biblioteca carrega o file.name).
+ * Sem match => órfão honesto: mediaMissing true + mediaUrl removido — o
+ * clipe mantém a ESTRUTURA (tempos/track/legenda/código) mas NUNCA é clipe
+ * teatro: o preview não desenha mídia que não existe. Idempotente:
+ * re-Atado não re-ata de novo, órfão re-Atado deixa de ser órfão (o efeito
+ * reativo do harness pode chamar a cada mudança da biblioteca sem loop).
+ */
+export function remapHarnessClips(
+  clips: readonly HarnessTimelineClip[],
+  freshMedia: readonly HarnessMediaLike[],
+): HarnessTimelineRemap {
+  const byUrl = new Map<string, HarnessMediaLike>();
+  const byName = new Map<string, HarnessMediaLike>();
+  const byPath = new Map<string, HarnessMediaLike>();
+  for (const m of freshMedia) {
+    if (m.objectUrl) byUrl.set(m.objectUrl, m);
+    if (m.name) byName.set(m.name, m);
+    if (m.localPath) byPath.set(m.localPath, m);
+  }
+  let remapped = 0;
+  let orphans = 0;
+  const out = clips.map((c) => {
+    // clipe estrutural (legenda/código): sem mídia pra re-atar, sem teatro —
+    // segue como está. O órfão (mediaMissing, mediaUrl removido) SEGUE: são
+    // os canais name/localPath dele que o re-Atam quando o arquivo volta.
+    if (!c.mediaUrl && !c.mediaMissing) return c;
+    // 1) mesma sessão: o blob: gravado continua vivo e é a própria mídia
+    if (c.mediaUrl && byUrl.has(c.mediaUrl)) return c;
+    // 2-4) canais que sobrevivem ao restart (decreto: name/localPath)
+    const fresh =
+      (c.mediaLocalPath ? byPath.get(c.mediaLocalPath) : undefined) ??
+      (c.mediaName ? byName.get(c.mediaName) : undefined) ??
+      byName.get(c.name);
+    if (fresh?.objectUrl) {
+      remapped += 1;
+      // 'other' não é kind de PREVIEW (o clip só conhece video/image/audio)
+      const kind = fresh.kind && fresh.kind !== 'other' ? fresh.kind : c.mediaKind;
+      return { ...c, mediaUrl: fresh.objectUrl, mediaKind: kind, mediaName: fresh.name, mediaLocalPath: fresh.localPath ?? c.mediaLocalPath, mediaMissing: false };
+    }
+    // órfão honesto: o blob: morreu e o arquivo não veio na biblioteca fresca
+    // (órfão que JÁ era órfão não conta 2x — idempotência do remap reativo)
+    if (!c.mediaMissing) orphans += 1;
+    const { mediaUrl: _dead, ...rest } = c;
+    return { ...rest, mediaMissing: true };
+  });
+  return { clips: out, remapped, orphans };
+}
+
+/* ------------------------------------------------------------------ */
 /* C2 — restaurar no mount (flatten = fallback EXCLUSIVO de novo projeto) */
 /* ------------------------------------------------------------------ */
 
@@ -247,7 +325,13 @@ export function resolveInitialHarnessClips(projectData: {
 }): HarnessTimelineInit {
   if (projectData.projectId) {
     const saved = loadHarnessTimeline(projectData.projectId);
-    if (saved) return { clips: saved, restored: true, savedCount: saved.length };
+    if (saved) {
+      // [t62/C3] o restore JÁ re-Ata à biblioteca fresca (decreto: remap por
+      // name/localPath) — o diagnóstico conta re-Atados E órfãos pro
+      // confessionário do mount (terminal + worklog).
+      const { clips, remapped, orphans } = remapHarnessClips(saved, projectData.mediaFiles ?? []);
+      return { clips, restored: true, savedCount: saved.length, remapped, orphans };
+    }
   }
-  return { clips: flattenMediaLibraryToClips(projectData.mediaFiles ?? []), restored: false, savedCount: 0 };
+  return { clips: flattenMediaLibraryToClips(projectData.mediaFiles ?? []), restored: false, savedCount: 0, remapped: 0, orphans: 0 };
 }

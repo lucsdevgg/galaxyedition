@@ -1,8 +1,11 @@
 'use client';
 
 import React, { useState, useMemo, useRef, useCallback, useEffect } from 'react';
-import { Layers, Play, Pause, ZoomIn, ZoomOut, Copy, Check, Gauge, Focus, Trash2 } from 'lucide-react';
+import { Layers, Play, Pause, ZoomIn, ZoomOut, Copy, Check, Gauge, Focus, Trash2, FileWarning } from 'lucide-react';
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
+// [t62/C3] o órfão honesto fala todos os idiomas da casa (régua t58/t60:
+// string nova de UI nasce com chave nos 3 idiomas, zero PT hard-coded).
+import { useT } from '@/lib/editor/i18n';
 
 export interface TimelineClipItem {
   id: string;
@@ -28,6 +31,13 @@ export interface TimelineClipItem {
   posLock?: boolean;
   /** [t46] kind REAL da mídia — preview decide o que desenha no overlay. */
   mediaKind?: 'video' | 'image' | 'audio';
+  /** [t62/C3] órfão honesto: a mídia morreu no religamento e o arquivo não
+   *  foi re-importado — o clipe mantém a estrutura, o badge conta a verdade. */
+  mediaMissing?: boolean;
+  /** [t62] âncora de re-atação: nome do ARQUIVO original (o remap usa). */
+  mediaName?: string;
+  /** [t62] âncora de re-atação no desktop: caminho absoluto (t60). */
+  mediaLocalPath?: string;
 }
 
 interface TimelineCodeViewProps {
@@ -89,6 +99,8 @@ export function TimelineCodeView({
   selectedId: selectedIdProp,
   onSelectClip,
 }: TimelineCodeViewProps) {
+  // [t62/C3] i18n no nascadouro — o badge do órfão honesto segue o idioma do app
+  const t = useT();
   const [activeTab, setActiveTab] = useState<'visual' | 'json'>('visual');
   const [copied, setCopied] = useState(false);
   const [zoomLevel, setZoomLevel] = useState(1);
@@ -542,6 +554,17 @@ export function TimelineCodeView({
                                         {showName && (
                                           <span className="truncate font-medium leading-none pointer-events-none">{clip.name}</span>
                                         )}
+                                        {/* [t62/C3] o órfão honesto é VISÍVEL na grelha: a mídia
+                                            morreu no religamento e o arquivo não voltou — o
+                                            clipe mantém a estrutura, o badge conta a verdade.
+                                            SEM tooltip nativo aqui (régua F5 do verify-onda2:
+                                            só as 2 alças de trim) — a dica vive no TooltipContent
+                                            do clipe, onde já instrui o trim. */}
+                                        {clip.mediaMissing && (
+                                          <span className="inline-flex items-center gap-0.5 px-1 py-px rounded bg-black/10 text-[9px] font-mono leading-none text-[var(--err)] shrink-0 pointer-events-none">
+                                            <FileWarning className="w-2.5 h-2.5" />{t('t62.missing')}
+                                          </span>
+                                        )}
                                         <span className="ml-auto flex items-center gap-1 shrink-0 pointer-events-none">
                                           {clip.speed && clip.speed !== 1 && (
                                             <span className="inline-flex items-center gap-0.5 px-1 py-px rounded bg-black/10 text-[9px] font-mono leading-none">
@@ -564,7 +587,7 @@ export function TimelineCodeView({
                                       </span>
                                       </div>
                                     </TooltipTrigger>
-                                    <TooltipContent>{`${clip.name} · ${formatDurationShort(clip.durationSec)}${clip.speed ? ` · ${clip.speed}x` : ''}${clip.zoomPct ? ` · zoom ${clip.zoomPct}%` : ''}${clip.notes ? ` · ${clip.notes}` : ''}${editable ? ' · arraste para mover, alças para trimar, Del para deletar' : ''}`}</TooltipContent>
+                                    <TooltipContent>{`${clip.name} · ${formatDurationShort(clip.durationSec)}${clip.speed ? ` · ${clip.speed}x` : ''}${clip.zoomPct ? ` · zoom ${clip.zoomPct}%` : ''}${clip.notes ? ` · ${clip.notes}` : ''}${clip.mediaMissing ? ` · ${t('t62.missingTip', { name: clip.mediaName ?? clip.name })}` : ''}${editable ? ' · arraste para mover, alças para trimar, Del para deletar' : ''}`}</TooltipContent>
                                   </Tooltip>
                                 );
                               })

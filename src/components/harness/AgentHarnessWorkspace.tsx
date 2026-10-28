@@ -45,6 +45,7 @@ import { worklogManager } from '@/lib/agent/worklogManager';
 // mais achata 5 tracks na track 0; flatten = fallback EXCLUSIVO de projeto novo).
 import {
   resolveInitialHarnessClips,
+  remapHarnessClips,
   saveHarnessTimeline,
   HARNESS_TIMELINE_PERSIST_DEBOUNCE_MS,
   type HarnessTimelineInit,
@@ -207,19 +208,41 @@ export function AgentHarnessWorkspace({
   // [t62/C2] o confessionário do restore: o mount NÃO mente sobre o que
   // voltou — contagem no terminal (visível pro dono) + decisão no worklog
   // (painel Memória). Só o restore REAL loga; flatten de projeto novo é o
-  // silêncio de sempre (o comportamento que a casa conhece).
+  // silêncio de sempre (o comportamento que a casa conhece). Os órfãos do
+  // C3 entram na mesma frase: a mídia que morreu no restart TEM nome.
   useEffect(() => {
     const init = harnessInitRef.current;
     if (!init?.restored) return;
+    const orphanNote =
+      init.orphans > 0
+        ? ` — ${init.remapped} re-Atado(s) à mídia re-importada, ${init.orphans} órfão(s) honesto(s) (mídia ausente: reimporte os arquivos pela aba Mídia)`
+        : init.remapped > 0
+          ? ` — ${init.remapped} re-Atado(s) à mídia re-importada`
+          : '';
     appendTerminal(
-      `[memória] timeline do projeto restaurada (${init.savedCount} clipes) — nenhum clipe evaporou neste religamento`
+      `[memória] timeline do projeto restaurada (${init.savedCount} clipes)${orphanNote} — nenhum clipe evaporou neste religamento`
     );
     worklogManager.logDecision(
       'timeline_restored_from_project',
-      `restore no mount: ${init.savedCount} clipes do projeto ${projectData.projectId ?? 'sem-id'} — a âncora t62 de volta ao estado salvo`
+      `restore no mount: ${init.savedCount} clipes do projeto ${projectData.projectId ?? 'sem-id'} — ${init.remapped} re-Atado(s), ${init.orphans} órfão(s) honesto(s) — a âncora t62 de volta ao estado salvo`
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps -- diagnóstico capturado pelo initializer do mount: roda UMA vez, por design
   }, []);
+
+  // [t62/C3] RE-ATAR AO VIVO: quando a biblioteca ganha mídia (o dono
+  // re-importa os arquivos pela aba Mídia, o agente baixa stock), os órfãos
+  // honestos que casam por name/localPath re-Atam NA HORA — o terminal
+  // conta. Mutação só quando algo re-ata de fato: remap idempotente = zero
+  // loop (re-Atado não é mais órfão, o efeito fica mudo nas próximas corridas).
+  useEffect(() => {
+    if (!mediaItems.length || !timelineClips.some((c) => c.mediaMissing)) return;
+    const { clips, remapped } = remapHarnessClips(timelineClips, mediaItems);
+    if (remapped === 0) return;
+    setTimelineClips(clips as TimelineClipItem[]);
+    appendTerminal(`[memória] ${remapped} clipe(s) órfão(s) re-Atado(s) à mídia que voltou pra biblioteca`);
+    worklogManager.logDecision('timeline_orphans_reattached', `${remapped} clipe(s) re-Atado(s) à mídia re-importada (remap t62/C3)`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- muta APENAS quando a biblioteca muda; timelineClips lido por closure do efeito em disparada (idempotente por construção do remap)
+  }, [mediaItems]);
 
   // [t46] A CAMADA DE COMPOSIÇÃO DA PRÉVIA — desenha no ctx (já no espaço do
   // canvas): b-roll de IMAGEM por faixa (V1 fundo, V2 sobreposição), motion

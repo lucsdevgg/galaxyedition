@@ -871,6 +871,10 @@ const PT: Dict = {
   "psta.grantedToast": "Pasta concedida: {name}",
   "psta.revokedToast": "Pasta do agente revogada",
   "psta.webHint": "A pasta do agente existe só no app desktop",
+
+  // ---- [t62] Persistência da timeline — o órfão honesto é VISÍVEL ----
+  "t62.missing": "mídia ausente",
+  "t62.missingTip": "mídia ausente — reimporte “{name}” para re-atar o clipe",
 };
 
 const EN: Dict = {
@@ -1698,6 +1702,10 @@ const EN: Dict = {
   "psta.grantedToast": "Folder granted: {name}",
   "psta.revokedToast": "Agent folder revoked",
   "psta.webHint": "The agent folder only exists in the desktop app",
+
+  // ---- [t62] Timeline persistence — the honest orphan is VISIBLE ----
+  "t62.missing": "media missing",
+  "t62.missingTip": "media missing — re-import “{name}” to re-attach the clip",
 };
 
 const ES: Dict = {
@@ -2525,6 +2533,10 @@ const ES: Dict = {
   "psta.grantedToast": "Carpeta concedida: {name}",
   "psta.revokedToast": "Carpeta del agente revocada",
   "psta.webHint": "La carpeta del agente solo existe en la app de escritorio",
+
+  // ---- [t62] Persistencia de la línea de tiempo — el huérfano honesto es VISIBLE ----
+  "t62.missing": "medio ausente",
+  "t62.missingTip": "medio ausente — vuelve a importar “{name}” para reenganchar el clip",
 };
 
 const DICTS: Record<LangId, Dict> = { pt: PT, en: EN, es: ES };

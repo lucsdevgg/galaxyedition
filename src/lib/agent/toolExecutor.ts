@@ -146,6 +146,11 @@ export interface TimelineClipLite {
   isCaption?: boolean;
   /** [t43] spec do motion graphic (codeLayer) — desenhado na preview e no export */
   code?: CodeLayerSpec;
+  /** [t62/C3] órfão honesto: a mídia morreu no religamento e o arquivo não
+   *  voltou à biblioteca — o contexto do turno MOSTRA pra IA re-importar. */
+  mediaMissing?: boolean;
+  /** [t62] nome do ARQUIVO original do clipe (âncora de re-atação). */
+  mediaName?: string;
   [k: string]: any;
 }
 
