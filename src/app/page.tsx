@@ -131,6 +131,9 @@ export default function Page() {
           onOpenRecentProject={(projectId) => {
             setActiveProjectData({
               projectName: `Projeto ${projectId.replace('project_', '')}`,
+              // [t62/C1] o recente abre pela MESMA identidade que gravou a
+              // timeline — o restore do mount usa ela (sem id não há âncora)
+              projectId,
               aspectRatio: '16:9',
               fps: 60,
               initialPrompt: '',

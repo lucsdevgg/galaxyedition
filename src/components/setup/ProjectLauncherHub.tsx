@@ -30,6 +30,11 @@ import {
 
 export interface NewProjectFormData {
   projectName: string;
+  /** [t62/C1] identidade do projeto — a âncora da persistência da timeline
+   *  do harness (launcher gera proj_*; recentes abrem pelo MESMO id).
+   *  Opcional: formulários antigos/sem identidade não persistem (honesto —
+   *  sem id não há âncora). */
+  projectId?: string;
   aspectRatio: '16:9' | '9:16' | '1:1' | '4:5' | '21:9' | 'custom';
   customResolution?: { width: number; height: number };
   fps: number;
@@ -156,6 +161,8 @@ export function ProjectLauncherHub({
     } catch {}
 
     onStartNewProject({
+      // [t62/C1] o id do card é a MESMA identidade da timeline persistida
+      projectId: newProject.id,
       projectName: projectName.trim() || 'Nova Edição',
       aspectRatio,
       fps,

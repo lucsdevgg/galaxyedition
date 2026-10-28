@@ -143,8 +143,11 @@ function buildTimelineSection(clips: TimelineClipLite[], cap: number, media: Lau
   }
   const trackIdxs = Array.from(new Set(clips.map((c) => (typeof c.trackIndex === 'number' ? c.trackIndex : 0)))).sort((a, b) => a - b);
   const totalDur = clips.reduce((acc, c) => Math.max(acc, (c.startSec || 0) + (c.durationSec || 0)), 0);
+  // [t62/C3] contagem de órfãos no CABEÇALHO: a IA vê o problema do projeto
+  // em uma linha (e a linha de cada órfão ensina o arquivo a re-importar).
+  const orphans = clips.filter((c) => c.mediaMissing === true).length;
 
-  const header = `### Timeline — ${clips.length} clipes em ${trackIdxs.length} track(s) · duração total ${fmtDur(totalDur)}\n`;
+  const header = `### Timeline — ${clips.length} clipes em ${trackIdxs.length} track(s) · duração total ${fmtDur(totalDur)}${orphans > 0 ? ` · ${orphans} clipe(s) com mídia ausente (reimporte os arquivos para re-atar)` : ''}\n`;
   const rows: string[] = [];
   for (const t of trackIdxs) {
     const inTrack = clips
@@ -158,6 +161,11 @@ function buildTimelineSection(clips: TimelineClipLite[], cap: number, media: Lau
       const hasCode = c.tsxCode ? ' · [código TSX no estúdio]' : '';
       const notes = c.notes ? ` · nota: ${capStr(c.notes, 80)}` : '';
       const rights = c.mediaUrl ? rightsByObjUrl.get(c.mediaUrl) ?? '' : '';
+      // [t62/C3] o órfão honesto no CONTEXTO: sem teatro — a IA SABE que a
+      // mídia morreu no religamento e QUAL arquivo re-importar pra re-atar.
+      const missing = c.mediaMissing
+        ? ` · [mídia ausente${c.mediaName ? `: ${capStr(c.mediaName, 60)}` : ''} — reimporte o arquivo para re-atar]`
+        : '';
       // [t51] TEXTO da legenda junto do clipe: a IA lê a transcrição direto
       // do contexto (pedido de campo) — id antes, para o timeline_update_clip.
       const caption = c.text?.content
@@ -166,7 +174,7 @@ function buildTimelineSection(clips: TimelineClipLite[], cap: number, media: Lau
           ? ` [id ${c.id}]`
           : '';
       rows.push(
-        `  ${fmtSec(c.startSec)}→${fmtSec(end)} (${fmtSec(c.durationSec)}s) ${capStr(c.name || c.id, 40)}${caption}${speed}${zoom}${hasCode}${notes}${rights}`
+        `  ${fmtSec(c.startSec)}→${fmtSec(end)} (${fmtSec(c.durationSec)}s) ${capStr(c.name || c.id, 40)}${caption}${speed}${zoom}${hasCode}${notes}${rights}${missing}`
       );
     }
   }
