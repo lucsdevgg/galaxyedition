@@ -36,8 +36,9 @@
 /* ------------------------------------------------------------------ */
 
 /** Clip de timeline do harness — estruturalmente TimelineClipItem.
- * Campos desconhecidos (effects/animation/...) atravessam o round-trip
- * ilesos: gravamos o clip COMO VEIO e validamos só a forma mínima. */
+ * Campos vivos não declarados aqui (effects/animation/... de casts do
+ * executor) atravessam o round-trip ilesos EM RUNTIME: gravamos o clip
+ * COMO VEIO e validamos só a forma mínima — o JSON não apaga nada. */
 export interface HarnessTimelineClip {
   id: string;
   name: string;
@@ -65,8 +66,6 @@ export interface HarnessTimelineClip {
   /** [t62/C1] âncora de re-atação no desktop: caminho absoluto do arquivo
    * na máquina (t60 importLocalMedia seta) — o canal MAIS forte do remap. */
   mediaLocalPath?: string;
-  /** round-trip de campos vivos que este tipo não declara. */
-  [k: string]: unknown;
 }
 
 /** Mídia da biblioteca — estruturalmente LauncherMediaItem (duck-typed). */
@@ -96,6 +95,12 @@ export interface HarnessTimelineInit {
 }
 
 export const HARNESS_TIMELINE_STORE_VERSION = 1;
+
+/** [t62/C1] o debounce do save no harness (decreto: "a cada mutação,
+ *  debounced"). 800ms absorve rajadas de mutação do agente (b-roll N
+ *  clipes, word-sync) sem perder a última gravação — o pagehide/beforeunload
+ *  no wiring FLUSHA a pendência síncrono antes do app morrer. */
+export const HARNESS_TIMELINE_PERSIST_DEBOUNCE_MS = 800;
 
 /** Chave por projeto — a identidade que o formData carrega (launcher gera
  * proj_*; recentes abrem pelo MESMO id). Mesma família galaxycut_* do

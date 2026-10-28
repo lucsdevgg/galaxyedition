@@ -40,6 +40,15 @@ import type { Clip } from '@/lib/editor/types';
 // [t25/F] wire do botão honesto-morto da Memória: o "Restaurar" da aba
 // timeline_snapshots/ acorda com restauro REAL + falha honesta (J6 "Onde ver").
 import { worklogManager } from '@/lib/agent/worklogManager';
+// [t62] PERSISTÊNCIA DA TIMELINE DO HARNESS: os clips do projeto têm âncora
+// (save debounced a cada mutação + restore no mount — o religamento nunca
+// mais achata 5 tracks na track 0; flatten = fallback EXCLUSIVO de projeto novo).
+import {
+  resolveInitialHarnessClips,
+  saveHarnessTimeline,
+  HARNESS_TIMELINE_PERSIST_DEBOUNCE_MS,
+  type HarnessTimelineInit,
+} from '@/lib/editor/harnessTimelineStore';
 import { subAgentRouter } from '@/lib/agent/subAgentRouter';
 import { runSubAgentOnce } from '@/lib/agent/agentRuntime';
 import { ToolExecutionContext } from '@/lib/agent/toolExecutor';
@@ -142,22 +151,16 @@ export function AgentHarnessWorkspace({
   const [mediaItems, setMediaItems] = useState<MediaItem[]>(projectData.mediaFiles || []);
 
   // Real Project Media & Timeline Clips State — duração REAL do arquivo
+  // [t62/C2] RESTAURA PRIMEIRO: clips salvos do projeto (lista completa
+  // determinística, zero merge — MESMO contrato do handleSnapshotRestore
+  // t25/F) QUANDO existirem; o flatten da biblioteca vira fallback EXCLUSIVO
+  // de projeto novo (zero clips salvos). O initializer é puro — o diagnóstico
+  // sai pra terminal+worklog no efeito de mount logo abaixo.
+  const harnessInitRef = useRef<HarnessTimelineInit | null>(null);
   const [timelineClips, setTimelineClips] = useState<TimelineClipItem[]>(() => {
-    let cursor = 0;
-    return (projectData.mediaFiles || []).map((file, idx) => {
-      const dur = file.durationSec && file.durationSec > 0 ? file.durationSec : 30; // fallback honesto 30s apenas se não conseguiu ler
-      const clip: TimelineClipItem = {
-        id: `clip_${idx + 1}`,
-        name: file.name,
-        trackIndex: 0,
-        startSec: cursor,
-        durationSec: dur,
-        mediaUrl: file.objectUrl,
-        color: idx % 2 === 0 ? 'clip-v1' : 'clip-v1b',
-      };
-      cursor += dur;
-      return clip;
-    });
+    const init = resolveInitialHarnessClips(projectData);
+    harnessInitRef.current = init;
+    return init.clips as TimelineClipItem[];
   });
 
   const totalDurationSec = useMemo(
@@ -172,6 +175,51 @@ export function AgentHarnessWorkspace({
     () => timelineClips.find((c) => c.id === timelineSelectedId) ?? null,
     [timelineClips, timelineSelectedId]
   );
+
+  // [t62/C1] A ÚNICA porta de saída da persistência: o efeito observa o
+  // estado — TODA mutação (as 7 portas: agente via setClips · painel Mídia ·
+  // estúdio t13 · Memória t25/F · ClipPropertiesPanel · TimelineCodeView)
+  // passa por setTimelineClips e desagua AQUI. Debounced 800ms; o
+  // pagehide/beforeunload FLUSHA a pendência síncrono (localStorage é
+  // síncrono) — fechar o app no meio do debounce não perde a última mutação.
+  useEffect(() => {
+    const pid = projectData.projectId;
+    if (!pid) return; // sem identidade não há âncora (o launcher sempre fornece)
+    let pending = true; // a mutação que disparou este efeito é pendente até o timer gravar
+    const timer = window.setTimeout(() => {
+      pending = false;
+      saveHarnessTimeline(pid, timelineClips, mediaItems);
+    }, HARNESS_TIMELINE_PERSIST_DEBOUNCE_MS);
+    const flush = () => {
+      if (!pending) return;
+      pending = false;
+      saveHarnessTimeline(pid, timelineClips, mediaItems);
+    };
+    window.addEventListener('pagehide', flush);
+    window.addEventListener('beforeunload', flush);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('pagehide', flush);
+      window.removeEventListener('beforeunload', flush);
+    };
+  }, [timelineClips, mediaItems, projectData.projectId]);
+
+  // [t62/C2] o confessionário do restore: o mount NÃO mente sobre o que
+  // voltou — contagem no terminal (visível pro dono) + decisão no worklog
+  // (painel Memória). Só o restore REAL loga; flatten de projeto novo é o
+  // silêncio de sempre (o comportamento que a casa conhece).
+  useEffect(() => {
+    const init = harnessInitRef.current;
+    if (!init?.restored) return;
+    appendTerminal(
+      `[memória] timeline do projeto restaurada (${init.savedCount} clipes) — nenhum clipe evaporou neste religamento`
+    );
+    worklogManager.logDecision(
+      'timeline_restored_from_project',
+      `restore no mount: ${init.savedCount} clipes do projeto ${projectData.projectId ?? 'sem-id'} — a âncora t62 de volta ao estado salvo`
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- diagnóstico capturado pelo initializer do mount: roda UMA vez, por design
+  }, []);
 
   // [t46] A CAMADA DE COMPOSIÇÃO DA PRÉVIA — desenha no ctx (já no espaço do
   // canvas): b-roll de IMAGEM por faixa (V1 fundo, V2 sobreposição), motion
