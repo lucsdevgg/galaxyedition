@@ -226,7 +226,6 @@ export function AgentHarnessWorkspace({
       'timeline_restored_from_project',
       `restore no mount: ${init.savedCount} clipes do projeto ${projectData.projectId ?? 'sem-id'} — ${init.remapped} re-Atado(s), ${init.orphans} órfão(s) honesto(s) — a âncora t62 de volta ao estado salvo`
     );
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- diagnóstico capturado pelo initializer do mount: roda UMA vez, por design
   }, []);
 
   // [t62/C3] RE-ATAR AO VIVO: quando a biblioteca ganha mídia (o dono
@@ -241,7 +240,6 @@ export function AgentHarnessWorkspace({
     setTimelineClips(clips as TimelineClipItem[]);
     appendTerminal(`[memória] ${remapped} clipe(s) órfão(s) re-Atado(s) à mídia que voltou pra biblioteca`);
     worklogManager.logDecision('timeline_orphans_reattached', `${remapped} clipe(s) re-Atado(s) à mídia re-importada (remap t62/C3)`);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- muta APENAS quando a biblioteca muda; timelineClips lido por closure do efeito em disparada (idempotente por construção do remap)
   }, [mediaItems]);
 
   // [t46] A CAMADA DE COMPOSIÇÃO DA PRÉVIA — desenha no ctx (já no espaço do
