@@ -291,14 +291,21 @@ try {
   assert(lite.includes('mediaMissing?: boolean;') && lite.includes('mediaName?: string;'), 'G: TimelineClipLite tipa o órfão (o contexto consome)');
 
   /* ---------------- H: fronteira por refs fixas ---------------- */
-  hr('H — FRONTEIRA: refs fixas 0deac0d..HEAD, 10 arquivos decretados, território compartilhado intocado');
+  hr('H — FRONTEIRA: refs fixas 0deac0d..ENTREGA_REF (congelada na entrega, molde t59), 10 arquivos decretados, território compartilhado intocado');
   const gitOut = (args) =>
     execFileSync('git', args, { cwd: repoRoot, stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim();
   // REFS FIXAS da entrega: base declarada 0deac0d (trunk pós-merge v1.5.8 —
-  // o rebase decretado na abertura da tarefa) .. HEAD (a entrega; após o
-  // push HEAD == origin/ag3/t62-persistencia-timeline e a prova segue valendo
-  // no trunk merged — molde t59/t57, lição rodada 019: fronteira exige commits FEITOS).
-  const diffFiles = gitOut(['diff', '--name-only', '0deac0de3db9d8d38f4b2fc663d1014e9c5ed538..HEAD']).split('\n').filter(Boolean);
+  // o rebase decretado na abertura da tarefa) .. ENTREGA_REF (a branch da
+  // entrega, CONGELADA — molde t59: verify-t59-broll-transcript.mjs:314).
+  // [r16-spec/A1, re-ancoragem F7b COM CAUSA] era ..HEAD: HEAD cresce com o
+  // trunk (specs/docs irmãs, merges futuros) e quebrava a fronteira em
+  // QUALQUER árvore além da entrega — a A3 declarou na TAREFA dela que a
+  // prova "sobrevive ao merge no MESMO molde do t59"; o t59 congela na ref
+  // da entrega. Congelamos aqui igual: o diff 0deac0d..ENTREGA_REF segue
+  // provando EXATAMENTE o decreto (só os 10 arquivos dela) — para sempre,
+  // em qualquer árvore que tenha a ref remota (merge --no-ff não a apaga).
+  const ENTREGA_REF = 'origin/ag3/t62-persistencia-timeline';
+  const diffFiles = gitOut(['diff', '--name-only', '0deac0de3db9d8d38f4b2fc663d1014e9c5ed538..' + ENTREGA_REF]).split('\n').filter(Boolean);
   const ALLOWED = new Set([
     'src/lib/editor/harnessTimelineStore.ts',
     'src/components/harness/AgentHarnessWorkspace.tsx',
@@ -312,14 +319,14 @@ try {
     '.gitignore',
   ]);
   const fora = diffFiles.filter((f) => !ALLOWED.has(f));
-  assert(fora.length === 0, `H: diff 0deac0d..HEAD só nos 10 arquivos decretados (fora da linha: ${fora.join(', ') || 'nenhum'})`);
+  assert(fora.length === 0, `H: diff 0deac0d..${ENTREGA_REF} só nos 10 arquivos decretados (fora da linha: ${fora.join(', ') || 'nenhum'})`);
 
-  const diffDeps = gitOut(['diff', '0deac0de3db9d8d38f4b2fc663d1014e9c5ed538..HEAD', '--', 'package.json', 'package-lock.json', 'bun.lock']);
+  const diffDeps = gitOut(['diff', '0deac0de3db9d8d38f4b2fc663d1014e9c5ed538..' + ENTREGA_REF, '--', 'package.json', 'package-lock.json', 'bun.lock']);
   assert(diffDeps === '', 'H: package.json/lock INTOCADOS — zero dependência nova');
 
   // TERRITÓRIO COMPARTILHADO (lição rodada 14): registry/MUTATING/ponte/main
   // são contagens e listas VIVAS de 7+ irmãs — o t62 é zero tools/ponte/main.
-  const diffCompart = gitOut(['diff', '--name-only', '0deac0de3db9d8d38f4b2fc663d1014e9c5ed538..HEAD', '--',
+  const diffCompart = gitOut(['diff', '--name-only', '0deac0de3db9d8d38f4b2fc663d1014e9c5ed538..' + ENTREGA_REF, '--',
     'src/lib/agent/toolsRegistry.ts',
     'src/lib/agent/planMode.ts',
     'src/lib/agent/ponte',
