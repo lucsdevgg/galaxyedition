@@ -205,7 +205,10 @@ if (PG) {
   ok(!/readFileAsBase64/.test(preSrc), 'F15 preload segue SEM readFileAsBase64 (membro morto nunca existiu aqui)');
   const bodySlice = preSrc.slice(preSrc.indexOf('exposeInMainWorld'), preSrc.lastIndexOf('});'));
   const members = bodySlice.match(/^\s{2}[a-zA-Z]+:/gm) || [];
-  ok(members.length === 39, `F16 preload com 39 membros (33 + 6 da pasta); achou ${members.length}`);
+  // [t64/F7b] 39→40: captureFrame (os olhos do agente) exposto no preload —
+  // o membro NOVO é leitura de frame (timeline:capture-frame), a fronteira da
+  // pasta segue intocada (renderer nunca manda caminho de concessão por ele).
+  ok(members.length === 40, `F16 preload com 40 membros (33 + 6 da pasta + captureFrame t64 — re-ancoragem F7b com causa); achou ${members.length}`);
 }
 
 /* ------------------------------------------------------------------ */

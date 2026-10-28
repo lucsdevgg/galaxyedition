@@ -473,6 +473,94 @@ if (FFMPEG) {
   void newDecodes; void hitCount;
 }
 
+/* ---------------- D — WIRING main+preload (commit C4) -------------------- */
+
+hr('D — WIRING main+preload: o decode, o cache e a régua no MAIN (agulhas + GÊMEO FUNCIONAL)');
+
+{
+  const mainSrc = fs.readFileSync(path.join(repoRoot, 'desktop', 'main.js'), 'utf8');
+  const preSrc = fs.readFileSync(path.join(repoRoot, 'desktop', 'preload.js'), 'utf8');
+
+  // D1 — o handler existe e é o único caminho de captura
+  assert(mainSrc.includes('ipcMain.handle("timeline:capture-frame"'), 'D1 handler timeline:capture-frame registrado no main (uma fronteira pros dois cérebros)');
+
+  // D2 — GÊMEOS FUNCIONAIS: o trecho CJS do main (constantes + budget + fnv +
+  // mediaKey + cacheName) é EXTRAÍDO e EXECUTADO aqui — e decide IGUAL à lib
+  const start = mainSrc.indexOf('const CAPTURE_WIDTH_DEFAULT');
+  const end = mainSrc.indexOf('// LRU honesto');
+  assert(start > 0 && end > start, 'D2 o trecho puro do main existe (constantes → cacheName, antes do LRU)');
+  const slice = mainSrc.slice(start, end);
+  const mainPure = new Function(`${slice}\nreturn { CAPTURE_QUALITY_LADDER, CAPTURE_JPEG_MAX_BYTES, CAPTURE_RATE_MAX_DECODES, captureBudgetTry, captureBudget: () => captureBudget, resetBudget: () => { captureBudget.decodeTs.length = 0; }, captureMediaKey, captureCacheName };`)();
+  assert(JSON.stringify(mainPure.CAPTURE_QUALITY_LADDER) === JSON.stringify(L.CAPTURE_QUALITY_LADDER), 'D2a escada de qualidade: main === lib (byte a byte)');
+  assert(mainPure.CAPTURE_JPEG_MAX_BYTES === L.CAPTURE_JPEG_MAX_BYTES && mainPure.CAPTURE_RATE_MAX_DECODES === L.CAPTURE_RATE_MAX_DECODES, 'D2b teto 64KB e régua 8: main === lib');
+  assert(mainPure.captureMediaKey('/home/dono/v.mp4', 1000, 1690000000000) === L.mediaKeyOf('/home/dono/v.mp4', 1000, 1690000000000), 'D2c mediaKey gêmea: mesmo arquivo → MESMA chave nos dois lados (o cache do main e a régua da lib nunca divergem)');
+  assert(mainPure.captureCacheName('deadbeefdeadbeef', 12.3, 640) === L.cacheFileName('deadbeefdeadbeef', 12.3, 640), 'D2d cacheName gêmea (quantização 0,5s com floor nos DOIS lados)');
+  mainPure.resetBudget();
+  let sameDecisions = true;
+  let mainTaught = null;
+  const libBudget = L.createFrameBudget();
+  for (let i = 0; i < 9; i++) {
+    const rm = mainPure.captureBudgetTry(1000 + i);
+    const rl = L.budgetTry(libBudget, 1000 + i);
+    if (rm.ok !== rl.ok) sameDecisions = false;
+    if (rm.ok !== true) mainTaught = rm;
+  }
+  assert(sameDecisions && mainTaught !== null && /teto de 8/.test(mainTaught.error) && /faltam/.test(mainTaught.error), 'D2e o budget do main decide IGUAL à lib na MESMA série (8 ok; 9ª recusa ensinando número+segundos — gêmeo funcional de verdade)');
+  mainPure.resetBudget();
+  const bLate = L.createFrameBudget();
+  for (let i = 0; i < 8; i++) {
+    mainPure.captureBudgetTry(i * 1000);
+    L.budgetTry(bLate, i * 1000);
+  }
+  assert(mainPure.captureBudgetTry(179_000).ok === false && mainPure.captureBudgetTry(181_000).ok === true && L.budgetTry(bLate, 179_000).ok === false && L.budgetTry(bLate, 181_000).ok === true, 'D2f a janela envelhece IGUAL nos dois lados (179s bloqueia, 181s libera)');
+
+  // D3 — o decode é o Chromium numa janela oculta dedicada
+  assert(/new BrowserWindow\(\{\s*show: false/.test(mainSrc), 'D3 janela OCULTA dedicada (show:false — não é a UI, não é o estado em memória)');
+  assert(mainSrc.includes('webPreferences: { nodeIntegration: false, contextIsolation: true, webSecurity: true }'), 'D3b webSecurity LIGADO na janela de captura (mesma origem file:// — canvas limpo sem martelo)');
+  assert(/loadFile\(page\)/.test(mainSrc), 'D3c a página de captura é file:// (userData/frame-capture.html — o vídeo file:// é mesma origem)');
+  assert(/document\.createElement\("video"\)/.test(mainSrc) && /v\.currentTime = t/.test(mainSrc) && /drawImage\(/.test(mainSrc) && /toDataURL\("image\/jpeg"/.test(mainSrc), 'D3d o protocolo de decode: <video> file:// → seek → canvas → toDataURL JPEG (os MESMOS codecs do preview)');
+  assert(/new Image\(\)/.test(mainSrc), 'D3e poses/imagem também decodam (<img> — o banco de poses do dono tem olhos)');
+  assert(/Promise\.race\(\[\s*win\.webContents\.executeJavaScript/.test(mainSrc) && mainSrc.includes('), CAPTURE_DECODE_TIMEOUT_MS)'), 'D3f timeout de 12s no decode (Promise.race com CAPTURE_DECODE_TIMEOUT_MS — nada pendura o turno, d10)');
+
+  // D4 — o cache em disco
+  assert(mainSrc.includes('"frame-cache"'), 'D4 cache em userData/frame-cache');
+  assert(/cacheFile \+ "\.gctmp"/.test(mainSrc) && /rename\(tmp, cacheFile\)/.test(mainSrc), 'D4b gravação atômica .gctmp→rename (molde export:saveat/pasta:write)');
+  assert(/captureCacheEvict/.test(mainSrc) && /CAPTURE_CACHE_MAX_FILES/.test(mainSrc) && /stats\.sort\(\(a, b\) => a\.mtimeMs - b\.mtimeMs\)/.test(mainSrc), 'D4c LRU honesto: velhos primeiro até caber em 200 arquivos/100MB (d6)');
+  assert(/captureJpegSize/.test(mainSrc) && /readUInt16BE\(i \+ 5\)/.test(mainSrc), 'D4d HIT devolve width/height REAIS (parse SOF do JPEG — sem decodar de novo)');
+
+  // D5 — a ordem da lei: HIT primeiro, budget ANTES do decode, escada depois
+  const handlerIdx = mainSrc.indexOf('ipcMain.handle("timeline:capture-frame"');
+  const hitIdx = mainSrc.indexOf('if (fs.existsSync(cacheFile))', handlerIdx);
+  const budgetIdx = mainSrc.indexOf('captureBudgetTry(Date.now())', handlerIdx);
+  const decodeIdx = mainSrc.indexOf('captureDecodeFrame(o.localPath', handlerIdx);
+  assert(hitIdx > 0 && budgetIdx > hitIdx && decodeIdx > budgetIdx, 'D5 a ORDEM no handler: cache HIT → rate-limit → decode (HIT não conta, nada decoda sem crédito)');
+  assert(/priorize os findings severity=erro/.test(mainSrc), 'D5b a recusa do rate-limit ENSINA (priorize erros/reutilize cache — d4)');
+  assert(/frame denso demais em \$\{width\}px/.test(mainSrc), 'D5c o honest-fail da densidade sugere width menor (nunca silently-large)');
+  assert(/CAPTURE_VIDEO_EXTS/.test(mainSrc) && /CAPTURE_IMAGE_EXTS/.test(mainSrc), 'D5d whitelist de extensões visuais (vídeo + imagem — recusa .txt/.mp3 de ensinar o porquê)');
+
+  // D6 — a janela morre com o app
+  assert(/before-quit[\s\S]{0,200}captureWin\.destroy\(\)/.test(mainSrc), 'D6 before-quit fecha a janela oculta (recriada sob demanda)');
+
+  // D7 — sintaxe do main segue válida
+  try {
+    execFileSync('node', ['--check', path.join(repoRoot, 'desktop', 'main.js')], { stdio: 'pipe' });
+    assert(true, 'D7 node --check main.js verde');
+  } catch {
+    assert(false, 'D7 node --check main.js verde');
+  }
+
+  // D8 — o preload expõe a ponte do renderer
+  assert(preSrc.includes('captureFrame: (opts) => ipcRenderer.invoke("timeline:capture-frame"'), 'D8 preload expõe captureFrame → invoke timeline:capture-frame');
+  const bodySlice = preSrc.slice(preSrc.indexOf('exposeInMainWorld'), preSrc.lastIndexOf('});'));
+  const members = bodySlice.match(/^\s{2}[a-zA-Z]+:/gm) || [];
+  assert(members.length === 40, `D8b preload com 40 membros (39 da t60 + captureFrame — agulha re-ancorada no verify-t60 com causa); achou ${members.length}`);
+
+  // D9 — o renderer manda SÓ {localPath, tFonte, width} (nada de bytes/blobs)
+  const captureInExec = fs.readFileSync(path.join(repoRoot, 'src', 'lib', 'agent', 'eyes', 'frameCapture.ts'), 'utf8');
+  assert(/localPath: string/.test(captureInExec) && !/blob|objectUrl.*base64/i.test(captureInExec.replace(/não o blob em memória[^]*$/, '')), 'D9 (régua da lib) o contrato é caminho em disco — blobs não atravessam a fronteira');
+  void mainSrc;
+}
+
 /* ---------------- resumo (molde verify-t56) ------------------------------ */
 
 hr('RESUMO');
