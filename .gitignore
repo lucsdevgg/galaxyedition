@@ -136,3 +136,9 @@ android/captures/
 .accverify-
 .t55verify-*/
 .t62verify-
+
+# [r16/C2] Pacote Cinema: o verify novo entra na allowlist + o corredor de lotes
+# (o sandbox mata processos longos — a suíte roda em 5 lotes de 8; o runner é prova)
+!/scripts/verify-r16-pacote-cinema.mjs
+!/scripts/run-suite-batch.mjs
+.r16verify-
