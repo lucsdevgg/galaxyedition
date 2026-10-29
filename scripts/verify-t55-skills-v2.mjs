@@ -47,6 +47,20 @@ function assert(cond, label) {
 /* Compilação da lib pura + skills oficiais (molde t53 — tmp commonjs) */
 /* ================================================================== */
 const tmp = fs.mkdtempSync(path.join(repoRoot, '.t55verify-'));
+
+/* [r16/§B RE-ANCORAGEM F7b COM CAUSA] o import ../pipelineDefs no workflowSkills
+ * (r16/§B) subiu o rootDir inferido do tsc — o .js compilado migra de <tmp>/x.js
+ * pra <tmp>/skills/x.js. O findCompiled (molde t59/t62) acha o arquivo onde o
+ * tsc o puser: imune a imports futuros da árvore de skills. */
+function findCompiled(dir, name) {
+  for (const e of require('node:fs').readdirSync(dir, { withFileTypes: true })) {
+    const p = require('node:path').join(dir, e.name);
+    if (e.isDirectory()) { const r = findCompiled(p, name); if (r) return r; }
+    else if (e.name === name) return p;
+  }
+  return null;
+}
+
 try {
   const tscLocal = path.join(repoRoot, 'node_modules', '.bin', 'tsc');
   execFileSync(
@@ -66,11 +80,11 @@ try {
     ],
     { cwd: repoRoot, stdio: 'pipe' }
   );
-  const P = require(path.join(tmp, 'skillPackage.js'));
-  const EDITOR = require(path.join(tmp, 'editorSkills.js'));
-  const ANIM = require(path.join(tmp, 'animationSkills.js'));
-  const WORK = require(path.join(tmp, 'workflowSkills.js'));
-  const IDX = require(path.join(tmp, 'index.js'));
+  const P = require(findCompiled(tmp, 'skillPackage.js')); // re-ancoragem r16/§B
+  const EDITOR = require(findCompiled(tmp, 'editorSkills.js'));
+  const ANIM = require(findCompiled(tmp, 'animationSkills.js'));
+  const WORK = require(findCompiled(tmp, 'workflowSkills.js'));
+  const IDX = require(findCompiled(tmp, 'index.js'));
 
   const OFFICIAL = [...EDITOR.EDITOR_SKILLS, ...ANIM.ANIMATION_SKILLS, ...WORK.WORKFLOW_SKILLS];
   const ALL_TOOL_NAMES = (() => {
@@ -327,7 +341,7 @@ try {
   /* ============ B: A PROVA RAINHA — round-trip das 24 ============ */
   console.log('B — round-trip byte a byte das oficiais (a prova rainha):');
   {
-    assert(OFFICIAL.length === 26, `B0: 26 skills oficiais medidas — 24 originais + 2 de roteiro do t57 (achou ${OFFICIAL.length})`);
+    assert(OFFICIAL.length === 28, `B0: 28 skills oficiais medidas — 24 originais + 2 do t57 + 2 da r16 (auto-cut-cinema e short-pipeline-30s — re-ancoragem F7b no mesmo commit da causa; achou ${OFFICIAL.length})`);
     let idOk = 0;
     let instrOk = 0;
     let reexportOk = 0;
@@ -356,9 +370,9 @@ try {
       );
       if (reexported === exported) reexportOk++;
     }
-    assert(idOk === 26, `B1: campos idênticos nas 26 (idOk=${idOk})`);
-    assert(instrOk === 26, `B2: instructions BYTE A BYTE iguais nas 26 (instrOk=${instrOk})`);
-    assert(reexportOk === 26, `B3: re-export byte a byte = export nas 26 (reexportOk=${reexportOk})`);
+    assert(idOk === 28, `B1: campos idênticos nas 28 (idOk=${idOk})`);
+    assert(instrOk === 28, `B2: instructions BYTE A BYTE iguais nas 28 (instrOk=${instrOk})`);
+    assert(reexportOk === 28, `B3: re-export byte a byte = export nas 28 (reexportOk=${reexportOk})`);
     assert(
       OFFICIAL.every((s) => P.validateSkillPackage(P.exportSkillBundle(s, '1.5.7'), { knownTools: ALL_TOOL_NAMES, appVersion: '1.5.7' }).warnings.length === 0),
       'B4: nenhuma oficial gera rótulo de injeção no próprio export',

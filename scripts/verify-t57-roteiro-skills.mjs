@@ -65,6 +65,20 @@ function hr(title) {
 }
 
 const tmp = fs.mkdtempSync(path.join(repoRoot, '.t57verify-'));
+
+/* [r16/§B RE-ANCORAGEM F7b COM CAUSA] o import ../pipelineDefs no workflowSkills
+ * (r16/§B) subiu o rootDir inferido do tsc — o .js compilado migra de <tmp>/x.js
+ * pra <tmp>/skills/x.js. O findCompiled (molde t59/t62) acha o arquivo onde o
+ * tsc o puser: imune a imports futuros da árvore de skills. */
+function findCompiled(dir, name) {
+  for (const e of require('node:fs').readdirSync(dir, { withFileTypes: true })) {
+    const p = require('node:path').join(dir, e.name);
+    if (e.isDirectory()) { const r = findCompiled(p, name); if (r) return r; }
+    else if (e.name === name) return p;
+  }
+  return null;
+}
+
 try {
   /* ---------------- A: compila a lib de skills (molde t53) ---------------- */
   hr('A — COMPILA: tsc local na lib de skills → tmp commonjs');
@@ -82,7 +96,7 @@ try {
     ],
     { cwd: repoRoot, stdio: 'pipe' }
   );
-  const M = require(path.join(tmp, 'index.js'));
+  const M = require(findCompiled(tmp, 'index.js')); // re-ancoragem r16/§B: o compiled pousa em <tmp>/skills/index.js
   assert(!!M.AGENT_SKILLS, 'A: require() vivo — AGENT_SKILLS exporta');
   assert(!!M.getSkillById && !!M.skillsCatalogForPrompt && !!M.skillInstructionsForPrompt && !!M.selectSkillsForTask, 'A: API do registro inteira presente');
 
@@ -145,11 +159,11 @@ try {
   }
 
   /* ---------------- F: catálogo e seleção ---------------- */
-  hr('F — CATÁLOGO 24→26 e seleção por tokens em português');
-  assert(M.AGENT_SKILLS.length === 26, `F: AGENT_SKILLS tem 26 (24 + as 2 novas) — achei ${M.AGENT_SKILLS.length}`);
+  hr('F — CATÁLOGO 24→26 (+2 da r16) e seleção por tokens em português');
+  assert(M.AGENT_SKILLS.length === 28, `F: AGENT_SKILLS tem 28 (24 + as 2 do t57 + as 2 da r16: auto-cut-cinema §A.3 e short-pipeline-30s §B — re-ancoragem F7b no mesmo commit da causa) — achei ${M.AGENT_SKILLS.length}`);
   const ids = M.AGENT_SKILLS.map((s) => s.id);
-  assert(new Set(ids).size === 26, 'F: ids únicos (26 sem colisão)');
-  assert(M.AGENT_SKILLS.filter((s) => s.category === 'workflow').length === 7, 'F: categoria workflow 5→7 (4 no arquivo + export-checklist do editorSkills + as 2 novas)');
+  assert(new Set(ids).size === 28, 'F: ids únicos (28 sem colisão — as 2 da r16 entraram sem colidir)');
+  assert(M.AGENT_SKILLS.filter((s) => s.category === 'workflow').length === 8, 'F: categoria workflow 5→8 (4 no arquivo + export-checklist do editorSkills + as 2 do t57 + short-pipeline-30s da r16 — auto-cut-cinema é categoria AUDIO, da frente A.3)');
   const catalogo = M.skillsCatalogForPrompt();
   assert(catalogo.includes(`- [${SK1}]`), 'F: catálogo por prompt lista modelo-1');
   assert(catalogo.includes(`- [${SK2}]`), 'F: catálogo por prompt lista modelo-2');
