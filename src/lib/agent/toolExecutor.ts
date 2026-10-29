@@ -116,7 +116,7 @@ import {
 } from './styleAnalysis';
 // [t38] status REAL dos modelos locais — lib pura com fontes INJETÁDAS;
 // o adaptador abaixo liga localStorage/fetchProviderModels/subAgentRouter.
-import { buildLocalModelsStatus, type LocalModelsInputs } from './localModelsStatus';
+import { buildLocalModelsStatus, type LocalModelsInputs, readDemucsEndpoint, DEMUCS_CONTRACT_PATH } from './localModelsStatus';
 import { fetchProviderModels } from './providers';
 // [t61/bug4] régua de portador de voz — a MESMA fonte de PCM do ducking
 import { isVoiceCarrierClip } from './voiceCarrier';
@@ -712,6 +712,18 @@ function reorderClips(ctx: ToolExecutionContext, params: Record<string, any>): T
  * (WebAudio) e reconstrói o clipe mantendo apenas os segmentos de fala.
  */
 async function removeSilences(ctx: ToolExecutionContext, params: Record<string, any>): Promise<ToolExecutionResult> {
+  // [r16/d5] motion DECRETADO OFF no v1 (isolamento do t64): a tool recusa
+  // honesta ANTES de qualquer decodificação — sem teatro de "vou fazer".
+  if (params.motion === true) {
+    return {
+      ok: false,
+      summary:
+        'Corte por MOVIMENTO (motion) ainda não existe nesta versão — decretado OFF no veredito r16/d5 (isolamento do t64 na v1, entra no v1.1). ' +
+        'Nesta versão o auto-cut corta por SILÊNCIO com margem adaptativa (padding_curve), que já está ligada por default. ' +
+        'Rerode sem motion para o corte por silêncio.',
+    };
+  }
+  const paddingCurve = params.padding_curve === 'fixed' ? 'fixed' : 'adaptive'; // [r16/A.3] default da tool = adaptive (d5)
   const clips = ctx.getClips();
   const target =
     (params.clip_id && clips.find((c) => c.id === params.clip_id)) ||
@@ -737,11 +749,12 @@ async function removeSilences(ctx: ToolExecutionContext, params: Record<string, 
     };
   }
 
-  ctx.log(`decodificando áudio de "${file.name}" (${(file.size / 1024 / 1024).toFixed(1)} MB)…`);
+  ctx.log(`decodificando áudio de "${file.name}" (${(file.size / 1024 / 1024).toFixed(1)} MB, margem ${paddingCurve})…`);
   const analysis = await analyzeSilences(file, {
     thresholdDb: Number(params.threshold_db ?? -32),
     minSilenceSec: Number(params.min_silence_duration ?? 0.35),
     paddingSec: Number(params.padding_ms ?? 80) / 1000,
+    paddingCurve, // [r16/A.3] 'adaptive' = margem por bloco (clamp 0,5×–1,5×)
   });
 
   if (!analysis.ok) {
@@ -3021,7 +3034,10 @@ async function applyAutoDuckingTool(ctx: ToolExecutionContext, params: Record<st
 
 /** audio_separate_stems — DSP REAL no PCM decodificado (mid/side + banda
  * vocal; karaoke, NÃO modelo de IA); o stem vira NOVO WAV na biblioteca e
- * o clipe de ÁUDIO é rebindado (o arquivo original permanece intacto). */
+ * o clipe de ÁUDIO é rebindado (o arquivo original permanece intacto).
+ * [r16/A.2] Com o endpoint Demucs LOCAL configurado (aba Modelos), os stems
+ * são do MODELO (htdemucs, 4 stems) — caminho DENTRO da tool existente; sem
+ * endpoint ou com servidor fora do ar → o DSP com a nota honesta (honest-degraded). */
 async function separateStemsTool(ctx: ToolExecutionContext, params: Record<string, any>): Promise<ToolExecutionResult> {
   const mode = String(params.mode ?? 'isolate_voice');
   if (!['isolate_voice', 'remove_background_noise', 'extract_instrumental'].includes(mode)) {
@@ -3046,6 +3062,13 @@ async function separateStemsTool(ctx: ToolExecutionContext, params: Record<strin
   const notes: string[] = [];
   const byId = new Map(ctx.getClips().map((c) => [c.id, c]));
   let methodNote = '';
+  let methodUsed = '';
+  // [r16/A.2] endpoint Demucs local (molde readOllamaEndpoint): '' → DSP honesto
+  const demucsEp =
+    typeof localStorage !== 'undefined'
+      ? readDemucsEndpoint((k) => localStorage.getItem(k))
+      : '';
+  const demucsWants = mode === 'extract_instrumental' ? 'instrumental' : 'vocals';
   for (const c of targets) {
     const file = getRegisteredFile(c.mediaUrl);
     if (!file) {
@@ -3053,12 +3076,55 @@ async function separateStemsTool(ctx: ToolExecutionContext, params: Record<strin
       continue;
     }
     try {
-      const { pcmL, pcmR, sampleRate } = await decodeClipPcm(file, c.durationSec ?? 30);
-      const stem = separateStem(pcmL, pcmR, mode as StemMode, sampleRate);
+      let stem: { L: Float32Array; R: Float32Array; note: string; sampleRate: number } | null = null;
+      if (demucsEp) {
+        // stems do MODELO: o wrapper da casa (scripts/demucs-local-server.py)
+        // recebe {in: base64, return} e devolve wav_base64 — o contrato é NOSSO
+        try {
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          let b64 = '';
+          for (let i = 0; i < bytes.length; i += 0x8000) {
+            b64 += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+          }
+          const res = await fetch(demucsEp.replace(/\/+$/, '') + DEMUCS_CONTRACT_PATH, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ in: b64, return: demucsWants }),
+          });
+          const json: any = await res.json();
+          if (!res.ok || !json?.ok || typeof json.wav_base64 !== 'string') {
+            throw new Error(json?.error || `HTTP ${res.status}`);
+          }
+          const wavBuf = Uint8Array.from(atob(json.wav_base64), (ch) => ch.charCodeAt(0));
+          const AC: typeof AudioContext =
+            (window as any).AudioContext || (window as any).webkitAudioContext;
+          const actx = new AC();
+          const buf = await actx.decodeAudioData(wavBuf.buffer);
+          try { await actx.close(); } catch { /* noop */ }
+          stem = {
+            L: new Float32Array(buf.getChannelData(0)),
+            R: new Float32Array(buf.numberOfChannels > 1 ? buf.getChannelData(1) : buf.getChannelData(0)),
+            sampleRate: buf.sampleRate,
+            note: `Demucs local (htdemucs, 4 stems de verdade — voz/bateria/baixo/outros; modelo Meta MIT no servidor ${demucsEp})`,
+          };
+          methodUsed = 'demucs';
+        } catch (e: any) {
+          notes.push(
+            `servidor Demucs em "${demucsEp}" não respondeu (${String(e?.message || e).slice(0, 80)}) — stem pelo DSP`
+          );
+          stem = null;
+        }
+      }
+      if (!stem) {
+        const { pcmL, pcmR, sampleRate } = await decodeClipPcm(file, c.durationSec ?? 30);
+        const dsp = separateStem(pcmL, pcmR, mode as StemMode, sampleRate);
+        stem = { L: dsp.L, R: dsp.R, note: dsp.note, sampleRate };
+        if (!methodUsed) methodUsed = 'dsp';
+      }
       methodNote = stem.note;
       const base = String(c.name || 'audio').replace(/\.[a-z0-9]{2,5}$/i, '').slice(0, 40);
       const name = `stem_${mode}_${base}_gc48.wav`;
-      const item = await registerWavInLibrary(ctx, [stem.L, stem.R], sampleRate, name);
+      const item = await registerWavInLibrary(ctx, [stem.L, stem.R], stem.sampleRate, name);
       if (!item?.objectUrl) {
         notes.push(`"${String(c.name).slice(0, 24)}" sem biblioteca pra registrar o stem`);
         continue;
@@ -3067,7 +3133,7 @@ async function separateStemsTool(ctx: ToolExecutionContext, params: Record<strin
         ...byId.get(c.id)!,
         mediaUrl: item.objectUrl,
         name,
-        notes: `[t48] stem ${mode} — ${stem.note}`,
+        notes: `[${methodUsed === 'demucs' ? 'r16' : 't48'}] stem ${mode} — ${stem.note}`,
       } as TimelineClipLite);
       processed.push(byId.get(c.id)!);
     } catch (e: any) {

@@ -129,7 +129,9 @@ android/captures/
 # [r16] frente A3 (ouvido cinema): verify do alinhamento + POC G0 + tmp da prova
 !/scripts/verify-r16a1-alinhamento.mjs
 !/scripts/poc-r16a1-g0.mjs
-.r16verify-
+!/scripts/verify-r16a3-autocut.mjs
+!/scripts/demucs-local-server.py
+.r16verify-*/
 
 # [t43] temporários das provas verify-*.mjs (mkdtemp no repoRoot — o
 # process.exit antigo impedia o finally de limpar quando havia falha)

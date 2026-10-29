@@ -158,6 +158,27 @@ export function readOllamaEndpoint(getItem: (k: string) => string | null): strin
 }
 
 /**
+ * [r16/A.2] Endpoint do servidor Demucs LOCAL (stems de verdade) — o MESMO gesto
+ * do Ollama (readOllamaEndpoint acima): a chave vive no mesmo lugar que o dono
+ * já edita (galaxycut_api_keys), o padrão é a porta do wrapper da casa.
+ * Sem chave preenchida → '' → a tool audio_separate_stems segue no DSP honesto
+ * com a nota que já vive no código (honest-degraded, nunca promessa mágica).
+ */
+export function readDemucsEndpoint(getItem: (k: string) => string | null): string {
+  const keys = readJson(getItem, API_KEYS_KEY);
+  const endpoint = keys.demucs_local;
+  return typeof endpoint === 'string' && endpoint.trim() !== '' ? endpoint.trim() : '';
+}
+
+/**
+ * [r16/A.2] Contrato do servidor Demucs local (scripts/demucs-local-server.py):
+ * POST {endpoint}/separate { in: <base64 do arquivo>, return: "vocals"|"instrumental" }
+ * → { ok: true, wav_base64, sample_rate, stems: [4], note }. O wrapper é NOSSO
+ * (~80 linhas, MIT-friendly); o modelo htdemucs (Meta, MIT) roda FORA do app.
+ */
+export const DEMUCS_CONTRACT_PATH = '/separate';
+
+/**
  * Tag instalada? A MESMA semântica do ModelHub (ModelHubModal.tsx:519):
  * exata, variante com ':' (llama3.2:3b ⊂ llama3.2) ou família inversa.
  * Cópia deliberada SEM import (importar .tsx numa lib pura não vive em Node)
@@ -193,6 +214,12 @@ export function localCapabilityFacts(): CapabilityStatus[] {
       name: 'OCR de texto em vídeo',
       implemented: false,
       note: 'Não implementado no app ainda — previsto na era t39 (editor completo). Não há o que baixar hoje.',
+    },
+    {
+      id: 'demucs_stems_local',
+      name: 'Stems de verdade (Demucs local)',
+      implemented: false,
+      note: 'O caminho do endpoint local está implementado (audio_separate_stems consulta o servidor Demucs quando configurado na aba Modelos); o modelo em si NÃO vive no app — requer o servidor Python local (pip install demucs + scripts/demucs-local-server.py). Sem servidor, a tool usa o DSP com a nota honesta.',
     },
   ];
 }

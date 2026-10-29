@@ -265,6 +265,17 @@ export const DEFAULT_AGENT_CONFIG: AIAgentMasterConfig = {
  */
 export const LOCAL_MODELS_CATALOG: LocalModelInfo[] = [
   {
+    id: 'demucs_stems_local',
+    name: 'Stems de verdade — Demucs local (r16)',
+    category: 'stem_separation',
+    sizeFormatted: '~2,3 GB no servidor',
+    ramRequirement: '4 GB+ VRAM',
+    downloaded: false,
+    isPrimary: false,
+    active: false,
+    description: 'Separação de voz/instrumental de MODELO (htdemucs, Meta MIT) — vive num servidor Python local: pip install demucs e rode o wrapper da casa (scripts/demucs-local-server.py); configure o endpoint no campo abaixo. Sem servidor, a tool de stems usa o DSP com a nota honesta (honest-degraded).',
+  },
+  {
     id: 'ollama_local_llm',
     name: 'LLM local via Ollama (instalado)',
     category: 'llm',

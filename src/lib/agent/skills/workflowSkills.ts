@@ -119,6 +119,24 @@ Orçamento: máx. N tool calls. Retorne resultado + confiança 0-1 + gaps encont
 - Animações em código: use \`spring({ durationInFrames })\` para casar a curva com a duração exata do beat.`,
   },
   {
+    id: 'auto-cut-cinema',
+    name: 'Auto-cut de cinema (corte de silêncio adaptativo)',
+    category: 'audio',
+    description:
+      'Use quando apertar o ritmo do vídeo, cortar pausas mortas e "ééé", "tirar tempo morto", "jump cut automático", "deixar dinâmico".',
+    relatedTools: ['timeline_remove_silences', 'timeline_audit_visual'],
+    relatedSubAgentRole: 'sound_designer',
+    instructions: `# Auto-cut de cinema (r16)
+
+O corte de pausas mortas com régua de ritmo — a margem ADAPTATIVA protege a fala conforme a pausa:
+
+1. Roda \`timeline_remove_silences\` na trilha de voz (default: threshold_db −32, min_silence_duration 0.35, padding_ms 80, padding_curve "adaptive" — NÃO passe motion: é v1.1, decretado OFF na r16/d5).
+2. A margem adaptativa cresce com a pausa vizinha (0,5×–1,5× do padding_ms): pausa longa = respiração preservada; pausa curta = corte rente no jump-cut. Para o comportamento clássico (margem fixa), passe padding_curve: "fixed".
+3. Projetos com MUITA fala contínua: min_silence_duration 0.3 corta mais agressivo; narrativa pausada/depoimento: 0.5–0.7 preserva a respiração do falante.
+4. Se a remoção passar de ~20% da duração, a ferramenta pede confirmação com a estimativa real — apresente o número ao usuário (é o gate honesto da casa).
+5. FECHA COM AUDITORIA: rode \`timeline_audit_visual\` no resultado — o corte pode ter deixado legenda sobreposta ou texto cortado nas novas emendas; corrija o que a auditoria apontar antes de prosseguir (o loop audit→fix→re-audit é regra da casa).`,
+  },
+  {
     id: 'vision-review',
     name: 'Revisão visual de enquadramento',
     category: 'visual',

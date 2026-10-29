@@ -173,6 +173,32 @@ export interface SilenceAnalysis {
 }
 
 /**
+ * [r16/A.3] Margem ADAPTATIVA por bloco de silêncio (inspirada no algoritmo do
+ * auto-editor, domínio público — src/analyze/audio.nim; escreveu-se TS nosso).
+ *
+ * A régua do corte vivo: o padding que protege a fala cresce com a PAUSA vizinha
+ * (ritmo descontraído → margem folgada; pausa curta/jump-cut → margem apertada),
+ * com HISTERESE — nunca abaixo de metade nem acima de 1,5× do padding base.
+ * Referência: pausa de 1,5s = escala 1,0 (o padding base); clamp em [0,5, 1,5].
+ *
+ * Pura e determinística: a prova (verify-r16a3) testa os pontos exatos.
+ */
+export function adaptivePaddingFor(
+  paddingSec: number,
+  prevSilenceSec: number | null,
+  nextSilenceSec: number | null
+): { before: number; after: number } {
+  const scale = (pauseSec: number | null): number => {
+    if (pauseSec == null) return 1; // borda do arquivo: sem vizinho, o padding base
+    return Math.min(1.5, Math.max(0.5, pauseSec / 1.5));
+  };
+  return {
+    before: paddingSec * scale(prevSilenceSec),
+    after: paddingSec * scale(nextSilenceSec),
+  };
+}
+
+/**
  * Decodifica o áudio do File e detecta silêncios com janelas RMS.
  * Roda 100% no cliente (WebAudio) — funciona no browser E no desktop.
  */
@@ -182,9 +208,10 @@ export async function analyzeSilences(
     thresholdDb?: number; // ex.: -32 (abaixo disso = silêncio)
     minSilenceSec?: number; // silêncio só conta se durar mais que isso (ex.: 0.35)
     paddingSec?: number; // margem preservada ao redor da fala (ex.: 0.08)
+    paddingCurve?: 'fixed' | 'adaptive'; // [r16/A.3] fixed = comportamento histórico (default)
   } = {}
 ): Promise<SilenceAnalysis> {
-  const { thresholdDb = -32, minSilenceSec = 0.35, paddingSec = 0.08 } = opts;
+  const { thresholdDb = -32, minSilenceSec = 0.35, paddingSec = 0.08, paddingCurve = 'fixed' } = opts;
 
   try {
     const AudioCtx: typeof AudioContext =
@@ -254,12 +281,26 @@ export async function analyzeSilences(
     }
 
     // aplica padding: fala ganha margem, silêncio encolhe
+    // [r16/A.3] 'fixed' = o comportamento histórico (margem igual em toda fala —
+    // default da LIB; a tool timeline_remove_silences pede 'adaptive' como default
+    // dela, d5: "silêncio adaptativo ON"). 'adaptive' = margem por bloco, cresce
+    // com a pausa vizinha (clamp 0,5×–1,5× — adaptivePaddingFor).
     const padded: AudioSegment[] = [];
     for (let i = 0; i < merged.length; i++) {
       const seg = merged[i];
       if (seg.speech) {
-        const start = Math.max(0, seg.start - paddingSec);
-        const end = Math.min(audio.duration, seg.end + paddingSec);
+        const prevSeg = merged[i - 1];
+        const nextSeg = merged[i + 1];
+        const { before, after } =
+          paddingCurve === 'adaptive'
+            ? adaptivePaddingFor(
+                paddingSec,
+                prevSeg && !prevSeg.speech ? prevSeg.end - prevSeg.start : null,
+                nextSeg && !nextSeg.speech ? nextSeg.end - nextSeg.start : null
+              )
+            : { before: paddingSec, after: paddingSec };
+        const start = Math.max(0, seg.start - before);
+        const end = Math.min(audio.duration, seg.end + after);
         const prev = padded[padded.length - 1];
         if (prev && prev.speech && start <= prev.end) {
           prev.end = end;

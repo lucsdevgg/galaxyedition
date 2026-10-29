@@ -70,13 +70,15 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
   {
     name: 'timeline_remove_silences',
     category: 'Decupagem & Ritmo',
-    description: 'Detecta e corta automaticamente silêncios e pausas mortas na trilha de voz',
+    description: 'Auto-cut de cinema: detecta e corta silêncios e pausas mortas na trilha de voz (margem adaptativa por bloco; motion por diff de frames é v1.1)',
     parameters: {
       type: 'object',
       properties: {
         threshold_db: { type: 'number', default: -32, description: 'Limite de silêncio em dB' },
         min_silence_duration: { type: 'number', default: 0.35, description: 'Duração mínima da pausa em segundos' },
         padding_ms: { type: 'number', default: 80, description: 'Margem de fala para evitar cortes bruscos' },
+        padding_curve: { type: 'string', default: 'adaptive', description: "Régua da margem: 'adaptive' (default, r16) = a margem cresce com a pausa vizinha (clamp 0,5×–1,5× — pausa longa protege mais, jump-cut corta mais rente); 'fixed' = margem igual em toda fala (comportamento clássico)" },
+        motion: { type: 'boolean', default: false, description: 'Cortar também onde NADA muda na imagem (diff de frames) — DECRETADO OFF no v1 (veredito r16/d5, isolamento do t64): se true, a tool recusa honesta explicando. Entra no v1.1.' },
       },
     },
   },
