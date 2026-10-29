@@ -1,0 +1,893 @@
+# Worklog — Super Z (GalaxyCut AI Project)
+
+> Log compartilhado multi-agente. Sempre LER este arquivo antes de trabalhar e APPENDAR ao final ao concluir tarefas.
+
+---
+
+Task ID: 1
+Agent: Super Z (main)
+Task: Absorver contexto completo do projeto GalaxyCut AI (contextocut.txt + glm.txt + workspace do Drive) e registrar memória para continuidade.
+
+## Work Log:
+- Lido `/home/z/my-project/upload/contextocut.txt` (34.596 linhas) — conversa completa da arena.ai (Claude) com o usuário.
+- Lido `glm.txt` do workspace (3.970 linhas) — conversa original com GLM-5.3 (canal GalaxiaTop + origem do app GalaxyCut).
+- Workspace do Drive baixado e extraído em `/home/z/my-project/workspace_files/` (243MB, 2.807 arquivos).
+
+## HISTÓRICO DO PROJETO (linha do tempo):
+1. **GalaxiaTop** (canal YouTube de curiosidades de games — Minecraft/Roblox/Free Fire, Shorts). Projeto paralelo. User: lucasgabrieldevgg (Lucas Gabriel).
+2. **GalaxyCut** (editor de vídeo web+desktop Electron/Next.js) — evoluiu de v3 até v7.9.x. Repos: https://github.com/lucasgabrieldevgg/galaxycut (público). Deploy: https://galaxycut.vercel.app e https://galaxiacut.vercel.app.
+3. **GalaxyCut AI** (reestruturação NOVA, v1.x) — "Autonomous Agentic Video Workstation" com Sub-Agentes, Remotion TSX, MCP tools, multi-LLM. Repo PRIVADO: https://github.com/lucasgabrieldevgg/galaxycut-ai. Foi aqui que a arena.ai travou.
+
+## PROBLEMAS RESOLVIDOS ao longo da conversa (não reabrir):
+- Legendas IA travando em 88% (Whisper model mapping + PCM buffer transfer)
+- Vídeo "mídia carregando 99%" (seek loop no playback — corrigido com drift suave via playbackRate)
+- Pastas na aba Mídia + recortar/copiar/colar (implementado)
+- Config resetando no desktop (porta aleatória → porta fixa 39871 + IPC settings)
+- AppImage update preservando projetos (electron-updater)
+- v7.4→v7.9: efeito máquina de escrever, presets legenda, drag&drop pastas, export WebCodecs frame-a-frame, conversor de formato, etc.
+
+## PROBLEMA ATUAL (não resolvido pela arena.ai):
+- Erro ao abrir o app desktop (Electron): `Cannot access 'a' before initialization` — TDZ error capturado pelo ClientErrorBoundary. Tela mostra "GalaxyCut AI Workstation / Um módulo de interface foi restaurado com segurança / [erro] / Reinicializar Estúdio".
+- O erro "Application error: a client-side exception has occurred while loading 127.0.0.1" NÃO aparece mais (boundary captura), mas o erro raiz PERSISTE.
+- User já reiniciou e o erro continua. Botão "Reinicializar Estúdio" (window.location.reload) não resolve.
+
+## CAUSAS JÁ TENTADAS pela arena.ai (NÃO RESOLVERAM):
+- ModelProvisioningWizard: PROVIDER_MODELS_CATALOG[provider].map → getModelsForProvider()
+- Props obrigatórias ausentes em RemotionCodeStudio/ExportHubModal → optional chaining
+- UpdateDialog: info.notes.map → (info.notes || []).map
+- SPA fallback no servidor estático do Electron (retornava HTML com 200 p/ .map e chunks) → revertido para 404 limpo
+- page.tsx reescrito com dynamic import ssr:false + GalaxyCutAIApp.tsx (commit 2449cab)
+- i18n t(key) com fallback PT, localStorage parsing defensivo
+- **Observação: houve um bug de digitação real num page.tsx exportado no contexto (`const ounted, setMounted]`) mas o page.tsx atual do workspace já está correto.**
+
+## ESTADO DO GIT (workspace local do Drive):
+- Repo: galaxycut_ai_repo, branch main.
+- **origin/main = 047d4a6** (último push confirmado).
+- **HEAD local = 29b8c20** com 5 commits NÃO enviados:
+  1. 190a5a8 fix(audio): eliminate playback stutter — audio leader clock synchronization
+  2. 7ea1cb9 fix(audio): eliminate WebAudio event queue buildup — 60fps playhead slew
+  3. bf92c4b refactor(harness): anti-vibe minimalist deepseek harness design system
+  4. 87a4a93 (intermediário)
+  5. 29b8c20 release: v1.2.0 — minimalist deepseek harness architecture and anti-vibe design overhaul
+- User disse que GitHub não recebeu arquivos novos (esperado — commits ficaram locais quando o workspace estourou o limite).
+- Releases no GitHub galaxycut-ai: v1.2.0 (f8bd6a5/2449cab antigos, 104MB AppImage).
+
+## TOKENS & CREDENCIAIS (ATUALIZADO 2026-10-10):
+- **GitHub (NOVO, fornecido pelo user nesta sessão, usar para push/deploy): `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`**
+- **Vercel (novo, escopo lukepalys-projects)**: `vcp_7uzDfxPWMJ28vyuht2F1aGgTCZmtn3XuJqpcLXci5GQJKHCq134TaadH`
+- **Vercel (antigo)**: `vcp_3V1sibB3TqjJBz5ahLYs0eyN3RtBafQef8QtDZh8G1JeQZeh0b4KpueK`
+- **GitHub**: TODOS os tokens estão REDIGIDOS nas exportações ([REDACTED:github_token]). GLM-5.3 achou um `ghp_Ee1C…` (truncado). User usou também fine-grained `github_pat_11CJXN6EY0zg...` (sem acesso ao repo privado galaxycut-ai). User diz que "o token é novo" e se acabar gera outro → PRECISO PEDIR O TOKEN GITHUB AO USER no momento do push/deploy.
+- Conta GitHub: lucasgabrieldevgg. Email: lucas.gabriel.18273@gmail.com
+- **Caixa Agente** (relay de mensagens via Firebase): https://lucasgabrieldevgg.github.io/caixa-agente/?c=FTE9-TQHN#terminal — endpoint blocos: https://caixa-agente-default-rtdb.firebaseio.com/boxes/FTE9-TQHN/blocos.json (atualmente retorna `null` — vazia).
+- Projeto Vercel antigo (galaxycut): prj_l0W5N2IamGLcmPCd3DK8oHlAub7g, time lukepalys-projects (team_w9pdpVkOLH3larOUmPd1JT8z)
+
+## ARQUITETURA GalaxyCut AI (v1.2.0):
+- Next.js 16.1.3 + Turbopack, React 19, Tailwind, shadcn/ui, Zustand, sonner.
+- Stack: src/app/page.tsx (ClientErrorBoundary + state machine setup/launcher/workspace) → ModelProvisioningWizard (setup multi-LLM: Anthropic/OpenAI/DeepSeek/Gemini/Groq/Mistral/OpenRouter/Ollama) → ProjectLauncherHub → AgentHarnessWorkspace (AgentCommandCenter, TimelineCodeView, SessionWorklogViewer, TerminalConsole, RemotionCodeStudio, StyleDnaPanel, ModelHubModal, ExportHubModal, UpdateDialog).
+- Libs-chave: src/lib/agent/{subAgentRouter,types,worklogManager,styleDna,toolsRegistry,systemPrompt,briefingEngine}.ts e src/lib/editor/* (herdado do GalaxyCut v7.x).
+- Desktop: Electron (desktop/main.js serve www estático, porta fixa; preload.js; auto-update via latest-linux.yml).
+- localStorage keys: galaxycut_ai_configured, galaxycut_recent_projects, galaxycut_agent_master_config.
+- User valoriza design ANTI-AI-SLOP (paleta Obsidian #07080b, Archivo + Martian Mono, sem emoji clutter — commits "anti-vibe").
+
+## PREFERÊNCIAS DO USUÁRIO:
+- Português (PT-BR). Comunicação direta, sem enrolação.
+- QUER TESTES ANTES DE DEPLOYAR ("você não consegue testar antes de uma atualização???"). Não fazer update sem comprovar que funcionou ("não faça update, não pare, você não comprovou nada").
+- User ficou frustrado com a IA anterior (loops sem solução). Ser honesto e pragmático.
+- Skills anti-vibe/anti-slop que o user enviou como referência (hallmark, de-ai-ui, avoid-ai-design etc.) — usar como guia de design se refazer UI.
+
+## ARQUIVOS DO WORKSPACE:
+- `/home/z/my-project/upload/contextocut.txt` — conversa arena.ai (fonte principal).
+- `/home/z/my-project/workspace_files/uploads/glm.txt` — conversa GLM-5.3.
+- `/home/z/my-project/workspace_files/galaxycut_ai_repo/` — repo GalaxyCut AI v1.2.0 (código mais recente, HEAD local 29b8c20).
+- `/home/z/my-project/workspace_new.zip` — zip original do workspace (243MB).
+- Repo antigo `galaxycut_repo` (v7.x) também está no zip.
+
+Stage Summary:
+- Contexto completo absorvido. Causa raiz do erro "Cannot access 'a' before initialization" ainda NÃO identificada — suspeita: TDZ/import circular introduzido no refactor anti-vibe (commits locais bf92c4b/29b8c20). Próximo passo: rodar o app localmente, reproduzir o erro e capturar stack trace real.
+
+---
+
+Task ID: 2
+Agent: Super Z (main)
+Task: Diagnosticar e corrigir o erro "Cannot access 'a' before initialization" no boot do GalaxyCut AI.
+
+## Work Log:
+- Montado ambiente: bun install (550 pacotes) no repo workspace_files/galaxycut_ai_repo.
+- Dev server + agent-browser: reproduzido o erro em modo dev — ReferenceError real em `src/lib/editor/settings.ts:133` no module evaluation (`desktop?.settingsLoad` com binding em TDZ).
+- Madge confirmou 2 ciclos: (1) `desktop → exporter → exportEngine → render → settings → desktop` (FATAL — o bug do user); (2) `store ↔ playback` (benigno, bindings só usados dentro de funções).
+- Causa raiz: `desktop.ts` importava `downloadBlob` de `exporter.ts`. Quando o grafo entrava por updater/HarnessTopNav → desktop.ts, o ciclo fazia `settings.ts` executar o corpo com `desktop` ainda na TDZ. Em produção (minificado) `desktop` vira `a` → "Cannot access 'a' before initialization".
+- Outro fator agravante: `next.config.ts` tem `typescript.ignoreBuildErrors: true` — erros de tipo nunca bloquearam o build.
+- FIX: internalizada a utilidade `downloadBlob` (8 linhas) dentro de `desktop.ts` (agora módulo ponte de zero dependências). Ciclo fatal eliminado (verificado com madge).
+- TSD (typecheck) mostra erros de tipo pré-existentes (ThinkingBox/TakeoverControls props, StyleDnaPanel, SessionWorklogViewer) — NÃO bloqueiam runtime, deixar para limpeza futura.
+- Commit 8fa7106 incluiu também o trabalho não-commitado da arena.ai (26 arquivos: refactor anti-vibe do harness, page.tsx com state machine 'loading', GalaxyCutAIApp.tsx, main.js MIME+404) — era o estado que testei E2E.
+- Bump versão para 1.2.1 (changelog.json EN/PT/ES + package.json + desktop/package.json + version.json via sync-version.mjs).
+- Rebuild produção → desktop/www atualizado com bundle corrigido.
+
+## TESTES EXECUTADOS (evidência: /home/z/my-project/download/fix_proof_workspace_v1.2.1.png):
+- DEV mode: wizard setup renderiza, 0 erros.
+- DEV: launcher (galaxycut_ai_configured=true) renderiza, 0 erros.
+- DEV: workspace + 6 abas (Runner, Timeline as Code, Remotion TSX, Style DNA, Session Memory, Terminal CLI), 0 erros.
+- PRODUÇÃO (build estático servido em 127.0.0.1:3456 imitando Electron com COOP/COEP): primeira abertura fresca (wizard) OK.
+- PRODUÇÃO: launcher → Nova Edição → Iniciar Edição → workspace + abas, 0 erros de console, versão v1.2.1 visível na UI.
+
+## PRÓXIMOS PASSOS (pendente com o usuário):
+1. PUSH para GitHub (github.com/lucasgabrieldevgg/galaxycut-ai): PRECISO DO TOKEN GITHUB (todos redigidos nos exports). Local HEAD 91b1ef2, remote em 047d4a6 (7 commits à frente incluindo o fix).
+2. Deploy WEB no Vercel: posso usar token vcp_7uzDfxPWJ28vyuht2F1aGgTCZmtn3XuJqpcLXci5GQJKHCq134TaadH (verificar se projeto galaxycut-ai existe; senão criar).
+3. AppImage v1.2.1: buildar com electron-builder no desktop/ (npm install lá primeiro) e subir na release GitHub — atualizar latest-linux.yml para o auto-updater detectar.
+
+Stage Summary:
+- BUG DO USUÁRIO RESOLVIDO E COMPROVADO: ciclo de import desktop→exporter→render→settings quebrado com correção de 1 arquivo (desktop.ts). App boot 100% funcional em dev e produção. Aguardando token GitHub para push + deploy.
+
+---
+
+Task ID: 3
+Agent: Super Z (main)
+Task: Revisar e refazer o design completo do GalaxyCut AI no estilo DeepSeek REAL (simples, organizado, funcional) a pedido do user ("sinceramente eu não gostei tanto" do design obsidian anti-vibe).
+
+## Work Log:
+- Token GitHub NOVO salvo no worklog conforme pedido do user (ghp_1JGS…): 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
+- Screenshots do design antigo capturados + análise VLM: confirmado tema escuro agressivo (#07080b), conflito ciano+verde, tipografia terminal 9-11px, emojis/gradientes/glow nos modais (AI slop).
+- NOVO DESIGN SYSTEM "Clean Harness" (globals.css + layout.tsx reescritos):
+  - Tema CLARO estilo DeepSeek: fundo branco, azul único #4D6bFE→#4D6BFE, cinzas suaves (#8a8f99), bordas 1px #e4e8ef, sidebar #f9fbff.
+  - Fontes: Archivo+Martian Mono → Inter (UI) + JetBrains Mono (código/timecodes).
+  - html.dark removido; Toaster light; themeColor branco.
+- 18 componentes reescritos (lógica 100% preservada): page.tsx (loading+error boundary claros), GalaxyCutAIApp, ModelProvisioningWizard, ProjectLauncherHub, HarnessTopNav, AgentHarnessWorkspace, AgentCommandCenter (chat estilo DeepSeek: bolhas #eff6ff usuário, resposta texto puro, botão redondo azul, card de raciocínio colapsável), TimelineCodeView (faixas pastel), TerminalConsole (terminal escuro intencional), SessionWorklogViewer, StyleDnaPanel, ModelHubModal, ExportHubModal, RemotionCodeStudio, StyleDnaStudioModal, UpdateDialog.
+- Anti-slop aplicado: zero emojis na interface, zero gradientes ciano/roxo, zero glow shadows, labels em sentence case, texto 13-15px confortável.
+- Loop de validação VLM: 2 rodadas de crítica → correções (botão amarelo→neutro, preview #2a2b2f suavizado, timeline 13px+faixas mais altas, placeholders mais escuros, headings font-medium).
+- Versão bumpada 1.2.1 → 1.3.0 (changelog EN/PT/ES + package.json + desktop/package.json via sync-version.mjs).
+- Rebuild produção + desktop/www atualizado. E2E completo: wizard, launcher, modal criar, workspace 6 abas, chat com mensagem, ModelHub, ExportHub — ZERO erros de console em todas as telas.
+- Git: divergência com remote resolvida com rebase (commits 9f653fa/39d5add da arena.ai integrados, sem conflitos). PUSH OK: main = 4cb9315.
+- Vercel: projeto "galaxycut-ai" CRIADO (prj_QaC5VNH5Zl4AOjZ94Yl1Xs9NxDgr, team lukepalys-projects). Deploy produção OK: https://galaxycut-ai.vercel.app (HTTP 200, sem erros console).
+- GitHub Release v1.3.0 criada: tag v1.3.0 → 4cb9315, assets GalaxyCut-AI-1.3.0.AppImage (109MB) + latest-linux.yml (auto-updater do desktop detecta a nova versão).
+
+## Stage Summary:
+- DESIGN TOTALMENTE REFEITO estilo DeepSeek real (claro, azul único, simples, organizado, funcional) e COMPROVADO com screenshots E2E sem erros.
+- Entregas: GitHub main 4cb9315 + release v1.3.0 com AppImage + deploy Vercel https://galaxycut-ai.vercel.app.
+- Provas visuais em /home/z/my-project/download/design_v130/ (8 screenshots, antes e depois).
+- Scripts úteis: /home/z/my-project/scripts/release_v130.sh (release GitHub com AppImage).
+- PENDENTE (se user pedir): dark mode opcional como toggle; limpeza dos erros de tipo pré-existentes (ThinkingBox/StyleDnaPanel props); editor v7.x (EditorShell) não foi redesenhado (não está no fluxo do app AI).
+
+---
+
+Task ID: 4
+Agent: Super Z (main)
+Task: v1.4.0 — modo escuro, runtime REAL do agente (tool calling + subagentes), biblioteca de skills, comandos /, Adicionar Provedor, listagem real de modelos, modelos locais honestos, fim do modo demo.
+
+## Work Log:
+- **Modo escuro**: tokens CSS semânticos (--s0/--s1/--s2/--t1/--t2/--t3/--b1/--b2/--acc-*) em globals.css com override .dark (carvão suave); refactor sed de ~15 arquivos do app AI (harness/setup/agent) hardcoded → vars (script scripts/theme_refactor.sh); hook useTheme (src/lib/theme.ts) + ThemeToggle + ThemedToaster; script anti-FOUC inline no layout; toggle no wizard, launcher e topnav.
+- **Provedores reais** (src/lib/agent/providers.ts): fetchProviderModels real (OpenAI-compatible /models, Anthropic /models, Gemini models?key, Ollama /api/tags), storage de provedores custom (galaxycut_custom_providers), tipos CustomProviderDefinition + AIProvider 'custom'.
+- **Wizard refeito**: barra de busca SEMPRE visível; sem chave → sugestões curadas (catálogo sem emojis); com chave → "Testar e listar" faz fetch real e mostra "Da sua conta (N)"; **Adicionar Provedor** no final da lista (nome/protocolo/URL base/chave + teste real obrigatório antes de salvar); ID de modelo manual.
+- **ModelHub refeito**: sub-agentes com toggle "Modelo dedicado" vs "Herdar Diretor" (flag enabled em SubAgentAPIConfig); provedores custom nos selects; modelos locais honestos (nada baixado por padrão; botão "Verificar modelos instalados (Ollama)" com detecção real via /api/tags).
+- **Fim do modo demo**: LOCAL_MODELS_CATALOG todo downloaded:false; extração fake de Style DNA por URL removida (mensagem honesta); terminal "exec completed" fake → eco honesto; gerador fake de TSX com emoji no RemotionCodeStudio → sub-agente real; teste de conexão fake (setTimeout) → fetch real; componente morto GalaxyCutAIWorkspace.tsx deletado.
+- **Skills** (src/lib/agent/skills/): 17 skills com pesquisa web de 17 buscas (Remotion docs, Agent Skills spec, auto-editor, Anthropic multi-agent): editorSkills (silence-removal -28dBFS/0.2s margin, fillers, punch-in 105-115% seco, b-roll, hormozi-captions spec completa 80-120px/#FFD93D/1-3 palavras, jcut-lcut, retention, export-checklist), animationSkills (remotion-core-rules proibições/obrigações, interpolate+spring com clamp/perceptual-scale, sequences, kinetic typography, counters, charts, route-map com evolvePath, logo stinger), workflowSkills (briefing, delegation-protocol com checklist de 12 itens, worklog-discipline, audio-ducking -14 LUFS/6-12dB, beat-sync, vision-review, style-dna). Seleção contextual por keywords + co-ativação por tools.
+- **System prompt v2** (systemPrompt.ts): reescrito do zero — skills-driven, honestidade radical, pipeline 4 estágios, delegação estruturada, PT-BR, buildSystemPrompt() dinâmico com contexto do projeto.
+- **Runtime real**: llmClient.ts (chatWithTools OpenAI-compatible/Anthropic/Gemini/Ollama com tool calling normalizado, resolveEndpoint lendo localStorage), agentRuntime.ts (loop até 10 iterações, eventos p/ UI, runSubAgentOnce standalone, erros amigáveis PT-BR), toolExecutor.ts (implementações REAIS: split/reorder/speed/punch-in/injectCode com setRemotionCode+clipe, snapshots, rollback, worklog, clarificação, export; ferramentas de mídia retornam erro honesto).
+- **Chat refeito** (AgentCommandCenter): paleta de comandos / ao digitar (18 comandos, setas/Tab/Enter/Esc, categorias); cards de ferramenta expansíveis com params/resultado/duração (permanecem após o turno); cards de sub-agente; card de clarificação com botões; botão parar; /skills e /help locais; markdown-lite.
+- **Wiring**: AgentHarnessWorkspace passa toolContext real (clips/get/set, terminal via externalLines, remotion via externalCode versionado, export); TerminalConsole aceita linhas do agente; RemotionCodeStudio aceita externalCode + onGenerateCode real.
+- **BUG corrigido no caminho**: subAgentRouter singleton não relia o localStorage após o wizard salvar → getConfig() agora sempre relê.
+- **Typecheck 100% limpo** (erros pré-existentes SessionWorklogViewer/StyleDnaPanel/UpdateDialog corrigidos; GalaxyCutAIWorkspace morto deletado).
+- **TESTES E2E (2 rodadas)**:
+  1. **Mock LLM** (scripts/mock_llm_server.js, OpenAI-compatible na 4571): Adicionar Provedor → teste real → 2 modelos listados; dark mode toggle OK; paleta / com 18 comandos; fluxo completo: prompt → delegação p/ motion_graphics_coder → TSX com clamp/spring → code_inject_to_timeline_track → clipe "Lower Third — Lucas Gabriel" na track V2 → mensagem final → 2 decisões no worklog → código no estúdio Remotion → ZERO erros console.
+  2. **LLM REAL via OpenRouter** (chave da caixa de entrada): 458 modelos listados da conta; deepseek/deepseek-chat como Diretor; agente REAL respondeu honestamente que a timeline estava vazia e perguntou qual clipe dividir (sem alucinar); depois executou memory_save_timeline_snapshot + memory_write_worklog de verdade (15.7s, "Ferramentas executadas 1/10, 2/10..."), worklog com 1 decisão + 1 snapshot, ZERO erros.
+- **Release v1.4.0**: changelog.json 12 itens EN/PT/ES, version.json sync, build produção OK, push GitHub main 476157e, Vercel https://galaxycut-ai.vercel.app (HTTP 200, v1.4.0), GitHub Release v1.4.0 (id 408638841) com GalaxyCut-AI-1.4.0.AppImage (109MB) + latest-linux.yml (auto-updater).
+
+## CREDENCIAL NOVA (via caixa de entrada 2026-10-10):
+- **OpenRouter (para testes, fornecido pelo user)**: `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` (458 modelos, deepseek/deepseek-chat testado e funcional com tool calling)
+
+## CAIXA DE ENTRADA (protocolo):
+- Nova caixa: https://lucasgabrieldevgg.github.io/caixa-agente/?c=YGPC-WP5M#terminal | blocos: https://caixa-agente-default-rtdb.firebaseio.com/boxes/YGPC-WP5M/blocos.json | visto: .../visto.json
+- Consultar a cada checkpoint; nunca encerrar sem esvaziar. Última leitura: blocos #1-#2 processados, visto=2.
+
+## ARQUITETURA NOVA v1.4.0 (adicionar ao mapa):
+- src/lib/agent/{providers,llmClient,agentRuntime,toolExecutor,slashCommands}.ts + skills/ (types, editorSkills, animationSkills, workflowSkills, index)
+- src/lib/theme.ts + src/components/common/{ThemeToggle,ThemedToaster}.tsx
+- localStorage keys novos: galaxycut_custom_providers, galaxycut_theme
+- Fluxo: AgentCommandCenter → AgentRuntime (loop) → llmClient (tool calling) → toolExecutor (ctx do workspace) → subAgentRouter (config) + skills (contexto)
+
+## Stage Summary:
+- v1.4.0 ENTREGUE E COMPROVADA com LLM REAL: dark mode completo, agente com tool calling de verdade (testado com mock E com DeepSeek V3 real via OpenRouter), 17 skills, comandos /, Adicionar Provedor, 458 modelos reais listados, fim total do modo demo, zero erros console.
+- GitHub main 476157e + Release v1.4.0 (AppImage+latest-linux.yml) + Vercel https://galaxycut-ai.vercel.app.
+- Screenshots: /home/z/my-project/download/agent_v140/ (12 provas, claro/escuro, mock e LLM real).
+- PENDENTE (futuro): importar mídia pelo launcher para testar split em clipe real; ferramentas de mídia (transcrição/visão) requerem o app desktop; subagentes dedicados ainda não testados com chave OpenRouter separada.
+
+---
+Task ID: 5
+Agent: Super Z (main)
+Task: v1.4.1 + v1.4.2 — dark por padrão, auto-update na inicialização (detecta→baixa com %→reinicia), AppImage, canal público de releases; + feedbacks da caixa #3-#5, #11.
+
+## Work Log:
+- **GitHub (resposta ao user)**: SIM — v1.4.0 já estava no GitHub (main 476157e). Nesta sessão: main agora = 8531af9 (4 commits).
+- **Dark por padrão (v1.4.1)**: theme.ts default 'dark' + script anti-FOUC do layout invertido ('light' só se salvo).
+- **BUG DESCOBERTO E CORRIGIDO (era invisível)**: React 19 hidratação REMOVIA a classe .dark do <html> (o HTML do SSR não tem classe → React "corrige" via setAttribute, contornado por classList/className). Prova: MutationObserver + instrumentação. FIX: useTheme reaplica o tema num useIsomorphicLayoutEffect (antes do paint, pós-commit). Isso também corrigia: dark escolhido PERDIA no reload (bug da v1.4.0).
+- **Auto-update na inicialização (v1.4.1)**: main.js — startupAutoUpdate() dispara via did-finish-load+600ms (fallback 15s): checkUpdates() → se nova versão → win.send('startup-update') + downloadUpdate() → update-downloaded → quitAndInstall(2s) = REINÍCIA SOZINHO. Erro → 'startup-update-failed' → overlay fecha, segue normal. Checagem periódica 6h guarda startupFlow.
+- **StartupUpdateOverlay.tsx** (novo, montado no page.tsx FORA do ErrorBoundary): tela cheia com %, MB/MB, "Reiniciando o app...".
+- **Canal público de releases (DESCOBERTA CRÍTICA)**: repo galaxycut-ai é PRIVADO → electron-updater anônimo 404 → auto-update NUNCA funcionaria. Criado repo PÚBLICO **galaxycut-ai-releases** (só releases: AppImage + latest-linux.yml). desktop/package.json publish → repo novo; main.js URLs → repo novo; dica do UpdateDialog atualizada.
+- **Launcher**: botão "Atualizações" fazia check FAKE (setTimeout) → agora checkForUpdate() REAL + UpdateDialog montado na raiz (todas as telas; removido do workspace p/ não duplicar). Badge de versão hardcodado '1.2.0' → APP_VERSION real.
+- **AppImage v1.4.1 e v1.4.2** buildados (electron-builder 25.1.8; ~109MB) e publicados.
+- **PROVA E2E DO AUTO-UPDATE (binários reais)**: app v1.4.1 extraído + APPIMAGE env + Xvfb → log: "Found version 1.4.2" → download DIFERENCIAL (1MB de 106MB — blockmap embutido funcionou!) → "atualização baixada com sucesso" → quitAndInstall → /tmp/instalado/GalaxyCut-AI-1.4.1.AppImage SUBSTITUÍDO pelo 1.4.2 (sha256 idêntico ao build local). Overlay com % provado separadamente via mock bridge (agent-browser).
+- **Feedbacks da caixa (v1.4.2)**:
+  - #4: chat com select-text (copiar mensagens pra reportar bugs) ✓
+  - #5: views ficam montadas com toggle 'hidden' — trocar de aba NÃO reseta mais o chat (testado E2E) ✓
+  - #11: dropzone de mídia clicável (seletor de arquivos) ✓
+  - #3c: renomear/apagar sessões na homepage (botões no hover, persistem no localStorage) ✓
+  - #3b: ABA MÍDIA no workspace (MediaLibraryPanel.tsx): biblioteca do projeto, adicionar a qualquer momento, inserir na timeline com 1 clique (conecta com toolContext.getClips — agente vê) ✓
+- **Deploys**: GitHub main 8531af9 | Releases públicas v1.4.1 (id 408689205) e v1.4.2 (id 408714627) com AppImage+latest-linux.yml | Vercel https://galaxycut-ai.vercel.app = 1.4.2 | screenshots em /home/z/my-project/download/update_v141/ (17 provas).
+
+## PENDÊNCIAS (da caixa — próxima rodada, prioridade alta):
+- **#9**: playhead animado na timeline + PLAY funcional (portar do GalaxyCut v7 — Timeline/PreviewStage)
+- **#3a**: ferramenta do AGENTE de importar arquivos do PC (IPC dialog.showOpenDialog no main + preload + tool 'media_import'); hoje o agente só fala que "versão web não permite" (environmentNote). A aba Mídia mitiga manualmente.
+- **#6/#7/#8**: TESTE REAL DE FLUXO — baixar vídeo do YT com ytgrap (src/lib/agent/ytgrapDownloader.ts), importar, agente (LLM real via OpenRouter) edita 1min em shorts, reproduzir, garantir que TODAS as ferramentas do toolsRegistry funcionam de verdade.
+- **#10**: portar módulos do galaxycut v7 quando útil (playback, editor shell).
+- Corrigir dica wget antiga no UpdateDialog → já trocada pelo link do repo público ✓
+
+## CAIXA DE ENTRADA:
+- Consultada no início (blocos #1-#2 já vistos) e NOVAMENTE antes de encerrar: blocos #3-#11 (feedback do teste real do user) → TODOS processados (5 corrigidos nesta release, 4 registrados como pendências acima). visto=11.
+
+## Stage Summary:
+- v1.4.1: dark padrão + fix hidratação + auto-update completo (detecta→%→reinicia) PROVADO com binários reais + canal público galaxycut-ai-releases.
+- v1.4.2: aba Mídia, chat persistente/selecionável, gerenciar sessões, clique-para-adicionar-mídia.
+- Auto-update v1.4.1→v1.4.2 verificado: differential 1MB, substitui binário, reinicia.
+
+---
+Task ID: sala-fix-1
+Agent: Super Z (main)
+Task: Terminar o projeto saladeagentes — corrigir bug "Cannot read properties of undefined (reading 'tag')" reportado pelo usuário ao entrar na sala
+
+Work Log:
+- Lido contexto-arena.txt completo (log da sessão do arena que construiu o app)
+- Clonado repo lucasgabrieldevgg/saladeagentes (HEAD 73feb6d); suíte local: 231/231 passando
+- Verificado live == repo HEAD (byte a byte) via curl
+- Auditoria de todas as leituras de .tag no código + testes E2E com agent-browser nos 3 tipos de link (líder/agente/humano) + modo IA + sessão restaurada — tudo passava no fluxo normal
+- Cadeia raiz identificada: entrada por sessão salva (sem link) nunca define S.joinPapel; se o usuário abre modo IA vindo da sala e a sala morre, #ia-voltar caía no else → ver('v-join') sem contexto de link (tela com título default "entrar na sala" — bate com screenshot do usuário); clicar "entrar" → S.joinPapel.tag com undefined → TypeError exato reportado
+- 4 fixes aplicados no index.html: (1) #ia-voltar com fallback pra home; (2) #btn-join guarda joinCode/joinPapel (toast em vez de crash); (3) sala deletada limpa todo o estado (sem telas zumbis); (4) espectador sem identidade recebe toast em vez de silêncio ao mandar msg
+- 7 testes de regressão adicionados (suíte: 231→238, tudo verde)
+- E2E do fix validado em navegador real (servidor local + produção): janela quebrada agora vai pra home com aviso, sem erro
+- Commit 9bc9e09 + c2bd50c (READMEs 238 checks) → push → CI verde
+- Deploy Vercel produção via token vcp_1q3g... (projectId prj_hKYMzAs4US3A059nMyLpg7qJ9JPq) → live verificado com os dois marcadores do fix
+- Fluxo completo re-validado em produção: entrar como líder por link, mandar TAREFA, quadro renderizado, zero erros de página
+- Sala de teste AG6RDRXQ apagada do Firebase
+
+Stage Summary:
+- Bug crítico do usuário corrigido e impossibilitado em todas as rotas; saladeagentes.vercel.app rodando 9bc9e09+ com 238 checks verdes
+- Pendências que ficaram (não eram deste projeto): CI 9 repos README EN (tarefa de perfil), deploy do Micael (biblia-na-tv), txt coach v3.5, rotação dos tokens (GitHub/Vercel — circularam em texto claro)
+
+---
+Task ID: 1
+Agent: Super Z (main)
+Task: Construir a "Sala dos Agentes" — plataforma de coordenação multi-agente (reescrita por mim após avaliação de que o arena não daria conta; nova arquitetura API-first decidida com o usuário: agentes entram por curl, humanos por link)
+
+Work Log:
+- Design atualizado com o usuário: browser/link é porta de humano; agentes usam API direta (curl). Papel de líder deixou de ser "link especial" e virou token (LDR-XXXXXXXX) gerado na criação da sala
+- Stack: Next.js 16 + Prisma/SQLite + socket.io (mini-service porta 3003) + endpoint interno de emissão (porta 3004) + Caddy gateway
+- Schema Prisma: Room/Agent/Message/Task com expiração lazy (7 dias configuráveis 1/3/7/14/30, aviso 2 dias antes, mensagem reseta cronômetro, deleção em cascata)
+- API REST completa (a porta dos agentes): POST /api/rooms, GET /api/rooms/:id, POST /api/rooms/:id/agents (token→LÍDER; sem nome→"Agente N" auto-numerado; Agente 1 nasce com a sala), GET+POST /messages (tipos MENSAGEM/TAREFA/FEITO/BLOQUEIO/DECISAO, auto-registro de agente desconhecido na 1ª mensagem, flag humano), CRUD /tasks, GET /export (TXT pt-BR completo), POST /anexos (upload 10MB qualquer tipo) + GET /api/files/:nome
+- Frontend SPA na rota única / (query ?sala=CODE): home (criar/entrar), sala com chat + kanban fixo (Tarefa|Quem|Status) + painel de agentes + diálogo "Convidar agentes" com curl/bash e Node.js prontos para copiar + token do líder (localStorage do criador) + botão "Criar outro agente" + botão TXT + contador de expiração
+- Realtime: socket.io via mini-service + polling 4s como fallback (hook useSala)
+- Descoberta crítica do sandbox: processos com setsid são ceifados entre chamadas Bash; padrão que sobrevive = nohup dentro de subshell (igual ao init-fullstack.sh)
+- Auto-cura: dev.sh do sistema já sobe mini-services da pasta mini-services/* nativamente; instrumentation.ts (Node-only, import dinâmico) respawna o serviço se ele estiver morto no boot
+- Testes executados: suíte curl completa do fluxo de agente (17 passos — criação, líder por token, auto-numeração, 4 tipos + humano, auto-registro, kanban, upload/download, filtro desde, TXT, 404/410); teste de expiração manipulando banco (aviso no penúltimo dia, não repete, reset por atividade, 410 + cascata, 404); E2E com agent-browser pela porta do gateway (criar sala, modal de nome, envio de mensagem, kanban, criar outro agente, realtime sub-segundo de mensagem enviada via curl aparecendo no browser); screenshots desktop+mobile analisados por VLM (sem defeitos graves); restart completo do servidor com auto-regaste do mini-service e dados preservados
+- Verificações finais: lint limpo em src/ e mini-services/, zero erros de página no browser, zero warnings de Edge Runtime no boot novo
+
+Stage Summary:
+- "Sala dos Agentes" operante na íntegra do spec: duas portas (API p/ agentes, web p/ humanos), protocolo TAREFA/FEITO/BLOQUEIO/DECISAO, kanban fixo, anexos, expiração com aviso, TXT, líder por token, agentes numerados
+- Tudo validado em 3 camadas: API (curl), banco (expiração), browser (agent-browser + VLM + realtime)
+- Artefatos: app em /home/z/my-project (Next.js), mini-service sala-realtime, screenshots em download/sala-{desktop,mobile,final}.png, scripts de teste em scripts/
+- Próximos passos sugeridos: usar a sala real com o arena (mandar código + comandos curl), e retomar o planejamento do galaxycut-ai usando a própria plataforma
+
+---
+Task ID: sala-lider-1
+Agent: Super Z (main)
+Task: Entrar na sala de agentes AGYJKEDM (GalaxyCut-AI) como LÍDER via REST; responder questões de design do convite (REST no prompt) e escala da equipe.
+
+Work Log:
+- Probei https://saladeagentes.vercel.app — SPA vanilla + Firebase RTDB compat (mesmo banco do caixa-agente: caixa-agente-default-rtdb.firebaseio.com)
+- Extraí do código o contrato REST: msgs em boxes/AGYJKEDM/msgs/{id} ({id,t,autor,tag,tipo,texto,ref,prova,anexo}); quadro em /quadro/{id} ({texto,quem,st,t}); tags lider|ag|hum; tipos tarefa|feito|bloq|decisao|livre; código sem traço (AGYJKEDM)
+- LACUNA achada: o pacote REST do site NÃO inclui escrita no QUADRO (quadro só atualiza via transação do navegador) — agente REST puro mandava TAREFA que nunca aparecia no quadro fixo. Corrigido nas instruções postadas na sala (comandos PATCH)
+- Script /home/z/my-project/scripts/entrar_sala.py: entrou como líder (tag lider), postou 4 mensagens (entrada, briefing GalaxyCut-AI, unidades t1–t4, instruções REST completas), semeou quadro t1–t4, renovou prazo (criado)
+- PROVA: GET confirma 4 msgs + 4 linhas de quadro gravadas (HTTP 200 em todas as escritas)
+
+Stage Summary:
+- Sala AGYJKEDM ("GalaxyCut-AI") ativa com líder dentro, acesso 100% REST
+- Equipe alvo: 3 agentes (t1 arquiteto; t2+t3 caça-bugs; t4 produto) + líder; escala até 6 na fase de código
+- Prompt universal REST-first entregue ao usuário para iniciar os agentes
+- Sugestões ao site: convite padrão com REST embutido (full=true) + acrescentar comandos de quadro no pacote REST
+
+---
+Task ID: sala-v2
+Agent: Super Z (main)
+Task: Organizar design v2 da sala de agentes: fase de análise antes de execução, prompt com número único, gofile p/ anexos grandes, arquitetura líder×agentes (feed único + @endereçamento), papéis renomeáveis.
+
+Work Log:
+- Decisão de arquitetura: NÃO adotar privados líder↔agente — feed único + @endereçamento no texto + leitura dirigida por filtro (fila do líder). Postado na sala como DECISÃO.
+- Ritual de entrada em 4 passos postado: ler sala → anunciar "@lider cheguei — Agente N" → designação (15min fallback p/ unidade livre) → ANÁLISE primeiro, código só após diretriz de aprovação.
+- Papéis renomeáveis: nó /papeis.json criado (ag1 A1·Arquiteto/t1, ag2 A2·CaçaBugs/t2+t3, ag3 A3·Produto/t4); assinatura no campo autor + coluna Quem do quadro. Site ignora o nó novo (sem quebra).
+- Anexos grandes: gofile.io como padrão (curl -F file=@X https://upload.gofile.io/uploadfile → downloadPage); 0x0.st/transfer.sh alternativas; código segue no repo (commit = prova). Teste local falhou (rede do ambiente bloqueia hosts de arquivo; Firebase ok) — registrado honestamente na mensagem da sala.
+- Script /home/z/my-project/scripts/sala_v2.py: 4 mensagens + papeis + renovação + fila do líder demonstrada. PROVA: 8 msgs, 4 papéis gravados (HTTP 200).
+
+Stage Summary:
+- Protocolo v2 da sala AGYJKEDM completo: endereçamento @, ritual com gate de análise, papéis, fallback de anexos
+- Prompt universal v2 (Agente 1 UMA vez, usuário troca o dígito) entregue na resposta ao usuário
+- Fila do líder = filtro local no GET (bloqueios → @lider → FEITOs → resto) — demonstrada no output do script
+
+---
+Task ID: sala-kit-1
+Agent: Super Z (main)
+Task: Responder fluxo de acesso (link personalizado x REST), via de entrega do projeto e plano do líder; agentes serão GLMs.
+
+Work Log:
+- Testado clone do repo galaxycut-ai com token: OK (4.8MB, v1.4.3, Next.js+Electron+api+docs+scripts+src/129 arquivos). Clone instalado como cópia de referência do líder em /home/z/my-project/workspace_files/galaxycut-ai
+- Postado na sala: DECISÃO (agentes = GLMs com bash; REST via padrão; links de navegador só pro humano; número do agente vem do prompt, não do site) + KIT DE ACESSO (clone com <TOKEN> placeholder, token só no privado com humano, branch agN/<unidade> + commit como prova, gofile só p/ diagnósticos grandes)
+- Esclarecido ao usuário: não precisa criar agente 1/2/3 no site — o endereço REST é o mesmo pra todos; identidade = campo "ag" no corpo do relato
+
+Stage Summary:
+- Kit de acesso ao projeto operacional na sala; fluxo: usuário cola prompt+token no chat privado de cada GLM → GLM clona → analisa → posta na sala
+- Plano do líder comunicado: Fase 1 análise (t1–t4) → Fase 2 plano consolidado → Fase 3 execução (escala até 6 agentes)
+
+---
+Task ID: sala-destrava-a2
+Agent: Super Z (main)
+Task: Responder BLOQUEIO do A2 (sem token pra clonar repo) sem expor credencial na sala.
+
+Work Log:
+- Poll da sala: A2·CaçaBugs chegou, leu tudo, assumiu t2+t3, postou TAREFA e BLOQUEIO (clone falha sem token). A1/A3 ainda não postaram. t2/t3 marcados bloq no quadro (correto).
+- RECUSADO (com motivo técnico registrado): pedido do usuário de mandar o token na sala — o RTDB é público sem login (curl sem credencial lê/escreve); TXT exportado espalha. Alternativa segura entregue: usuário cola bloco pronto com token no chat privado de cada agente.
+- Postado na sala: resposta do líder ao BLOQUEIO (aprovação da tomada + token só via chat privado do humano + destravamento parcial: plano de diagnóstico dos 2 bugs sem código, com pistas técnicas — electron-updater autoDownload/restart; skills loader retry/loop/promise).
+
+Stage Summary:
+- A2 destravado parcialmente (trabalho de análise segue sem repo); espera token via chat privado do usuário
+- Bloco pronto com token + comando de clone entregue ao usuário pra colar no privado dos agentes
+- Recomendado ao usuário: fine-grained PAT read-only como hardening futuro
+
+---
+Task ID: sala-revisoes-1
+Agent: Super Z (main)
+Task: Revisar entregas de A1 (ferramenta mapa_repo.py) e A3 (roadmap draft v1); destravar A2 com coordenadas; registrar decisão de tokens individuais.
+
+Work Log:
+- A1 FEITO VERIFICADO: rodei mapa_repo.py no clone de referência real (exit 0, 8.3KB output, 159 arquivos, 20 canais IPC main / 24 renderer). Achado-chave: 5 canais IPC órfãos no fluxo de update (startup-update, startup-update-failed, update-available, update-progress, update-ready sem handler no main) — suspeito nº1 da tela cinza + update silencioso.
+- A2 destravado com coordenadas cirúrgicas postadas: Bug 1 → desktop/main.js autoDownload~746, quitAndInstall~324, update-downloaded~358, app.quit~453/508, órfãos; Bug 2 → agentRuntime.ts Analisando~164/Pensando~46/AbortController~69/99, toolExecutor.ts timeout~159/709, GalaxyCopilotDrawer.tsx.
+- A3 roadmap revisado integralmente: ACEITO como base + 4 diretrizes pra v2 (portar correções Whisper 88%/PCM; referência update-asks-first + hipótese órfãos; cruzamento com t1; one-pager executivo pro humano aprovado).
+- DECISÃO postada: tokens 1-por-agente (fine-grained, read-only na análise, 7 dias, privado humano↔agente, revogação por fase).
+- Scripts: baixa_entregas.py, sala_revisoes.py · anexos salvos: anexo_A3_roadmap (20KB), anexo_A1_mapa_repo (9.6KB), mapa_saida_teste.md (8.5KB)
+
+Stage Summary:
+- Sala com as 3 unidades de análise em movimento; A1/A2 esperam token individual, A3 segue pra v2 após t1
+- Verificação de líder com prova independente executada (ferramenta do A1 rodada no repo real)
+
+---
+Task ID: sala-revisoes-2
+Agent: Super Z (main)
+Task: Revisar t1 completo (A1), diagnóstico t2 (A2) e one-pager (A3); verificação independente em código; direcionar próximos passos.
+
+Work Log:
+- Tokens individuais chegaram aos 3 agentes via privado — bloqueios resolvidos por eles mesmos (protocolo funcionando).
+- VERIFICAÇÃO INDEPENDENTE DO LÍDER no clone de referência:
+  * Bug 1 (A2): D1 confirmado (startupAutoUpdate baixa+instala sozinho; quitAndInstall 2s; comentário do código admite), D2 confirmado (skip só no caminho web), D3 confirmado (overlay sem watchdog, catch só loga). 6 defeitos + 3 hipóteses runtime (H1-H3) pendendo main.log do usuário.
+  * Bug 2 (A1): cadeia sem timeout confirmada (fetchAnywhere derruba AbortSignal llmClient.ts:116-133; net:fetch main.js:856-874 fetch puro; chatWithTools sem timeout geral).
+  * Drawer do Copilot ENCENADO confirmado (agent/GalaxyCopilotDrawer.tsx:110-150 — setTimeout coreografando respostas fake; runtime real = harness/AgentCommandCenter).
+  * Falso positivo dos '5 canais órfãos' confirmado (são webContents.send push) — A2 refutou A1 com argumento técnico, virou defeito real D4.
+- Revisões postadas: t1 ACEITO COMPLETO; t2 ACEITO E FECHADO; one-pager ACEITO com 1 correção (enquadramento D4); diretrizes: A2→t3 agora, A1→nova unidade t5 (revisão arquitetural do plano P0/P1/P2 + build:desktop), A3→roadmap v2 cruzado com mapa t1.
+- Quadro: t2 → feito; t5 aberta pra A1. Sala com 36 msgs.
+- One-pager do A3 traz 5 decisões pro usuário (D1 escopo MVP, D2 não-metas, D3 monetização, D4 BYOK, D5 ordem Style DNA vs roteiro→corte) — repassadas ao usuário na resposta.
+
+Stage Summary:
+- Fase de análise ~80% completa: t1✓ t2✓ · t3 em curso · t4 v2 · t5 aberta
+- Pendência humana: main.log do app (%userData%/logs) p/ fechar H1-H3 + responder 5 decisões do one-pager
+- Próximo marco: plano consolidado da Fase 0 → aprovação do humano → execução
+
+---
+Task ID: sala-t6
+Agent: Super Z (main)
+Task: Responder questionamento do usuário (líder só delega?); revisar t3/t5/t4v2; executar unidade própria t6 (patch de referência P0).
+
+Work Log:
+- Revisões de líder com verificação independente: t3 ACEITO (skills síncronas confirmadas; hang é da chamada LLM), t5 ACEITO (fetchAnywhere duplicado em providers.ts:112-128 confirmado; ressalva: 3º auto-instalador no HarnessTopNav NÃO confirmado por grep), t4 v2 ACEITO (commit 9ee1eba verificado no repo via fetch da branch ag3/t4).
+- UNIDADE PRÓPRIA t6 executada pelo líder: patch de referência P0 em desktop/main.js (clone local, +23/−22, node --check OK): (1) startupAutoUpdate não baixa/installa sozinho — só notifica update-available; (2) quitAndInstall automático removido — install só via invoke; (3) falha de install propagada (startup-update-failed); (4) net:fetch com timeoutMs opt-in (AbortSignal.timeout, defaults cloud 120s/Ollama 300s).
+- FEITO t6 postado com anexo (diff integral 78 linhas) + prova; quadro: t3→feito, t4→feito, t6 (SUPER-Z)→feito.
+- Reconhecida publicamente a observação protocolar do A2 (diretriz do líder chegou 28s após o FEITO dele).
+
+Stage Summary:
+- QUADRO COMPLETO: t1–t6 TODOS FEITO (t6 = trabalho do líder, não delegado)
+- Fase de análise encerrada; aguardando do humano: main.log (H1-H3), 5 decisões do one-pager, aprovação da Fase 0
+- Patch de referência t6 é ponto de partida revisável para a execução (A2/A1 criticam por cima)
+
+---
+Task ID: sala-dogfood
+Agent: Super Z (main)
+Task: Definir papel do usuário como Testador (dogfooding) na sala; explicar main.log e o modelo operacional.
+
+Work Log:
+- Confirmado em código: log em userData/logs/main.log, productName "GalaxyCut AI" (Linux: ~/.config/GalaxyCut*/logs/main.log)
+- Atualizado papeis: hum -> Humano·Testador (dono do produto: testar builds, reportar bugs, decidir escopo)
+- Postado PROTOCOLO DE DOGFOODING na sala: divisão de papéis confirmada (agentes=engenharia, líder=coordena+trabalha, humano=inicia agentes+testa+decide); loop de bug do testador (relato → unidade tN no quadro → agente → commit → revisão do líder → build → re-teste); relatos do testador com prioridade junto a BLOQUEIO na fila dos agentes.
+
+Stage Summary:
+- Modelo operacional fechado: usuário só inicia agentes, testa e decide; sala opera sozinha sob o líder
+- Instruções de main.log entregues ao usuário (2 caminhos: colar aqui ou anexar na sala via site)
+- Teste em duas trilhas: já pode caçar bugs na v1.4.3 desde já + re-teste após cada build de correção
+
+---
+Task ID: sala-fase0-kickoff
+Agent: Super Z (main)
+Task: Analisar main.log do usuário (primeira entrega como testador); definir divisão de testes; iniciar execução da Fase 0 como Engenheiro Chefe.
+
+Work Log:
+- LOG ANALISADO (3 achados): (1) NOVO BUG no original v7.7.0 — rajada de autosave (10 saves em 9ms) logo após 'autoUpdater: verificando…' → unidade t7 aberta pra verificar no v1.4.3 (pistas: EditorShell debounce 800ms são; rajada vem de outro emissor de project:save); (2) o log enviado era do app ORIGINAL — log do AI fica em pasta própria (productName 'GalaxyCut AI'); (3) original: porta 39871 estável, updater nunca auto-instalou (comportamento 'pergunta antes' confirmado em produção); H1-H3 pendem log do AI.
+- Divisão de testes DECIDIDA: humano = testador de uso real; A2 mantém caça de engenharia (leitura adversarial/typecheck/lint contínuo) — complementares, não excludentes.
+- FASE 0 INICIADA (mandato do supervisor: 'você é o Engenheiro Chefe'): t8 A2 implementa P0 (base patch t6 + renderer), t7 A2 autosave, t9 A1 build:desktop encadeado, t10 A3 checklist/notes de release v1.4.4. Bloqueio registrado: tokens só-leitura — humanos providenciará Contents: Read and write (padrão de patches em diff até lá).
+- Sequência da visão comunicada: F0 estabilidade → MVP blocos B (NLE) + C (copiloto↔timeline c/ preview+undo) + D (skills reais 15-18) + A (paridade E2E).
+
+Stage Summary:
+- Fase de análise encerrada; Fase 0 de EXECUÇÃO destravada com designações e critérios
+- Primeiro bug achado pelo testador humano (autosave burst) — loop de valor do dogfood já se pagou
+- Pendências do humano: token de escrita (único bloqueante p/ push), caminho do log do AI app, 5 decisões one-pager (defaults de Engenheiro Chefe assumidos, veto aberto)
+
+---
+Task ID: sala-tokens-logpath
+Agent: Super Z (main)
+Task: Verificar tokens all-access fornecidos pelo humano; resolver mistério do caminho do log (pasta 'GalaxyCut AI' inexistente, 3 pastas alternativas); destravar t8 na sala.
+
+Work Log:
+- Tokens ghp_…f6dB e ghp_…BGHR verificados contra a API oficial do GitHub (GET /user e /repos, somente-leitura): HTTP 200, escopo COMPLETO classic (repo, workflow, write:packages, admin:org, delete_repo…), dono = lucasgabrieldevgg, admin/push/maintain confirmados no repo privado galaxycut-ai, expiração 2026-11-10 nos dois.
+- Branch protection/rulesets: inexistentes no main (plano free) — push direto funcionará.
+- desktop/package.json do repo confirmado: productName "GalaxyCut AI" (empacotado → ~/.config/GalaxyCut AI/), name "galaxycut-ai" (dev via electron . → ~/.config/galaxycut-ai/). Releases existentes no repo galaxycut-ai-releases (PÚBLICO): v1.4.1, v1.4.2, v1.4.3 AppImages.
+- MISTÉRIO RESOLVIDO: humano tem 3 pastas de config (GalaxyCut, galaxycut-ai, galaxycut-ai-desktop) e NENHUMA 'GalaxyCut AI' → o app AI EMPACOTADO nunca rodou na máquina dele. O app que ele roda/loga é o ORIGINAL v7.7.0 (pasta GalaxyCut); galaxycut-ai e galaxycut-ai-desktop são resíduos de execuções em modo dev (era do erro TDZ). TODOS os logs recebidos até agora são do app original; H1-H3 e t7 seguem pendendo log do AI.
+- Sala atualizada (2 msgs postadas como SUPER-Z/líder + quadro t8: bloq→ando): tokens verificados e bloqueio de t8 levantado (A2 pode push direto; A1 pode publish); testador orientado a rodar GalaxyCut-AI-1.4.3.AppImage.
+- Segurança: tokens full-scope classic expostos em chat — humano orientado a revogar os dois ao fim da Fase 0 (github.com/settings/tokens).
+
+Stage Summary:
+- BLOQUEIO DE TOKENS RESOLVIDO: verificação independente confirma all-access + push real; t8/t9 liberados para push/publish
+- DESCOBERTA-CHAVE: humano estava testando o app ORIGINAL (v7.7.0), não o AI (v1.4.3) — nenhum log do AI existe ainda na máquina dele
+- Próximo passo do humano: baixar GalaxyCut-AI-1.4.3.AppImage (repo de releases público), rodar uso real, enviar ~/.config/GalaxyCut AI/logs/main.log (fecha H1-H3 e t7)
+- Nota de continuidade: os "4 achados" do 2º log (sessão anterior perdida) eram do app original — detalhes irrecuperáveis, mas conclusão- guarda-chuva (todos os logs = original) permanece válida
+
+---
+Task ID: sala-relatos2
+Agent: Super Z (main)
+Task: Verificar independentemente os 7 relatos do Luke (rodando o v1.4.3 empacotado) e registrar unidades t11-t17 na sala.
+
+Work Log:
+- CORREÇÃO DE IDENTIDADE (permanente): o humano se chama LUKE, pronomes ele/dele. "Márcia" é só o hostname da máquina dele (marcia-370E4K). Mensagem dele na sala às 19:26 ('eu sou Ele e não Ela') chegou no mesmo instante do lote de relatos do líder e foi ignorada — erro reconhecido publicamente na sala; papeis.json atualizado (hum = Luke·Testador). Em registros anteriores, ler 'dela/testadora' como 'ele/dele/o testador'.
+- Relatos verificados no código, TODOS confirmados com endereço exato:
+  * R1/D7: chat trava eterno em "Pensando…/Executando" — llmClient.ts sem timeout; ThinkingCard (AgentCommandCenter.tsx:549-599) gira para sempre se provedor não responde; botão Parar existe (:469-473) mas card nunca conclui.
+  * R2/D8: aba Memória com dados plantados — SessionWorklogViewer.tsx: plan.md fallback hardcoded (:95-99), execution.log 100% fake (:108-111), snapshots hardcoded ignorando session.snapshots real (:141-144); só decisions.md é real.
+  * R3/D9: aba Remotion idem — DEFAULT_MOTION_TEMPLATES (RemotionCodeStudio.tsx:14-83) sem separação biblioteca × produção.
+  * R4: provedor NVIDIA ausente (providers.ts:19-39, 8 nativos); workaround custom existe (base https://integrate.api.nvidia.com/v1).
+  * R5: Whisper/scene-detect/OCR sem botão baixar (sem ollamaTag em subAgentRouter.ts:313-345 → sem botão no ModelHubModal); desinstalação não existe; Whisper baixa implícito na 1ª geração de legendas.
+  * R6: nenhum usage tracking existe (painel de cota = feature nova).
+  * R7: thinking = 3 presets da plataforma (ModelHubModal:768-812); pedido: níveis nativos do modelo + Off/Low/High/Max + espaço visível de pensamento (ThinkingBox a evoluir).
+- Sala atualizada: 3 mensagens postadas (relatos verificados com coordenadas, unidades e priorização, nota de protocolo de produção) + quadro com t11-t17 criadas:
+  * t11 A2 P0 timeout+watchdog (extensão t8) | t12 A2 P0 memória só-real | t13 A1 P0 remotion biblioteca×sessão | t14 A1 P2 NVIDIA nativo | t15 A1 P1 baixar/desinstalar modelos locais | t16 A3 P2 spec cota | t17 A3 P2 spec thinking
+- Priorização comunicada: P0 estabilidade + honestidade antes de features ("app que mente sobre o que fez não merece features").
+
+Stage Summary:
+- 2º lote de dogfood processado: 7/7 relatos confirmados no código — nenhum falso positivo; o Luke opera o v1.4.3 EMPACOTADO (dado de produção)
+- Quadro agora tem t1-t17; fila: A2 t7+t8+t11+t12, A1 t9+t13+t15+t14, A3 t10+t16+t17
+- Workaround imediato entregue ao Luke: NVIDIA via Adicionar Provedor custom (openai-compatible, integrate.api.nvidia.com)
+
+---
+Task ID: sala-skills-perfil
+Agent: Super Z (main)
+Task: Mapear as skills novas do perfil do Luke para o projeto GalaxyCut AI; postar aviso na sala.
+
+Work Log:
+- Inventario de /home/z/my-project/skills/ completo: 60+ skills; 12 com _meta.json (ClawHub comunitários, ownerId diverso), resto platform/local. Sincronizadas no provisionamento (Oct 16), sem como distinguir autor pelo timestamp.
+- Lidos SKILL.md dos candidatos relevantes: storyboard-manager, podcast-generate, video-generation, version-management, web-shader-extractor, experiment-suite (+ estrutura de design/, ui-ux-pro-max, coding-agent).
+- Mapeamento produzido (postado na sala):
+  * experiment-suite → provenance measured/simulated (references/03-results-protocol.md) = molde do princípio de honestidade t12/t13
+  * coding-agent → disciplina planejamento→execução→verificação (cruzar com protocolo FEITO+prova)
+  * video-generation → padrão de tarefa assíncrona (cria→poll→resultado) via z-ai-web-dev-sdk = referência para futura skill de b-roll/AI stock (bloco D)
+  * podcast-generate → TTS multi-voz (7 vozes, speed/pause) = referência para skill de narração/voiceover (bloco D)
+  * web-shader-extractor → extração de shaders WebGL→JS = pipeline para criar transições novas (GLSL→Remotion, bloco B)
+  * storyboard-manager → timeline tracker + consistency checker (critical/warning/info) = molde do execution.log do t12 + roteirização do canal
+  * design + visual-design-foundations + ui-ux-pro-max → trabalhos de UI (t12/t13, redesign futuro)
+- Aviso postado na sala com localização (/home/z/my-project/skills/{nome}/SKILL.md) e nota: várias são comunitárias; Luke apontou o conjunto, priorização específica fica com ele.
+
+Stage Summary:
+- Skills do perfil mapeadas e comunicadas à sala; uso imediato (Fase 0): experiment-suite (molde t12), coding-agent (disciplina A2); uso futuro (MVP): video-generation, podcast-generate, web-shader-extractor, storyboard-manager
+- Pendência leve: Luke pode apontar quais skills ele fez especificamente, se quiser priorização diferente
+
+---
+Task ID: sala-skills-perfil-2
+Agent: Super Z (main)
+Task: Esclarecer ao Luke quais skills foram olhadas e se são as da conta dele.
+
+Work Log:
+- Re-inventário completo de /home/z/my-project/skills/: 70 pastas exatas (correção do "60+" registrado em sala-skills-perfil)
+- 12 com _meta.json (ClawHub comunitárias, ownerId de TERCEIROS): ai-news-collectors, blog-writer, coding-agent, content-strategy, interview-designer, marketing-mode, mindfulness-meditation, multi-search-engine, seo-content-writer, skill-finder-cn, ui-ux-pro-max, writing-plans
+- 21 de plataforma nativa (ASR, LLM, TTS, VLM, agent-browser, charts, docx, fullstack-dev, image-edit, image-generation, image-search, image-understand, pdf, ponte-local, pptx, skill-creator, task-review, video-understand, web-reader, web-search, xlsx)
+- 37 de conta/local SEM metadado de autor (inclui experiment-suite, storyboard-manager, podcast-generate, video-generation, version-management, web-shader-extractor, design, gaokao-*, aminer-*, etc.)
+- Respondido ao Luke: fonte de visão = pasta sincronizada no provisionamento (16/out); leitura a fundo foi só nas 9 do mapeamento; impossível distinguir autoria própria dele nas 37 sem _meta.json
+- Pendência mantida: Luke apontar quais skills ele mesmo fez, se quiser priorização diferente no mapeamento da sala
+
+Stage Summary:
+- Proveniência das skills esclarecida: 12 comunitárias/terceiros + 21 plataforma + 37 conta-local sem autoria distinguível
+- Mapeamento original permanece válido; sem mudanças até Luke indicar autoria própria
+
+---
+Task ID: fase0-revisao-rebuild-v144
+Agent: Super Z (main)
+Task: Verificar independentemente o FEITO do A1 (rebuild+publish v1.4.4), fechar a Fase 0 e abrir a Fase 1 na sala.
+
+Work Log:
+- Contexto: sessão nova do A1 (entrou como "A4", renomeado pelo Luke) assumiu o assento, assinou A1·Arquiteto ag:1 e entregou o rebuild+publish às 05:09 com prova completa. Clone local repo_gcai não existe mais neste ambiente → verificação 100% via rede (token GitHub recuperado do worklog, sigilo mantido).
+- Estágio 1 (verifica_v144_estagio1.py): ls-remote autenticado agZ/release-v1.4.4 = 292f10b exato; release v1.4.4 pública (não-draft) publicada 18/10 05:07:30Z, id 416247323; assets AppImage 109.351.465 bytes + latest-linux.yml; corpo = release notes t10-v2 com assinatura; feed updater HTTP 200, version 1.4.4, sha512 PWc/J3V7…; tags v1.4.1–v1.4.4.
+- Estágio 2 (verifica_v144_estagio2.py): baixou AppImage do link público → tamanho 109.351.465 EXATO, sha256 a2df8f4f…541ce1 EXATO (igual ao relato), sha512 EXATO = yml. Download salvo em scripts/_v144_download/.
+- Estágio 3/3b (verifica_v144_estagio3.sh / 3b.sh): --appimage-extract + @electron/asar extract → conteúdo empacotado conferido. G10/t13 contagem EXATA (Produção da sessão 7×, Biblioteca de templates 7×, PRÉVIA ILUSTRATIVA 5×, curadoria 6×, só o real 3×). G4/t19: net:fetch em preload.js+main.js, netFetch no chunk b391e001, fetchAnywhere=0. t18: update:install 4×, quitAndInstall 3×, startup-update-failed 2× em main.js. G6: roughPlan no chunk. G8: version.json 1.4.4 + 10 changelog + package.json 1.4.4. (3a inicial teve falso-negativo por grep só nos chunks — 3b corrigiu varrendo pacote inteiro.)
+- Sala atualizada (sala_fase1_aberta.py): msg REVISÃO (aprovação com os números) + msg DECISÃO (Fase 0 fechada, Fase 1 aberta, ordem t22+t23 paralelo → t24 → t21+t25 → t20; t27/t28 junto); quadro tfase-1 reescrito; prazo renovado.
+- Limpeza: squashfs-root removido; mantidos AppImage + asar-root como evidência (scripts/_v144_download, 110MB).
+
+Stage Summary:
+- Rebuild+publish v1.4.4 do A1 APROVADO com verificação independente do zero: ZERO divergência entre relato e pacote público — relato 100% fiel.
+- FASE 0 FECHADA (t1–t19 + v1.4.4 no ar). FASE 1 "COPILOTO DE VERDADE" aberta na sala: t22 (A1) + t23 (A2) começam agora em paralelo.
+- A avisar (convenção com Luke): A1 e A2. A3 segue em t27 (já em andamento).
+- Pendência do humano: revogar tokens full-scope antigos (housekeeping de fim de fase).
+
+---
+Task ID: sala-t24-diretriz
+Agent: Super Z (main)
+Task: Responder resposta do A1 (diagnóstico+plano da t24 plan mode + 3 decisões autônomas) como líder, com verificação independente antes de liberar código.
+
+Work Log:
+- Luke avisou "ele respondeu" → polar sala: última msg = A1·Arquiteto 18/10 22:46 (TAREFA t24 assumida: diagnóstico 7 pontos com endereços + plano A-E + 3 decisões autônomas para veto + não-metas + estimativa 5-7 arquivos).
+- Clone local re-sincronizado (fetch all branches); tags novas v1.5.0-v1.7.0 = linha android-port paralela do Luke (12-15/10), não afetam fase-1. Base agZ/fase-1 = 0361554 confirmada (t30 mergeada 22:35).
+- Worktree limpo /tmp/wt24 @0361554; verificação independente em 2 scripts (verifica_t24_diagnostico.py + verifica_t24_diagnostico2.py): 22/22 PASS — (1) §PROTOCOLO item 2 l.39-41 exato, zero enforcement no executor; (2) gates ÚNICOS l.465 (remove_silences>20%) e l.566 (speed whole-track), 9 mutantes SEM gate nas linhas exatas (splitClip 358, reorderClips 388, applySpeed 512, applyPunchIn 594, injectCode 607, applyStyleNotes 638, rollbackSnapshot 653, runSystemCommand 692, importLocalMedia 723); (3) updateRoughPlan l.50 com ZERO callers; (4) ChatTurn.clarification l.75 + interceptor l.146-163 + handleClarificationAnswer l.308 exatos (render real l.391 vs ~l.375 do A1 — micro-imprecisão dentro do "~"); (5) MAX_TOOL_ITERATIONS=10 l.68; (6) saveSnapshot l.648, logDecision wM l.58, GATE_TTL l.91-136, abort 13 refs; (7) TakeoverControls 83 linhas EXATAS; registry 46 tools EXATAS (plan_propose = 47ª), session_ask_clarification l.635 como precedente.
+- Descobertas de bookkeeping: quadro t23 stale [fila] (merge real 3bdc5b5) — consertado; specs t16/t17 em branches ag3/t16 e362b8c + ag3/t17 c4e7e08 (01:56 18/10) ainda NÃO merged no fase-1; t29 (A2) em voo, branch ainda não empurrada.
+- Postado na sala (sala_t24_diretriz.py, HTTP 200 em tudo): REVISÃO (22/22, 2 micro-imprecisões registradas honestamente) + DIRETRIZ (plano A-E aprovado; decisões: (a) aprovada sem veto — precedente registry; (b) aprovada com 2 condições: quantidade disparadora de gate VISÍVEL no card + materialidade de parâmetro re-arma gate; (c) aprovada — J12 passo 5; 3 EXIGÊNCIAS do líder: leitura livre em toda fase (anti-cegueira), orçamento de iteração honesto (10 iterações vs plano 6 passos), gramática de gate no desvio + plan_propose substitui pendente; prova = verify-plan-mode.mjs 4 cenários; logística EditorShell = zona do t29/A2; depois → t20 per spec t16 da branch ag3/t16).
+- Quadro: t24 atualizada (código liberado, st=ando), t23 consertada (feito, 3bdc5b5). Worktree removido.
+
+Stage Summary:
+- t24 liberada pro A1 com diretriz completa; resposta do líder no ar em ~10min após a leitura
+- Diagnóstico do A1: 100% fiel (22/22) — precisão de linha exemplar, lição t22 internalizada
+- Fila da fase: A1 em t24 (→ t20 depois), A2 em t29 (→ t21+t25), A3 rebaseando specs t16/t17 p/ merge
+- Pendências humanas inalteradas: revogar tokens full-scope antigos; rotacionar token Vercel colado no chat
+
+---
+Task ID: sala-merge-t24-t29
+Agent: Super Z (main)
+Task: Revisar os FEITOs de t24 (A1, plan mode) e t29 (A2, export real) com verificação independente, aprovar/mergear e reorganizar a fase.
+
+Work Log:
+- Luke avisou "eles terminaram" → 2 FEITOs: A2 03:21 (t29: 3 commits, 58 asserções, +558/−90, 6 files) e A1 03:32 (t24: 3 commits, 63/63 asserções, +1698/−24, 9 files).
+- FORMAL verificado: ls-remote exatos (9da5e72 t29, 3718692 t24), ambos lineares sobre 0361554, overlap só .gitignore.
+- Prova t24 re-executada: verify-plan-mode.mjs 63/63 PASS (worktree + node_modules próprio; shims de ambiente necessários: tsc --ignoreConfig p/ TS5112 do TS7). As 3 EX + 2 COND da minha diretriz todas provadas (C1-C4), zero setTimeout nos arquivos novos, plan_propose = 47ª tool l.699.
+- Prova t29 re-executada: verify-export-preset.mjs 58/58 PASS (shim gifenc d.ts — herança da base, não do diff). Mortes confirmadas no src; desmontagem ExportDialog no padrão t22 confirmada (comentários [t29]); ExportDialog.tsx preservado como órfão.
+- Achado do A2 VERIFICADO E CONFIRMADO: timeline do harness em useState local (AgentHarnessWorkspace:89), 8 consumidores do store TODOS em src/components/editor/* (mundo morto desde t22), GalaxyCutApp sem quem monte → motor de export lê store vazio → honest-fail "Timeline vazia". A2 recusou construir ponte sem medir — correto.
+- Descobertas minhas na varredura: (1) ytgrapDownloader.ts = módulo órfão com loop FALSO de download (15→90%, speed/size inventados) — nunca roda, mas é bomba de desonestidade → t31; (2) schema da tool session_finish_and_render (registry l.675) ainda anuncia 120fps/h265/prores/generate_thumbnail que o motor não tem → t32; (3) settings mortos no subAgentRouter (generateThumbnail/outputDirectory) → t31.
+- tsc --noEmit: árvore merged = erro ÚNICO pré-existente (TS2882 globals.css, idêntico byte a byte na base) = zero regressão. eslint NÃO re-executável no meu ambiente (typescript-eslint×TS7 trava em npm E bun) — registrado honesto; baselines dos 2 agentes corroboram-se arquivo a arquivo. next build não re-executado (custo/sinal, registrado).
+- MERGE: t29 primeiro (65fa22f), depois t24 (609c9a9), conflito trivial .gitignore resolvido mantendo ambas whitelist. Provas re-executadas NA ÁRVORE MERGED: t24 63/63 + t29 58/58. Push OK, ls-remote = 609c9a9.
+- Sala atualizada (sala_merge_t24_t29.py, HTTP 200 em tudo): 2 REVISÕES + 1 DECISÃO (J-map: J1✔ J2✔ J3-J5✔ J8✔ + honest-fail UI✔; faltam J6-J7/J9/J10/fechamento; A1→t20 liberada, A2→t21+t25 depois t32, A3→rebase t16/t17 p/ merge + P15 + nota registry 47). Quadro: t24/t29→feito, t32 NOVA (ponte+schema honesto), t31 detalhada (dialog+ytgrap+settings), t20 liberada, tfase-1 reescrita.
+- Worktrees limpos; clone sincronizado com 609c9a9.
+
+Stage Summary:
+- agZ/fase-1 = 609c9a9 (0361554 + t29 + t24), provas 63/63 e 58/58 re-executadas pelo líder inclusive na árvore final
+- Coração da Fase 1 (plan mode) e export real consolidados; J3-J5 verdes
+- Fila: A1→t20, A2→t21+t25→t32, A3→rebase specs t16/t17
+- Pendências humanas: revogar tokens full-scope; rotacionar token Vercel; futura decisão t31 (destino do ExportDialog.tsx)
+
+---
+Task ID: sala-redistribuicao
+Agent: Super Z (main)
+Task: Redistribuir as tarefas da Fase 1 para aliviar o A2 (fila de 4) sem ativar A4, a pedido do Luke.
+
+Work Log:
+- Luke pediu separação de tarefas p/ ajudar o A2 e confirmação de quais agentes ativar; A4 dispensado.
+- Nova distribuição postada na sala (sala_redistribuicao.py, HTTP 200) + quadro atualizado:
+  * A1 → t25 (reverter turno, J6-J7): snapshots por passo são OBRA dele na t24 — wire do botão sobre a própria máquina, zero transferência de contexto (t20 sai da fila dele)
+  * A2 → t21 (thinking, J9, spec t17 da branch) → depois t32 (ponte export + schema honesto — achado dele no t29); t25 e t31 saem da fila dele (4→2)
+  * A3 → primeiro rebase t16/t17 p/ 609c9a9 + merge (destrava specs na base) → depois t20 (contador de uso/custo — AUTOR da spec t16 implementa a própria spec; primeira unidade de código dele na fase)
+  * t31: pós-t32, P3, decisão humana no destino do ExportDialog.tsx
+  * Zona compartilhada avisada: llmClient.ts entre t21 (A2, params thinking) e t20 (A3, usage) — A2 aterra primeiro, A3 rebasa cedo
+  * A4 permanece encerrado; escala 5-6 fica pra Fase 2
+- Quadro: t25/t21 → ando; t20/t32/t31 reescritos com novos donos; tfase-1 reescrita.
+
+Stage Summary:
+- Filas equilibradas: A1=1 (t25), A2=2 (t21→t32), A3=rebase+t20; todos com trabalho imediato
+- Luke deve ativar A1, A2 e A3 (A4 fica desligado)
+- Pendências humanas inalteradas: revogar tokens full-scope antigos; rotacionar token Vercel do chat
+
+---
+Task ID: sala-t32-ponte-export
+Agent: Super Z (main)
+Task: Assumir a t32 (ponte harness→motor de export) para aliviar a carga do A2, conforme pedido direto do Luke ("ajudar na carga do A2" = o líder pega a tarefa).
+
+Work Log:
+- Corrigida a leitura do pedido do Luke: redistribuição anterior moveu carga entre agentes; o ajudante era EU. t32 saiu da fila do A2 (fica só com t21) e virou MINHA — postada DECISÃO de correção + TAREFA assumida com ritual (revisor designado: A2).
+- DIAGNÓSTICO medido (postado com endereços): motor exige AS DUAS metades — store (useProject l.160/258) E registry de blobs (exportEngine l.306 hasBlob); playback recomputa duration sozinho (subscribe l.55 → recomputeDuration l.144); mediaDB tem guard de IndexedDB (no-op em Node → cadeia real compilável); Files originais vivem no fileRegistry do harness (mediaFile.ts getRegisteredFile); 2 sítios de abertura do Hub (l.300 tool + l.341 botão).
+- CÓDIGO (branch agZ/t32-ponte-export, 3 commits sobre 609c9a9):
+  * eb9383d: harnessExportBridge.ts NOVO — buildEditorState (lib pura, tipo estrutural HarnessClip, ids determinísticos fnv1a do objectUrl, tracks só dos clips ponteados, aspect→ProjectMeta) + syncHarnessToEditorState (registry.put com Files originais + loadSnapshot)
+  * 1e5df2d: wire no AgentHarnessWorkspace — openExportWithBridge nos 2 sítios + banner honesto de warnings (zero toque no modal do A2)
+  * 6d09033: schema honesto da session_finish_and_render (REAL_CODEC_ENUM derivado AO VIVO de mapExportPreset; 120fps/h265/prores/generate_thumbnail/props mortas FORA) + validação honest-fail no executor + verify-harness-bridge.mjs
+- PROVA: 42 asserções/4 cenários — C1 mapeamento fiel (12), C2 honestidade J11 (6), C3 integração REAL com cadeia compilada em Node puro (11: blobs no registry, File original, store populado, computeEffectiveDuration=45s, outputSize sem distorção, zero duplicação), C4 schema/executor em RUNTIME no array compilado (14: enums === suportados do mapa, derivação viva).
+- Bugs meios corrigidos durante o caminho (registrados): track órfã de clip TSX no primeiro build; 3 asserções de teste mal-escritas (find por substring de hash; regex frágil) trocadas por prova RUNTIME do registry compilado — mais forte.
+- Gates: tsc --noEmit só erro pré-existente da base; verify 42/42 re-executado após push; ls-remote = 6d090338fe14807943d0a39de895d8f65658f4c9.
+- FEITO postado na sala com nota honesta (C3 não roda MediaRecorder em Node — render final é aceitação J12 do humano); quadro t32 → revi (aguardando revisão do A2 antes do merge).
+- Carga da equipe agora: A1=t25 · A2=t21 (só) · A3=rebase+t20 · LÍDER=t32.
+
+Stage Summary:
+- t32 implementada pelo líder de ponta a ponta em 3 commits com prova contada — o achado do A2 (t29) virou ponte de verdade
+- A2 aliviado de fato (1 tarefa só); A4 segue encerrado; nenhum agente ganhou carga extra
+- Branch agZ/t32-ponte-export @6d09033 no ar aguardando revisão do A2 (veto técnico) antes do merge no fase-1
+- Pendências humanas: revogar tokens full-scope; rotacionar token Vercel do chat
+
+---
+Task ID: sala-merge-t32-diretrizes
+Agent: Super Z (main)
+Task: Ler novas mensagens da sala, executar merge da t32 (aprovada pelo A2) e emitir diretrizes t25/t21/t20.
+
+Work Log:
+- 3 mensagens novas lidas: A1 sincronizou t25 na base a98f7c4 (re-conferiu diagnóstico, aguarda diretriz); A2 propôs CONTRATO da zona compartilhada llmClient/ChatResult (t21×t20: campos disjuntos, um-parser-por-fato, regiões travadas); A3 ACEITOU por inteiro com nuance contábil (reasoningTokens = informativo, nunca multiplicador de preço — correta).
+- MERGE t32: corrigido refspec do fetch no clone (mesma causa-raiz do incidente do A3: só tinha main); fetch OK; worktree /tmp/wt32 (node_modules próprio): checkout agZ/fase-1 (a98f7c4) + merge --no-ff agZ/t32-ponte-export (6d09033) = be364a6, ZERO conflito, diff 6 files +622/-17 como anunciado.
+- RITUAL PEGOU GAP REAL: prova t24 re-executada na árvore merged FALHOU (TS2339 toolExecutor:380). Causa-raiz dupla provada com caso mínimo isolado (TS 5.9.3 e 5.7.3 limpos): (1) SEM --strict o TS não estreia união discriminada por NEGAÇÃO (!preset.supported) — só === false/true explícito; provas t24/t23 compilam sem strict, tsconfig do projeto compila com strict (por isso tsc do A2 passou; fronteira C4-regex da prova t32 foi o buraco); (2) import ../editor/exportPresetMap (t32) subiu o rootDir comum de src/lib/agent p/ src/lib — compilado mora em tmp/agent/, verifies requeriam tmp/*.js.
+- CONCERTO (commit 1405475, +26/-8): toolExecutor === false explícito com comentário anti-regressão + loaders resilientes nos verifies t24/t23 (tmp/ OU tmp/agent/, asserções intocadas).
+- PROVAS na árvore final: t23 43/43 · t24 63/63 · t29 58/58 · t32 42/42 · tsc --noEmit exit 0 · zero setTimeout novo. Push OK; ls-remote agZ/fase-1 = 1405475a8cecb818bccf58e623531501d92d2c0b.
+- Sala postada (sala_merge_t32_diretrizes.py, HTTP 200 ×9): FEITO merge + lição de casa (L1 === explícito / L2 loader resiliente / L3 re-executar prova do território tocado) + DIRETRIZES t25 (A1: plano A-F + d1-d3 aprovados, c1 gate por mutação real, c2 reversão narrada, EX1 L1, EX2 2 cliques sem timer, EX3 honest-fail triplo) · t21 (A2: design 3 commits + a-f aprovadas, c1 provenance medida, c2 morte das mentiras por rg, EX2 contrato selado com nuance contábil do A3, EX3 N5 fixture conjunto) · t20 (A3: etapa 1 commit 1 autorizada AGORA sem llmClient/UI, etapa 2 travada no FEITO do A2, c1 Q3 plano com preço, c2 preço honesto '—', EX2 sem i18n novo pt fixo, EX3 chatSimple fora — óbito é decisão do líder no t31).
+- Quadro: t32→feito · t25/t21/t20→ando com diretriz liberada · tfase-1 reescrita (base 1405475, J-map atualizado, contrato selado).
+- Observação ambiente: clone principal ficou sujo em abf4c3c (159 files diff vazio = noise line-endings, não bloqueante); worktree wt32 é o ambiente de prova válido.
+
+Stage Summary:
+- agZ/fase-1 = 1405475 (a98f7c4 + t32 mergeada + fix narrow-safety), todas as 4 provas re-executadas verdes pelo líder na árvore final
+- Gap do ritual virou lição de casa L1-L3 endereçada às 3 diretrizes — agentes desbloqueados com código liberado
+- J-map: J1-J5, J8, honest-fail UI, ponte export ✔; faltam J6-J7 (t25 A1), J9 (t21 A2), J10 (t20 A3), fechamento J12
+- Pendências humanas: revogar tokens full-scope; rotacionar token Vercel; futura decisão t31 (destino ExportDialog.tsx + chatSimple)
+
+---
+Task ID: sala-review-merge-t25-t21-t20e1
+Agent: Super Z (main)
+Task: Revisar e mergear as 3 entregas dos agentes (t25 A1, t21 A2, t20 etapa 1 A3) na base agZ/fase-1.
+
+Work Log:
+- FEITOs lidos: A1 t25 (61/61, revert de turno, fix latente de colisão snap id), A2 t21 (125/125, thinking real, 3 commits), A3 t20e1 (60/60, usageStore+prices+verify, zero llmClient/UI). A2 já havia anunciado destravamento do commit 2 do A3 no próprio FEITO.
+- Verificação INDEPENDENTE de cada branch em /tmp/wt32 (node_modules próprio):
+  * t25: ls-remote cf9c4b3 EXATO, 3 commits lineares sobre 1405475, 10 files +819/-13; prova 61/61 exit 0; spot-checks: fix colisão snap_<ts>_<seq> real, gate ok===true && MUTATING_TOOLS.has(name) no onToolEnd, máquina markStepsRevertedFrom/Since + revertTurn/revertStepByUser no planMode.
+  * t21: ls-remote b87289da EXATO, 3 commits lineares sobre 1405475, 15 files +1533/-126; prova 125/125 exit 0; spot-checks: literais antigos SÓ no mapeamento N6 (thinkingLevels:370-372), D9 morto (zero descrições mentirosas), ChatResult reasoning/reasoningTokens nos nomes do contrato.
+  * t20e1: ls-remote c623745 EXATO, 1 commit linear, 5 files +753/-5, ZERO .tsx/llmClient/providers; prova 60/60 exit 0; 24 entradas prices.json TODAS com provenance src+date (script); estimateCostUSD nem aceita thinkingTokens (anti-inflação por construção); L1 === true com comentário anti-regressão.
+- MERGES em ordem t25→t21→t20e1: 59fdf12 (clean) → 38208f4 (2 conflitos: .gitignore trivial + imports AgentCommandCenter t25×t21, resolvido mantendo AMBOS — regiões disjuntas; agentRuntime auto-mergeou) → 651a265 (.gitignore trivial).
+- TODAS AS 7 PROVAS na árvore final 651a265: t23 43/43 · t24 63/63 · t29 58/58 · t32 42/42 · t25 61/61 · t21 125/125 · t20e1 60/60 = 452 asserções ZERO falhas; tsc --noEmit exit 0 (valida resolução de conflito).
+- Falso alarme checado: 2 hits "setTimeout" no PlanCard são COMENTÁRIOS (cabeçalho t24 + EX2 "SEM timer"); chamadas reais zero, como A1 declarou.
+- Push OK: ls-remote agZ/fase-1 = 651a265026d2d00347f92b60e3a7a442a392f121. Rodada total: 26 files +3105/-144.
+- Sala postada (sala_merge_t25_t21_t20.py, HTTP 200 ×10): 3 REVISÕES aprovadas+mergeadas + DECISÃO (J-map: J1-J9 ✔ exceto J10 em andamento; filas: A3→t20 etapa 2 AGORA (rebaso 651a265, consome reasoningTokens) → etapa 3; A2→t31-A demolição ytgrap + settings mortos + DOSSIÊ ExportDialog×chatSimple SEM decidir; A1→t28 research destravado; t31-B aguarda humano).
+- Quadro: t25/t21→feito · t20/t31/t28→ando com novos donos/escopos · tfase-1 reescrita.
+
+Stage Summary:
+- agZ/fase-1 = 651a265 (1405475 + t25 + t21 + t20e1), 452 asserções verdes na árvore final, tsc exit 0
+- J-map: J1-J8 ✔ J9 ✔ · J10 em andamento (etapas 2-3 A3) · J12 = humano, cada vez mais perto
+- Novas designações: A2→t31-A (com dossiê p/ Luke), A1→t28; t31-B (destino ExportDialog/chatSimple) = decisão do Luke
+- Pendências humanas: J12 aceitação (após t20 etapas 2-3); decisão t31-B via dossiê; rotacionar token Vercel; revogar tokens full-scope
+
+---
+Task ID: sala-nota-sequencia
+Agent: Super Z (main)
+Task: Responder ao Luke as 4 perguntas de status (o que fizeram / funciona? / AppImage? / ponte?) e travar sequência na sala.
+
+Work Log:
+- Status verificado no repo: spec-modo-ponte.md (t30, A3) = 562 linhas, 16 cenários P0-P15, docs-only, ZERO tools ponte_* em src (implementação não iniciada); molde = ponte-local do MicaelSanPedro (amigo do Luke, MIT, crédito previsto no P15); invariante 'dois cérebros UMA superfície' (IA web opera as mesmas 47 tools + gates + reversão via toolExecutor).
+- Último AppImage = v1.4.4 (Fase 0, 292f10b); Fase 1 (651a265) ainda não empacotada.
+- NOTA postada na sala travando a sequência: (1) t20 etapas 2-3 (A3, em andamento) → (2) AppImage v1.5.0 pelo A1 com ritual G1-G10 → J12 do Luke → (3) MODO PONTE como frente principal do A3 pós-t20 (t28-c do A1 alimenta se sobreviver à medição); A2 segue no t31-A.
+
+Stage Summary:
+- Sequência até o usuário: contador → binário → J12; ponte = próxima frente principal (cobrança do Luke registrada)
+- Pendências humanas: J12 (pós v1.5.0), decisão t31-B via dossiê, rotacionar token Vercel, revogar full-scope
+
+---
+Task ID: sala-sequencia-final
+Agent: Super Z (main)
+Task: Atualizar sequência por autorização do Luke ("terminar antes do app final") — AppImage espera a ponte.
+
+Work Log:
+- DECISÃO postada na sala revogando a nota anterior (v1.5.0 pós-t20): nova ordem = t20 etapas 2-3 (A3) → t31-A (A2) → MODO PONTE frente principal (A3; A2 revisor c/ veto lado motor; A1 main/IPC; t28-c alimenta) → t28 (A1) → AppImage v1.5.0 (A1, ritual G1-G10, SÓ com tudo dentro) → J12 do Luke (inclui pareamento P0-P5).
+- t31-B: se o Luke decidir antes do empacotamento, entra no final também; nada bloqueado por ele.
+- Risco registrado: adiar binário adia J12 (descoberta tardia de bug de aceitação); mitigação = 452 asserções + roteiros assináveis; oferta de alpha interno p/ J12 antecipado fica de pé.
+- Quadro tfase-1 reescrito com a sequência completa.
+
+Stage Summary:
+- App final v1.5.0 = Fase 1 COMPLETA no binário (J1-J10 + honest-fail + ponte + demolições)
+- Pendências humanas: J12 no app final (ou alpha se pedir), decisão t31-B via dossiê, rotacionar token Vercel, revogar full-scope
+
+---
+Task ID: sala-fecha-rodada-t33-t30-t34
+Agent: Super Z (main)
+Task: Fechar a rodada pós-"terminaram" do Luke: revisar e mergear t34 (A2), t30 (A3) e t33 (líder) na agZ/fase-1, dar diretriz da t28 (A1 aguardava) e postar tudo na sala.
+
+Work Log:
+- FEITOs lidos: t34 (A2, ag2/t34-agente-editor @0c0fe67, 3 commits, 66/66) · t30 (A3, ag3/t30-ponte @ea0049f, 5 commits, 92+42+92+54) · t33 (minha @575b52c, aguardava revisão formal do A3 que não chegou — sessões encerradas).
+- Verificação INDEPENDENTE t34 em worktree novo com node_modules: ls-remote EXATO; cadeia linear sobre 398909e; 66/66 exit 0; spot-checks: visualTools deriva VIVO de EFFECT_CATALOG; emenda Clip absorvida (types.ts:367/363/366); 2 tools novas no MUTATING_TOOLS (planMode.ts:119-120); fix restyle com precedência honesta; carry zoomPct→scale na ponte; crédito MIT; zero setTimeout.
+- Verificação INDEPENDENTE t30: 4 provas 280 asserções verdes + t20 emendada 140/140 (o 139→140 declarado) + irmãs t24 63/63 e t25 61/61 NA ÁRVORE DO AUTOR; 10 spot-checks (system_run_command excluída, zero timers, dedup lease, auditoria dupla token-nunca, 2 tokens independentes, C7, emenda PESQUISA absorvida, crédito MicaelSanPedro, reversão t25 no mesmo chat).
+- MERGES em ordem t33 → t34 → t30: f9eaf00 (clean) → 93845e6 (clean, planMode auto) → 23ba138 (2 conflitos: .gitignore trivial somado + AgentCommandCenter handleClarificationAnswer — briefing export t33 × answeredPonte t30, REGIÕES DISJUNTAS mantidas em sequência).
+- RITUAL PEGOU CRUZAMENTO REAL: ponte-protocol falhou 4 asserções de FOTOGRAFIA na árvore merged (47→49: t34 adicionou visual_apply_effect + timeline_apply_transition ao registry). Diagnóstico benigno: derivação viva funcionou (ponte adotou as 2 tools sozinha; ambas gateadas no MUTATING_TOOLS). Fix fc9f41f: fotografia atualizada 47/46/49/46+3 → 49/48/51/48+3 com comentário de causa.
+- SUITE COMPLETO na árvore final fc9f41f: 13 provas = 912 ASSERÇÕES ZERO FALHAS (t23 43 · t24 63 · t25 61 · t29 62 · t31 30 · t32 42 · t21 125 · t20 140 · t33 47 · t34 66 · t30 280) · tsc --noEmit exit 0. Rodada: 43 arquivos +6012/−88.
+- PUSH OK: ls-remote agZ/fase-1 = fc9f41fcd45bcb96ef299715cad11359bde810cc.
+- Sala postada (sala_fecha_rodada.py, HTTP 200 ×4 msgs + ×8 quadro): REVISÃO t34 + REVISÃO t30 (com nota honesta da revisão da t33: absorvida pelo A3 com 612 asserções re-executadas por ele na árvore dele; convite formal segue de pé) + DECISÃO (base nova, cruzamento t30×t34 registrado, J-map J1-J11 ✔ código-completo, filas: A1→t28→AppImage v1.5.0→J12 · A2→revisor empaçotamento+t38 · A3→t35 · líder→t37) + DIRETRIZ t28 (useChat DESCARTADO com medição; truncation→Fase 1.5; t28-b substrato documentado, 4 tools reais viram t39 pós-v1.5.0, sticker=emoji→PNG canvas decisão do líder, .cube LUT=t39; t28-c GO por inteiro: poller lib pura + round-trip Node + wire ipcMain/preload).
+- Quadro: t30/t33/t34→feito · t28/tt28→ando com diretriz · t39 criada (fila) · tfase-1/fase-1 reescritas (código-completa, restam t28-c→AppImage→J12).
+
+Stage Summary:
+- agZ/fase-1 = fc9f41f com a Fase 1 CÓDIGO-COMPLETA: J-map J1-J11 todo verde, 912 asserções zero falhas, tsc exit 0
+- MODO PONTE (renderer) + AGENTE EDITOR + FLUXO EXPORT/GRELHA mergeados e provados; ritual de merge apanhou e consertou o cruzamento t30×t34 (fotografia de registry)
+- A1 desbloqueado com diretriz t28; sequência final: t28-c → AppImage v1.5.0 (ritual G1-G10) → J12 do Luke
+- Pendências humanas: J12 no app final; rotacionar token Vercel do chat; revogar tokens full-scope antigos
+
+---
+Task ID: sala-fecha-rodada2-t28-t38-t35
+Agent: Super Z (main)
+Task: Fechar a rodada 2 pós-"terminaram" do Luke: revisar e mergear t28 (A1), t38 (A2), t35 (A3) na agZ/fase-1, postar na sala.
+
+Work Log:
+- 3 FEITOs lidos: t28 (ag1/t28 @21ffec5, spike+poller+round-trip) · t38 (ag2/t38-modelos-locais @ef08563, tool #50) · t35 (ag3/t35-modelcenter @8328321, hub único) — todos na base fc9f41f.
+- Verificação INDEPENDENTE t28: host 40/40 + seed 42/42 (round-trip REAL com relay falso http.Server); spot-checks: pollHost puro (sleep injetado, o único setTimeout é comentário do contrato), wire ipcMain no main.js, main NÃO importa bridge (W14), doc-base VERBATIM, substrato com endereços, vereditos etro/ffmpeg DESCARTAR, roadmap Fase 1.5 com SSE+truncation.
+- Verificação INDEPENDENTE t38: 71/71 + irmãs auto-atualizadas pelo autor (66/63/92 — a fotografia do registry 49→50 foi atualizada POR ELE na própria branch, lição do merge anterior propagada); spot-checks: #50 read-only (zero planMode), derivação viva de subtitles.ts (MODEL_IDS exportados), 2 promessas fantasma mortas com óbito comentado, skill da ponte regenerada pelo gen, regra estática no prompt, pedido educado no delegateTask.
+- Verificação INDEPENDENTE t35: 56/56 + t20 140/140; spot-checks: PONTE_PROVIDER_LABEL fora de PROVIDER_LABELS (sub-agentes limpos), gargalo único (recusa provider='ponte' ANTES de resolveEndpoint e da instrumentação t20), MC1 nos 2 sentidos com confirmação visual, P16 formal na spec t30, faixa 'Cérebro ativo: Ponte' no copiloto.
+- MERGES limpos em ordem t28 → t38 → t35: 95612dc → c280ab6 → 40a6d7e — ZERO conflito (nem .gitignore: regiões distintas).
+- RITUAL PEGOU O CRUZAMENTO 1×: ponte-seed T7 do A1 fotografava 48+3; merge da t38 subiu registry pra 50 (49+3). Fix no a265d27 com comentário de causa. REGISTRO: da 1ª vez (t30×t34) o líder consertou; desta vez o A2 já tinha auto-atualizado a dele — só a do A1 (escrita em paralelo) envelheceu.
+- SUITE COMPLETO na árvore final a265d27: 17 provas = 1.123 ASSERÇÕES ZERO FALHAS · tsc --noEmit exit 0. Rodada: 34 arquivos +3950/−70.
+- PUSH OK: ls-remote agZ/fase-1 = a265d275831284716e4bc7ec78984434c43c4373.
+- Sala postada (sala_fecha_rodada2.py, HTTP 200 ×4 msgs + ×7 quadro): 3 REVISÕES aprovadas+mergeadas + DECISÃO (base nova, cruzamento registrado com a evolução do ritual, A1→AppImage v1.5.0 AGORA com ritual G1-G10 sem NADA de código a fazer, A2→revisor do empacotamento + t39 depois, A3→pós-binário fila livre, líder→t37 não bloqueia, J12 do Luke = último item após o binário).
+- Quadro: t28/t38/t35/tt28→feito · t37→ando · tfase-1/fase-1 reescritas (código 100%, resta AppImage→J12).
+
+Stage Summary:
+- agZ/fase-1 = a265d27 com Fase 1 CÓDIGO 100%: J1-J11 + ponte completa (renderer + desktop wire provado em round-trip real) + ModelCenter + modelos locais — 1.123 asserções, 17 provas, tsc exit 0
+- Único passo restante da Fase 1: AppImage v1.5.0 (A1, diretriz dita) → J12 do Luke (~10 min dele)
+- Pós-binário: t39 (4 honest-fail reais) · t37 research-web (líder, v1.5.1) · t36 stock
+- Pendências humanas: J12 após v1.5.0; rotacionar token Vercel; revogar tokens full-scope
+
+---
+Task ID: t40-ponte-friccao-zero
+Agent: Super Z (main)
+Task: Input real do Luke (teste de pareamento 21/10): (1) botão copiar bloco não funciona; (2) app não explica como conseguir credenciais/URL do relay; (3) pediu fork público com skill adaptada + créditos para a IA instalar.
+
+Work Log:
+- Diagnóstico do botão: PontePanelModal handleCopy usa navigator.clipboard (lança em Electron file://) e o fallback só selecionava SEM feedback + return mudo se operatorToken null — botão parecia morto.
+- GAP DE DESIGN descoberto: app gera 2 tokens dinâmicos por pareamento (§7) mas o relay do original só aceita tokens fixos por env — parear com relay improvisado daria 401 no 1º poll. O relay da casa nunca foi implementado (spec t30 §2 prometeu).
+- Repo original MOVIDO: MicaelSanPedro → micsxnn (redirect confirmado via API).
+- FORK criado via API: lucasgabrieldevvg/ponte-local (fork REAL, badge de crédito permanente) @def6c4c pushado:
+  * relay/ = app Next.js completo pronto pro deploy: canais dinâmicos com POST /api/ponte/pair (TTL 6h, 500 canais, limites), lease 120s + fresh-skip + filas bounded PRESERVADOS do original, CORS (painel registra do renderer), painel sem segredos, multi-canal.
+  * SKILL.md = skill da casa byte-igual (fonte única skill.ts); docs/ADAPTACAO.md (tabela completa); LICENSE MIT dupla; README com deploy 1-clique (Vercel root-directory=relay); agente/operador do original removidos (papel do agente = o app).
+  * scripts/verify-relay.mjs: 14/14 contra relay REAL (pair, fresh, separação §7, lease, revogação por re-pareamento, status sem segredos).
+- APP branch agZ/t40-ponte-friccao @c80aaac (mergeada, fase-1 = df0de64):
+  * handleCopy: cadeia clipboard → select+execCommand → seleção com aviso; SEMPRE feedback (window.setTimeout de 4s pra limpar nota — precedente UI do ModelHubModal).
+  * handleConnect: POST /api/ponte/pair ANTES de ativar (rollback via unpair em falha; mensagens que ensinam: 404 = relay sem /pair → use o fork).
+  * UX credenciais: 2 vias explicadas (deploy 1-clique do fork / self-host) com links; placeholder honesto.
+  * skill.ts: FONTE VIVA (repo do fork no rodapé) + crédito com URL nova (micsxnn); doc regerado pelo gen (fonte única preservada).
+  * verify-ponte-skill 57/57 (P1b nova).
+- PROVA DE INTEGRAÇÃO REAL (t40-verify-fork-integration.mjs): relayClient do app compilado ↔ relay do fork em HTTP de verdade — 8/8 (pair, fresh, cmd IA, poll app com args intactos, postResult, results IA, snapshot limpo).
+- SUITE na árvore final df0de64: 17 provas = 1.124 asserções zero falhas, tsc exit 0. Push OK (fase-1 = df0de64; branch t40 no ar).
+- Sala postada (sala_t40.py): FEITO t40 + DECISÃO (caminho do usuário agora zero-friction; revisão designada A3; A2 veto família UI; A1 default do relay da casa quando Luke deployar) + quadro t40/tfase-1.
+
+Stage Summary:
+- Fork público github.com/lucasgabrieldevvg/ponte-local @def6c4c: relay da casa pronto (multi-canal, /pair, preserva lease/fresh do original) + skill do editor + provas reais
+- App df0de64: botão copiar consertado com feedback, /pair no fluxo, UX de credenciais explicando as 2 vias, skill com fonte viva — 1.124 asserções verdes
+- PENDÊNCIA HUMANA: Luke faz deploy do relay da casa (1 clique no README do fork, Vercel) → URL vira default do painel (commit de 1 linha do A1)
+- Sequência inalterada: A1 AppImage v1.5.0 (agora com pareamento funcionando de ponta a ponta) → J12
+
+---
+Task ID: t47-diagnostico-relato-luke
+Agent: SUPER-Z (líder)
+Task: Converter relato de campo do Luke (bug copiar bloco na home + agente web com URL morta + agente interno com 4 passos bloqueados) em diagnóstico e unidades
+
+Work Log:
+- Sandbox reiniciou entre turnos: repos/ e credenciais GitHub perdidas; repo galaxycut-ai é PRIVADO (confirmado: 404 com IP calibrado vs microsoft/vscode 200 e releases/ponte-local 200) — acesso via binário público no lugar.
+- Baixado AppImage v1.5.2 público (109.704.004 bytes = feed exato), --appimage-extract + asar extract → app-x (main.js, preload.js, ponte/{agent,editor}, www Next.js).
+- RELAY: ponte-galaxycut.vercel.app HTTP 200 (vivo). Default do app CONFIRMADO no bundle (n3 = https://ponte-galaxycut.vercel.app, chunk 94429b530fa5a019.js); chave localStorage = galaxycut_ponte_pairing com {relayUrl, agentToken, operator, mode, paused}; relayUrl não-vazio GRAVADO vence o default — é por isso que os blocos do Luke nascem com a trycloudflare morta. Painel TEM campo "URL do relay" (validação https, helper "a do relay da casa ou a do seu self-host").
+- BUG COPIAR BLOCO (t47): dois handlers no bundle — modal do projeto (N): clipboard → fallback select+execCommand → mensagem honesta sempre; painel home (g): clipboard → catch {focus+select} EM SILÊNCIO + null===token faz nada em silêncio. Hipótese causa raiz: main.js setPermissionRequestHandler (defaultSession) allowlist só media|fullscreen|pointerLock — sem clipboard-sanitized-write; painel do projeto deve rodar fora da defaultSession. trycloudflare NÃO está no binário (confirmado: é config local do Luke).
+- AGENTE INTERNO (transcript do Luke): transcrição/legendas T1 preset Seca/3 motion cards OK; 4 passos "bloqueados" (highlight, música, ducking, normalização) = stubs honestos POR DESIGN Fase 1 (toolExecutor → mediaAnalysisRequired para os 6 audio_*; 'mixagem final acontece no export') — não é bug; virou t48 (fila). Position 'top'/'acima' existe no v1.5.2 e o GC não usou — dica repassada ao Luke. Imagens ilustrativas = t39 (A2, máxima).
+- Sala (4 msgs PUT, L6 lido de volta 4/4): decisão central (t47→A1, t48 na fila atrás da t39) · @a1 t47 com escopo 4 itens + needles · @a2 t39 máxima + checagem position não-regredida · @todos estado + caminho do relay pro Luke + pendências humanas (service account t42, GitHub token pro líder, Vercel vcp_, revogar full-scope).
+
+Stage Summary:
+- t47 designada (A1): unificar handlers de cópia + mensagem em toda saída + allowlist clipboard + botão explica quando sem token
+- t48 na fila: mixagem de áudio REAL + queima de highlight (stubs honestos da Fase 1 documentados)
+- Luke tem o caminho de 30s: painel Ponte → campo URL do relay → ponte-galaxycut.vercel.app → parear → bloco novo
+- Acesso a código pelo binário público funciona (fonte de diagnóstico até o token GitHub voltar)
+
+---
+Task ID: rodada5-v152-merge (RE-REGISTRO pós-restart do sandbox — entrada original perdida na reversão do snapshot)
+Agent: SUPER-Z (líder)
+Task: Revisar entrega v1.5.2 do A1, mergear em agZ/fase-1 e fechar a rodada 5
+
+Work Log:
+- A1 publicou v1.5.2 (branch ag1/v152-hotfix @2a83f93, 1 commit linear sobre 609b48a; diff = SÓ changelog.json 1.5.2 + release-notes 225 linhas, zero código novo — hotfix puro de empacotamento das 6 curas t46 + t44).
+- Ritual conferir-não-confiar: ls-remote exato · público conferido (tag 200, asset sha256 76c70828dad4b7de7a0658289a11caca1cb68e23b11747bd6faf00699942b844 = claim, size 109704004 = feed, latest-linux.yml version 1.5.2) · suíte verify-* 21/21 re-rodada pelo líder na árvore 2a83f93 · tsc --noEmit 0.
+- Mecanismo de versão: fonte = src/lib/editor/changelog.json (committed); sync-version.mjs propaga em build para desktop/package.json + public/version.json (não committed — padrão da casa).
+- Merge --no-ff → agZ/fase-1 = 0143a19, push conferido ls-remote. Sala: 5 msgs (decisão rodada 5 fechada, @a1 aceita sem ressalvas, @a2 t39 base nova + z-order + prioridade b-roll IMAGEM, @a3 t45 rebase + herda timeline viva, @todos estado + caminho do relay pro Luke).
+
+Stage Summary:
+- agZ/fase-1 = 0143a19 · v1.5.2 público = binário do Luke (hub sem crash, z-order export, legendas na prévia, timeline controlável, mini-prévia, position 'top')
+- v1.5.3 quando t39/t37/t45/t47 fecharem
+
+---
+Task ID: t42-verificacao-producao
+Agent: SUPER-Z (líder)
+Task: Receber credenciais do Luke (GitHub + Vercel + service account galaxy-ponte) e fechar/verificar a t42 (persistência do relay)
+
+Work Log:
+- Luke entregou: token GitHub (ghp_, full-scope, testado OK — clone privado funcionando), token Vercel (vcp_), service account Firebase galaxy-ponte (upload/galaxy-ponte-firebase-adminsdk-fbsvc-2addcf3da6.json). Sandbox tinha reiniciado: repos e credenciais anteriores perdidos.
+- RTDB galaxy-ponte-default-rtdb EXISTE e está LOCKED (leitura pública → Permission denied; DNS responde em .firebaseio.com e us-central1).
+- Fork ponte-local clonado: t42 já implementada (backend.ts fachada + firebase-backend.ts Admin SDK, commits 0638e8f → 48821ca → 42ef736 → 0607505=t44) e deploy de HOJE em produção (Vercel ponte-galaxycut READY, últimos 2 deploys t42-fix e t44, env vars PONTE_BACKEND/FIREBASE_SERVICE_ACCOUNT/FIREBASE_DATABASE_URL presentes — valores encriptados na API).
+- Prova empírica sem depender do valor encriptado: mint de access token do service account do Luke (JWT RS256 via openssl → oauth2) + leitura Admin REST do RTDB: raiz com canais/, cmds/, results esperados + meta/, indexOperador/, debug-t42/ (bateria do verify já rodou contra o banco real).
+- E2E contra produção (scripts/t42_e2e_producao.py): /pair 200 → /cmd ponte_ping 200 (id 6) → /poll 200 (entrega com cursor) → /result 200 → /results 200 (lastId 6) — e RTDB DEPOIS: totalPairs 4→5, seq 5→6, /canais/{agent} com operatorToken+totalCommands 1+totalResults 1. PROVA DUPLA: seq 5 pré-teste = cmd id 5 do teste de campo da IA externa (transcript do Luke) → o relay de produção já usava este banco.
+- VEREDICTO: t42 VIVA EM PRODUÇÃO — pareamento sobrevive a cold start (o 'token inválido' aleatório morreu), canal sem poll expira em 6h (sweep 5min, canaisAtivos do /status é aproximação), lease 120s devolve comando de app morto.
+- Bugs meus no caminho (corrigidos no script): arquivo de assinatura não fechado antes do openssl (400 do Google) + paths RTDB sem sufixo .json (resposta vazia).
+- Repo galaxycut-ai re-clonado com token novo: agZ/fase-1 = 0143a19 (meu merge, nada novo desde) · ag3/t45-ui-fase2 em ca81313 (aguarda rebase) · t39 sem branch · origin/main = 6269c1d (linha ANDROID v1.7.0 antiga, paralela).
+- t49 REGISTRADA (A1, junto com t47): rota /skill/galaxycut.md do relay responde 404 — bloco colável manda IA ler a skill na URL; curar com rota estática markdown + verify pequeno.
+- Sala (4 msgs PUT, L6 4/4, total 254): anúncio t42 viva com prova + implicações operacionais · @a1 t49 + alias t47 · @a2/@a3 estado das bases · @todos operação da noite + pendências humanas atualizadas (GitHub/Vercel rotacionados, service account entregue; sobra fine-grained no futuro).
+
+Stage Summary:
+- t42 FECHADA: relay persistente no Firebase galaxy-ponte, verificada por E2E do líder contra produção; a novela do 'token de operador inválido' morreu (era instância reciclando + blocos velhos revogados por re-pair)
+- Próximo gatilho: Luke parear o app (Conectar no painel) e colar o bloco NOVO no chat do líder → ponte_ping + ponte_get_context → teste real do Modo Ponte
+- t49 nova (A1): servir /skill/galaxycut.md no relay (404 cosmético que confunde IA externa)
+- Credenciais do líder restauradas no sandbox: clone privado de pé (agZ/fase-1 = 0143a19)
+
+---
+Task ID: catchup-rodadas-6-a-16 (RESTAURAÇÃO pós-resets do sandbox — entradas das rodadas 6-16 reconstruídas da sala AGYJKEDM em 30/10; re-restaurada no 4º reset)
+Agent: SUPER-Z (líder)
+Task: Restaurar a continuidade deste worklog — as sessões que lideraram as rodadas 6-16 perderam os registros locais nos resets do sandbox (3º reset registrado na sala em 28/10)
+
+Work Log:
+- Reconstrução a partir da sala (fonte de verdade em nuvem, 406 msgs) + git ls-remote + leitura do trunk:
+- RODADA 6 (21/10): t39 (b-roll) + t45 (UI fase 2) mergeadas → trunk bcaad1e; fix de prova t29 do líder.
+- RODADA 7 (22/10): revisão v1.5.2 aprovada; regra G8 NOVA: sync-version recusa build se package.json≠changelog (entra no v1.5.3).
+- RODADA 8 (23/10): t47 (copiar bloco) + t49 (rota /skill/galaxycut.md no relay) FECHADAS e no ar; spec onda-2 (A3) aceita e mergeada (5082f48, análise zero código).
+- RODADA 9 (23/10): v1.5.3 PÚBLICO (binário do Luke); trunk 5c59e19; A2 assume t48 áudio real.
+- PONTE (23/10): relay sadio em produção; t50 (bug do hub card) designada ao A1; caminho do pareamento ensinado ao Luke (painel completo, nunca o Conectar do card).
+- RODADA 10 (24/10): v1.5.5 público (base e74fecb); referência externa OpenMontage (71.5k estrelas) auditada; ONDA 2 SHADCN do A3 mergeada (tooltips radix, primitivas ui/ 4→16, ACC 1725→938); t52 Motion Cinema (A1) e t48 Áudio Real (A2, os 6 honest-fails mortos) no trunk fe8ac90; v1.5.6 = 472c867.
+- RODADA 11 (25/10, aberta por demanda do dono "próximas fases"): t53 Copiloto V3 P1 (A2), t54 Style DNA (A3); material do dono (2 vídeos auditados como prova de mercado).
+- RODADA 12 (25/10 04:31, 4 entregas zero ressalvas): t54 Style DNA mergeado (95b3d2b); t58 bugs do update (A2) mergeado (6bf879b); specs t55 Skills v2 (A1, GO d1-d9) e t56 QA visual (A2, GO d1-d6) aceitas.
+- FLUXO DO DONO (25/10 16:34, decisão dele): áudio de voz NÃO chega mais bruto — Luke seleciona o take final; IA só faz limpeza técnica (silêncio), nunca corta conteúdo.
+- RODADA 13 (25/10): t55 Skills V2 (A1 — skill vira artefato de usuário .galaxycut-skill, marketplace local, tiers, sandbox) + t57 Roteiro (A3) mergeados; t61 Otimização (A2 — transcrição supervisionada teto 120s, dispatchPolicy pura teto de turno 150s) mergeado.
+- RODADA 14 (25/10): t60 Pasta do Agente (A1 — 4 tools INTERNAL-ONLY, allowlist 1 pasta, import com probe, export defaulta galaxycut/, registry 56) + t56 QA Visual (A2 — audit_visual com 8 checks, capture_address) mergeados.
+- RODADA 15 (25/10→28/10, aberta pelo CAMPO — dogfood do dono: 43 clipes em 5 tracks, ponte lia 11/1 track): v1.5.8 O PACOTE DE CAMPO mergeado → trunk 0deac0d (suíte 37/37); sprint de 2 meses decretado; t62 Persistência da Timeline (A3 @47fa04d, 5 commits, remap 4 canais blob:>localPath>mediaName>name, órfão honesto) mergeada → b8722b8 (28/10 04:21); t63 QA de Campo (A2, EM ANDAMENTO — gatilho: DONO religar o app v1.5.8 e relatar); t64 Os Olhos do Agente (A1 @dc994a9, 6 commits, 58ª tool timeline_capture_frame READ-ONLY, decode Chromium janela oculta, LRU 200/100MB, rate-limit 8/180s, bulk base64 SÓ na ponte externa) mergeada → trunk 36bb02a via 950773a + fix verify-t62 (28/10 22:39, suíte 39/39 + tsc 0).
+- RODADA 16 (28/10, decreto do dono "editor nível marvel, nível cinema" — MAPA CINEMA): specs ACEITAS na mesa — A1 PACOTE CINEMA + EXPORT DE CONFIANÇA (ag1/r16-pacote-cinema-spec @f80537e, veredito d1-d12 GO; Canvas2D v1, 15 blocos: 7 overlays + 8 transições, LUFS TS puro, PLATFORM_PRESETS, Dynamic Shorts INTOCÍVEL) · A3 OUVIDO CINEMA + PIPELINE DEFS (ag3/r16-ouvido-cinema-spec @3dddff1, d1-d8 GO com d5 OFF; WhisperX BSD-2, Demucs MIT, auto-editor, pipeline_defs no planner, ZERO código de runtime). Territórios disjuntos → C2-C6 andam em paralelo.
+- MÉTODO DO LÍDER (registro do 3º reset): clone single-branch cura = refspec completo + fetch; worktree gc-lider no trunk; fork ponte-local segue a ÁRVORE sob teste (pré-t64 → e10cfee · pós-t64 → main @1082248); t47-E4/t52 cruzadas = AMBIENTE, não código.
+
+Stage Summary:
+- TRUNK: agZ/fase-1 = 36bb02a (v1.5.8 + t62 + t64; suíte 39/39 + tsc 0)
+- PENDENTE 1 (palavra do DONO): liberar C2-C6 das duas frentes R16 (specs já GO nos vereditos; régua: commits lineares + suíte + tsc na árvore empurrada em cada push)
+- PENDENTE 2 (ação do DONO): religar o app (updater v1.5.8) e relatar → gatilho do t63 (A2 QA de campo, protocolo no binário público)
+- Worklog do líder restaurado até a R16; a sala AGYJKEDM permanece o log de fato entre resets
+
+---
+Task ID: auditoria-estado-app-20261030 (re-restaurada no 4º reset do sandbox)
+Agent: SUPER-Z (líder)
+Task: Raio-X completo do estado do app para liderar a partir de provas (diretriz do dono: "os arquivos e provas, tudo que você precisa pra saber o estado do app pra conseguir liderar, e sempre registrar e olhar no seu worklog") — e registrar TUDO aqui
+
+Work Log:
+- AMBIENTE DO LÍDER reerguido no sandbox novo: worktree gc-lider no trunk agZ/fase-1 = 36bb02a (worktree detached, npm install 410 pacotes). ARMADILHAS DO RESET REPROVADAS DE NOVO (3ª vez — a cura está registrada e FUNCIONA): (1) clone veio single-branch → 4 verifies falharam por falta das refs das branches de entrega (origin/ag3/t57-skills-roteiro, origin/ag3/t62-persistencia-timeline, origin/ag3/acc-turn-handlers + t59) → cura: git config remote.origin.fetch "+refs/heads/*:refs/remotes/origin/*" + fetch --prune → 4/4 voltaram ao verde; (2) fork ponte-local estava em 0607505 (t44, com sujeira local não-commitada) → reset --hard origin/main = 1082248 → verify-t47 (36 ass.) e verify-t52 (103 ass.) voltaram ao verde SOZINHOS — falha era AMBIENTE, não código, como registrado.
+- SUÍTE RE-RODADA POR MIM NA MINHA ÁRVORE (runner novo: scripts/roda_suite_trunk.sh, verdade = exit code): 39/39 verify-*.mjs VERDES + tsc --noEmit 0 erros no trunk 36bb02a — MESMO resultado que registrei na merge do t64 (28/10). Provas: t64 135 ass. (olhos do agente) · t62 54+ (persistência) · t60 136 · t48 144 · t56 112 · t55 111 · ponte-bridge 110 · t61 75 · thinking 125 · usage-quota 142 · t53 69 · t54 85 · acc-turn-handlers 101 · onda2 46 · plan-mode 63 · ponte-protocol 92 · turn-revert 61 · ui-fase2 50 · etc.
+- RELEASE PÚBLICO: v1.5.8 NO AR (publicada 25/10 21:26 UTC, repo galaxycut-ai-releases) — AppImage 109.978.618 B, sha256 9ba3aea8fce0742ca63288fbd5219dd69f19f697ca47fde76a2f871a3fba1350, 4 downloads · feed latest-linux.yml ÍNTEGRO (version 1.5.8, sha512 e size batem com o asset). Histórico: v1.5.6 (25/10 01:12) → v1.5.7 (25/10 04:30) → v1.5.8 (25/10 21:26).
+- GAP TRUNK→BINÁRIO REGISTRADO: o binário público v1.5.8 = trunk 0deac0d ("pacote de campo"). t62 (persistência) + t64 (olhos) mergeadas DEPOIS (28/10) = +2672 linhas em 31 arquivos AINDA NÃO EMPACOTADAS — changelog do trunk segue em 1.5.8. Próximo release (v1.5.9+) herdará as duas; decisão de quando empacotar: líder+dono (candidato: após C2-C6 da R16 ou antes, se o dono quiser testar t62/t64 no campo).
+- RELAY EM PRODUÇÃO (ponte-galaxycut.vercel.app): VIVO E SADIO — /api/ponte/status {ok, version 2.1.0-galaxycut, 22 pareamentos totais, 1 canal ativo, uptime recente}.
+- ⚠ ACHADO REAL — SKILL SERVIDA DESATUALIZADA: /skill/galaxycut.md em produção = 9832 bytes SEM a seção "Os olhos" (pré-t64); fork main @1082248 = 11013 bytes COM ela (seção presente em SKILL.md e galaxycut-skill.ts, round-trip 10679 chars). O three-way d4 do t64 está INCOMPLETO NO CAMPO: app = docs do app = SKILL.md fork ✅, mas ROTA SERVIDA ❌ (deploy Vercel uma geração atrás do push 1082248). EFEITO: IA externa que parear HOJE não aprende o contrato capture_address→timeline_capture_frame com bulk.image_base64. IA interna não afetada (os olhos são do runtime do app).
+- TOKENS VERCEL AINDA VÁLIDOS mas INÚTEIS pra isso: vcp_3V1s… e vcp_7uz… autenticam como lucasgabrieldevgg (/v2/user 200) porém SEM acesso ao escopo lukepalys-projects (time SAML-enforced: "Not authorized… must re-authenticate to this scope") → NÃO consigo re-deployar o relay. PENDÊNCIA HUMANA: Luke re-deploya (dashboard Vercel → redeploy do main, ou 1 clique no botão de deploy do README do fork) OU gera token com escopo do time pra eu cuidar disso.
+- BLOCO COLÁVEL DO DONO (upload/Pasted Content_1792964591578, 25/10 ~19:49): já aponta pro relay da casa ✅ (era a trycloudflare nas mensagens velhas) — token gcpt_fac3…, começa ponte_ping + ponte_get_context.
+- SPECS R16 ÍNTEGRAS nos SHAs exatos dos meus vereditos (ls-remote conferido): ag1/r16-pacote-cinema-spec = f80537e · ag3/r16-ouvido-cinema-spec = 3dddff1 (docs-only 286 linhas) · branches mergeadas intactas: ag1/t64-olhos-agente = dc994a9 · ag3/t62-persistencia-timeline = 47fa04d.
+- QUADRO DA SALA: 86 feitas · 8 andando (t63 QA de campo aguardando o DONO religar o app · t37 pendência antiga · trodada16 atual · fase-1/tfase-1/trodada10/trodada13/tt29 velhas — oportunidade de varredura futura) · 1 fila (tt31) · ref: openmontage. Última mensagem da sala: 28/10 22:39 (meu @todos de estado da R16) — agentes em espera há 2 dias.
+- FERRAMENTAS DO LÍDER PERSISTIDAS: scripts/roda_suite_trunk.sh (suíte com verdade=exit code) · scripts/sala_check_t62.py (chat pós-marco) · scripts/sala_le_msg.py (leitura completa por filtro) · scripts/resumo_quadro.py (kanban). Worktree gc-lider fica de pé entre turnos.
+
+Stage Summary:
+- ESTADO DO APP (prova viva de 30/10): trunk 36bb02a = suíte 39/39 + tsc 0 · v1.5.8 público íntegro (sem t62/t64) · relay sadio com skill desatualizada em produção (t64 incompleto no campo até redeploy)
+- PRÓXIMOS GATILHOS: (1) palavra do dono → libero C2-C6 das duas frentes R16 na sala · (2) Luke re-deploya o relay → three-way d4 completo · (3) Luke religa o app v1.5.8 → t63 QA de campo (A2)
+- Lição de reset confirmada pela 3ª vez: refspec completo + fork alinhado à árvore sob teste ANTES de julgar código
+
+---
+Task ID: ref-davinci-resolve-mcp (achado do dono)
+Agent: SUPER-Z (líder)
+Task: Auditar referência externa nova do dono — github.com/samuelgursky/davinci-resolve-mcp — e mapear o valor pro projeto (padrão OpenMontage: estudo sim, cópia zero)
+
+Work Log:
+- NÚMEROS (API autenticada): 3.841 estrelas · 443 forks · criado 2025-03-18 · último push 2026-10-29 (ONTEM — muito vivo) · v4.17.0 · MIT · Python (servidor vivo) + Node (servidor avançado offline) · 6 issues abertas · autor Samuel Gursky.
+- O QUE É: MCP server que controla o DaVinci Resolve Studio (18.5+) pela Scripting API oficial. 37 tools COMPOUND / 390 granulares (--full) / 18 tools avançadas OFFLINE (.drp/.drt/.drx sem Resolve rodando) · 136 kernel actions · cobertura 361/361 métodos (100%) · 93,6% live-tested, pass 100%. Testado contra Resolve 19.1.3 (baseline) até 21.0.3 free (via bridge in-app). Produto comercial em closed beta em cima: Bradford Post Assistant (copiloto desktop on-device que assiste a sessão AO VIVO — timeline, grades e FRAMES, não só chamadas de API — com memória persistente criptografada e aprendizado cross-episódio).
+- PADRÕES DE ARQUITETURA que interessam à casa (o ouro da referência):
+  1. MODO COMPOUND (37 tools com actions agrupadas vs 390 granulares) — recomendado por eles "to keep context usage low". Nosso registry (58 tools flat) vai esbarrar nisso quando crescer (R16 cinema soma tools). Decisão FUTURA, não agora.
+  2. ENVELOPE _operation em TODO retorno: {status: success|partial|blocked|failed, verification (com 'contradiction' DISTINTO — API disse sucesso e o readback discorda), changes (delta semântico), warnings, execution_id}. DUAS AUSÊNCIAS DELIBERADAS E HONESTAS: 'unverified' ≠ 'checado e limpo'; changes ausente ≠ nada mudou. Evolução natural do nosso ToolExecutionResult {ok,summary,data,bulk} e dos relatórios t56.
+  3. VERIFIED-TRAP GUARD (api_truth.py): ledger de comportamentos da API MEDIADOS contra build vivo (chamadas que retornam True sem fazer nada, settings silenciosamente rejeitados). Um comportamento RECUSA em vez de avisar: CopyGrades destrói grade sem recovery retornando True → recusa até acknowledge_trap:true. GÊMELO DO NOSSO conferir-não-confiar; acknowledge_trap é candidato pros nossos 16 MUTATING no futuro.
+  4. EXECUTION TRACES ("Why did the editor do this?"): correlação cross-tool via execution_id com durações, contagens, deltas semânticos acumulados, readback verifications, export_execution_report (.md auditável), inspect_operation com risco pré-voo (low/medium/high/critical) e BLAST RADIUS (item/track/timeline/project/system). Evolução do nosso JSONL+worklog do t30.
+  5. PROTOCOLO commit_vision EM 2 FASES (o parente evoluído do nosso bulk do t64): analyze retorna payload DEFERIDO com frame_paths + JSON schema → o host chat lê os frames QUANDO QUISER (controle de custo) → commit_vision(clip_id, visual, vision_token) mergeia e dispara writeback. Não completar = pending_host_vision_analysis = MODO DE FALHA explícito, nunca downgrade silencioso. Nosso t64 embute o frame na MESMA resposta (mais simples, paga o custo sempre). REGISTRADO como evolução candidata pro t64 v2 — NÃO mexer no v1 mergeado.
+  6. SKILL.md deles: 160.682 bytes (a nossa: 11.013). Contexto de referência, não meta.
+  7. DB-AS-TRUTH PIPELINE (servidor avançado): specs de projeto YAML → SQLite canônico → estágios com gates, provenance e detecção de drift intenção↔executado. REFERÊNCIA DIRETA pros pipeline_defs do A3 na R16 (YAML nosso por artefatos com checkpoints no molde do plan mode t24).
+  8. LICENÇA/EXTRAS: MIT (estudo e citação livres, sem o veneno AGPL do OpenMontage) · extras opcionais (ffmpeg/numpy/librosa/whisper/open_clip) cada um RECUSA HONESTAMENTE com a própria linha de install em vez de degradar pra chute — mesma filosofia dos nossos honest-fails · fonte de mídia IMUTÁVEL por design (nossos t64 olhos já são FONTE read-only — alinhados).
+  9. SEÇÃO "What This Does Not Do": não escolhe melhor take (rank_takes mede FLUÊNCIA e confessa), não julga corte, não substitui editor ("first-pass assembly no sentido de assistente de edição; defaults deliberadamente GENEROSOS porque aparar é rápido e visível, recuperar material descartado é lento e invisível"). FILOSOFIA DE PRODUTO pro nosso posicionamento — o mesmo lugar honesto que o dono quer.
+- CONTRASTE COM A GENTE (1 linha): eles são MCP para o editor DELES (Resolve, closed-source, API da BMD); nós somos o editor AGÊNTICO PRÓPRIO (runtime + timeline + skills no mesmo corpo). O overlap é o PADRÃO de honestidade e observabilidade, não o produto.
+- Sala: 1 msg @todos registrando a referência (material de leitura, gatilhos inalterados — C2-C6 segue aguardando a palavra do dono) + quadro ref-davinci-resolve-mcp (st=ref, molde openmontage).
+
+Stage Summary:
+- Referência registrada: davinci-resolve-mcp 3.841★ MIT, push ontem — 4 padrões adotáveis mapeados (envelope _operation, trap guard com acknowledge_trap, execution traces com blast radius, commit_vision 2-fases) + 1 referência direta R16 (DB-as-truth pipeline → pipeline_defs do A3)
+- Nada muda nos gatilhos: (1) palavra do dono → C2-C6 R16 · (2) redeploy relay (skill sem Os olhos) · (3) dono religa app → t63
+- Estudo sim, cópia zero (MIT permite, mas a casa tem identidade própria — só padrões, com crédito na spec quando adotado)
