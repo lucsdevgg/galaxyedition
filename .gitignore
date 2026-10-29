@@ -126,6 +126,11 @@ android/captures/
 !/scripts/verify-acc-turn-handlers.mjs
 !/scripts/verify-t62-persistencia-timeline.mjs
 
+# [r16] frente A3 (ouvido cinema): verify do alinhamento + POC G0 + tmp da prova
+!/scripts/verify-r16a1-alinhamento.mjs
+!/scripts/poc-r16a1-g0.mjs
+.r16verify-
+
 # [t43] temporários das provas verify-*.mjs (mkdtemp no repoRoot — o
 # process.exit antigo impedia o finally de limpar quando havia falha)
 .t32verify-*/
@@ -136,3 +141,4 @@ android/captures/
 .accverify-
 .t55verify-*/
 .t62verify-
+
