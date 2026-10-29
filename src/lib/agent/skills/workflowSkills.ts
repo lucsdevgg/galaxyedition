@@ -4,6 +4,9 @@
  */
 
 import { SkillDefinition } from './types';
+// [r16/§B] o TRILHO DECLARADO da casa: o pipeline embutido viaja DENTRO da skill
+// (o consumidor real da máquina pipelineDefs — esquema NOSSO, molde OM estudado)
+import { BUILT_IN_SHORT_PIPELINE_YAML } from '../pipelineDefs';
 
 export const WORKFLOW_SKILLS: SkillDefinition[] = [
   {
@@ -181,6 +184,8 @@ só no clímax. A pergunta é uma dívida narrativa — cada seção paga um jur
 (informação parcial, hipótese eliminada) sem jamais quitar o principal. Quem quer
 a resposta fica até o final; a retenção nasce do desenho do script, não da edição.
 
+[trilho da casa, r16] Numa corrida END-TO-END, este script é o ESTÁGIO 1 do trilho declarado short-de-reels-30s (skill short-pipeline-30s): rode plan_propose com este estágio e siga os artefatos pousados (script.md → scene_plan.json → assets → timeline.json → export.mp4 — o que pousa é âncora de retomada).
+
 ## Quando usar
 - Short/narrado curto em torno de UMA dúvida genuína (número, nome, lugar, veredito).
 - O usuário pedir retenção por curiosidade, "hook agressivo", "segurar até o final".
@@ -225,6 +230,42 @@ Pergunta: "Quanto o YouTube pagou por UMA hora de vídeo?"
 - RE-MARTELADA: "Então quanto foi? Segura essa pergunta por mais 10 segundos."
 - CLÍMAX: "1,2 milhão de dólares. Por UMA hora."
 - RESOLUÇÃO: "E é por isso que o formato vale mais que o canal."`,
+  },
+  {
+    id: 'short-pipeline-30s',
+    name: 'Trilho declarado — pipeline de short 30s (r16)',
+    category: 'workflow',
+    description:
+      'Use quando rodar um short END-TO-END ("do zero ao export"), planejar o pipeline inteiro, "trilho da casa", retomar pipeline interrompido.',
+    relatedTools: ['plan_propose', 'timeline_audit_visual'],
+    instructions: `# Trilho declarado — pipeline de short 30s (r16/§B)
+
+O cérebro de direção DECLARATIVO da casa: estágios encadeados POR ARTEFATOS (não por
+commands) — cada artefato pousado é âncora (o que tem âncora tem volta — a lição
+t62 virando produto: falha no estágio 4 retoma do artefato do 3, sem re-editar o feito).
+
+## Como rodar
+
+1. Rode \`plan_propose\` com o ESTÁGIO 1 (script) — o plano é o checkpoint (a máquina
+   t24 governa approve/reject/edit de TODOS os checkpoints; zero máquina nova, d7).
+2. Cada estágio produz seu(s) ARTEFATO(S) e para no checkpoint declarado — apresente
+   o artefato ao usuário quando o checkpoint é required.
+3. Retomada: identifique os artefatos já pousados e retome o 1º estágio com consumes
+   faltando (nunca refaça o que já pousou).
+4. Orçamento TEMPORAL (d8): 1500s de parede no trilho todo (300s por estágio, derivado
+   do teto de turno 150s t61 generalizado) e 3 revisões por estágio — sem USD.
+
+## O trilho (YAML da casa — stages × artefatos × tools REAIS)
+
+${BUILT_IN_SHORT_PIPELINE_YAML}
+
+## Regras do trilho
+
+- Tools são as REAIS do registry (o export é FLUXO do harness — compose é disparado
+  pelo ExportHub, não por tool, d7/molde t29).
+- A skill Dynamic Shorts do dono é SOBERANA (artefato dele) — a régua de mercado
+  conversa com o scene_plan por DADOS, não por sobreposição (d6).
+- Pipeline v1 é LINEAR (d4 — paralelo só no v2, quando houver caso real).`,
   },
   {
     id: 'roteiro-premissa-etapas',
@@ -286,6 +327,8 @@ curto que puxa a seguinte; a última guarda a virada.
 - ETAPA 2: "Segunda etapa: o fogo." — "nenhum animal do planeta sabe fazer isso. Só você."
 - ETAPA 3: "Terceira etapa: a tribo aparece." — "e aí o problema deixa de ser a natureza."
 - DESENLACE: "Em 3 dias você virou o humano mais importante da história.
-  Conhecimento vale mais que força."`,
+  Conhecimento vale mais que força."
+
+[trilho da casa, r16] Numa corrida END-TO-END, este script é o ESTÁGIO 1 do trilho declarado short-de-reels-30s (skill short-pipeline-30s): rode plan_propose com este estágio e siga os artefatos pousados (script.md → scene_plan.json → assets → timeline.json → export.mp4 — o que pousa é âncora de retomada).`,
   },
 ];

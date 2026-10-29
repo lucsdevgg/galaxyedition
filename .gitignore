@@ -131,6 +131,7 @@ android/captures/
 !/scripts/poc-r16a1-g0.mjs
 !/scripts/verify-r16a3-autocut.mjs
 !/scripts/demucs-local-server.py
+!/scripts/verify-r16b-pipeline.mjs
 .r16verify-*/
 
 # [t43] temporários das provas verify-*.mjs (mkdtemp no repoRoot — o
