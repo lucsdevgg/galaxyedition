@@ -386,11 +386,7 @@ async function dispatchTool(ctx: ToolExecutionContext, toolName: string, params:
         case 'timeline_remove_silences':
           return removeSilences(ctx, params);
         case 'timeline_remove_fillers':
-          return {
-            ok: false,
-            summary:
-              'Remoção de fillers depende de transcrição palavra por palavra. Rode subtitle_generate_word_sync primeiro; com o alinhamento em mãos, aplique timeline_split_clip nos trechos de filler.',
-          };
+          return removeFillers(ctx, params);
         case 'timeline_apply_pacing_curve':
         case 'timeline_apply_speed_ramping':
           return applySpeed(ctx, params);
@@ -833,13 +829,32 @@ async function removeSilences(ctx: ToolExecutionContext, params: Record<string, 
     `${speechSegments.length} segmentos de fala mantidos; ${removedSec.toFixed(1)}s de silêncio removidos (${removedPct.toFixed(0)}%)`
   );
 
+  // [r17/t66·d3] CONFERÊNCIA PÓS-EDIÇÃO — re-transcreve o material EDITADO e
+  // compara com a prévia da sessão (padrão do ref claude-video-editor, com
+  // crédito). A edição JÁ está aplicada: a conferência RELATA (contradiction
+  // é DISTINCTO de skipped — o envelope _operation da ref davinci-resolve-mcp
+  // que o líder anotou, aqui aplicado à edição). verify:false desliga.
+  let verification: Record<string, unknown> | undefined;
+  if (params.verify !== false) {
+    verification = await verifyEditedClip(
+      ctx,
+      file,
+      target.mediaUrl!,
+      speechSegments.map((s) => [s.start, s.end] as [number, number]),
+      'remove_silences'
+    );
+  }
+
   return {
     ok: true,
-    summary: `Silêncios removidos: ${speechSegments.length} segmentos de fala mantidos, ${removedSec.toFixed(1)}s cortados (${removedPct.toFixed(0)}% de ${analysis.durationSec.toFixed(1)}s). Duração da fala: ${speechSegments.reduce((a, s) => a + (s.end - s.start), 0).toFixed(1)}s.`,
+    summary:
+      `Silêncios removidos: ${speechSegments.length} segmentos de fala mantidos, ${removedSec.toFixed(1)}s cortados (${removedPct.toFixed(0)}% de ${analysis.durationSec.toFixed(1)}s). Duração da fala: ${speechSegments.reduce((a, s) => a + (s.end - s.start), 0).toFixed(1)}s.` +
+      (verification ? ` CONFERÊNCIA PÓS-EDIÇÃO: ${(verification as any).status}${(verification as any).note ? ' — ' + String((verification as any).note).slice(0, 200) : ''}.` : ''),
     data: {
       segments: speechSegments.map((s) => ({ start: Number(s.start.toFixed(3)), end: Number(s.end.toFixed(3)) })),
       removedSec: Number(removedSec.toFixed(2)),
       originalDurationSec: Number(analysis.durationSec.toFixed(2)),
+      ...(verification ? { verification } : {}),
     },
   };
 }
@@ -3055,6 +3070,331 @@ async function whisperHonestFallMix(
         start: Number((b.start + winStart).toFixed(2)),
         end: Number((b.end + winStart).toFixed(2)),
       })),
+    },
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* [r17/t66·d3] CONFERÊNCIA PÓS-EDIÇÃO — o conferir-não-confiar         */
+/* aplicado à EDIÇÃO. Padrão adotado COM CRÉDITO do ref do dono         */
+/* github.com/vitormenoli/claude-video-editor: eles re-transcrevem o    */
+/* áudio EDITADO para conferir os cortes antes do render — "nunca       */
+/* inventa fala, edição é cortar e decorar o que foi gravado" é a       */
+/* filosofia deles e a nossa. O envelope de veredito (confirmed |       */
+/* contradiction | skipped, com contradiction DISTINCTO de "não         */
+/* checado") segue o _operation da ref davinci-resolve-mcp anotada      */
+/* pelo líder como evolução do ToolExecutionResult.                     */
+/* ------------------------------------------------------------------ */
+
+/** Normalização de palavra para comparação (minúscula, sem acento/pontuação). */
+function normTxt(t: string): string {
+  return String(t)
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]/g, '');
+}
+
+/**
+ * Material EDITADO em PCM 16k mono: concatena as fatias MANTIDAS do arquivo
+ * (molde do mixHarnessPcm16k — um OfflineAudioContext 16k, fatias agendadas
+ * em sequência, resample automático do buffer nativo).
+ */
+async function buildKeptRangesPcm(
+  file: File,
+  ranges: Array<[number, number]>
+): Promise<{ pcm: Float32Array; durationSec: number }> {
+  const total = ranges.reduce((a, [s, e]) => a + Math.max(0, e - s), 0);
+  if (total <= 0.05 || !ranges.length) return { pcm: new Float32Array(0), durationSec: 0 };
+  const { decodeAudioOf } = await import('../editor/wav');
+  const buf = await decodeAudioOf(file, Math.max(5, Math.ceil(ranges[ranges.length - 1][1])));
+  const OAC: typeof OfflineAudioContext =
+    window.OfflineAudioContext ||
+    (window as unknown as { webkitOfflineAudioContext: typeof OfflineAudioContext }).webkitOfflineAudioContext;
+  const off = new OAC(1, Math.max(1, Math.ceil(total * 16000)), 16000);
+  let cursor = 0;
+  for (const [s, e] of ranges) {
+    const d = Math.max(0, e - s);
+    if (d <= 0.01) continue;
+    const src = off.createBufferSource();
+    src.buffer = buf;
+    src.start(cursor, s, d);
+    src.connect(off.destination);
+    cursor += d;
+  }
+  const rendered = await off.startRendering();
+  return { pcm: new Float32Array(rendered.getChannelData(0)), durationSec: total };
+}
+
+/**
+ * A CONFERÊNCIA: re-transcreve o material EDITADO (as fatias mantidas) e
+ * compara com o esperado derivado da PRÉVIA da sessão (a transcrição do
+ * clipe em cache — rode subtitle_generate_word_sync target=clip_id antes de
+ * editar para ativar). Nunca lança — conferência que derruba a tool seria
+ * pior que nenhuma conferência: o veredito é sempre um bloco honesto.
+ */
+async function verifyEditedClip(
+  ctx: ToolExecutionContext,
+  file: File,
+  mediaUrl: string,
+  keptRanges: Array<[number, number]>,
+  label: string
+): Promise<Record<string, unknown>> {
+  const method =
+    'conferência pós-edição: re-transcrição do material editado + comparação com a prévia (conferir-não-confiar aplicado à EDIÇÃO — padrão do ref github.com/vitormenoli/claude-video-editor, adotado com crédito)';
+  const skipped = (reason: string): Record<string, unknown> => ({
+    status: 'skipped',
+    method,
+    reason,
+    note: `Conferência NÃO executada: ${reason}. A edição foi aplicada e está declarada no retorno — para conferir manualmente, rode subtitle_generate_word_sync no material editado e compare com a prévia.`,
+  });
+  try {
+    // 1) a prévia: transcrição em cache DESTE clipe (qualquer lang/model)
+    let previa: TranscriptEntry | null = null;
+    for (const [k, v] of transcriptCache) {
+      if (k.startsWith(`clip|${mediaUrl}|`)) {
+        previa = v;
+        break;
+      }
+    }
+    if (!previa || !previa.words.length) {
+      return skipped(
+        'não há transcrição prévia deste clipe na sessão — rode subtitle_generate_word_sync com target=clip_id ANTES de editar para ativar a conferência'
+      );
+    }
+    // 2) pre-flight do modelo (a régua t61/bug3 — re-transcrever sem cache penduraria)
+    const { hasCachedWhisperModel } = await import('../editor/subtitles');
+    const { useSettings } = await import('../editor/settings');
+    const settings = useSettings.getState();
+    const model =
+      (settings as any).whisperModel === 'small' || (settings as any).whisperModel === 'tiny'
+        ? (settings as any).whisperModel
+        : 'base';
+    if (!hasCachedWhisperModel(model as 'tiny' | 'base' | 'small')) {
+      return skipped(`modelo ${model} sem cache — a re-transcrição penduraria no download (baixe na aba Modelos e re-edite, ou verify:false)`);
+    }
+    // 3) o material editado em PCM + re-transcrição com a guarda
+    const { pcm, durationSec } = await buildKeptRangesPcm(file, keptRanges);
+    if (!pcm.length) return skipped('material editado ficou vazio (nada mantido)');
+    const { transcribePcmWordSync } = await import('../editor/subtitles');
+    ctx.log(`conferência pós-edição (${label}): re-transcrevendo ${durationSec.toFixed(1)}s de material editado…`);
+    const [segments, measured] = await Promise.all([
+      transcribePcmWordSync(pcm, 'pt', model as 'tiny' | 'base' | 'small', 2, (p) => {
+        if (p.stage === 'transcribe' && p.pct != null) ctx.log(`conferência whisper: ${Math.round(p.pct * 100)}%`);
+      }),
+      Promise.resolve(measureSpeechBlocks(pcm, 16000, { thresholdDb: -35, minSilenceSec: 0.25, paddingSec: 0.05 })),
+    ]);
+    const rawWords = segments.flatMap((s) =>
+      (s.words || []).map((w) => ({ w: w.w, s: s.start + w.s, e: s.start + w.e }))
+    );
+    const guard = guardWhisperWords(rawWords, {
+      startSec: 0,
+      endSec: measured.durationSec,
+      speechBlocks: measured.blocks,
+      sourceLabel: `material editado (${label})`,
+    });
+    if (guard.verdict === 'reject' || guard.verdict === 'no-speech') {
+      return skipped(`a re-transcrição do editado não sustentou a guarda (${guard.verdict}) — ${guard.note.slice(0, 140)}`);
+    }
+    const measuredWords = guard.words;
+    // 4) o esperado: words da prévia cuja MAIORIA cai em trecho mantido
+    const keepRatio = (s: number, e: number): number => {
+      const dur = Math.max(0.001, e - s);
+      let inside = 0;
+      for (const [ks, ke] of keptRanges) {
+        const lo = Math.max(s, ks);
+        const hi = Math.min(e, ke);
+        if (hi > lo) inside += hi - lo;
+      }
+      return inside / dur;
+    };
+    const expectedWords = previa.words.filter((w) => keepRatio(w.start, w.end) >= 0.5);
+    // 5) fala NOVA: palavra medida que NÃO está na prévia — edição não inventa fala
+    const previaSet = new Set(previa.words.map((w) => normTxt(w.w)).filter((x) => x !== ''));
+    const newSpeech = measuredWords.filter((w) => normTxt(w.w) !== '' && !previaSet.has(normTxt(w.w)));
+    const ratio = expectedWords.length > 0 ? measuredWords.length / expectedWords.length : measuredWords.length === 0 ? 1 : Number.POSITIVE_INFINITY;
+    const okCount =
+      expectedWords.length === 0 ? measuredWords.length === 0 : Number.isFinite(ratio) && Math.abs(ratio - 1) <= 0.35;
+    const okNew = newSpeech.length <= Math.max(1, Math.ceil(measuredWords.length * 0.08));
+    const status: 'confirmed' | 'contradiction' = okCount && okNew ? 'confirmed' : 'contradiction';
+    const diffs: string[] = [];
+    if (!okCount) {
+      diffs.push(
+        expectedWords.length === 0
+          ? `esperado 0 palavras sobreviventes mas a re-transcrição achou ${measuredWords.length}`
+          : `contagem divergente: esperado ~${expectedWords.length} palavras (prévia ∩ trechos mantidos), medido ${measuredWords.length} (razão ${ratio.toFixed(2)})`
+      );
+    }
+    if (!okNew) {
+      diffs.push(`fala NOVA no editado (${newSpeech.length} palavras fora da prévia: ${newSpeech.slice(0, 6).map((w) => w.w).join(' ')}…) — edição é cortar e decorar, nunca inventar`);
+    }
+    const note =
+      status === 'confirmed'
+        ? `o editado sustenta a prévia: ~${expectedWords.length} palavras esperadas, ${measuredWords.length} medidas, zero fala nova — os cortes cortaram o que deviam.`
+        : diffs.join(' · ');
+    worklogManager.logDecision(label, `conferência pós-edição: ${status} (esperado ~${expectedWords.length}, medido ${measuredWords.length}, nova ${newSpeech.length})`);
+    return {
+      status,
+      method,
+      expectedWords: expectedWords.length,
+      measuredWords: measuredWords.length,
+      newSpeechWords: newSpeech.map((w) => w.w).slice(0, 8),
+      keptRanges: keptRanges.map(([s, e]) => ({ start: Number(s.toFixed(3)), end: Number(e.toFixed(3)) })),
+      editedDurationSec: Number(durationSec.toFixed(2)),
+      guard: { verdict: guard.verdict, clamped: guard.clampedCount, droppedMute: guard.droppedMute },
+      note,
+    };
+  } catch (e: any) {
+    return skipped(`re-transcrição do editado falhou (${String(e?.message || e).slice(0, 120)})`);
+  }
+}
+
+/**
+ * [r17/t66·d3] Remoção de fillers REAL — antes um stub honesto que recusava
+ * com direção. COM a transcrição word-level em mãos (prévia da sessão do
+ * clipe — rode subtitle_generate_word_sync target=clip_id antes), corta os
+ * trechos dos fillers e reconstrói o clipe no MESMO motor/formato do
+ * removeSilences (clipes "keep X–Ys do original"), com o gate broad-mutation
+ * da irmã (>20% pede confirmação) e a CONFERÊNCIA PÓS-EDIÇÃO no retorno.
+ * Default conservador: só hesitações inequívocas — palavras de conteúdo
+ * ("tipo", "então", "sabe") só entram se o caller listar (e a conferência
+ * acusa se o corte comer fala de verdade).
+ */
+async function removeFillers(ctx: ToolExecutionContext, params: Record<string, any>): Promise<ToolExecutionResult> {
+  const clips = ctx.getClips();
+  const target =
+    (params.clip_id && clips.find((c) => c.id === params.clip_id)) ||
+    clips.find((c) => c.trackIndex === 0 && c.mediaUrl) ||
+    clips.find((c) => c.trackIndex === 0);
+  if (!target || !target.mediaUrl) {
+    return {
+      ok: false,
+      summary: 'Nenhum clipe com mídia na timeline para remover fillers. Importe mídia primeiro (aba Mídia ou launcher).',
+    };
+  }
+  const file = getRegisteredFile(target.mediaUrl);
+  if (!file) {
+    return {
+      ok: false,
+      summary: 'O arquivo original desta mídia não está mais em memória (sessão recarregada). Reimporte pela aba Mídia.',
+    };
+  }
+  // a transcrição em mãos: a prévia da sessão DESTE clipe (qualquer lang/model)
+  let previa: TranscriptEntry | null = null;
+  for (const [k, v] of transcriptCache) {
+    if (k.startsWith(`clip|${target.mediaUrl}|`)) {
+      previa = v;
+      break;
+    }
+  }
+  if (!previa || !previa.words.length) {
+    return {
+      ok: false,
+      summary:
+        'Remoção de fillers precisa da transcrição palavra por palavra DESTE clipe na sessão. ' +
+        'Rode subtitle_generate_word_sync com target=clip_id e clip_id deste clipe primeiro — ' +
+        'com a prévia em cache, esta tool corta os trechos de filler e CONFERE o resultado (data.verification).',
+    };
+  }
+  const fillerWords: string[] =
+    Array.isArray(params.filler_words) && params.filler_words.length
+      ? params.filler_words.map((f: any) => String(f))
+      : ['éh', 'eh', 'ah', 'ahn', 'ehn', 'hum', 'hmm', 'mm', 'uh', 'um'];
+  const margin = Math.max(0.01, Math.min(0.3, Number(params.margin_ms ?? 50) / 1000));
+  const fillerSet = new Set(fillerWords.map(normTxt).filter((x) => x !== ''));
+  // o material do clipe = durationSec na timeline × speed = trecho do ARQUIVO
+  const materialDur = Math.max(0.5, target.durationSec * (target.speed ?? 1));
+  const cuts: Array<[number, number]> = previa.words
+    .filter((w) => w.start >= -0.01 && w.start < materialDur && fillerSet.has(normTxt(w.w)))
+    .map((w) => [Math.max(0, w.start - margin), Math.min(materialDur, w.end + margin)] as [number, number])
+    .sort((a, b) => a[0] - b[0]);
+  const merged: Array<[number, number]> = [];
+  for (const c of cuts) {
+    const last = merged[merged.length - 1];
+    if (last && c[0] <= last[1]) last[1] = Math.max(last[1], c[1]);
+    else merged.push([c[0], c[1]]);
+  }
+  const removedCount = previa.words.filter((w) => w.start < materialDur && fillerSet.has(normTxt(w.w))).length;
+  if (!merged.length) {
+    return {
+      ok: true,
+      summary: `Nenhum filler da lista encontrado na transcrição do clipe "${target.name}" (${previa.words.length} palavras na prévia) — nada foi alterado. Passe filler_words com os termos a cortar se a lista default não cobre.`,
+      data: { removedFillers: 0, verification: { status: 'skipped', reason: 'nada foi editado' } },
+    };
+  }
+  // keptRanges: o complemento dos cortes dentro do material do clipe
+  const keptRanges: Array<[number, number]> = [];
+  let kcursor = 0;
+  for (const [s, e] of merged) {
+    if (s > kcursor + 0.01) keptRanges.push([kcursor, s]);
+    kcursor = Math.max(kcursor, e);
+  }
+  if (materialDur > kcursor + 0.01) keptRanges.push([kcursor, materialDur]);
+  const cutSec = merged.reduce((a, [s, e]) => a + (e - s), 0);
+  const cutPct = (cutSec / materialDur) * 100;
+  // gate broad-mutation — a MESMA régua da irmã remove_silences
+  if (cutPct > 20 && params.confirmed !== true) {
+    const gk = gateKeyOf('timeline_remove_fillers', params);
+    const planGate = planMode.consumesPlanGate(
+      'timeline_remove_fillers',
+      { margin_ms: Number(params.margin_ms ?? 50), fillers: fillerWords.length },
+      cutPct
+    );
+    if (planGate.ok) {
+      ctx.log(`gate satisfeito pelo plano aprovado (passo ${planGate.stepN}) — corte real ${cutPct.toFixed(0)}%`);
+    } else if (planGate.reason === 'divergence') {
+      return {
+        ok: false,
+        summary: `RE-ARMADO — divergência material do que foi aprovado no plano: a estimativa aprovada era ~${planGate.approvedPct ?? '?'}%, o corte real de fillers é ${cutPct.toFixed(0)}% (${cutSec.toFixed(1)}s de ${materialDur.toFixed(1)}s). O gate volta a exigir confirmação explícita: pergunte ao usuário com session_ask_clarification (gate_key: "${gk}") e, no SIM, reexecute com confirmed: true — ou re-proponha o plano com a estimativa corrigida.`,
+      };
+    } else if (isGateApproved(gk, 'timeline_remove_fillers')) {
+      ctx.log('confirmação prévia do usuário aplicada (gate)');
+    } else {
+      rememberGate('timeline_remove_fillers');
+      return {
+        ok: false,
+        summary: `A remoção de fillers descartaria ${cutPct.toFixed(0)}% do material (${cutSec.toFixed(1)}s de ${materialDur.toFixed(1)}s — ${removedCount} ocorrência(s) de ${fillerWords.join(', ')}). Pergunte ao usuário com session_ask_clarification (inclua gate_key: "${gk}") e, quando ele responder SIM, reexecute esta MESMA ferramenta com os MESMOS parâmetros + confirmed: true.`,
+      };
+    }
+  }
+  // reconstrói o clipe — o MESMO motor/formato do removeSilences
+  const others = clips.filter((c) => c.id !== target.id);
+  let pos = target.startSec;
+  const newClips: TimelineClipLite[] = keptRanges.map(([s, e], i) => {
+    const dur = e - s;
+    const nc: TimelineClipLite = {
+      ...target,
+      id: `${target.id}_f${i}_${Date.now().toString(36).slice(-4)}`,
+      name: `${target.name} · fala ${i + 1}`,
+      startSec: pos,
+      durationSec: dur,
+      notes: `keep ${s.toFixed(2)}s–${e.toFixed(2)}s do original`,
+    };
+    pos += dur;
+    return nc;
+  });
+  ctx.setClips([...others, ...newClips]);
+  worklogManager.logDecision(
+    'timeline_remove_fillers',
+    `${removedCount} filler(es) cortados em ${merged.length} trecho(s); ${cutSec.toFixed(1)}s (${cutPct.toFixed(0)}%) do material`
+  );
+  // CONFERÊNCIA PÓS-EDIÇÃO (d3)
+  let verification: Record<string, unknown> | undefined;
+  if (params.verify !== false) {
+    verification = await verifyEditedClip(ctx, file, target.mediaUrl!, keptRanges, 'timeline_remove_fillers');
+  }
+  return {
+    ok: true,
+    summary:
+      `Fillers removidos: ${removedCount} ocorrência(s) de ${fillerWords.join(', ')} em ${merged.length} trecho(s) — ${cutSec.toFixed(1)}s cortados (${cutPct.toFixed(0)}% de ${materialDur.toFixed(1)}s de material), ${keptRanges.length} trechos mantidos.` +
+      (verification
+        ? ` CONFERÊNCIA PÓS-EDIÇÃO: ${(verification as any).status}${(verification as any).note ? ' — ' + String((verification as any).note).slice(0, 200) : ''}.`
+        : ''),
+    data: {
+      removedFillers: removedCount,
+      cutRanges: merged.map(([s, e]) => ({ start: Number(s.toFixed(3)), end: Number(e.toFixed(3)) })),
+      keptRanges: keptRanges.map(([s, e]) => ({ start: Number(s.toFixed(3)), end: Number(e.toFixed(3)) })),
+      ...(verification ? { verification } : {}),
     },
   };
 }

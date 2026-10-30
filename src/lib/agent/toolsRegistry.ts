@@ -72,7 +72,7 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
   {
     name: 'timeline_remove_silences',
     category: 'Decupagem & Ritmo',
-    description: 'Auto-cut de cinema: detecta e corta silêncios e pausas mortas na trilha de voz (margem adaptativa por bloco; motion por diff de frames é v1.1)',
+    description: 'Auto-cut de cinema: detecta e corta silêncios e pausas mortas na trilha de voz (margem adaptativa por bloco; motion por diff de frames é v1.1). CONFERÊNCIA PÓS-EDIÇÃO (t66/d3): se houver transcrição prévia do clipe na sessão (subtitle_generate_word_sync target=clip_id) e modelo em cache, a tool re-transcreve o material EDITADO e compara com o esperado — data.verification traz confirmed|contradiction|skipped com as diferenças nomeadas',
     parameters: {
       type: 'object',
       properties: {
@@ -81,17 +81,25 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
         padding_ms: { type: 'number', default: 80, description: 'Margem de fala para evitar cortes bruscos' },
         padding_curve: { type: 'string', default: 'adaptive', description: "Régua da margem: 'adaptive' (default, r16) = a margem cresce com a pausa vizinha (clamp 0,5×–1,5× — pausa longa protege mais, jump-cut corta mais rente); 'fixed' = margem igual em toda fala (comportamento clássico)" },
         motion: { type: 'boolean', default: false, description: 'Cortar também onde NADA muda na imagem (diff de frames) — DECRETADO OFF no v1 (veredito r16/d5, isolamento do t64): se true, a tool recusa honesta explicando. Entra no v1.1.' },
+        clip_id: { type: 'string', description: 'Clipe alvo (default: o primeiro com mídia na track 0)' },
+        verify: { type: 'boolean', default: true, description: 'Conferência pós-edição (re-transcreve o editado e compara com a prévia — t66/d3); false desliga (a edição é aplicada sem conferência)' },
       },
     },
   },
   {
     name: 'timeline_remove_fillers',
     category: 'Decupagem & Ritmo',
-    description: 'Remove vícios de linguagem e hesitações (ééé, tipo, ahn, humm)',
+    // [r17/t66·d3] REAL: antes era stub honesto que recusava — agora corta os
+    // fillers COM A TRANSCRIÇÃO EM MÃOS (prévia da sessão) e CONFERE o editado.
+    description: 'Remove vícios de linguagem e hesitações (éh, ah, hum, mm, uh…) CORTANDO OS TRECHOS do clipe com a transcrição word-level em mãos — rode subtitle_generate_word_sync com target=clip_id antes (a tool usa a transcrição em cache do clipe). Reconstrói o clipe mantendo os trechos entre fillers (mesmo motor do remove_silences) e roda a CONFERÊNCIA PÓS-EDIÇÃO (re-transcreve o editado e compara — data.verification confirmed|contradiction|skipped). Default conservador: só hesitações inequívocas; passe filler_words para ampliar (a conferência acusa se comer fala de verdade)',
     parameters: {
       type: 'object',
       properties: {
-        filler_words: { type: 'array', items: { type: 'string' }, default: ['ééé', 'tipo', 'ahn', 'humm'] },
+        filler_words: { type: 'array', items: { type: 'string' }, default: ['éh', 'eh', 'ah', 'ahn', 'ehn', 'hum', 'hmm', 'mm', 'uh', 'um'], description: 'Palavras a cortar (hesitações) — o default é conservador de propósito: palavras de conteúdo como "tipo"/"então"/"sabe" só entram se VOCÊ listar (a conferência pós-edição acusa excesso)' },
+        clip_id: { type: 'string', description: 'Clipe alvo (default: o primeiro com mídia na track 0)' },
+        margin_ms: { type: 'number', default: 50, description: 'Margem ao redor do filler para não comer a palavra vizinha' },
+        verify: { type: 'boolean', default: true, description: 'Conferência pós-edição (re-transcreve o editado e compara com a prévia — t66/d3)' },
+        confirmed: { type: 'boolean', default: false, description: 'Confirmação do gate broad-mutation quando o corte passar de 20% do material' },
       },
     },
   },

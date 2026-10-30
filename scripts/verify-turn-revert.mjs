@@ -154,7 +154,9 @@ async function main() {
   hr('BASE — máquina, classificação e fonte do turn-revert');
   // [t60/F7b] 14→16: +pasta_import_media/pasta_export_file (gate t24 pelos
   // decretos d3/d8 da spec t60 — tocar disco do dono pede plano/confirmo).
-  assert(MUTATING_TOOLS.size === 16, '16 mutantes (14 + as 2 da Pasta do Agente t60) — o gate do botão conta dessas');
+  // [r17/t66·d3] RE-ANCORAGEM F7b 16→17: o timeline_remove_fillers virou REAL (era
+  // stub) e é mutante como a irmã remove_silences — causa documentada em planMode.ts.
+  assert(MUTATING_TOOLS.size === 17, '17 mutantes (14 + as 2 da Pasta t60 + o remove_fillers real do t66/d3) — o gate do botão conta dessas');
   assert(planMode.phase() === 'planning', 'fase inicial = planning');
 
   /* ---------------- C1: snapshot pré-turno (J6 no nascedouro) ---------------- */

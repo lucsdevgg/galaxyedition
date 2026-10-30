@@ -309,7 +309,9 @@ if (PG) {
     ok(P.PONTE_EDITING_ACTIONS.includes('pasta_import_media') === false, 'H4 pasta_import_media FORA da ponte');
     ok(P.PONTE_EDITING_ACTIONS.includes('pasta_status') === false, 'H5 pasta_status FORA da ponte');
     ok(P.PONTE_EDITING_ACTIONS.includes('media_import_local_folder') === true, 'H6 a tool VELHA segue NA ponte (não-regressão d6)');
-    ok(PM.MUTATING_TOOLS.size === 16, `H7 MUTATING_TOOLS 16 (14 + as 2 da pasta); achou ${PM.MUTATING_TOOLS.size}`);
+    // [r17/t66·d3] RE-ANCORAGEM F7b 16→17: o timeline_remove_fillers virou REAL
+    // (era stub) e é mutante como a irmã remove_silences — causa em planMode.ts.
+    ok(PM.MUTATING_TOOLS.size === 17, `H7 MUTATING_TOOLS 17 (14 + as 2 da pasta + o remove_fillers real do t66); achou ${PM.MUTATING_TOOLS.size}`);
     ok(PM.MUTATING_TOOLS.has('pasta_import_media') && PM.MUTATING_TOOLS.has('pasta_export_file'), 'H8 as 2 mutantes da pasta no set');
   } catch (e) {
     ok(false, `H bloco vivo falhou: ${String(e).slice(0, 200)}`);

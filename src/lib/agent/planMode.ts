@@ -129,12 +129,20 @@ export const MUTATING_TOOLS: ReadonlySet<string> = new Set([
   // confirmação antes de tocar disco do dono (d3/d8 da spec t60).
   'pasta_import_media',
   'pasta_export_file',
+  // [r17/t66·d3] o timeline_remove_fillers virou REAL (era stub honesto que
+  // recusava): agora CORTA trechos do clipe e reconstrói a timeline — mutante
+  // como a irmã timeline_remove_silences (16→17; as 3 provas irmãs que cravam
+  // 16 — turn-revert/t60/t64 — re-ancoradas com esta causa).
+  'timeline_remove_fillers',
 ]);
 
 /** Tools com gate broad-mutation no executor — as únicas com ancoragem COND 2. */
 export const GATED_TOOLS: ReadonlySet<string> = new Set([
   'timeline_remove_silences',
   'timeline_apply_speed_ramping',
+  // [r17/t66·d3] o remove_fillers REAL ganhou o MESMO gate broad-mutation
+  // (>20% do material cortado exige confirmação/plano — a régua da irmã).
+  'timeline_remove_fillers',
 ]);
 
 /* ------------------------------------------------------------------ */
