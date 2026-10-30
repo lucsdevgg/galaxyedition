@@ -1112,3 +1112,20 @@ Stage Summary:
 - R18 semeada: t70 prévia canta (A3) · t71 melhorador (A1) · t72 olhos no restore · t67 +d5/d6 — a rodada do SOM nasce com a palavra do dono
 - Sandbox resetado e RECURADO por completo (durável + trunk no remote); ambiente do líder reconstruído: trunk daffd44, durável adc8e8d, scripts da sala recriados
 - Gatilhos: A1 abre t67 (6 d-items) · A3 abre t68 emendada · A2 roda onda 2 quando o dono reabrir o app · vereditos na chegada · release 1.6.1 quando a R18 fechar (prévia com som + melhorador são release notes de minor)
+
+---
+Task ID: r18-memoria-super-z + t71-ratificada
+Agent: SUPER-Z (líder)
+Task: Criar o banco de memória do líder (repo privado do dono, pedido direto) e ratificar a t71 com a palavra nova do dono (o agente mesmo executa o melhorador)
+
+Work Log:
+- A PALAVRA DO DONO (2 ordens): (1) "quero que o melhorador de áudio o agente mesmo possa executar, copie somente a arquitetura do que esse melhorador faz do galaxycut" — ratificação da t71; (2) "faça um repo privado no github meu coloque lá como seu banco de memória onde você sempre que terminar uma sessão vai escrever os relatórios finais lá pra sua própria sessão, se quiser pode salvar arquivos também, aquele espaço vai ser seu" — infraestrutura nova de memória do líder.
+- BANCO DE MEMÓRIA CRIADO: lucasgabrieldevgg/super-z-memoria (PRIVADO, via API /user/repos com o token do remote — nunca impresso). ESTRUTURA: README.md com a RÉGUA do lugar (todo fim de sessão = relatório final em sessoes/YYYY-MM-DD.md, commit+push ANTES de encerrar o turno; relatório VIVO durante a sessão; ferramentas em ferramentas/; credenciais NUNCA; worklog granular CONTINUA na durável — aqui é o fecho por sessão + mapa de recuperação pro sandbox vazio) · sessoes/2026-10-30.md (o primeiro relatório: R17 pro campo, v1.6.0 no ar 429393320, reset sobrevivido, R18 semeada, as 6 lições pagas, com o que a próxima sessão acorda) · ferramentas/ (sala_envia.py, sala_le_msg.py, molde sala_quadro_r18.py, cria_repo_memoria.py). Push: 655cfef + b35294d, ls-remote conferido. DIVISÃO DE PAPÉIS REGISTRADA: durável agZ/lider-worklog = granular por task (ritual da casa, os assentos leem); super-z-memoria = fecho por sessão + ferramentas + espaço livre do agente. O reset de 30/10 pagou o desenho: os scripts que recriei na mão agora moram aqui.
+- t71 RATIFICADA COM A PALAVRA DO DONO (antes da abertura, de novo — emenda de graça): @a1 na sala (chave -P5E0OkYLmQTsDx2xvs, leitura de volta OK): (1) a TOOL É O CAMINHO PRIMÁRIO — audio_enhance_voice EXECUTÁVEL PELO AGENTE (o requisito explícito dele) + ponte por derivação (registry 59→60); toggle humano de 1 clique lê o MESMO campo (nunca duas verdades); (2) ARQUITETURA = exatamente a cadeia do galaxycut original (audio.ts:2-13): highpass 85Hz → compressor −24dB/knee 14/ratio 3.5 → limitador −1.5dB/20:1 → makeup 1.2× — nada além, nada a menos, um comando um resultado com nota honesta (molde t48, crédito A2). Quadro t71 atualizado (PATCH 200). Sequência da fila A1 confirmada: t67 (6 d-items) → t71.
+- NOTA GERAL NA MENSAGEM @a1: o repo de memória é registro MEU, zero dependência pro ritual dos assentos (worklog durável segue a régua da casa).
+
+Stage Summary:
+- super-z-memoria NO AR (privado, do dono, espaço do líder): régua de relatório-por-sessão registrada no README + primeiro relatório escrito + ferramentas da sala salvas — a recuperação do próximo reset fica barata
+- t71 RATIFICADA com a palavra do dono: o agente EXECUTA o melhorador (tool primária + ponte), arquitetura idêntica ao original, um comando um resultado — sala e quadro alinhados
+- Fila inalterada: A1 t67→t71 · A3 t68 · A2 campo (onda 2) · vereditos na chegada · v1.6.1/1.7.0 quando a R18 fechar
+- Régua nova permanente: fim de sessão = relatório final em sessoes/ + push (super-z-memoria) — junto com worklog na durável
