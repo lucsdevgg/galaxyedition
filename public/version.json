@@ -1,7 +1,31 @@
 {
   "name": "GalaxyCut AI",
-  "version": "1.5.8",
+  "version": "1.6.0",
   "changelog": [
+    {
+      "version": "1.6.0",
+      "date": "2026-10-30",
+      "items": [
+        "THE AGENT BUILDS THE TIMELINE: a new tool — timeline_add_clip — lets the AI assemble your media onto the timeline by itself: it resolves the file by name (with honest refusals listing candidates when names are ambiguous), routes it by TYPE (video to V1, image to the overlay track, audio to A1 — an mp3 never lands on a video track again), and positions it without ever stacking on top of another clip (finds the free slot or appends at the end, and tells you which). The registry grows from 58 to 59 official tools, and the bridge exposes it automatically. You asked the app to stop making you drag everything by hand — this is that answer.",
+        "IMPORT WITHOUT THE SURPRISE DIALOG: media_import_local_folder now honors its folder_path parameter — files inside your granted agent folder are imported BY PATH with a real media probe (same physics as the folder tools), and the media KIND is derived from the actual extension/MIME: an mp3 is audio, a png is an image, no more 'videos' that are actually your narration. The native file dialog only opens when you explicitly ask for it (use_dialog: true) — it will never steal your focus uninvited again.",
+        "THE BRIDGE SEES THE WORK: ponte_status now serves live jobs[] with progress quantized in steps of 10 (0, 10, 20… 100 only when done) — transcription and export are visible to the external AI while they run, ending the 105-205s blind window where the agent repeated numbers it could not see. And when a worker finishes AFTER the turn deadline, the result is preserved as a 'late' job and delivered on the next poll — computed work never dies in limbo again.",
+        "ANSWERS THAT ARRIVE WHOLE: your replies to the agent's questions are now served COMPLETE to the external AI through ponte_get_context (with acknowledgment), instead of routing to an internal Director with no model and arriving truncated. Ghost plans die on fresh start (a plan from a dead session revalidates its targets once, with the real names on the timeline, instead of demanding deviations forever). And get_context no longer recommends tools the bridge itself forbids — the map the external AI reads never contradicts the roads it can actually take.",
+        "THE EAR DOES NOT INVENT SPEECH: every transcription now passes through whisperGuard — timestamps outside the clip's real duration are clamped or rejected (the impossible 61.82s in a 60.1s clip can't happen again), 'no speech' is decided by MEASURED silence (RMS), not guessed, and each result carries an honest verdict: ok, suspect, reject, or no-speech. The source is DECLARED (the clip you asked for, or the timeline mix in the window) and the session cache is invalidated automatically when the edit changes shape — the transcriber can no longer silently serve you the wrong audio.",
+        "THE CUT THAT CHECKS ITSELF: after remove_silences or the now-REAL remove_fillers (it actually cuts the filler ranges and rebuilds the clip), the edited audio is re-transcribed and compared with the session's previous reading — the result says confirmed or contradiction, distinct from not-checked (pattern adopted with credit from the claude-video-editor reference). And for those with RAM to spare: an optional whisper-local-server (same mold as the demucs one) serves large-v3 quality word-level transcription — without it, the offline base model keeps working with its honest notes."
+      ]
+    },
+    {
+      "version": "1.5.9",
+      "date": "2026-10-30",
+      "items": [
+        "THE TIMELINE SURVIVES THE RESTART: close the app, open it again, and your timeline is ALIVE — every clip back on its track at its time, with the media re-found through four fallback channels (embedded blob → last local path → file name in your agent folder → clip name), so moving a file on disk no longer orphans your edit. When the media really is gone the clip comes back as an HONEST orphan (visible, named, replaceable) instead of silently dying. The 'what you see is what you reopen' rule of the pitch deck is now literally true: projects are files, and files keep their timelines.",
+        "THE AGENT'S EYES: a new read-only tool — timeline_capture_frame — lets the agent SEE a frame of the timeline it just built. The loop that was audit-by-numbers becomes audit-see-fix: visual audit reports a suspect (cut text, overlap, empty scene), the agent captures that exact frame, looks at it, and fixes the cause — then re-audits. Honest limits, stated up front: 8 frame decodes per 180s (cache hits don't count), JPEG at most 640px wide, decoding happens in a hidden Chromium window and never touches your files. External AIs get the frame too: the pairing block served by the relay now teaches the capture contract, so the same eyes work through the bridge.",
+        "SEVEN CINEMA OVERLAYS: the motion catalog grows from 16 to 23 templates — cinema_lower (the documentary lower-third), comment_card, follow_cta, music_card, post_card (social proof as motion), anamorphic_flare and liquid_glass (the two hero looks). Same grammar as every template before them (motion_* params on the update), same deterministic engine, zero randomness — what you preview is what you export.",
+        "EIGHT CAMERA MOVES, FINALLY HONEST: whipPan (1.5W dash with a 10-sample smear), dollyZoom (the subject stays INVARIANT while the background solves the focal length — real Vertigo math), beatFreezeCut (ramp → freeze → flash → hard cut that lands on 1.0 EXACT), dissolveFilm (ordered Bayer dither, never random noise), pushUp (whole card out with proven overshoot), radial, scalePunch (2.5x blow-up) and blurCross (counter-drift crossfade). One envelope feeds BOTH media and text transitions — the same physics for everything on the timeline.",
+        "BROADCAST LOUDNESS IN THE EXPORT: the finished mix now goes through an honest BS.1770-4 stage — integrated loudness of the WHOLE mix measured, linear gain to target, sample-peak clamp with 0.5 dB headroom (declared as an approximation of true-peak, no precision theater), and a note in plain words: 'X LUFS measured → target Y (gain Z dB)'. Silence gets no phantom gain. AND PLATFORM PRESETS: pick TikTok, Reels, Shorts, YouTube or Universal in the export hub and the resolution, bitrate, target loudness and the DEAD ZONE (that footer nobody can see, in real pixels of YOUR canvas) all calibrate at once — the visual audit now warns when a caption sits inside the zone where thumbs cover the screen. Your choice persists and flows to the agent's own exports.",
+        "AN EDITOR'S REFLEXES: silence removal is now ADAPTIVE per block (margins clamp between 0.5x and 1.5x — the house default stays the historical fixed cut) · music separation via local Demucs when YOU run the bundled server (an honest 'not implemented' when it's off — the model never pretends to live inside the app) · motion analysis refuses BEFORE decoding instead of burning your eyes budget · and the agent reads two new skills: cinema-arsenal (all 23 motion templates by name, with the combination grammar) and shorts-regua-de-mercado (the market ruler — 15s retains 92%, 30s 84%, 60s 68%; a 1s hook at 70%+ of the frame doubles completion; pacing 1-3s; 70-80 words per 30s; dead zones per platform) applied to every scripted workflow. Your Dynamic Shorts spec stays sovereign — the ruler talks TO it, never edits it."
+      ]
+    },
     {
       "version": "1.5.8",
       "date": "2026-10-26",
@@ -513,5 +537,5 @@
       ]
     }
   ],
-  "date": "2026-10-25T21:14:32.957Z"
+  "date": "2026-10-30T19:36:42.583Z"
 }
