@@ -207,9 +207,23 @@ async function main() {
   assert(L.ollamaTagMatches('qwen2.5:7b', 'llama3.2') === false, 'tagMatches: famílias distintas = false');
 
   // Capacidades: FATOS honestos, não promessas
+  // [r16/A.2 RE-ANCORAGEM F7b COM CAUSA]: 2→3 capabilities — a demucs_stems_local
+  // entra com padrão honesto PRÓPRIO: implemented:false porque o MODELO não vive no
+  // app (o caminho do endpoint SIM está implementado — a nota diz os dois lados,
+  // sem teatro). As 2 da era t39 seguem com o padrão original (não implementado + t39).
   const caps = L.localCapabilityFacts();
-  assert(caps.length === 2, '2 capacidades previstas (scene-detect WASM e OCR)');
-  assert(caps.every((c) => c.implemented === false && c.note.toLowerCase().includes('não implementado') && c.note.includes('t39')), 'capacidades dizem NÃO IMPLEMENTADO (fato medido: zero engine no repo) — nunca prometem');
+  assert(caps.length === 3, '3 capacidades (scene-detect WASM + OCR da era t39 + demucs_stems_local da r16/A.2 — re-ancoragem no mesmo commit da capability, molde t59/f80537e)');
+  assert(
+    caps.filter((c) => c.id === 'scene_detect_wasm' || c.id === 'tesseract_ocr_offline')
+      .every((c) => c.implemented === false && c.note.toLowerCase().includes('não implementado') && c.note.includes('t39')),
+    'as 2 capacidades da era t39 seguem dizendo NÃO IMPLEMENTADO (fato medido: zero engine no repo) — nunca prometem',
+  );
+  const dem = caps.find((c) => c.id === 'demucs_stems_local');
+  assert(
+    !!dem && dem.implemented === false && dem.note.includes('endpoint local está implementado') &&
+      dem.note.includes('pip install demucs') && dem.note.includes('DSP'),
+    'demucs_stems_local (r16): implemented FALSE honesto — o modelo NÃO vive no app; a nota declara o caminho implementado E o fallback DSP (os dois lados, sem teatro)',
+  );
 
   // Composição desktop: servidor ok, modelo de sub-agente instalado e faltante
   const subAgents1 = [

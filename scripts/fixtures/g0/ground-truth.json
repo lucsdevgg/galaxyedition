@@ -1,0 +1,110 @@
+{
+ "descricao": "Corpus G0 (R16/A.1): 11 palavras PT-BR por TTS (vozes tongtong + kazi), 0.30s de silêncio entre elas. Ground truth por ENVELOPE SUSTENTADO: onset = 1º bucket de 20ms com 3 buckets seguidos de RMS > tau (tau = max(0.008, 5% do pike da palavra)); offset análogo com decaimento de 2; artefatos isolados do TTS (até -36dBFS, ~120ms antes da fala) ficam FORA. GT quantizado ao frame de 20ms — a resolução do CTC.",
+ "sr": 16000,
+ "gap_s": 0.3,
+ "thresh": 0.002,
+ "duracao_s": 12.9593,
+ "transcricao": "galáxia corte ritmo estrela montagem câmera vídeo clipe legenda trilha exportar",
+ "palavras": [
+  {
+   "word": "galáxia",
+   "start_s": 0.12,
+   "end_s": 0.9,
+   "start_bucket": 6,
+   "end_bucket": 44,
+   "tau": 0.01444,
+   "ref_rms": 0.28877
+  },
+  {
+   "word": "corte",
+   "start_s": 1.34,
+   "end_s": 1.92,
+   "start_bucket": 67,
+   "end_bucket": 95,
+   "tau": 0.01302,
+   "ref_rms": 0.26031
+  },
+  {
+   "word": "ritmo",
+   "start_s": 2.36,
+   "end_s": 3.12,
+   "start_bucket": 118,
+   "end_bucket": 155,
+   "tau": 0.01535,
+   "ref_rms": 0.30696
+  },
+  {
+   "word": "estrela",
+   "start_s": 3.56,
+   "end_s": 4.9,
+   "start_bucket": 178,
+   "end_bucket": 244,
+   "tau": 0.0125,
+   "ref_rms": 0.25009
+  },
+  {
+   "word": "montagem",
+   "start_s": 5.36,
+   "end_s": 6.08,
+   "start_bucket": 268,
+   "end_bucket": 303,
+   "tau": 0.01594,
+   "ref_rms": 0.3188
+  },
+  {
+   "word": "câmera",
+   "start_s": 6.54,
+   "end_s": 7.02,
+   "start_bucket": 327,
+   "end_bucket": 350,
+   "tau": 0.01455,
+   "ref_rms": 0.29108
+  },
+  {
+   "word": "vídeo",
+   "start_s": 7.42,
+   "end_s": 8.32,
+   "start_bucket": 371,
+   "end_bucket": 415,
+   "tau": 0.01273,
+   "ref_rms": 0.25464
+  },
+  {
+   "word": "clipe",
+   "start_s": 8.94,
+   "end_s": 9.2,
+   "start_bucket": 447,
+   "end_bucket": 459,
+   "tau": 0.01561,
+   "ref_rms": 0.31224
+  },
+  {
+   "word": "legenda",
+   "start_s": 9.74,
+   "end_s": 10.34,
+   "start_bucket": 487,
+   "end_bucket": 516,
+   "tau": 0.01425,
+   "ref_rms": 0.28497
+  },
+  {
+   "word": "trilha",
+   "start_s": 10.68,
+   "end_s": 11.14,
+   "start_bucket": 534,
+   "end_bucket": 556,
+   "tau": 0.01655,
+   "ref_rms": 0.33104
+  },
+  {
+   "word": "exportar",
+   "start_s": 11.66,
+   "end_s": 12.62,
+   "start_bucket": 583,
+   "end_bucket": 630,
+   "tau": 0.01226,
+   "ref_rms": 0.24518
+  }
+ ],
+ "gt_metodo": "envelope_sustentado_20ms"
+}

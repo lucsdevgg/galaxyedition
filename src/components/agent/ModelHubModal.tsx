@@ -716,6 +716,16 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig, fo
   const [checkingOllama, setCheckingOllama] = useState(false);
   const [ollamaNote, setOllamaNote] = useState<string>('');
   const [pullingModel, setPullingModel] = useState<string | null>(null);
+  // [r16/A.2] endpoint do servidor Demucs local (mesma chave que a tool lê:
+  // galaxycut_api_keys.demucs_local — readDemucsEndpoint)
+  const [demucsEndpoint, setDemucsEndpoint] = useState<string>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('galaxycut_api_keys') || '{}').demucs_local || '';
+    } catch {
+      return '';
+    }
+  });
+  const [demucsNote, setDemucsNote] = useState<string>('');
   // [t43] download/limpeza do Whisper tem progresso próprio (não é ollama pull)
   const [whisperBusy, setWhisperBusy] = useState(false);
   const localModelsAutoChecked = useRef(false);
@@ -984,6 +994,41 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig, fo
       }
     } finally {
       setPullingModel(null);
+    }
+  };
+
+  /** [r16/A.2] Salva o endpoint Demucs na MESMA chave que a tool lê
+   * (galaxycut_api_keys.demucs_local) e testa o contrato do wrapper da casa. */
+  const saveDemucsEndpoint = async () => {
+    setDemucsNote('');
+    try {
+      const keys = JSON.parse(localStorage.getItem('galaxycut_api_keys') || '{}');
+      const ep = demucsEndpoint.trim();
+      if (ep) keys.demucs_local = ep;
+      else delete keys.demucs_local;
+      localStorage.setItem('galaxycut_api_keys', JSON.stringify(keys));
+    } catch {
+      setDemucsNote('Não consegui salvar a chave (localStorage) — tente de novo.');
+      return;
+    }
+    setLocalModels((prev) => prev.map((m) => (m.id === 'demucs_stems_local' ? { ...m, detected: true } : m)));
+    if (!demucsEndpoint.trim()) {
+      setDemucsNote('Endpoint limpo — a tool de stems volta ao DSP com a nota honesta (honest-degraded).');
+      return;
+    }
+    try {
+      const res = await fetch(demucsEndpoint.trim().replace(/\/+$/, '') + '/health');
+      const j: any = await res.json();
+      setDemucsNote(
+        j?.ok
+          ? `Servidor Demucs vivo em ${demucsEndpoint.trim()} (modelo ${j.model || 'htdemucs'}). Os stems passam a ser do modelo.`
+          : `Endpoint respondeu, mas sem ok:true — confira se é o wrapper da casa (scripts/demucs-local-server.py).`
+      );
+    } catch (e: any) {
+      setDemucsNote(
+        `Endpoint salvo, mas não respondeu agora (${String(e?.message || e).slice(0, 60)}). ` +
+          'A tool usará o DSP até o servidor acordar (honest-degraded — o stem NÃO mente sobre o método).'
+      );
     }
   };
 
@@ -1523,6 +1568,31 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig, fo
                           )}
                         </div>
                         <p className="text-xs text-[var(--t2)]">{m.description}</p>
+                        {m.id === 'demucs_stems_local' && (
+                          <div className="mt-2 space-y-1.5">
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="text"
+                                value={demucsEndpoint}
+                                onChange={(e) => setDemucsEndpoint(e.target.value)}
+                                placeholder="http://127.0.0.1:8471"
+                                className="flex-1 px-2.5 py-1.5 rounded-lg bg-[var(--s2)] border border-[var(--b1)] text-xs font-mono text-[var(--t1)] placeholder:text-[var(--t2)]/50 focus:outline-none focus:border-[var(--gc-blue)]"
+                              />
+                              <button
+                                type="button"
+                                onClick={saveDemucsEndpoint}
+                                title="Salva e testa o servidor Demucs local (contrato do wrapper da casa)"
+                                className="px-3 py-1.5 rounded-lg bg-[var(--s0)] hover:bg-[var(--s2)] border border-[var(--b1)] text-xs font-medium text-[var(--t1)] transition-colors whitespace-nowrap"
+                              >
+                                Salvar e testar
+                              </button>
+                            </div>
+                            {demucsNote && <p className="text-[11px] leading-relaxed text-[var(--t2)]">{demucsNote}</p>}
+                            <p className="text-[10px] text-[var(--t2)]/80 leading-relaxed">
+                              pip install demucs → python scripts/demucs-local-server.py (wrapper da casa, r16) → aponte o endpoint aqui.
+                            </p>
+                          </div>
+                        )}
                         <div className="text-xs text-[var(--t2)] font-mono">
                           {m.sizeFormatted} · {m.ramRequirement}
                         </div>

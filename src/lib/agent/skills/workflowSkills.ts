@@ -4,6 +4,9 @@
  */
 
 import { SkillDefinition } from './types';
+// [r16/§B] o TRILHO DECLARADO da casa: o pipeline embutido viaja DENTRO da skill
+// (o consumidor real da máquina pipelineDefs — esquema NOSSO, molde OM estudado)
+import { BUILT_IN_SHORT_PIPELINE_YAML } from '../pipelineDefs';
 
 export const WORKFLOW_SKILLS: SkillDefinition[] = [
   {
@@ -119,6 +122,24 @@ Orçamento: máx. N tool calls. Retorne resultado + confiança 0-1 + gaps encont
 - Animações em código: use \`spring({ durationInFrames })\` para casar a curva com a duração exata do beat.`,
   },
   {
+    id: 'auto-cut-cinema',
+    name: 'Auto-cut de cinema (corte de silêncio adaptativo)',
+    category: 'audio',
+    description:
+      'Use quando apertar o ritmo do vídeo, cortar pausas mortas e "ééé", "tirar tempo morto", "jump cut automático", "deixar dinâmico".',
+    relatedTools: ['timeline_remove_silences', 'timeline_audit_visual'],
+    relatedSubAgentRole: 'sound_designer',
+    instructions: `# Auto-cut de cinema (r16)
+
+O corte de pausas mortas com régua de ritmo — a margem ADAPTATIVA protege a fala conforme a pausa:
+
+1. Roda \`timeline_remove_silences\` na trilha de voz (default: threshold_db −32, min_silence_duration 0.35, padding_ms 80, padding_curve "adaptive" — NÃO passe motion: é v1.1, decretado OFF na r16/d5).
+2. A margem adaptativa cresce com a pausa vizinha (0,5×–1,5× do padding_ms): pausa longa = respiração preservada; pausa curta = corte rente no jump-cut. Para o comportamento clássico (margem fixa), passe padding_curve: "fixed".
+3. Projetos com MUITA fala contínua: min_silence_duration 0.3 corta mais agressivo; narrativa pausada/depoimento: 0.5–0.7 preserva a respiração do falante.
+4. Se a remoção passar de ~20% da duração, a ferramenta pede confirmação com a estimativa real — apresente o número ao usuário (é o gate honesto da casa).
+5. FECHA COM AUDITORIA: rode \`timeline_audit_visual\` no resultado — o corte pode ter deixado legenda sobreposta ou texto cortado nas novas emendas; corrija o que a auditoria apontar antes de prosseguir (o loop audit→fix→re-audit é regra da casa).`,
+  },
+  {
     id: 'vision-review',
     name: 'Revisão visual de enquadramento',
     category: 'visual',
@@ -162,6 +183,8 @@ no primeiro segundo, martelada ao longo da narrativa e respondida UMA única vez
 só no clímax. A pergunta é uma dívida narrativa — cada seção paga um juro
 (informação parcial, hipótese eliminada) sem jamais quitar o principal. Quem quer
 a resposta fica até o final; a retenção nasce do desenho do script, não da edição.
+
+[trilho da casa, r16] Numa corrida END-TO-END, este script é o ESTÁGIO 1 do trilho declarado short-de-reels-30s (skill short-pipeline-30s): rode plan_propose com este estágio e siga os artefatos pousados (script.md → scene_plan.json → assets → timeline.json → export.mp4 — o que pousa é âncora de retomada).
 
 ## Quando usar
 - Short/narrado curto em torno de UMA dúvida genuína (número, nome, lugar, veredito).
@@ -207,6 +230,42 @@ Pergunta: "Quanto o YouTube pagou por UMA hora de vídeo?"
 - RE-MARTELADA: "Então quanto foi? Segura essa pergunta por mais 10 segundos."
 - CLÍMAX: "1,2 milhão de dólares. Por UMA hora."
 - RESOLUÇÃO: "E é por isso que o formato vale mais que o canal."`,
+  },
+  {
+    id: 'short-pipeline-30s',
+    name: 'Trilho declarado — pipeline de short 30s (r16)',
+    category: 'workflow',
+    description:
+      'Use quando rodar um short END-TO-END ("do zero ao export"), planejar o pipeline inteiro, "trilho da casa", retomar pipeline interrompido.',
+    relatedTools: ['plan_propose', 'timeline_audit_visual'],
+    instructions: `# Trilho declarado — pipeline de short 30s (r16/§B)
+
+O cérebro de direção DECLARATIVO da casa: estágios encadeados POR ARTEFATOS (não por
+commands) — cada artefato pousado é âncora (o que tem âncora tem volta — a lição
+t62 virando produto: falha no estágio 4 retoma do artefato do 3, sem re-editar o feito).
+
+## Como rodar
+
+1. Rode \`plan_propose\` com o ESTÁGIO 1 (script) — o plano é o checkpoint (a máquina
+   t24 governa approve/reject/edit de TODOS os checkpoints; zero máquina nova, d7).
+2. Cada estágio produz seu(s) ARTEFATO(S) e para no checkpoint declarado — apresente
+   o artefato ao usuário quando o checkpoint é required.
+3. Retomada: identifique os artefatos já pousados e retome o 1º estágio com consumes
+   faltando (nunca refaça o que já pousou).
+4. Orçamento TEMPORAL (d8): 1500s de parede no trilho todo (300s por estágio, derivado
+   do teto de turno 150s t61 generalizado) e 3 revisões por estágio — sem USD.
+
+## O trilho (YAML da casa — stages × artefatos × tools REAIS)
+
+${BUILT_IN_SHORT_PIPELINE_YAML}
+
+## Regras do trilho
+
+- Tools são as REAIS do registry (o export é FLUXO do harness — compose é disparado
+  pelo ExportHub, não por tool, d7/molde t29).
+- A skill Dynamic Shorts do dono é SOBERANA (artefato dele) — a régua de mercado
+  conversa com o scene_plan por DADOS, não por sobreposição (d6).
+- Pipeline v1 é LINEAR (d4 — paralelo só no v2, quando houver caso real).`,
   },
   {
     id: 'roteiro-premissa-etapas',
@@ -268,6 +327,8 @@ curto que puxa a seguinte; a última guarda a virada.
 - ETAPA 2: "Segunda etapa: o fogo." — "nenhum animal do planeta sabe fazer isso. Só você."
 - ETAPA 3: "Terceira etapa: a tribo aparece." — "e aí o problema deixa de ser a natureza."
 - DESENLACE: "Em 3 dias você virou o humano mais importante da história.
-  Conhecimento vale mais que força."`,
+  Conhecimento vale mais que força."
+
+[trilho da casa, r16] Numa corrida END-TO-END, este script é o ESTÁGIO 1 do trilho declarado short-de-reels-30s (skill short-pipeline-30s): rode plan_propose com este estágio e siga os artefatos pousados (script.md → scene_plan.json → assets → timeline.json → export.mp4 — o que pousa é âncora de retomada).`,
   },
 ];
