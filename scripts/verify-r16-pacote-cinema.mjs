@@ -87,6 +87,7 @@ function compileChain() {
     path.join('src', 'lib', 'editor', 'render.ts'),
     path.join('src', 'lib', 'agent', 'toolsRegistry.ts'),
     path.join('src', 'lib', 'agent', 'audioTools.ts'),
+    path.join('src', 'lib', 'agent', 'qaVisualAudit.ts'),
   ];
   if (fs.existsSync(tscLocal)) execFileSync(tscLocal, args, { cwd: repoRoot, stdio: 'pipe' });
   else execFileSync('npx', ['--no-install', 'tsc', ...args], { cwd: repoRoot, stdio: 'pipe' });
@@ -592,6 +593,54 @@ async function main() {
   assert(/PRE-PASS de loudness/.test(expSrc) && /setExportLoudnessGain\(loudnessGain\)/.test(expSrc), 'exporter: pre-pass do fallback realtime por master gain (spec §4.5)');
   assert(/setExportLoudnessGain\(1\)/.test(expSrc), 'exporter: master gain volta a 1 no finally (a sessão nunca herda o loudness)');
   assert(/setExportLoudnessGain/.test(audSrc), 'audio.ts: audioEngine.setExportLoudnessGain (a torneira entre a sessão e o gravador)');
+
+  /* ================================================================ */
+  hr('D — [r16/C5] PLATFORM_PRESETS: presets por plataforma + a2.safe em px');
+
+  // ---- a régua do audit: a zona px da plataforma calibra o a2.safe (d11) ----
+  const QA = load('agent/qaVisualAudit.js');
+  const ruler = (text, fontPx) => text.length * fontPx * 0.6;
+  const vc = { w: 1080, h: 1920 }; // projeto vertical típico
+  const mkCap = (id, y) => ({
+    id, trackIndex: 2, startSec: 0, durationSec: 2, isCaption: true, y,
+    text: { content: 'olá', font: 'Inter', size: 80, color: '#fff', bold: false, align: 'center', strokeW: 0, bg: '', bgPad: 0 },
+  });
+  // legenda a y=0.667 → bbox ~[1550,1650] no canvas 1080×1920:
+  // DENTRO da zona genérica de 5% (borda 1824) mas DENTRO da zona morta
+  // TikTok escalada (rodapé até 1508) — o vetor que DIFERENCIA as duas réguas
+  const lowCap = mkCap('low', 0.667);
+  const rGeneric = QA.auditTimelineVisual({ clips: [lowCap], canvas: vc }, { measureText: ruler });
+  assert(!rGeneric.findings.some((f) => f.check === 'a2'), 'SEM preset: legenda a y=0,667 fica DENTRO da zona % genérica (5%) — nenhuma acusação (regressão zero)');
+  const rPlat = QA.auditTimelineVisual({ clips: [mkCap('low2', 0.667)], canvas: vc, safeZonePx: { bottom: 412 } }, { measureText: ruler });
+  const fpx = rPlat.findings.find((f) => f.check === 'a2');
+  assert(fpx && fpx.severity === 'aviso' && /zona morta de 412px/.test(fpx.evidence), 'COM preset TikTok (412px escalados): a MESMA legenda invade a zona morta → aviso com a régua da plataforma (d11)');
+  // o genérico segue intacto no próprio caminho: legenda baixa mas DENTRO do
+  // canvas (y=0,85 → bbox ~[1688,1864]) invade a zona % de sempre
+  const edgeCap = mkCap('edge', 0.85);
+  const rEdge = QA.auditTimelineVisual({ clips: [edgeCap], canvas: vc }, { measureText: ruler });
+  assert(rEdge.findings.some((f) => f.check === 'a2' && /safe-zone de 5%/.test(f.evidence)), 'SEM preset e baixa (y=0,85): a régua % de sempre acusa (o caminho histórico segue vivo)');
+  // clamp honesto: zona maior que H/2 não é régua, é absurdo — a lib corta em
+  // H/2 e o resultado é IDÊNTICO ao de pedir H/2 direto (a prova da equivalência)
+  const rAbsurd = QA.auditTimelineVisual({ clips: [mkCap('c', 0.5)], canvas: vc, safeZonePx: { bottom: 99999 } }, { measureText: ruler });
+  const rHalf = QA.auditTimelineVisual({ clips: [mkCap('c', 0.5)], canvas: vc, safeZonePx: { bottom: 960 } }, { measureText: ruler });
+  assert(JSON.stringify(rAbsurd.findings.map((f) => [f.check, f.clipId, f.evidence])) === JSON.stringify(rHalf.findings.map((f) => [f.check, f.clipId, f.evidence])), 'zona px absurda (99999) clampa em H/2: resultado IDÊNTICO ao pedir 960 direto');
+
+  // ---- wiring: a plataforma flui do config do agente pras duas pontas ----
+  const teSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/agent/toolExecutor.ts'), 'utf-8');
+  const modalSrc = fs.readFileSync(path.join(repoRoot, 'src/components/agent/ExportHubModal.tsx'), 'utf-8');
+  const autoSrc = fs.readFileSync(path.join(repoRoot, 'src/components/harness/hooks/useAutoExport.ts'), 'utf-8');
+  assert(/activePlatform = subAgentRouter\.getConfig\(\)\.exportSettings\?\.platform/.test(teSrc) && /safeZonePx = \{ bottom: bottomPx \}/.test(teSrc), 'toolExecutor: plataforma ATIVA no config → safeZonePx no audit (o wiring d11)');
+  assert(/Number\.isFinite\(Number\(params\.safe_zone_pct\)\) && activePlatform/.test(teSrc), 'toolExecutor: param explícito safe_zone_pct VENCE a plataforma (a régua mais específica é a da chamada)');
+  assert(/PLATFORM_PRESETS/.test(modalSrc) && /platformDeadZonePx\(mapped\.platform, projectDims\.height\)/.test(modalSrc), 'ExportHubModal: seletor de plataforma com a zona escalada pro canvas REAL do projeto');
+  assert(/targetLufs: mapped\.platform\?\.targetLufs/.test(modalSrc) && /setLoudnessNote\(out\.loudnessNote/.test(modalSrc), 'ExportHubModal: targetLufs flui pro motor e o relatório honesto volta no painel de concluído');
+  assert(/subAgentRouter\.updateConfig\(\{ exportSettings: \{ \.\.\.es, platform: nextPlatform \} \}\)/.test(modalSrc), 'ExportHubModal: a escolha PERSISTE no config (audit + auto-export leem a MESMA fonte)');
+  assert(/platform: es\.platform/.test(autoSrc) && /targetLufs: mapped\.platform\?\.targetLufs/.test(autoSrc), 'useAutoExport: a plataforma persistida calibra o MESMO caminho do hub (uma fonte só)');
+
+  // i18n pexp.* ×3
+  for (const k of ['platform', 'none', 'noneHint', 'platHint', 'lufsNote', 'zoneNote', 'loudnessTitle']) {
+    const n = i18nSrc.split(`"pexp.${k}"`).length - 1;
+    assert(n === 3, `i18n: pexp.${k} presente em PT/EN/ES (achou ${n})`);
+  }
 
   /* ================================================================ */
   hr(`RESULTADO — ${checks} asserções`);

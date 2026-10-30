@@ -166,6 +166,47 @@ try {
   assert(editorShell.includes('[t33]'), 'EditorShell.tsx registra o [t33] no port');
   assert(!harness.includes('timelineDurationSec={'), 'AgentHarnessWorkspace.tsx sem a prop morta timelineDurationSec');
 
+  /* ---------------- [r16/C5] presets de plataforma ---------------- */
+  hr('r16/C5 — PRESETS DE PLATAFORMA (o t29 ganha identidade, spec r16 §5)');
+  const { PLATFORM_PRESETS, platformDeadZonePx } = lib;
+  const platIds = Object.keys(PLATFORM_PRESETS);
+  assert(JSON.stringify(platIds) === JSON.stringify(['tiktok', 'reels', 'shorts', 'youtube', 'universal']), `5 plataformas: tiktok/reels/shorts/youtube/universal (achou ${platIds.length})`);
+  // os números do mapa do líder (OM short-form.md, insumo dele — AGPL estrutura sim código zero)
+  assert(PLATFORM_PRESETS.tiktok.canvas.w === 900 && PLATFORM_PRESETS.tiktok.canvas.h === 1492, 'TikTok canvas 900×1492 (o número do mapa)');
+  assert(PLATFORM_PRESETS.reels.canvas.w === 996 && PLATFORM_PRESETS.reels.canvas.h === 1400, 'Reels canvas 996×1400');
+  assert(PLATFORM_PRESETS.shorts.canvas.w === 984 && PLATFORM_PRESETS.shorts.canvas.h === 1500, 'Shorts canvas 984×1500');
+  assert(PLATFORM_PRESETS.tiktok.deadZoneBottomPx === 320 && PLATFORM_PRESETS.shorts.deadZoneBottomPx === 300, 'rodapé morto 320/300px (TikTok/Shorts)');
+  assert(PLATFORM_PRESETS.youtube.deadZoneBottomPx === 0, 'YouTube 16:9 sem rodapé morto');
+  assert(platIds.every((id) => PLATFORM_PRESETS[id].targetLufs === -14), 'LUFS -14 em TODAS as plataformas (YouTube/TikTok/IG, mapa do líder)');
+  assert(platIds.every((id) => typeof PLATFORM_PRESETS[id].hint === 'string' && PLATFORM_PRESETS[id].hint.length > 10), 'cada preset carrega nota honesta');
+
+  // mapeamento com plataforma: calibra resolução/bitrate e carrega os dados
+  const tt = mapExportPreset({ resolution: '480p', fps: 30, codec: 'h264', platform: 'tiktok' });
+  assert(tt.supported === true && tt.shortSide === 1080, 'TikTok calibra a resolução: 480p pedido → 1080 entregue (a plataforma manda)');
+  assert(tt.bitrate === 12_000_000, 'TikTok calibra o bitrate: 12 Mbps');
+  assert(tt.platform && tt.platform.id === 'tiktok' && tt.platform.targetLufs === -14 && tt.platform.deadZoneBottomPx === 320, 'TikTok viaja com targetLufs -14 + zona 320px no MappedPreset');
+  const yt = mapExportPreset({ resolution: '480p', fps: 30, codec: 'h264', platform: 'youtube' });
+  assert(yt.supported === true && yt.shortSide === 1080 && yt.bitrate === 15_000_000, 'YouTube: 1080 + 15 Mbps');
+  // universal: soma LUFS+zona, resolução e bitrate seguem a escolha da UI
+  const uni = mapExportPreset({ resolution: '720p', fps: 30, codec: 'h264', platform: 'universal' });
+  assert(uni.supported === true && uni.shortSide === 720 && uni.bitrate === 25_000_000, 'Universal: 720p pedido → 720p entregue, bitrate default 25 (a UI manda)');
+  assert(uni.platform && uni.platform.targetLufs === -14 && uni.platform.deadZoneBottomPx === 300, 'Universal soma LUFS -14 + zona 300px');
+  // SEM plataforma: o fluxo genérico de hoje, byte a byte (regressão zero)
+  const noPlat = mapExportPreset({ resolution: '480p', fps: 30, codec: 'h264' });
+  assert(noPlat.supported === true && noPlat.shortSide === 480 && noPlat.bitrate === 25_000_000 && noPlat.platform === undefined, 'SEM plataforma: 480p→480p, 25 Mbps, platform undefined (regressão zero, spec §5)');
+  // param explícito de bitrate vence a plataforma (a régua mais específica é a da chamada)
+  const explicit = mapExportPreset({ resolution: '1080p', fps: 30, codec: 'h264', platform: 'tiktok', bitrateMbps: 40 });
+  assert(explicit.bitrate === 40_000_000, 'bitrate EXPLÍCITO da UI vence o preset (40 > 12)');
+  // honest-fail J11 segue sendo a lei COM plataforma
+  const badPlat = mapExportPreset({ resolution: '1080p', fps: 120, codec: 'h264', platform: 'tiktok' });
+  assert(badPlat.supported === false && badPlat.motivo.includes('fps'), 'honest-fail J11 intacto com plataforma (120 fps continua morto)');
+
+  // zona morta escalada pro canvas do projeto (a régua do audit a2.safe)
+  const ttMapped = mapExportPreset({ resolution: '1080p', fps: 30, codec: 'h264', platform: 'tiktok' });
+  assert(platformDeadZonePx(ttMapped.platform, 1920) === Math.round((320 * 1920) / 1492), `TikTok em projeto 1080×1920: zona ${platformDeadZonePx(ttMapped.platform, 1920)}px (320 escalado pela altura)`);
+  assert(platformDeadZonePx(ttMapped.platform, 1492) === 320, 'TikTok em projeto 900×1492: zona 320px EXATA (o canvas da plataforma)');
+  assert(platformDeadZonePx(undefined, 1920) === null && platformDeadZonePx(yt.platform, 1920) === null, 'sem preset ou sem zona (YouTube) → null (o genérico % segue)');
+
   /* ---------------- resumo ---------------- */
   hr('RESUMO');
   if (failures.length) {

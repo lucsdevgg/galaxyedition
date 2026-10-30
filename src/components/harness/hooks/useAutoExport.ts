@@ -34,7 +34,9 @@ export const maybeAutoExport = async () => {
     if (!state.autoExportOnFinish) return; // não foi pedido — nada a fazer
     const es = subAgentRouter.getConfig().exportSettings;
     if (!es) return;
-    const mapped = mapExportPreset({ resolution: es.resolution, fps: es.fps, codec: es.codec });
+    // [r16/C5] a plataforma persistida calibra o MESMO caminho do hub —
+    // resolução/bitrate/LUFS/zona numa fonte só (o estágio C4 bebe daqui)
+    const mapped = mapExportPreset({ resolution: es.resolution, fps: es.fps, codec: es.codec, platform: es.platform });
     if (!mapped.supported) {
       toast.error(`Auto-export não rodou: ${mapped.motivo}`);
       return;
@@ -50,14 +52,20 @@ export const maybeAutoExport = async () => {
         mapped.kind === 'audio'
           ? await exportWav((p) => toast.loading(`Auto-export: ${Math.round(p * 100)}%`, { id: toastId }))
           : await exportVideo(
-              { shortSide: mapped.shortSide, fps: mapped.fps, bitrate: mapped.bitrate, format: mapped.format, includeAudio: true },
+              { shortSide: mapped.shortSide, fps: mapped.fps, bitrate: mapped.bitrate, format: mapped.format, includeAudio: true,
+                // [r16/C4+C5] o alvo de loudness da plataforma (ausente = sem estágio)
+                targetLufs: mapped.platform?.targetLufs },
               (p) => toast.loading(`Auto-export: ${Math.round(p * 100)}%`, { id: toastId })
             );
       const ext = mapped.kind === 'audio' ? 'wav' : mapped.format;
       const base = (es.filename || 'video_editado').replace(/\.[a-z0-9]+$/i, '');
       const finalName = `${base}.${ext}`;
       const savedPath = await deliverExport(out.blob, finalName);
-      toast.success(savedPath ? `Auto-export salvo: ${savedPath}` : 'Auto-export: download iniciado', { id: toastId });
+      // [r16/C4] o relatório honesto de loudness viaja no toast (quando há alvo)
+      toast.success(
+        savedPath ? `Auto-export salvo: ${savedPath}` : 'Auto-export: download iniciado',
+        { id: toastId, description: out.loudnessNote ?? undefined }
+      );
       // lembra a pasta (dirname do arquivo salvo) — a default da próxima
       if (savedPath) {
         const dir = savedPath.replace(/[\\/][^\\/]+$/, '');

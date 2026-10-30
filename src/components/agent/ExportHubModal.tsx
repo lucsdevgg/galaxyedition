@@ -2,14 +2,19 @@
 
 import React, { useRef, useState } from 'react';
 import { VideoExportPresetConfig } from '@/lib/agent/types';
-import { X, Download, FolderOpen, FileText, Film } from 'lucide-react';
+import { X, Download, FolderOpen, FileText, Film, Target } from 'lucide-react';
 import { toast } from 'sonner';
 // [t29] motor REAL: mapeamento honesto + exporter + delivery — o teatro morreu
-import { mapExportPreset, CODEC_OPTIONS, SUPPORTED_FPS } from '@/lib/editor/exportPresetMap';
+import { mapExportPreset, CODEC_OPTIONS, SUPPORTED_FPS, PLATFORM_PRESETS, PlatformId, platformDeadZonePx } from '@/lib/editor/exportPresetMap';
 import { canExport, exportVideo, exportWav } from '@/lib/editor/exporter';
 import type { ExportProgress } from '@/lib/editor/exporter';
 import { deliverExport, isDesktopBuild } from '@/lib/editor/desktop';
 import { useProject } from '@/lib/editor/store';
+// [r16/C5] a escolha de plataforma persiste no config do agente (o audit
+// a2.safe e o auto-export de fim de turno leem dela — uma fonte só)
+import { subAgentRouter } from '@/lib/agent/subAgentRouter';
+// [r16/C5] as chaves pexp.* nas três línguas (régua t55/t60)
+import { t } from '@/lib/editor/i18n';
 
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 
@@ -30,6 +35,8 @@ interface PresetSettings {
   fps: VideoExportPresetConfig['fps'];
   codec: VideoExportPresetConfig['codec'];
   filename: string;
+  /** [r16/C5] plataforma alvo — 'none' = fluxo genérico de hoje (regressão zero). */
+  platform: PlatformId | 'none';
 }
 
 /** proporção real (W×H → rótulo aproximado) — só exibição honesta. */
@@ -42,11 +49,15 @@ function ratioLabel(w: number, h: number): string {
 }
 
 export function ExportHubModal({ isOpen, onClose }: ExportHubModalProps) {
+  // [r16/C5] a plataforma inicial é a PERSISTIDA no config do agente (o audit
+  // e o auto-export leem dela); sem plataforma salva = fluxo genérico de hoje
+  const persistedPlatform = (subAgentRouter.getConfig().exportSettings as VideoExportPresetConfig | undefined)?.platform;
   const [settings, setSettings] = useState<PresetSettings>({
     resolution: '1080p',
     fps: 60,
     codec: 'h264',
     filename: 'video_final_galaxycut.mp4',
+    platform: persistedPlatform ?? 'none',
   });
 
   // [t29] aspecto REAL do projeto no motor (store) — o export deriva a saída dele
@@ -62,6 +73,8 @@ export function ExportHubModal({ isOpen, onClose }: ExportHubModalProps) {
   const [failTitle, setFailTitle] = useState('');
   const [failMsg, setFailMsg] = useState('');
   const [donePath, setDonePath] = useState<string | null>(null);
+  // [r16/C4] o relatório honesto de loudness do motor ("X LUFS medidos → alvo Y…")
+  const [loudnessNote, setLoudnessNote] = useState<string | null>(null);
   const cancelRef = useRef({ cancelled: false });
 
   if (!isOpen) return null;
@@ -78,11 +91,13 @@ export function ExportHubModal({ isOpen, onClose }: ExportHubModalProps) {
   // MORREU — barra agora só sobe com evento real do motor.
   const handleExportNow = async () => {
     // 1. mapeamento honesto — o que o pipeline não faz volta com motivo (J11)
-    // (bitrate: default honesto 25 Mbps da lib — a UI nunca expôs controle)
+    // (bitrate: default honesto 25 Mbps da lib — a UI nunca expôs controle;
+    //  [r16/C5] plataforma presente calibra bitrate/resolução/LUFS/zona)
     const mapped = mapExportPreset({
       resolution: settings.resolution,
       fps: settings.fps,
       codec: settings.codec,
+      platform: settings.platform === 'none' ? undefined : settings.platform,
     });
     if (!mapped.supported) {
       setPhase('unsupported');
@@ -97,6 +112,18 @@ export function ExportHubModal({ isOpen, onClose }: ExportHubModalProps) {
       return;
     }
 
+    // [r16/C5] a escolha PERSISTE no config do agente: o audit a2.safe (zona
+    // em px) e o auto-export de fim de turno leem a MESMA fonte (uma só)
+    try {
+      const es = subAgentRouter.getConfig().exportSettings;
+      const nextPlatform = settings.platform === 'none' ? undefined : settings.platform;
+      if ((es?.platform ?? undefined) !== nextPlatform) {
+        subAgentRouter.updateConfig({ exportSettings: { ...es, platform: nextPlatform } });
+      }
+    } catch {
+      // config é acessório aqui — o export segue (honesto: nada trava por isso)
+    }
+
     // 2. liga a máquina REAL
     cancelRef.current = { cancelled: false };
     setIsExporting(true);
@@ -105,6 +132,7 @@ export function ExportHubModal({ isOpen, onClose }: ExportHubModalProps) {
     setProgress(0);
     setStageInfo(null);
     setDonePath(null);
+    setLoudnessNote(null);
     const onProg: ExportProgress = (p, info) => {
       setProgress(p);
       if (info?.stage === 'render') {
@@ -123,7 +151,10 @@ export function ExportHubModal({ isOpen, onClose }: ExportHubModalProps) {
         mapped.kind === 'audio'
           ? await exportWav((p) => setProgress(p))
           : await exportVideo(
-              { shortSide: mapped.shortSide, fps: mapped.fps, bitrate: mapped.bitrate, format: mapped.format, includeAudio: true, cancel: cancelRef.current },
+              { shortSide: mapped.shortSide, fps: mapped.fps, bitrate: mapped.bitrate, format: mapped.format, includeAudio: true, cancel: cancelRef.current,
+                // [r16/C4+C5] o alvo de loudness da plataforma flui pro estágio
+                // do motor (ausente = sem estágio, comportamento histórico)
+                targetLufs: mapped.platform?.targetLufs },
               onProg
             );
 
@@ -133,6 +164,7 @@ export function ExportHubModal({ isOpen, onClose }: ExportHubModalProps) {
       setProgress(1);
       setPhase('done');
       setDonePath(savedPath);
+      setLoudnessNote(out.loudnessNote ?? null);
       toast.success(savedPath ? 'Export salvo' : 'Download iniciado', {
         description: savedPath ? savedPath : finalName,
       });
@@ -196,6 +228,63 @@ export function ExportHubModal({ isOpen, onClose }: ExportHubModalProps) {
 
         {/* Content */}
         <div className="p-6 space-y-6 overflow-y-auto max-h-[70vh] timeline-scroll">
+          {/* [r16/C5] SELETOR DE PLATAFORMA — o t29 ganha identidade: TikTok/
+              Reels/Shorts/YouTube calibram tamanho/bitrate/LUFS/zona morta;
+              'none' = o fluxo genérico de hoje (regressão zero, spec §5) */}
+          <div>
+            <label className="text-xs font-medium text-[var(--t2)] mb-2 block flex items-center gap-1.5">
+              <Target className="w-3.5 h-3.5" /> {t('pexp.platform')}
+            </label>
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                onClick={() => setSettings({ ...settings, platform: 'none' })}
+                className={`p-2.5 rounded-xl border text-left transition-all ${
+                  settings.platform === 'none'
+                    ? 'bg-[var(--acc-soft)] border-[var(--gc-blue)] text-[var(--acc-text)]'
+                    : 'bg-[var(--s0)] border-[var(--b1)] text-[var(--t1)] hover:border-[var(--acc-border)]'
+                }`}
+              >
+                <div className="font-medium text-[13px]">{t('pexp.none')}</div>
+                <div className="text-[10px] text-[var(--t2)] font-mono">{t('pexp.noneHint')}</div>
+              </button>
+              {(Object.keys(PLATFORM_PRESETS) as PlatformId[]).map((pid) => {
+                const p = PLATFORM_PRESETS[pid];
+                const active = settings.platform === pid;
+                return (
+                  <button
+                    key={pid}
+                    onClick={() => setSettings({ ...settings, platform: pid })}
+                    className={`p-2.5 rounded-xl border text-left transition-all ${
+                      active
+                        ? 'bg-[var(--acc-soft)] border-[var(--gc-blue)] text-[var(--acc-text)]'
+                        : 'bg-[var(--s0)] border-[var(--b1)] text-[var(--t1)] hover:border-[var(--acc-border)]'
+                    }`}
+                  >
+                    <div className="font-medium text-[13px]">{p.label}</div>
+                    <div className="text-[10px] text-[var(--t2)] font-mono">{p.canvas.w}×{p.canvas.h}</div>
+                  </button>
+                );
+              })}
+            </div>
+            {(() => {
+              // as notas honestas do preset ativo (LUFS + zona morta escalada
+              // pro canvas REAL do projeto — a mesma régua do audit a2.safe)
+              if (settings.platform === 'none') return null;
+              const mapped = mapExportPreset({ resolution: settings.resolution, fps: settings.fps, codec: settings.codec, platform: settings.platform });
+              if (!mapped.supported || !mapped.platform) return null;
+              const zonePx = platformDeadZonePx(mapped.platform, projectDims.height);
+              return (
+                <div className="mt-2 space-y-1 p-3 rounded-lg bg-[var(--s1)] border border-[var(--b1)] text-[11px] text-[var(--t2)] leading-relaxed">
+                  <div>{t('pexp.platHint', { hint: mapped.platform.hint })}</div>
+                  <div className="font-mono text-[10px]">
+                    {t('pexp.lufsNote', { lufs: mapped.platform.targetLufs })}
+                    {zonePx != null ? ` · ${t('pexp.zoneNote', { px: zonePx })}` : ''}
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
+
           {/* Resolution Selector */}
           <div>
             <label className="text-xs font-medium text-[var(--t2)] mb-2 block">Resolução de vídeo</label>
@@ -344,6 +433,13 @@ export function ExportHubModal({ isOpen, onClose }: ExportHubModalProps) {
               <div className="text-[11px] font-mono text-[var(--t2)] break-all">
                 {donePath ? donePath : 'Enviado para a pasta de downloads do navegador.'}
               </div>
+              {/* [r16/C4] o relatório honesto de loudness do MOTOR (não da UI):
+                  "X LUFS medidos → alvo Y LUFS (ganho Z dB)…" — a mesma nota da tool */}
+              {loudnessNote && (
+                <div className="pt-1.5 mt-1.5 border-t border-[var(--acc-border)] text-[10px] font-mono text-[var(--t2)] leading-relaxed">
+                  {t('pexp.loudnessTitle')}: {loudnessNote}
+                </div>
+              )}
             </div>
           )}
 

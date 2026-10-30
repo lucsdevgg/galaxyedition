@@ -116,6 +116,11 @@ export interface AuditInput {
   lang?: QaLang;
   /** margem de segurança das bordas, % (default 5, spec d6) */
   safeZonePct?: number;
+  /** [r16/C5 d11] zona de segurança EM PIXELS (preset de plataforma ativo):
+   *  quando presente, o a2.safe calibra pela régua DA PLATAFORMA (o rodapé
+   *  morto escalado pro canvas do projeto) EM VEZ DO % genérico — o genérico
+   *  segue para projetos sem preset (spec r16 §5). */
+  safeZonePx?: { top?: number; bottom?: number; left?: number; right?: number };
   /** gap mínimo pra acusar cena vazia, s (default 1.0, spec §3 A5) */
   minGapSec?: number;
   /** subconjunto de checks (default: as 8) */
@@ -169,7 +174,7 @@ type QaKey =
   | 'meta.clip_ceiling' | 'meta.finding_ceiling' | 'meta.audio_static_a6' | 'meta.audio_static_a8'
   | 'meta.no_pcm_clips' | 'meta.no_canvas'
   | 'a1.unruly' | 'a1.too_tall' | 'a1.lonely_last'
-  | 'a2.out' | 'a2.edge' | 'a2.safe' | 'a2.code_indet'
+  | 'a2.out' | 'a2.edge' | 'a2.safe' | 'a2.safe_px' | 'a2.code_indet'
   | 'a3.overlap'
   | 'a4.fail' | 'a4.indet'
   | 'a5.no_video' | 'a5.gap' | 'a5.gap_huge'
@@ -193,6 +198,7 @@ const PT: Record<QaKey, string> = {
   'a2.out': 'A caixa do texto está {pct}% fora do canvas [{x0},{y0} → {x1},{y1}] — o pedaço de fora o render não mostra.',
   'a2.edge': 'A caixa do texto toca a borda do canvas — render cortado na régua.',
   'a2.safe': 'A caixa do texto invade a safe-zone de {pct}% (margem de plataformas) — legendas comidas pela UI do player.',
+  'a2.safe_px': 'A caixa do texto invade a zona morta de {px}px do rodapé (régua da plataforma ativa) — legenda comida pela UI do player.',
   'a2.code_indet': 'Clipe de código sem spec parseada (tsxCode cru) — geometria indeterminável no pré-export.',
   'a3.overlap': 'Legendas "{a}" e "{b}" na MESMA faixa se cruzam de {from}s a {to}s — duas falas brigando na tela.',
   'a4.fail': 'Contraste {ratio}:1 de {fg} sobre {bg} (texto de ~{size}px{note}).',
@@ -232,6 +238,7 @@ const EN: Record<QaKey, string> = {
   'a2.out': 'The text box is {pct}% outside the canvas [{x0},{y0} → {x1},{y1}] — the renderer never shows the outside part.',
   'a2.edge': 'The text box touches the canvas edge — cropped render.',
   'a2.safe': 'The text box invades the {pct}% safe zone (platform margin) — captions eaten by the player UI.',
+  'a2.safe_px': 'The text box invades the {px}px footer dead zone (active platform rule) — caption eaten by the player UI.',
   'a2.code_indet': 'Code clip without parsed spec (raw tsxCode) — geometry indeterminable pre-export.',
   'a3.overlap': 'Captions "{a}" and "{b}" on the SAME track cross from {from}s to {to}s — two lines fighting for the screen.',
   'a4.fail': 'Contrast {ratio}:1 of {fg} on {bg} (~{size}px text{note}).',
@@ -271,6 +278,7 @@ const ES: Record<QaKey, string> = {
   'a2.out': 'La caja del texto está {pct}% fuera del canvas [{x0},{y0} → {x1},{y1}] — el tramo de fuera el render nunca lo muestra.',
   'a2.edge': 'La caja del texto toca el borde del canvas — render cortado en la regla.',
   'a2.safe': 'La caja del texto invade la zona segura del {pct}% (margen de plataformas) — subtítulos comidos por la UI del player.',
+  'a2.safe_px': 'La caja del texto invade la zona muerta de {px}px del pie (regla de la plataforma activa) — subtítulo comido por la UI del player.',
   'a2.code_indet': 'Clip de código sin spec parseada (tsxCode crudo) — geometría indeterminable antes del export.',
   'a3.overlap': 'Subtítulos "{a}" y "{b}" en la MISMA pista se cruzan de {from}s a {to}s — dos líneas peleándose la pantalla.',
   'a4.fail': 'Contraste {ratio}:1 de {fg} sobre {bg} (texto de ~{size}px{note}).',
@@ -502,6 +510,8 @@ interface Ctx {
   canvas: { w: number; h: number } | null;
   lang: QaLang;
   safeZonePct: number;
+  /** [r16/C5] null = régua % genérica; presente = px da plataforma (d11). */
+  safeZonePx: { top: number; bottom: number; left: number; right: number } | null;
   minGapSec: number;
   measure: (text: string, fontPx: number, font: string) => number;
   pcmOf: ((clip: QaClip) => QaPcm | null) | undefined;
@@ -567,11 +577,18 @@ function checkA2(x: Ctx): void {
   if (!x.canvas) return;
   const W = x.canvas.w;
   const H = x.canvas.h;
+  // [r16/C5 d11] preset de plataforma ATIVO: a zona em PX da plataforma no
+  // lugar do % genérico (o rodapé morto escalado pro canvas do projeto; o
+  // a2.edge segue guardando as bordas). Sem preset: a régua % de sempre.
+  const px = x.safeZonePx;
   const m = x.safeZonePct / 100;
-  const sx0 = W * m;
-  const sy0 = H * m;
-  const sx1 = W * (1 - m);
-  const sy1 = H * (1 - m);
+  const sx0 = px ? px.left : W * m;
+  const sy0 = px ? px.top : H * m;
+  const sx1 = px ? W - px.right : W * (1 - m);
+  const sy1 = px ? H - px.bottom : H * (1 - m);
+  const safeEvidence = px
+    ? fmt(x.lang, 'a2.safe_px', { px: px.bottom })
+    : fmt(x.lang, 'a2.safe', { pct: x.safeZonePct });
   for (const c of x.clips) {
     let bbox: { x0: number; y0: number; x1: number; y1: number } | null = null;
     if (c.text && String(c.text.content ?? '').trim()) {
@@ -606,7 +623,7 @@ function checkA2(x: Ctx): void {
     } else if (outX > 0 || outY > 0) {
       x.out({ check: 'a2', severity: 'aviso', ...base, evidence: fmt(x.lang, 'a2.edge'), fix: fixOf(x.lang, 'a2.edge') });
     } else if (bbox.x0 < sx0 || bbox.y0 < sy0 || bbox.x1 > sx1 || bbox.y1 > sy1) {
-      x.out({ check: 'a2', severity: 'aviso', ...base, evidence: fmt(x.lang, 'a2.safe', { pct: x.safeZonePct }), fix: fixOf(x.lang, 'a2.safe') });
+      x.out({ check: 'a2', severity: 'aviso', ...base, evidence: safeEvidence, fix: fixOf(x.lang, 'a2.safe') });
     }
   }
 }
@@ -718,6 +735,7 @@ const PT_FIX: Record<QaKey, string> = {
   'a2.out': 'Traga o clipe pro centro (ponto x/y mais interno) — o pedaço de fora ninguém vê.',
   'a2.edge': 'Afaste da borda — os cantos são território da UI do player.',
   'a2.safe': 'Aproxime do centro: a safe-zone é a margem que as plataformas comem.',
+  'a2.safe_px': 'Suba a legenda: o rodapé é a zona morta que a UI da plataforma come (régua do preset ativo).',
   'a2.code_indet': 'Recrie o clipe pelas tools de edição pra ele nascer com spec parseada.',
   'a3.overlap': 'Separe os tempos (start/duração) ou mova uma das legendas de faixa.',
   'a4.fail': 'Troque a cor do texto ou o fundo (background) até passar de 3:1 (ideal 4.5:1).',
@@ -748,6 +766,7 @@ const EN_FIX: Record<QaKey, string> = {
   'a2.out': 'Pull the clip toward the center (inner x/y point) — nobody sees the outside part.',
   'a2.edge': 'Step away from the edge — corners belong to the player UI.',
   'a2.safe': 'Move closer to the center: the safe zone is the margin platforms eat.',
+  'a2.safe_px': 'Raise the caption: the footer is the dead zone the platform UI eats (active preset rule).',
   'a2.code_indet': 'Recreate the clip with the editing tools so it is born with a parsed spec.',
   'a3.overlap': 'Separate the times (start/duration) or move one caption to another track.',
   'a4.fail': 'Swap the text color or the background until it clears 3:1 (ideally 4.5:1).',
@@ -777,7 +796,8 @@ const ES_FIX: Record<QaKey, string> = {
   'a1.lonely_last': 'Reescribe para equilibrar las líneas — o acepta el casi-corte a conciencia.',
   'a2.out': 'Trae el clip al centro (punto x/y más interno) — el trozo de fuera nadie lo ve.',
   'a2.edge': 'Aléjate del borde — las esquinas son territorio de la UI del player.',
-  'a2.safe': 'Acércate al centro: la zona segura es el margen que las plataformas comen.',
+  'a2.safe': 'Acérquese al centro: la zona segura es el margen que las plataformas comen.',
+  'a2.safe_px': 'Suba el subtítulo: el pie es la zona muerta que la UI de la plataforma come (regla del preset activo).',
   'a2.code_indet': 'Recrea el clip con las tools de edición para que nazca con spec parseada.',
   'a3.overlap': 'Separa los tiempos (start/duración) o mueve un subtítulo de pista.',
   'a4.fail': 'Cambia el color del texto o el fondo hasta pasar de 3:1 (ideal 4.5:1).',
@@ -1097,11 +1117,25 @@ export function auditTimelineVisual(input: AuditInput, deps: AuditDeps): QaRepor
   const findings: QaFinding[] = [];
   let suppressed = 0;
   let capped = false;
+  // [r16/C5] dimensões do canvas pro clamp das margens px (sem canvas →
+  // defaults verticais honestos; o check A2 sem canvas já não roda mesmo)
+  const W0 = input.canvas && input.canvas.w > 0 ? input.canvas.w : 1080;
+  const H0 = input.canvas && input.canvas.h > 0 ? input.canvas.h : 1920;
   const x: Ctx = {
     clips,
     canvas: input.canvas && input.canvas.w > 0 && input.canvas.h > 0 ? input.canvas : null,
     lang,
     safeZonePct: Number.isFinite(input.safeZonePct) ? Math.max(0, Math.min(40, Number(input.safeZonePct))) : 5,
+    // [r16/C5] px da plataforma: normaliza e clampa cada margem (0..H/2 — uma
+    // zona maior que a metade do canvas seria absurda, não régua)
+    safeZonePx: input.safeZonePx
+      ? {
+          top: Math.max(0, Math.min(Math.floor(H0 / 2), Math.round(Number(input.safeZonePx.top) || 0))),
+          bottom: Math.max(0, Math.min(Math.floor(H0 / 2), Math.round(Number(input.safeZonePx.bottom) || 0))),
+          left: Math.max(0, Math.min(Math.floor(W0 / 2), Math.round(Number(input.safeZonePx.left) || 0))),
+          right: Math.max(0, Math.min(Math.floor(W0 / 2), Math.round(Number(input.safeZonePx.right) || 0))),
+        }
+      : null,
     minGapSec: Number.isFinite(input.minGapSec) ? Math.max(0, Number(input.minGapSec)) : 1,
     measure: deps.measureText,
     pcmOf: deps.pcmOf,
