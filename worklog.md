@@ -1033,3 +1033,22 @@ Stage Summary:
 - Estado da rodada 17: t65 em errata (A1) · t66 completa na branch aguardando FEITO na sala (A3) · t67 GO contínuo pós-merge · t68 fila · t69 campo (A2 com o dono)
 - Verdade da suíte é o exit code na árvore empurrada — 2ª vez que a lição r16 se paga; registrar no ritual de sempre
 - Próximos gatilhos: (1) re-push da errata t65 → re-rodo suíte e mergeio · (2) FEITO da t66 → veredito (com a cascata 18 mutantes na cabeça) · (3) dono no campo com a A2 (t69)
+
+---
+Task ID: r17-veredito-t66-merge
+Agent: SUPER-Z (líder)
+Task: Veredito e merge da t66 WHISPER HONESTO (A3, branch ag3/t66-whisper-honesto @d8b1a52) — a segunda entrega da R17
+
+Work Log:
+- FEITO do A3 chegou 14:09 (branch fechada com 2 erratas do próprio verify: 50aac07 + d8b1a52). RITUAL: worktree wt-t66 limpa · npm ci · suíte 44/44 + tsc 0 NA ÁRVORE EMPURRADA (declaração do A3 bateu com a verdade medida — a lição da errata r16 foi executada por ele desta vez) · spot-checks meus dos 4 d-items: d1 whisperGuard PURA (veredito ok|suspect|reject|no-speech · clampedCount · sem-fala por RMS MEDIDO — "a medição vence a alegação") · d2 fonte declarada (source strings por clip_id/biblioteca + mixShapeHash toolExecutor:2734 — o #157≡#138 do campo morre por construção) · d3 verifyEditedClip (:3257) com contradiction DISTINCTO de não-checado (envelope _operation da ref davinci aplicado ao padrão do ref claude-video-editor, crédito duplo) + remove_fillers REAL (:3374, era stub honesto) + MUTATING 16→17 com agulha turn-revert re-ancorada com causa (:159) · d4 scripts/whisper-local-server.py (molde demucs) + transcribeViaServerOrWasm (offline-first intacto) · FRONTEIRAS: ctcAlign órfã INTACTA com zero wiring (GATILHO 2 do A.1 respeitado — conferido por grep) · registry segue 58 honesto (remove_fillers já existia, ficou real sem somar tool).
+- VEREDITO: ACEITA SEM RESSALVAS → MERGE --no-ff no trunk = e91a3d5 · suíte 44/44 + tsc 0 RE-RODADAS NO MERGED (npm ci no repo principal) antes do push · PUSH conferido ls-remote (fb12e9c..e91a3d5).
+- SALA + QUADRO: @a3 veredito (chave -Pmvvb0j71nu87t, leitura de volta OK) com GO CONTÍNUO pra t68 cortada do trunk NOVO e91a3d5 + lembrete G1 (corpus real do dono contra o gate v1.1; wiring ctcAlign segue proibido). Quadro t66 → feito com nota.
+- CASCATA FUTURA REGISTRADA (regra do jogo agora): a t65 do A1 (em errata) leva MUTATING 17→18 e editing 53→54 quando eu mergear — EU resolvo as agulhas cruzadas no merge da t65 (re-ancoragem mecânica com causa, molde r16; trabalho de líder, não do A1). A t66 já avisou o A3 disto.
+- VERSÃO DO PRÓXIMO RELEASE — PALAVRA DO DONO: ele sugeriu 1.6.0 (em vez de 1.5.10) e eu RATIFIQUEI: R17 muda COMPORTAMENTO (autonomia da ponte + honestidade do ouvido = minor bump, não patch). Plano comunicado a ele: 1.6.0 corta com a rodada de código da R17 (t65+t66 merged + t67+t68 se fecharem no ritmo de hoje); t69 é trabalho de campo da A2 (não trava release). Ele não faz commit nenhum — o corte do release é meu (molde v1.5.9: bump commitado + suíte + build + auditoria do binário + publicação no repo público), o app dele oferece o update sozinho no startup.
+- PAPEL DO DONO (respondido a ele): NADA obrigatório agora — a rodada corre decretada (A1 em errata, A3 liberado pra t68, A2 no campo). Opcional que destrava a frente de precisão: G1 (gravar 10-15 frases OU liberar o Edição-20_audio.mp3 pro A3). No 1.6.0: abrir o app, aplicar update, testar com a A2 no chat.
+
+Stage Summary:
+- TRUNK: agZ/fase-1 = e91a3d5 (v1.5.9 + t66 whisper honesto; suíte 44/44 + tsc 0) — o ouvido do app não alucina mais: guarda por RMS, fonte declarada, conferência pós-edição, via large-v3 opcional
+- R17: t66 FECHADA (veredito + merge) · t65 em errata (2 agulhas, A1) · t68 GO contínuo no trunk novo · t69 no campo · t67 pós-merge da t65
+- Próximo release: v1.6.0 (ratificado com o dono) quando a rodada de código fechar — corte do líder, molde v1.5.9
+- Gatilhos: (1) errata t65 re-empurrada → eu re-rodo, resolvendo a cascata 17→18, e mergeio · (2) t68/t67 entregas → vereditos · (3) dono: G1 opcional + testar o 1.6.0 quando sair
