@@ -160,7 +160,12 @@ async function main() {
   assert(deepEq(V.TRANSITION_IDS, ET.TRANSITIONS.map((t) => t.type)), `TRANSITION_IDS derivado de TRANSITIONS (${V.TRANSITION_IDS.length})`);
   assert(deepEq(V.ANIMATION_IN_IDS, ET.ANIMATIONS_IN.map((a) => a.type)), `ANIMATION_IN_IDS derivado de ANIMATIONS_IN (${V.ANIMATION_IN_IDS.length})`);
   assert(deepEq(V.CAPTION_PRESET_IDS, ET.CAPTION_PRESETS.map((p) => p.id)), `CAPTION_PRESET_IDS derivado de CAPTION_PRESETS (${V.CAPTION_PRESET_IDS.length})`);
-  assert(V.EFFECT_IDS.length === 25 && V.TRANSITION_IDS.length === 10 && V.ANIMATION_IN_IDS.length === 18 && V.CAPTION_PRESET_IDS.length === 12, 'contagens medidas do diretriz: 25 efeitos · 10 transições · 18 animações · 12 presets');
+  // [r16/C3 RE-ANCORAGEM COM CAUSA] 10 → 18 transições: as 8 do Pacote Cinema
+  // (whipPan/dollyZoom/beatFreezeCut/dissolveFilm/pushUp/radial/scalePunch/
+  // blurCross) entraram no TransitionType E na tabela TRANSITIONS no mesmo
+  // commit — TRANSITION_IDS segue DERIVADO (a agulha :160 acima continua
+  // provando a derivação dupla sem re-ancorar, a lei EX4 intacta).
+  assert(V.EFFECT_IDS.length === 25 && V.TRANSITION_IDS.length === 18 && V.ANIMATION_IN_IDS.length === 18 && V.CAPTION_PRESET_IDS.length === 12, 'contagens medidas do diretriz: 25 efeitos · 18 transições (10 + 8 r16/C3) · 18 animações · 12 presets');
 
   // --- honest-fail EX2: clipe inexistente lista os ids REAIS ---
   const fxClipFail = V.applyClipEffect(mkClips(), { clip_id: 'zzz', effect: 'shake' });

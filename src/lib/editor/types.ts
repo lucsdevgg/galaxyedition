@@ -60,7 +60,19 @@ export type TransitionType =
   | "wipeRight" // cortina revelando da direita
   | "zoom" // zoom in entrando
   | "flash" // clarão branco
-  | "blurIn"; // do borrado pro nítido
+  | "blurIn" // do borrado pro nítido
+  // [r16/C3] Pacote Cinema — 8 transições/câmera portadas do HyperFrames
+  // (Apache-2.0, ver NOTICE.md): coreografia adaptada em envelopes puros
+  // (src/lib/editor/cinemaTransitions.ts — uma verdade só p/ mídia E texto)
+  | "whipPan" // corrida de câmera com smear de fatias (1,5W)
+  | "dollyZoom" // contra-zoom: fundo escala, sujeito invariante (Vertigo)
+  | "beatFreezeCut" // ramp → freeze com flash → hard cut com punch
+  | "dissolveFilm" // crossfade com dither Bayer (pixelação progressiva)
+  | "pushUp" // shove vertical: saída inteira por cima + overshoot
+  | "radial" // revelação em círculo crescente
+  | "scalePunch" // blow-up 2,5× com blur saindo
+  | "blurCross" // os dois lados borram em direções opostas
+;
 
 export interface Transition {
   type: TransitionType;
@@ -78,6 +90,15 @@ export const TRANSITIONS: { type: TransitionType; label: string; icon: string }[
   { type: "zoom", label: "Zoom", icon: "⤢" },
   { type: "flash", label: "Clarão", icon: "✦" },
   { type: "blurIn", label: "Desfoque", icon: "≈" },
+  // [r16/C3] as 8 do Pacote Cinema (HyperFrames → Canvas2D, NOTICE.md)
+  { type: "whipPan", label: "Whip pan", icon: "⇉" },
+  { type: "dollyZoom", label: "Dolly zoom", icon: "◎" },
+  { type: "beatFreezeCut", label: "Freeze cut", icon: "❄" },
+  { type: "dissolveFilm", label: "Dissolve filme", icon: "▦" },
+  { type: "pushUp", label: "Empurrar ↑", icon: "⇧" },
+  { type: "radial", label: "Radial", icon: "◉" },
+  { type: "scalePunch", label: "Punch de escala", icon: "✥" },
+  { type: "blurCross", label: "Cruzar desfoque", icon: "≋" },
 ];
 
 // ---------- KEYFRAMES (CapCut Quadros-chave ◆) ----------

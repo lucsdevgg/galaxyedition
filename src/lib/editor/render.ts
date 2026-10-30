@@ -18,6 +18,9 @@ import { estimateWords } from "./subtitles";
 // [t43] motion graphics: a camada de código desenhada por função pura —
 // preview do harness e export usam ESTA importação (uma verdade só).
 import { drawCodeLayer } from "./codeLayer";
+// [r16/C3] Pacote Cinema: os envelopes das 8 transições novas — lib PURA
+// compartilhada pelos switches de MÍDIA e TEXTO (uma verdade só, t43).
+import { cinemaEnvelope, ditherCells, radialRadius, CINEMA_TRANSITION_IDS } from "./cinemaTransitions";
 // [t39] LUT .cube: aplicação por pixel do grading (parser puro no visualTools)
 import { applyLutToRgba } from "../agent/visualTools";
 import { useSettings } from "./settings";
@@ -157,6 +160,50 @@ function prevClip(clips: Clip[], c: Clip): Clip | null {
   return best;
 }
 
+// ---------- [r16/C3] transições cinema (envelope compartilhado) ----------
+
+/**
+ * Interpreta o envelope das 8 transições do Pacote Cinema — o MESMO código
+ * para mídia e texto (uma verdade só, regra t43): passadas na ordem
+ * (old embaixo, cur em cima), revelação por máscara (radial/dither) quando
+ * o envelope pede, e o flash de exposição do beat-freeze por cima de tudo.
+ * A matemática vive na lib PURA cinemaTransitions.ts — aqui só o desenho.
+ */
+function applyCinemaEnvelope(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  type: TransitionType,
+  p: number,
+  cur: (o: Partial<LayerOpts>) => void,
+  old: (o: Partial<LayerOpts>) => void
+) {
+  const env = cinemaEnvelope(type, p, W, H);
+  for (const o of env.oldPasses) old(o);
+  if (env.mask) {
+    ctx.save();
+    ctx.beginPath();
+    if (env.mask.kind === "radial") {
+      ctx.arc(W / 2, H / 2, radialRadius(W, H, env.mask.p), 0, Math.PI * 2);
+    } else {
+      // dither Bayer: a célula acende por threshold — ruído ORDENADO
+      for (const c of ditherCells(W, H, env.mask.p)) ctx.rect(c.x, c.y, c.w, c.h);
+    }
+    ctx.clip();
+    for (const o of env.curPasses) cur(o);
+    ctx.restore();
+  } else {
+    for (const o of env.curPasses) cur(o);
+  }
+  if (env.flash > 0.002) {
+    ctx.save();
+    ctx.globalAlpha = env.flash;
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  }
+}
+
 function drawVisualClip(
   ctx: CanvasRenderingContext2D,
   W: number,
@@ -242,6 +289,18 @@ function drawVisualClip(
       cur({ alpha: p, blurPx: (1 - p) * (H * 0.03) });
       break;
     }
+    // [r16/C3] as 8 do Pacote Cinema — envelope compartilhado (lib pura
+    // cinemaTransitions.ts): o MESMO desenho serve mídia e texto
+    case "whipPan":
+    case "dollyZoom":
+    case "beatFreezeCut":
+    case "dissolveFilm":
+    case "pushUp":
+    case "radial":
+    case "scalePunch":
+    case "blurCross":
+      applyCinemaEnvelope(ctx, W, H, type, p, cur, old);
+      break;
     default:
       cur({});
   }
@@ -844,6 +903,18 @@ function drawTextTransition(
       old({ alpha: 1 - p });
       cur({ alpha: p });
       break; // texto não suporta blur incremental confiável — usa dissolve
+    // [r16/C3] as 8 do Pacote Cinema — o MESMO envelope da mídia (a lib
+    // pura garante: o que a prévia desenha é o que o texto desenha)
+    case "whipPan":
+    case "dollyZoom":
+    case "beatFreezeCut":
+    case "dissolveFilm":
+    case "pushUp":
+    case "radial":
+    case "scalePunch":
+    case "blurCross":
+      applyCinemaEnvelope(ctx, W, H, type, p, cur, old);
+      break;
     case "dissolve":
     default:
       old({ alpha: 1 - p });

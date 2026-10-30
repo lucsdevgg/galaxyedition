@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * GalaxyCut AI — [r16/C2] Verificação reproduzível do PACOTE CINEMA (bloco A).
+ * GalaxyCut AI — [r16/C2+C3] Verificação reproduzível do PACOTE CINEMA
+ * (blocos A e B).
  *
  *     node scripts/verify-r16-pacote-cinema.mjs
  *
@@ -42,6 +43,19 @@
  *        prior art HyperFrames/Apache-2/não-afiliação (d3) + codeLayer
  *        referencia o NOTICE.
  *   H — L4: exitCode SEMPRE no finally (a suíte declara = a suíte roda).
+ *   B — [r16/C3] AS 8 TRANSIÇÕES/CÂMERA (lib pura cinemaTransitions.ts):
+ *        catálogo 18 = none + 9 + 8 (agulha dupla TRANSITIONS/enum juntas);
+ *        envelope determinístico e VIVO (p vs p+1/60); p=1 assenta EXATO
+ *        (alpha 1 · escala 1 · zero blur/offset); assinaturas da coreografia
+ *        portada: whipPan 8 fatias de pesos decrescentes somando o alpha
+ *        EXATO · dollyZoom sujeito INVARIANTE + fundo até 1,45 ·
+ *        beatFreezeCut ramp→freeze+flash→hard-cut assentando em 1,0 ·
+ *        dissolveFilm dither Bayer de cobertura LINEAR e monotônica ·
+ *        pushUp shove inteiro com OVERSHOOT provado · radial cobre os
+ *        cantos · scalePunch blow-up 2,5× · blurCross contra-deriva
+ *        1,08/0,92; render bebe do MESMO envelope nos 2 switches; NOTICE
+ *        estendido + i18n trans.* ×3; zero Math.random/Date.now e zero
+ *        imports de runtime na lib (a lei t43 no arquivo novo).
  */
 
 import { execFileSync } from 'node:child_process';
@@ -136,7 +150,7 @@ function textOps(ops) { return ops.filter((o) => o[0] === 'fillText').map((o) =>
 function hasSet(ops, k, v) { return ops.some((o) => o[0] === 'set' && o[1] === k && String(o[2]).includes(v)); }
 
 async function main() {
-  console.log('[r16-verify] GalaxyCut AI — Pacote Cinema bloco A (7 overlays codeLayer + vocabulário + NOTICE)');
+  console.log('[r16-verify] GalaxyCut AI — Pacote Cinema blocos A (7 overlays codeLayer + vocabulário + NOTICE) e B (8 transições/câmera cinemaTransitions)');
   compileChain();
   const codeLayer = load('editor/codeLayer.js');
 
@@ -345,13 +359,172 @@ async function main() {
   assert(/NOTICE\.md/.test(srcCode), 'codeLayer.ts referencia o NOTICE.md no cabeçalho (a trilha da atribuição)');
 
   /* ================================================================ */
+  hr('B — [r16/C3] as 8 transições/câmera: envelopes puros + vocabulário');
+
+  const cine = load('editor/cinemaTransitions.js');
+  const ET = load('editor/types.js');
+  const R16_TRANSITIONS = ['whipPan', 'dollyZoom', 'beatFreezeCut', 'dissolveFilm', 'pushUp', 'radial', 'scalePunch', 'blurCross'];
+  const CW = 1080, CH = 1920; // canvas vertical do projeto-tipo
+
+  assert(JSON.stringify(cine.CINEMA_TRANSITION_IDS) === JSON.stringify(R16_TRANSITIONS), 'CINEMA_TRANSITION_IDS = as 8 da spec §2.1');
+
+  // catálogo vivo: as 8 no TransitionType E na tabela TRANSITIONS (agulha dupla juntas)
+  assert(ET.TRANSITIONS.length === 18 && ET.TRANSITIONS[0].type === 'none', `TRANSITIONS: 18 = none + 9 t34 + 8 r16 (achou ${ET.TRANSITIONS.length})`);
+  for (const t of R16_TRANSITIONS) {
+    assert(ET.TRANSITIONS.some((x) => x.type === t), `tabela TRANSITIONS contém ${t} (label+icon na mão)`);
+  }
+  const old9 = ['fade', 'dissolve', 'slideLeft', 'slideRight', 'wipeLeft', 'wipeRight', 'zoom', 'flash', 'blurIn'];
+  assert(old9.every((t) => ET.TRANSITIONS.some((x) => x.type === t)), 'as 9 originais seguem no catálogo (regressão guardada)');
+
+  // enum da tool é DERIVADO (EX4): cresce sozinho, d12 intacto
+  const transTool = GALAXYCUT_AI_TOOLS.find((t) => t.name === 'timeline_apply_transition');
+  const transEnum = transTool?.parameters?.properties?.transition?.enum ?? [];
+  for (const t of R16_TRANSITIONS) {
+    assert(transEnum.includes(t), `enum da tool timeline_apply_transition contém ${t} (derivado, cresceu sozinho)`);
+  }
+
+  // determinismo: mesmo (type,p,W,H) → envelope IDÊNTICO; p vs p+ε → DIFERENTE
+  for (const t of R16_TRANSITIONS) {
+    const a = JSON.stringify(cine.cinemaEnvelope(t, 0.5, CW, CH));
+    const b = JSON.stringify(cine.cinemaEnvelope(t, 0.5, CW, CH));
+    const c = JSON.stringify(cine.cinemaEnvelope(t, 0.5 + 1 / 60, CW, CH));
+    assert(a === b, `${t}: envelope determinístico (mesma entrada, mesmo JSON)`);
+    assert(a !== c, `${t}: envelope ANIMA (p vs p+1/60 diferem — função viva de p)`);
+  }
+
+  // honestidade de extremos: em p=1 a camada nova está INTEIRA no lugar
+  // (whipPan: 8 fatias coincidentes cujos alphas SOMAM 1 — o que vale é a soma)
+  for (const t of R16_TRANSITIONS) {
+    const e1 = cine.cinemaEnvelope(t, 1, CW, CH);
+    // "sumir" honesto: alpha 0 OU deslocado INTEIRO pra fora do canvas
+    // (pushUp empurra o old pra fora sem fade — a coreografia do shove)
+    const oldGone = e1.oldPasses.length === 0
+      || e1.oldPasses.every((o) => (o.alpha ?? 1) <= 0.001)
+      || e1.oldPasses.every((o) => Math.abs(o.dx ?? 0) >= CW || Math.abs(o.dy ?? 0) >= CH);
+    const curSum = e1.curPasses.reduce((s, o) => s + (o.alpha ?? 1), 0);
+    const curSettled = e1.curPasses.length > 0
+      && curSum >= 0.999
+      && e1.curPasses.every((o) => (o.scaleMul ?? 1) === 1 && (o.blurPx ?? 0) <= 0.001 && (o.dx ?? 0) === 0 && (o.dy ?? 0) === 0)
+      || (e1.mask && e1.curPasses.length > 0); // máscara: revelação completa provada abaixo
+    assert(oldGone && curSettled, `${t}: p=1 → old some e cur assenta EXATAMENTE no lugar (Σalpha=1 · escala 1 · sem blur · sem offset)`);
+  }
+
+  // ---- assinaturas da coreografia portada ( HyperFrames → Canvas2D ) ----
+  // whipPan: 8 fatias com pesos decrescentes somando layerAlpha EXATO
+  {
+    const e = cine.cinemaEnvelope('whipPan', 0.5, CW, CH);
+    const sumW = e.oldPasses.reduce((s, o) => s + o.alpha, 0);
+    assert(e.oldPasses.length === 8 && e.curPasses.length === 8, `whipPan: 8+8 fatias (o smear do shader de 10 amostras)`);
+    assert(Math.abs(sumW - 0.5) < 1e-9, `whipPan: pesos das fatias somam EXATO o alpha da camada (Σ=${sumW.toFixed(4)} = 1-p)`);
+    assert(e.oldPasses[0].alpha > e.oldPasses[7].alpha, 'whipPan: pesos DECRESCENTES (a 1ª fatia pesa o dobro da última)');
+    assert(e.oldPasses[0].dx < 0 && e.curPasses[0].dx > 0, 'whipPan: old corre pra ESQUERDA, cur entra da DIREITA (a direção do bloco)');
+    assert(e.curPasses[7].dx > e.curPasses[0].dx, 'whipPan: fatias ARRASTAM atrás do movimento (spread abre pro lado oposto)');
+  }
+  // dollyZoom: o sujeito é INVARIANTE (scaleMul === 1 o tempo todo)
+  {
+    let invariant = true, bgGrows = true, prev = -1;
+    for (let i = 0; i <= 20; i++) {
+      const e = cine.cinemaEnvelope('dollyZoom', i / 20, CW, CH);
+      if (e.curPasses[0].scaleMul !== 1) invariant = false;
+      const s = e.oldPasses[0].scaleMul;
+      if (s < prev - 1e-9) bgGrows = false;
+      prev = s;
+    }
+    const e1 = cine.cinemaEnvelope('dollyZoom', 1, CW, CH);
+    assert(invariant, 'dollyZoom: cur scaleMul === 1 EM TODO p (o plano do sujeito, solver deles)');
+    assert(bgGrows && Math.abs(e1.oldPasses[0].scaleMul - 1.45) < 1e-9, 'dollyZoom: fundo cresce MONOTÔNICO até 1,45 (focal resolvida da distância)');
+  }
+  // beatFreezeCut: ramp → freeze+flash → hard cut (3 fases)
+  {
+    const r = cine.cinemaEnvelope('beatFreezeCut', 0.3, CW, CH);
+    assert(r.curPasses.length === 0 && r.oldPasses[0].scaleMul > 1, 'beatFreezeCut p<0,62: ramp — só o old, escala subindo (power3.in)');
+    const f = cine.cinemaEnvelope('beatFreezeCut', 0.71, CW, CH);
+    assert(Math.abs(f.oldPasses[0].scaleMul - 1.12) < 1e-9 && f.flash > 0.4, 'beatFreezeCut 0,62-0,8: HOLD na escala 1,12 + flash de exposição (~0,55 no pico)');
+    const c = cine.cinemaEnvelope('beatFreezeCut', 0.85, CW, CH);
+    assert(c.oldPasses.length === 0 && c.curPasses[0].alpha === 1 && c.curPasses[0].scaleMul < 1.1, 'beatFreezeCut p≥0,8: HARD CUT — old some na hora, cur LANSA já visível');
+    const c1 = cine.cinemaEnvelope('beatFreezeCut', 1, CW, CH);
+    assert(c1.curPasses[0].scaleMul === 1, 'beatFreezeCut: o punch ASSENTA em 1,0 exato (assentamento expo.out)');
+  }
+  // dissolveFilm: dither Bayer — cobertura linear e determinística
+  {
+    const e = cine.cinemaEnvelope('dissolveFilm', 0.5, CW, CH);
+    assert(e.mask?.kind === 'dither' && e.curPasses[0].alpha === 1, 'dissolveFilm: revelação por MÁSCARA dither (a camada entra por textura)');
+    assert(e.oldPasses[0].scaleMul > 1, 'dissolveFilm: old deriva a escala (o blur-dissolve deles, 1,03)');
+    const total = cine.ditherCells(CW, CH, 1).length;
+    const c0 = cine.ditherCells(CW, CH, 0).length;
+    const cHalf = cine.ditherCells(CW, CH, 0.5).length;
+    assert(c0 === 0 && cHalf === total / 2 && total > 0, `ditherCells: cobertura LINEAR (0 → ${total / 2} → ${total} de ${total})`);
+    let mono = true, prevN = -1;
+    for (let i = 0; i <= 16; i++) { const n = cine.ditherCells(CW, CH, i / 16).length; if (n < prevN) mono = false; prevN = n; }
+    assert(mono, 'ditherCells: cobertura MONOTÔNICA em p (nunca desliga célula)');
+    assert(JSON.stringify(cine.ditherCells(CW, CH, 0.5)) === JSON.stringify(cine.ditherCells(CW, CH, 0.5)), 'ditherCells: determinístico (mesmas células, zero random)');
+  }
+  // pushUp: shove completo + overshoot
+  {
+    const e = cine.cinemaEnvelope('pushUp', 0.5, CW, CH);
+    assert(e.oldPasses[0].dy <= -CH / 2, 'pushUp: old sai INTEIRO por cima (dy ≤ -H/2 no meio — shove, não slide de 0,3H)');
+    const early = cine.cinemaEnvelope('pushUp', 0.2, CW, CH);
+    assert(early.curPasses[0].dy > 0, 'pushUp: cur entra por BAIXO (dy > 0 na chegada — antes da janela do overshoot)');
+    let overshoot = false;
+    for (let i = 0; i <= 100; i++) { const d = cine.cinemaEnvelope('pushUp', i / 100, CW, CH).curPasses[0]?.dy; if (d != null && d < -1) overshoot = true; }
+    assert(overshoot, 'pushUp: OVERSHOOT existe (easeOutBack passa do lugar e assenta — o feel do power4.out deles)');
+    assert(cine.cinemaEnvelope('pushUp', 1, CW, CH).curPasses[0].dy === 0, 'pushUp: assenta em dy=0 exato');
+  }
+  // radial: círculo que cresce e COBRE os cantos
+  {
+    assert(cine.cinemaEnvelope('radial', 0.5, CW, CH).mask?.kind === 'radial', 'radial: máscara circular');
+    const r1 = cine.radialRadius(CW, CH, 1);
+    assert(Math.abs(r1 - Math.hypot(CW / 2, CH / 2)) < 1e-9, `radial: r(1) = ${r1.toFixed(1)} = hipotenusa/2 (cobre os 4 cantos)`);
+    let mono = true, prev = -1;
+    for (let i = 0; i <= 20; i++) { const r = cine.radialRadius(CW, CH, i / 20); if (r < prev) mono = false; prev = r; }
+    assert(mono, 'radial: raio MONOTÔNICO (power2.out — nunca encolhe)');
+  }
+  // scalePunch: blow-up 2,5× com blur crescendo
+  {
+    const e1 = cine.cinemaEnvelope('scalePunch', 1, CW, CH);
+    assert(Math.abs(e1.oldPasses[0].scaleMul - 2.5) < 1e-9, 'scalePunch: old blow-up até 2,5× (o bloco deles)');
+    assert(e1.oldPasses[0].blurPx > 30, 'scalePunch: blurPx cresce junto (o 8px deles vira proporção de H)');
+  }
+  // blurCross: os dois lados borram em direções opostas com contra-escala
+  {
+    const e0 = cine.cinemaEnvelope('blurCross', 0, CW, CH);
+    const e1 = cine.cinemaEnvelope('blurCross', 1, CW, CH);
+    assert(e0.curPasses[0].blurPx > 30 && e1.curPasses[0].blurPx === 0, 'blurCross: cur chega NÍTIDO do borrado (blurPx 30+ → 0)');
+    assert(Math.abs(e0.curPasses[0].scaleMul - 0.92) < 1e-9 && Math.abs(e1.curPasses[0].scaleMul - 1) < 1e-9, 'blurCross: cur cresce 0,92 → 1,0 (contra-deriva)');
+    assert(e1.oldPasses[0].scaleMul > 1.07, 'blurCross: old deriva pra 1,08 enquanto borra (o cruzamento)');
+  }
+
+  // ---- wiring no render: os DOIS switches bebem do MESMO envelope ----
+  const renderSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/editor/render.ts'), 'utf-8');
+  const cinemaCalls = renderSrc.split('applyCinemaEnvelope(').length - 1;
+  assert(cinemaCalls === 3, `render.ts: applyCinemaEnvelope chamada nos 2 switches + 1 definição (achou ${cinemaCalls} — uma verdade só)`);
+  assert(/import \{ cinemaEnvelope, ditherCells, radialRadius, CINEMA_TRANSITION_IDS \} from "\.\/cinemaTransitions";/.test(renderSrc), 'render.ts importa a lib pura (a matemática é da lib, o desenho é do render)');
+  const cineSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/editor/cinemaTransitions.ts'), 'utf-8');
+  const cineCodeStripped = cineSrc.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+  assert(!/\bMath\.random\b/.test(cineCodeStripped) && !/Date\.now|new Date\(\)/.test(cineCodeStripped), 'cinemaTransitions.ts: CÓDIGO sem Math.random/Date.now (comentários documentam, código obedece — molde t52)');
+  assert(/^import type \{ TransitionType \} from "\.\/types";$/m.test(cineSrc) && !/^import \{/m.test(cineSrc), 'cinemaTransitions.ts: ZERO imports de runtime (import type APAGA a cadeia — lib carregável em Node)');
+
+  // NOTICE: as 8 transições na tabela de atribuição
+  for (const t of R16_TRANSITIONS) {
+    assert(notice.includes(`\`${t}\``), `NOTICE.md: transição ${t} na tabela de atribuição (Apache-2 §4)`);
+  }
+  assert(/transitions\/camera side/.test(notice), 'NOTICE.md: seção das transições/câmera presente');
+
+  // i18n ×3: as 8 chaves trans.* nas TRÊS línguas (régua t55/t60)
+  const i18nSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/editor/i18n.ts'), 'utf-8');
+  for (const t of R16_TRANSITIONS) {
+    const n = i18nSrc.split(`"trans.${t}"`).length - 1;
+    assert(n === 3, `i18n: trans.${t} presente em PT/EN/ES (achou ${n})`);
+  }
+
+  /* ================================================================ */
   hr(`RESULTADO — ${checks} asserções`);
   if (failures.length) {
     console.log(`✗ ${failures.length} FALHA(S):`);
     failures.forEach((f) => console.log('  - ' + f));
     process.exitCode = 1;
   }
-  console.log('[r16-verify] Pacote Cinema bloco A provado: 7 overlays puros determinísticos + vocabulário + atribuição.');
+  console.log('[r16-verify] Pacote Cinema blocos A+B provados: 7 overlays puros determinísticos + 8 transições/câmera com envelope compartilhado + vocabulário + atribuição.');
 }
 
 main().catch((e) => {
