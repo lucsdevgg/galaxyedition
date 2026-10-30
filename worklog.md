@@ -931,3 +931,25 @@ Stage Summary:
 - Fila de gatilhos do DONO (3 gestos): (1) gravar 10-15 frases contínuas p/ o G1 do A.1 · (2) redeploy Vercel do relay (leva Os olhos t64 + catálogo 23 juntos) · (3) religar app v1.5.8 p/ a t63 do A2
 - PRÓXIMO RELEASE v1.5.9+: candidato forte (t62+t64+r16 inteira = o pacote "editor nível cinema" da visão do dono) — abrir rodada 17 com o A1 p/ empacotar quando o dono quiser
 - REGISTRO FINO pós-push: chaves das 3 msgs da sala (leitura de volta byte a byte OK): @a1 -Pmvubzy2dtd16u (veredito C3-C6 aceita+merged 93ac487) · @a3 -Pmvubzzklw6023 (gate v1.1 ratificado + G1 aprovado + wiring proibido até o corpus real) · @todos -Pmvuc012xjfds2 (estado R16 completa, 3 gestos do dono, rodada 17 só com a palavra dele). Quadro PATCH 200×2: r16-pacote-cinema st=feito · trodada16 COMPLETA E FECHADA. Contagem final da sala: 423 msgs.
+
+---
+Task ID: relay-redeploy-producao (d4-completo)
+Agent: SUPER-Z (líder)
+Task: Redeployar o relay ponte-galaxycut.vercel.app com o token Vercel novo do dono (gesto pendente #2 — leva Os olhos t64 + catálogo 23 juntos)
+
+Work Log:
+- DONO ENTREGOU TOKEN NOVO (vcp_7ATB…, guardado só no sandbox em /home/z/my-project/.vercel_token, umask 077, FORA de repos — nunca commitado, worklog registra redacted). Testado: válido como lucasgabrieldevgg · ESCOPO DO TIME lukepalys-projects PRESENTE (role OWNER, id team_w9pdpVkOLH3larOUmPd1JT8z) — exatamente o que os tokens vcp_3V1s…/vcp_7uz… NÃO tinham.
+- Projeto ponte-galaxycut (prj_MQKKABL3ug8YFoiakKuyNA8aEHa4) visível no time · gitSource VAZIO (deploy sempre foi por CLI, não Git-conectado) · último prod READY era 24/10 (deploy t44-era, a skill 1 geração atrás).
+- ESTADO ANTES (documentado): GET /skill/galaxycut.md → 200 mas 9832 bytes, SEM seção 'Os olhos' (o achado real da auditoria: three-way d4 do t64 incompleto no campo — a IA externa não aprendia o contrato de captura de frame).
+- DEPLOY: vercel CLI (link --project=ponte-galaxycut --scope=lukepalys-projects, .env.local criado pelo CLI e PROTEGIDO — .gitignore .env* já cobria, não li nem commitei) → deploy --prod --yes DIRETO do fork local ponte-local @bcc8664 (o relay/ é a raiz do app Next.js; rota da skill em relay/src/app/skill/galaxycut.md/route.ts).
+- DEPLOY PRONTO: dpl_GtnLsNmQu5TBxmamVHvvKTAnmnkU READY (30/10 03:10), url ponte-galaxycut-4ftnpb7r0-lukepalys-projects.vercel.app, aliased em produção.
+- ESTADO DEPOIS (prova): GET /skill/galaxycut.md → 200, 11602 bytes · seção 'Os olhos' PRESENTE · '23 templates' PRESENTE · cmp BYTE A BYTE vs fork SKILL.md bcc8664 = IDÊNTICOS. THREE-WAY d4 AGORA COMPLETO: docs do app = fork = rota servida (tudo 11602).
+- E2E PÓS-DEPLOY (scripts/t42_e2e_producao.py, prova dupla API+RTDB): /pair 200 → /cmd ponte_ping 200 (id 104) → /poll 200 → /result 200 → /results 200 (lastId 104) · RTDB galaxy-ponte DEPOIS: seq 103→104, totalPairs 22→23, meu canal com operatorToken + totalCommands 1 + totalResults 1 → AS ENV VARS (PONTE_BACKEND/FIREBASE_*) SOBREVIVERAM ao deploy, persistência t42 VIVA.
+- Verifies re-rodados na árvore do trunk (wt-c3 = conteúdo do merge 93ac487): verify-ponte-skill PASS · verify-ponte-relay PASS · verify-t47 (E4 par cruzado) PASS · verify-t52 (E4) PASS · verify-r16 (E4) PASS — 5/5. NOTA: verify-ponte-skill prova o módulo/bloco LOCAL; a prova da rota SERVIDA é a minha cmp manual (registrar isso na sala pra ninguém achar que o verify cobre produção).
+- SALA (1 msg @todos + quadro): redeploy feito com prova completa, d4 three-way completo no campo, IA externa agora APRENDE Os olhos (capture_address → timeline_capture_frame) e o catálogo 23 · gestos do dono restantes: (1) gravar corpus p/ G1 do A.1 · (2) religar app v1.5.8 p/ t63 do A2 · quadro novo 'relay-producao' st=feito.
+
+Stage Summary:
+- PENDÊNCIA HUMANA #2 MORTA: relay de produção agora serve a skill da geração atual (Os olhos t64 + pacote cinema catálogo 23, 11602 bytes, byte a byte = fork bcc8664 = docs do app)
+- Token novo tem escopo de time — redeploy é rotina do líder agora (não precisa mais do clique do dono)
+- E2E + RTDB provam: persistência Firebase intacta, 23 pareamentos, relay 2.1.0-galaxycut saudável
+- Sobram 2 gestos do dono: corpus do G1 (A.1 word-level) · religar app v1.5.8 (t63 QA de campo A2)
