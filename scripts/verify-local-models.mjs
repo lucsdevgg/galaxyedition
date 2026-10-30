@@ -211,8 +211,11 @@ async function main() {
   // entra com padrão honesto PRÓPRIO: implemented:false porque o MODELO não vive no
   // app (o caminho do endpoint SIM está implementado — a nota diz os dois lados,
   // sem teatro). As 2 da era t39 seguem com o padrão original (não implementado + t39).
+  // [r17/t66·d4 RE-ANCORAGEM F7b COM CAUSA]: 3→4 — a whisper_local_server entra
+  // no MESMO molde da demucs (large-v3 fora do app, wasm base com guarda como
+  // fallback — o decreto t66/d4), re-ancorada no mesmo commit da capability.
   const caps = L.localCapabilityFacts();
-  assert(caps.length === 3, '3 capacidades (scene-detect WASM + OCR da era t39 + demucs_stems_local da r16/A.2 — re-ancoragem no mesmo commit da capability, molde t59/f80537e)');
+  assert(caps.length === 4, '4 capacidades (scene-detect WASM + OCR da era t39 + demucs_stems_local da r16/A.2 + whisper_local_server da r17/t66·d4 — re-ancoragens no mesmo commit de cada capability, molde t59/f80537e)');
   assert(
     caps.filter((c) => c.id === 'scene_detect_wasm' || c.id === 'tesseract_ocr_offline')
       .every((c) => c.implemented === false && c.note.toLowerCase().includes('não implementado') && c.note.includes('t39')),
@@ -318,7 +321,9 @@ async function main() {
   assert(PM.GATED_TOOLS.has('local_models_status') === false, 'FORA dos GATED — sem gate de confirmação');
   // [t60/F7b] 14→16: +pasta_import_media/pasta_export_file (gate t24 pelos
   // decretos d3/d8 da spec t60). local_models_status segue FORA (agulha acima).
-  assert(PM.MUTATING_TOOLS.size === 16, '16 mutantes (14 + as 2 da Pasta do Agente t60)');
+  // [r17/t66·d3] RE-ANCORAGEM F7b 16→17: o timeline_remove_fillers virou REAL (era
+  // stub honesto) e é mutante como a irmã remove_silences — causa em planMode.ts.
+  assert(PM.MUTATING_TOOLS.size === 17, '17 mutantes (14 + as 2 da Pasta do Agente t60 + o remove_fillers real do t66/d3)');
 
   /* ---------------- C3 — CONSCIÊNCIA no prompt ---------------- */
   hr('C3 — systemPrompt: regra estática, zero estado assado');

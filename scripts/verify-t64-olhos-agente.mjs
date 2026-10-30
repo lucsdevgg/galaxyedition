@@ -621,7 +621,10 @@ hr('E — WIRING: registry 58ª · executor · bulk na ponte · capture_address 
     else execFileSync('npx', ['--no-install', 'tsc', ...argsE], { cwd: repoRoot, stdio: 'pipe', timeout: 180000 });
     const P = req(path.join(tmpE, 'agent', 'ponte', 'protocol.js'));
     const PM = req(path.join(tmpE, 'agent', 'planMode.js'));
-    assert(PM.MUTATING_TOOLS.size === 16 && PM.MUTATING_TOOLS.has('timeline_capture_frame') === false, `E6b MUTATING_TOOLS VIVO com 16 mutantes e a capture_frame FORA (read-only provado no runtime compilado); size=${PM.MUTATING_TOOLS.size}`);
+    // [r17/t66·d3] RE-ANCORAGEM F7b 16→17: o timeline_remove_fillers virou REAL
+    // (era stub honesto) e é mutante como a irmã remove_silences — causa em planMode.ts.
+    // A capture_frame segue FORA (read-only — o decreto C4 do t64 intacto).
+    assert(PM.MUTATING_TOOLS.size === 17 && PM.MUTATING_TOOLS.has('timeline_capture_frame') === false, `E6b MUTATING_TOOLS VIVO com 17 mutantes (16 + o remove_fillers real do t66/d3) e a capture_frame FORA (read-only provado no runtime compilado); size=${PM.MUTATING_TOOLS.size}`);
     const R = req(path.join(tmpE, 'agent', 'toolsRegistry.js'));
     assert(R.GALAXYCUT_AI_TOOLS.length === 58, `E7a registry VIVO com 58 (a 58ª é a capture_frame); achou ${R.GALAXYCUT_AI_TOOLS.length}`);
     assert(P.PONTE_EDITING_ACTIONS.includes('timeline_capture_frame') === true, 'E7b DECRETO PROVADO: a capture_frame DERIVOU pra ponte pela lista viva (a IA externa ganhou os olhos SOZINHA — registry 57→58, editing 52→53)');

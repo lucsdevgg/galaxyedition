@@ -347,7 +347,9 @@ try {
   // [t60/F7b] 14→16: as 2 mutantes da PASTA DO AGENTE (pasta_import_media,
   // pasta_export_file) entraram no set — gate t24 exigido pelos decretos d3/d8.
   // A gêmea visual_insert_broll segue FORA do set (a agulha abaixo NÃO mexeu).
-  assert(PM.MUTATING_TOOLS.size === 16, `G: MUTATING_TOOLS com 16 (14 + pasta_import_media/pasta_export_file da t60); achou ${PM.MUTATING_TOOLS.size}`);
+  // [r17/t66·d3] RE-ANCORAGEM F7b 16→17: o timeline_remove_fillers virou REAL (era
+  // stub honesto) e é mutante como a irmã remove_silences — causa em planMode.ts.
+  assert(PM.MUTATING_TOOLS.size === 17, `G: MUTATING_TOOLS com 17 (14 + pasta da t60 + o timeline_remove_fillers real do t66/d3); achou ${PM.MUTATING_TOOLS.size}`);
   assert(!PM.MUTATING_TOOLS.has('visual_insert_broll'), 'G: visual_insert_broll segue FORA do set (a gêmea exata de sempre — aditiva, não cirúrgica)');
   const gi = read('.gitignore');
   assert(gi.includes('.t59verify-'), 'G: tmp da prova no .gitignore (lição t48)');

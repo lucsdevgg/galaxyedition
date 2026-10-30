@@ -307,8 +307,12 @@ assert(regText.includes('fire 🔥') && regText.includes('visual_add_overlay_sti
 // ACHADO A da caçada: a JUNÇÃO word-sync → apply_preset coberta por máquina
 {
   const executor = read('src/lib/agent/toolExecutor.ts');
-  assert(executor.includes('prontos para legendas sincronizadas (subtitle_apply_preset aceita data.segments direto)'), 'C2/achado-A: summary da tool aponta o apply_preset');
-  assert(executor.includes("segments.map((s) => ({") && executor.includes('text: s.text,') && executor.includes('start: Number(s.start.toFixed(3))'), 'C2/achado-A: data.segments sai com text/start/end');
+  // [r17/t66·d2 RE-ANCORAGEM COM CAUSA]: a tool word_sync foi reescrita com FONTE DECLARADA —
+  // o summary agora aponta o apply_preset com a frase nova (a INTENÇÃO da needle segue).
+  assert(executor.includes('subtitle_apply_preset aceita data.segments direto'), 'C2/achado-A: summary da tool aponta o apply_preset [re-ancorada t66/d2]');
+  // [r17/t66·d2 RE-ANCORAGEM COM CAUSA]: os segments agora vêm do regroupWords pós-guarda
+  // (as words sobreviventes re-agrupadas em caixinhas {text,start,end,words}).
+  assert(executor.includes('function regroupWords') && executor.includes("text: chunk.map((w) => w.w).join(' ')") && executor.includes('start: chunk[0].start'), 'C2/achado-A: data.segments sai com text/start/end [re-ancorada t66/d2: regroupWords]');
   const vt = read('src/lib/agent/visualTools.ts');
   assert(vt.includes("Array.isArray(params.segments)") && vt.includes("text: String((s && (s.text ?? s.content)) ?? '')"), 'C2/achado-A: applyCaptionPreset lê params.segments {text,start,end} — chaves casam');
   assert(regText.includes("items: { type: 'object', properties: { text: { type: 'string' }, start: { type: 'number' }, end: { type: 'number' } }"), 'C2/achado-A: registry documenta segments {text,start,end}');

@@ -276,6 +276,17 @@ export const LOCAL_MODELS_CATALOG: LocalModelInfo[] = [
     description: 'Separação de voz/instrumental de MODELO (htdemucs, Meta MIT) — vive num servidor Python local: pip install demucs e rode o wrapper da casa (scripts/demucs-local-server.py); configure o endpoint no campo abaixo. Sem servidor, a tool de stems usa o DSP com a nota honesta (honest-degraded).',
   },
   {
+    id: 'whisper_local_server',
+    name: 'Transcrição large-v3 — Whisper local (r17/t66)',
+    category: 'transcription',
+    sizeFormatted: '~3 GB no servidor',
+    ramRequirement: '8 GB+ RAM',
+    downloaded: false,
+    isPrimary: false,
+    active: false,
+    description: 'Transcrição word-level de MODELO (faster-whisper large-v3) — vive num servidor Python local: pip install faster-whisper e rode o wrapper da casa (scripts/whisper-local-server.py); configure o endpoint no campo abaixo. Sem servidor, a tool de transcrição usa o wasm base com a guarda de alucinação (offline-first — honest-degraded).',
+  },
+  {
     id: 'ollama_local_llm',
     name: 'LLM local via Ollama (instalado)',
     category: 'llm',

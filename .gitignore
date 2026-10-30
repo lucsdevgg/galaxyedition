@@ -60,6 +60,8 @@ next-env.d.ts
 !/scripts/smoke-t56-qa-visual.mjs
 !/scripts/verify-t56-qa-visual.mjs
 !/scripts/verify-t64-olhos-agente.mjs
+!/scripts/verify-t66-whisper-honesto.mjs
+!/scripts/whisper-local-server.py
 .t64verify-/
 .t64smoke-/
 
@@ -73,6 +75,7 @@ next-env.d.ts
 .t61verify-
 .t56smoke-*/
 .t56verify-*/
+.t66verify-
 !/scripts/verify-thinking-levels.mjs
 !/scripts/verify-usage-quota.mjs
 !/scripts/verify-dead-code.mjs
@@ -149,4 +152,4 @@ android/captures/
 # (o sandbox mata processos longos — a suíte roda em 5 lotes de 8; o runner é prova)
 !/scripts/verify-r16-pacote-cinema.mjs
 !/scripts/run-suite-batch.mjs
-.r16verify-
+.r16verify-.t66verify-

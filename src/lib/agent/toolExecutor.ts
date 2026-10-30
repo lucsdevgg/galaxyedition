@@ -23,6 +23,10 @@ import { SubAgentRole } from './types';
 import { planMode } from './planMode';
 // [t32] validação real do preset de export contra o motor (mesma fonte do t29)
 import { mapExportPreset, platformDeadZonePx, type ExportPresetCodec } from '../editor/exportPresetMap';
+// [r17/t66·d1] GUARDA DE ALUCINAÇÃO — lib PURA (molde ctcAlign: zero imports,
+// import estático seguro para as provas em Node) aplicada caller-side na
+// saída do Whisper: clamp nos limites + sem-fala por RMS MEDIDO + sintomas.
+import { guardWhisperWords, measureSpeechBlocks, type GuardWord } from '../editor/whisperGuard';
 import {
   LauncherMediaItem,
   analyzeSilences,
@@ -116,7 +120,7 @@ import {
 } from './styleAnalysis';
 // [t38] status REAL dos modelos locais — lib pura com fontes INJETÁDAS;
 // o adaptador abaixo liga localStorage/fetchProviderModels/subAgentRouter.
-import { buildLocalModelsStatus, type LocalModelsInputs, readDemucsEndpoint, DEMUCS_CONTRACT_PATH } from './localModelsStatus';
+import { buildLocalModelsStatus, type LocalModelsInputs, readDemucsEndpoint, DEMUCS_CONTRACT_PATH, readWhisperEndpoint, WHISPER_CONTRACT_PATH } from './localModelsStatus';
 import { fetchProviderModels } from './providers';
 // [t61/bug4] régua de portador de voz — a MESMA fonte de PCM do ducking
 import { isVoiceCarrierClip } from './voiceCarrier';
@@ -382,11 +386,7 @@ async function dispatchTool(ctx: ToolExecutionContext, toolName: string, params:
         case 'timeline_remove_silences':
           return removeSilences(ctx, params);
         case 'timeline_remove_fillers':
-          return {
-            ok: false,
-            summary:
-              'Remoção de fillers depende de transcrição palavra por palavra. Rode subtitle_generate_word_sync primeiro; com o alinhamento em mãos, aplique timeline_split_clip nos trechos de filler.',
-          };
+          return removeFillers(ctx, params);
         case 'timeline_apply_pacing_curve':
         case 'timeline_apply_speed_ramping':
           return applySpeed(ctx, params);
@@ -829,13 +829,32 @@ async function removeSilences(ctx: ToolExecutionContext, params: Record<string, 
     `${speechSegments.length} segmentos de fala mantidos; ${removedSec.toFixed(1)}s de silêncio removidos (${removedPct.toFixed(0)}%)`
   );
 
+  // [r17/t66·d3] CONFERÊNCIA PÓS-EDIÇÃO — re-transcreve o material EDITADO e
+  // compara com a prévia da sessão (padrão do ref claude-video-editor, com
+  // crédito). A edição JÁ está aplicada: a conferência RELATA (contradiction
+  // é DISTINCTO de skipped — o envelope _operation da ref davinci-resolve-mcp
+  // que o líder anotou, aqui aplicado à edição). verify:false desliga.
+  let verification: Record<string, unknown> | undefined;
+  if (params.verify !== false) {
+    verification = await verifyEditedClip(
+      ctx,
+      file,
+      target.mediaUrl!,
+      speechSegments.map((s) => [s.start, s.end] as [number, number]),
+      'remove_silences'
+    );
+  }
+
   return {
     ok: true,
-    summary: `Silêncios removidos: ${speechSegments.length} segmentos de fala mantidos, ${removedSec.toFixed(1)}s cortados (${removedPct.toFixed(0)}% de ${analysis.durationSec.toFixed(1)}s). Duração da fala: ${speechSegments.reduce((a, s) => a + (s.end - s.start), 0).toFixed(1)}s.`,
+    summary:
+      `Silêncios removidos: ${speechSegments.length} segmentos de fala mantidos, ${removedSec.toFixed(1)}s cortados (${removedPct.toFixed(0)}% de ${analysis.durationSec.toFixed(1)}s). Duração da fala: ${speechSegments.reduce((a, s) => a + (s.end - s.start), 0).toFixed(1)}s.` +
+      (verification ? ` CONFERÊNCIA PÓS-EDIÇÃO: ${(verification as any).status}${(verification as any).note ? ' — ' + String((verification as any).note).slice(0, 200) : ''}.` : ''),
     data: {
       segments: speechSegments.map((s) => ({ start: Number(s.start.toFixed(3)), end: Number(s.end.toFixed(3)) })),
       removedSec: Number(removedSec.toFixed(2)),
       originalDurationSec: Number(analysis.durationSec.toFixed(2)),
+      ...(verification ? { verification } : {}),
     },
   };
 }
@@ -2680,24 +2699,371 @@ async function matchBeatsToCuts(ctx: ToolExecutionContext, params: Record<string
   };
 }
 
+/* ------------------------------------------------------------------ */
+/* [r17/t66·d2] FONTE DECLARADA — cache da sessão + mix da janela       */
+/* ------------------------------------------------------------------ */
+
+/** Entrada do cache de transcrição da SESSÃO (a prévia da conferência d3). */
+interface TranscriptEntry {
+  words: Array<{ w: string; start: number; end: number }>;
+  segments: Array<{ text: string; start: number; end: number; words: Array<{ w: string; s: number; e: number }> }>;
+  source: Record<string, unknown>;
+  at: number;
+}
+
 /**
- * [t43] Alinhamento palavra por palavra — AGORA com ASR REAL.
- * O editor sempre teve Whisper word-level (subtitles.ts, return_timestamps:
- * "word"); a tool antiga só media blocos por RMS e delegava texto pro
- * sub-agente (o comentário "sem modelo de ASR local" estava MENTINDO).
- * Fluxo novo: com mídia em memória → Whisper local de verdade (o modelo
- * baixa na 1ª vez, como no editor); worker não abre/modelo não carrega →
- * honest-fall para os blocos de fala reais (RMS) com a direção de destravo.
- * Sem mídia → delega com contexto honesto (inalterado).
+ * [r17/t66·d2] Cache de transcrição DA SESSÃO — a fonte certa responde pela
+ * chave DELA, nunca por outra. clip: (arquivo, lang, modelo) — o arquivo é
+ * imutável na sessão. mix: (forma dos clipes audíveis, lang, modelo, janela)
+ * — QUALQUER edição (mover/fatiar/remover/speed) muda o hash → invalidação
+ * automática. FIFO de 8 (memória honesta, a sessão não incha).
+ */
+const transcriptCache = new Map<string, TranscriptEntry>();
+const TRANSCRIPT_CACHE_MAX = 8;
+
+function rememberTranscript(key: string, entry: TranscriptEntry) {
+  transcriptCache.set(key, entry);
+  while (transcriptCache.size > TRANSCRIPT_CACHE_MAX) {
+    const oldest = transcriptCache.keys().next().value as string | undefined;
+    if (oldest === undefined) break;
+    transcriptCache.delete(oldest);
+  }
+}
+
+/** Hash da FORMA audível da timeline — o que invalida o cache do mix. */
+function mixShapeHash(clips: TimelineClipLite[]): string {
+  return clips
+    .filter((c) => c.mediaUrl)
+    .map((c) => `${c.id}:${c.startSec.toFixed(3)}:${c.durationSec.toFixed(3)}:${c.speed ?? 1}`)
+    .sort()
+    .join('|');
+}
+
+/** Re-agrupa as words SOBREVIVENTES da guarda em caixinhas de N palavras — o
+ *  formato que o subtitle_apply_preset e a UI esperam (segments com words). */
+function regroupWords(
+  words: Array<{ w: string; start: number; end: number }>,
+  maxWords: number
+): TranscriptEntry['segments'] {
+  const segments: TranscriptEntry['segments'] = [];
+  for (let i = 0; i < words.length; i += maxWords) {
+    const chunk = words.slice(i, i + maxWords);
+    segments.push({
+      text: chunk.map((w) => w.w).join(' '),
+      start: chunk[0].start,
+      end: chunk[chunk.length - 1].end,
+      words: chunk.map((w) => ({ w: w.w, s: w.start, e: w.end })),
+    });
+  }
+  return segments;
+}
+
+/* ------------------------------------------------------------------ */
+/* [r17/t66·d4] VIA DE QUALIDADE — servidor Whisper local (large-v3).   */
+/* O molde exato do demucs r16/A.2: endpoint no galaxycut_api_keys      */
+/* (readWhisperEndpoint), contrato NOSSO (scripts/whisper-local-server.py,*/
+/* POST /transcribe), honest-degraded sem servidor (o wasm base segue   */
+/* fallback com a guarda — offline-first intacto).                      */
+/* ------------------------------------------------------------------ */
+
+/** Encoda PCM 16k mono como WAV 16-bit (para mandar o MIX ao servidor). */
+function encodeWav16kMono(pcm: Float32Array): Uint8Array {
+  const n = pcm.length;
+  const buf = new ArrayBuffer(44 + n * 2);
+  const v = new DataView(buf);
+  const w = (o: number, s: string) => {
+    for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i));
+  };
+  w(0, 'RIFF');
+  v.setUint32(4, 36 + n * 2, true);
+  w(8, 'WAVE');
+  w(12, 'fmt ');
+  v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); // PCM
+  v.setUint16(22, 1, true); // mono
+  v.setUint32(24, 16000, true);
+  v.setUint32(28, 32000, true); // sr × 2 bytes
+  v.setUint16(32, 2, true);
+  v.setUint16(34, 16, true);
+  w(36, 'data');
+  v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) {
+    const s = Math.max(-1, Math.min(1, pcm[i]));
+    v.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+  }
+  return new Uint8Array(buf);
+}
+
+/** Uma transcrição no servidor da casa (molde do fetch demucs). LANÇA no erro. */
+async function tryWhisperServerTranscribe(
+  endpoint: string,
+  bytes: Uint8Array,
+  lang: string
+): Promise<{ words: GuardWord[]; model: string; note: string }> {
+  let b64 = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    b64 += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  const res = await fetch(endpoint.replace(/\/+$/, '') + WHISPER_CONTRACT_PATH, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ in: b64, lang: lang === 'auto' ? null : lang }),
+  });
+  const json: any = await res.json();
+  if (!res.ok || !json?.ok || !Array.isArray(json.words)) {
+    throw new Error(json?.error || `HTTP ${res.status}`);
+  }
+  return {
+    words: json.words
+      .map((w: any) => ({ w: String(w?.w ?? ''), s: Number(w?.s), e: Number(w?.e) }))
+      .filter((w: GuardWord) => w.w !== '' && Number.isFinite(w.s) && Number.isFinite(w.e) && w.e > w.s),
+    model: String(json.model || 'large-v3'),
+    note: String(json.note || ''),
+  };
+}
+
+/**
+ * A VIA DE QUALIDADE com fallback honesto: servidor configurado → large-v3
+ * dele; servidor caído/ausente → wasm base com a nota (o offline-first da
+ * casa — o base segue fallback, a guarda d1 cobre OS DOIS caminhos).
+ */
+async function transcribeViaServerOrWasm(
+  ctx: ToolExecutionContext,
+  getBytes: () => Promise<Uint8Array>,
+  lang: string,
+  model: 'tiny' | 'base' | 'small',
+  wasmFallback: () => Promise<GuardWord[]>
+): Promise<{ words: GuardWord[]; engine: string; engineNote: string }> {
+  const ep = typeof localStorage !== 'undefined' ? readWhisperEndpoint((k) => localStorage.getItem(k)) : '';
+  if (ep) {
+    try {
+      ctx.log(`via de qualidade: servidor Whisper local (${ep}) — large-v3 word-level…`);
+      const srv = await tryWhisperServerTranscribe(ep, await getBytes(), lang);
+      if (srv.words.length) {
+        return { words: srv.words, engine: `whisper-local-server (${srv.model})`, engineNote: srv.note };
+      }
+      ctx.log('servidor respondeu com ZERO palavras — caindo pro wasm base com nota');
+      return {
+        words: await wasmFallback(),
+        engine: `whisper wasm (${model}/q8)`,
+        engineNote: `servidor ${ep} devolveu zero palavras — fallback wasm base`,
+      };
+    } catch (e: any) {
+      const causa = String(e?.message || e).slice(0, 100);
+      ctx.log(`servidor Whisper não respondeu (${causa}) — fallback wasm base com nota`);
+      return {
+        words: await wasmFallback(),
+        engine: `whisper wasm (${model}/q8)`,
+        engineNote: `servidor ${ep} não respondeu (${causa}) — usado o wasm base`,
+      };
+    }
+  }
+  return { words: await wasmFallback(), engine: `whisper wasm (${model}/q8)`, engineNote: '' };
+}
+
+/**
+ * [r17/t66·d2] MIX da janela da timeline do harness — o PCM 16k mono do que
+ * se OUVE entre winStart e winEnd. Molde físico do extractTimelinePcm16k do
+ * editor (subtitles.ts), adaptado à forma TimelineClipLite: mediaUrl →
+ * getRegisteredFile → decodeAudioOf, posicionamento por startSec/durationSec
+ * com playbackRate=speed. A janela parcial recorta cada clipe na interseção.
+ */
+async function mixHarnessPcm16k(
+  clips: TimelineClipLite[],
+  winStart: number,
+  winEnd: number
+): Promise<{ pcm: Float32Array; clipCount: number; durationSec: number }> {
+  const audible = clips.filter((c) => c.mediaUrl && getRegisteredFile(c.mediaUrl));
+  if (!audible.length) return { pcm: new Float32Array(0), clipCount: 0, durationSec: 0 };
+  const dur = Math.max(0.5, winEnd - winStart);
+  const OAC: typeof OfflineAudioContext =
+    window.OfflineAudioContext ||
+    (window as unknown as { webkitOfflineAudioContext: typeof OfflineAudioContext }).webkitOfflineAudioContext;
+  const off = new OAC(1, Math.max(1, Math.ceil(dur * 16000)), 16000);
+  const { decodeAudioOf } = await import('../editor/wav');
+  const bufCache = new Map<string, AudioBuffer>();
+  let clipCount = 0;
+  for (const c of audible) {
+    const key = c.mediaUrl!;
+    if (!bufCache.has(key)) {
+      const file = getRegisteredFile(key);
+      if (file) {
+        try {
+          bufCache.set(key, await decodeAudioOf(file, Math.max(5, Math.ceil(c.durationSec))));
+        } catch {
+          /* mídia indecodificável fica fora do mix — a contagem declara */
+        }
+      }
+    }
+    const buf = bufCache.get(key);
+    if (!buf) continue;
+    if (c.startSec >= winEnd || c.startSec + c.durationSec <= winStart) continue; // fora da janela
+    clipCount++;
+    const src = off.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = c.speed ?? 1;
+    src.connect(off.destination);
+    const offsetInClip = Math.max(0, winStart - c.startSec); // quanto já passou antes da janela
+    const playedInWindow = Math.min(c.durationSec - offsetInClip, winEnd - Math.max(c.startSec, winStart));
+    if (playedInWindow > 0.05) {
+      src.start(Math.max(0, c.startSec - winStart), offsetInClip * (c.speed ?? 1), playedInWindow * (c.speed ?? 1));
+    }
+  }
+  const rendered = await off.startRendering();
+  return { pcm: new Float32Array(rendered.getChannelData(0)), clipCount, durationSec: dur };
+}
+
+/**
+ * [t43→r17/t66] Alinhamento palavra por palavra — Whisper real, AGORA com
+ * FONTE DECLARADA e GUARDA DE ALUCINAÇÃO. O t43 ligou o ASR real; o campo do
+ * dono (v1.5.9, skill Dynamic Shorts) provou os 2 buracos que esta versão
+ * fecha: (1) a fonte era IMPLÍCITA — clips.find(trackIndex===0), o primeiro
+ * do ARRAY (ordem de inserção, não temporal): o mp3 movido (#157) devolveu o
+ * resultado do MESMO clipe do #138 e o retorno CALOU a fonte; (2) a saída
+ * era aceita CRUA — words além da duração do material (61.82s num clipe de
+ * 60.1s) e 3 palavras alucinadas sobre silêncio passavam como karaokê.
+ * Agora: target explícito (clip_id = O áudio daquele clipe · timeline = o
+ * MIX da janela), data.source DECLARA a fonte, cache por fonte com
+ * invalidação por edição, e a régua do whisperGuard (clamp + sem-fala por
+ * RMS medido + sintomas nomeados) na saída.
  */
 async function generateWordSync(ctx: ToolExecutionContext, params: Record<string, any>): Promise<ToolExecutionResult> {
   const clips = ctx.getClips();
-  const target = clips.find((c) => c.trackIndex === 0 && c.mediaUrl);
-  const file = target ? getRegisteredFile(target.mediaUrl!) : undefined;
   const lang = String(params.language || 'pt');
   const maxWords = Math.max(1, Math.min(4, Number(params.words_per_batch || 2)));
+  const target = params.target === 'clip_id' ? 'clip_id' : 'timeline';
 
-  if (!file) {
+  const { hasCachedWhisperModel } = await import('../editor/subtitles');
+  const { useSettings } = await import('../editor/settings');
+  const settings = useSettings.getState();
+  const model = (settings as any).whisperModel === 'small' || (settings as any).whisperModel === 'tiny'
+    ? (settings as any).whisperModel
+    : 'base';
+
+  // [t61/bug3] PRE-FLIGHT — falhar RÁPIDO (recusa na hora, nada roda, nada
+  // pendura) ANTES de resolver a fonte — mesmo contrato de sempre.
+  if (!hasCachedWhisperModel(model as 'tiny' | 'base' | 'small')) {
+    const mb = model === 'tiny' ? '40' : model === 'small' ? '250' : '80';
+    ctx.log(`whisper sem modelo em cache (${model}) — recusa rápida com instrução`);
+    worklogManager.logDecision('subtitle_generate_word_sync', `recusa rápida: modelo ${model} sem cache (t61/bug3)`);
+    return {
+      ok: false,
+      summary:
+        `O modelo de transcrição (${model}) ainda NÃO está em cache neste app — para não pendurar o comando, ` +
+        `NADA rodou (nem download, nem transcrição). Baixe primeiro na aba Modelos → Baixar (~${mb} MB, só na 1ª vez, ` +
+        `fica em cache) — o local_models_status mostra o estado — e reenvie o comando.`,
+    };
+  }
+
+  // ---------- d2: resolve a FONTE (explícita) ----------
+  if (target === 'clip_id') {
+    const clipId = String(params.clip_id || '');
+    const clip = clips.find((c) => c.id === clipId);
+    if (!clip || !clip.mediaUrl || !getRegisteredFile(clip.mediaUrl)) {
+      const candidatos = clips
+        .filter((c) => c.mediaUrl && getRegisteredFile(c.mediaUrl))
+        .map((c) => `${c.id} ("${c.name}", track ${c.trackIndex}, ${c.startSec.toFixed(1)}s)`)
+        .join(' · ');
+      return {
+        ok: false,
+        summary:
+          `Nenhum clipe com áudio encontrado para clip_id "${clipId || '(vazio)'}".` +
+          (candidatos
+            ? ` Clipes com mídia na sessão: ${candidatos}.`
+            : ' Nenhum clipe com mídia registrada na sessão — importe mídia primeiro (aba Mídia) ou use target=timeline quando houver mídia.'),
+      };
+    }
+    const file = getRegisteredFile(clip.mediaUrl!)!;
+    const cacheKey = `clip|${clip.mediaUrl}|${lang}|${model}`;
+    const hit = transcriptCache.get(cacheKey);
+    if (hit) {
+      ctx.log(`cache de transcrição (clip "${clip.name}", ${hit.words.length} palavras) — mesma fonte, mesma chave`);
+      return {
+        ok: true,
+        summary: `Transcrição word-level (cache da sessão) do clipe "${clip.name}": ${hit.words.length} palavras. FONTE: data.source (kind=clip — o áudio DESTE clipe).`,
+        data: { ...hit, cacheHit: true },
+      };
+    }
+    ctx.log(`transcrevendo "${file.name}" (clipe "${clip.name}") palavra por palavra (Whisper local)…`);
+    try {
+      // transcrição + régua RMS do MESMO arquivo em paralelo (a guarda d1
+      // precisa da duração REAL e dos blocos de fala MEDIDOS)
+      const { transcribeFileWordSync } = await import('../editor/subtitles');
+      const analysisP = analyzeSilences(file, { thresholdDb: -35, minSilenceSec: 0.25, paddingSec: 0.05 });
+      // [r17/t66·d4] VIA DE QUALIDADE: servidor Whisper local (large-v3) quando
+      // configurado — o wasm base segue fallback com nota honesta (a guarda d1
+      // cobre OS DOIS motores: clamp + sem-fala por RMS medido são caller-side).
+      const { words: rawWords, engine, engineNote } = await transcribeViaServerOrWasm(
+        ctx,
+        async () => new Uint8Array(await file.arrayBuffer()),
+        lang,
+        model as 'tiny' | 'base' | 'small',
+        async () => {
+          const segments = await transcribeFileWordSync(file, lang, model, maxWords, (p) => {
+            if (p.stage === 'transcribe' && p.pct != null) ctx.log(`whisper: ${Math.round(p.pct * 100)}%`);
+          });
+          return segments.flatMap((s) => (s.words || []).map((w) => ({ w: w.w, s: s.start + w.s, e: s.start + w.e })));
+        }
+      );
+      const analysis = await analysisP;
+      const guard = guardWhisperWords(rawWords, {
+        startSec: 0,
+        endSec: analysis.ok ? analysis.durationSec : Number.POSITIVE_INFINITY,
+        speechBlocks: analysis.ok ? (analysis.segments as unknown as Array<{ start: number; end: number; speech: boolean }>) : null,
+        sourceLabel: `clipe "${clip.name}"`,
+      });
+      if (guard.verdict === 'reject' || guard.verdict === 'no-speech') {
+        worklogManager.logDecision('subtitle_generate_word_sync', `guarda rejeitou (clip "${clip.name}"): ${guard.verdict}`);
+        return { ok: false, summary: guard.note, data: { guard } };
+      }
+      const words = guard.words.map((w) => ({
+        w: w.w,
+        start: Number(w.s.toFixed(3)),
+        end: Number(w.e.toFixed(3)),
+      }));
+      const outSegments = regroupWords(words, maxWords);
+      const source = {
+        kind: 'clip' as const,
+        clipId: clip.id,
+        clipName: clip.name,
+        fileName: file.name,
+        clipStartSec: Number(clip.startSec.toFixed(3)),
+        durationSec: analysis.ok ? Number(analysis.durationSec.toFixed(3)) : undefined,
+        engine,
+        note: 'tempos NO ARQUIVO do clipe (0 = início do áudio dele); p/ posicioná-lo na timeline some clipStartSec (data.source)',
+      };
+      const entry: TranscriptEntry = { words, segments: outSegments, source, at: Date.now() };
+      rememberTranscript(cacheKey, entry);
+      worklogManager.logDecision(
+        'subtitle_generate_word_sync',
+        `Whisper real (fonte DECLARADA: clip "${clip.name}"): ${words.length} palavras / guarda ${guard.verdict}`
+      );
+      return {
+        ok: true,
+        summary:
+          `Transcrição word-level concluída (${engine}) do clipe "${clip.name}": ${words.length} palavras em ${outSegments.length} caixinhas de 1 a ${maxWords} palavra(s).` +
+          ` FONTE DECLARADA em data.source (kind=clip — o áudio DESTE clipe, tempos no arquivo dele).` +
+          (engineNote ? ` NOTA DO MOTOR: ${engineNote}.` : '') +
+          (guard.verdict === 'suspect' ? ` NOTA DA GUARDA: ${guard.note}` : ''),
+        data: { words, segments: outSegments, source, guard },
+      };
+    } catch (e: any) {
+      return whisperHonestFallClip(ctx, file, e);
+    }
+  }
+
+  // ---------- target=timeline: o MIX da janela ----------
+  const winStart = Math.max(0, Number(params.start_sec ?? 0) || 0);
+  const timelineEnd = clips.reduce((m, c) => Math.max(m, c.startSec + c.durationSec), 0);
+  const winEnd = params.end_sec != null ? Number(params.end_sec) : timelineEnd;
+  if (!(winEnd > winStart)) {
+    return {
+      ok: false,
+      summary: `Janela inválida para transcrever a timeline: start_sec=${winStart}s ≥ end_sec=${winEnd}s. A timeline tem ${timelineEnd.toFixed(1)}s — passe end_sec maior que start_sec (ou omita os dois para a timeline inteira).`,
+    };
+  }
+  const audible = clips.filter((c) => c.mediaUrl && getRegisteredFile(c.mediaUrl));
+  if (!audible.length) {
     // sem áudio em memória: delega para o sub-agente com contexto honesto
     return delegateTask(ctx, {
       role: 'audio_transcriber',
@@ -2706,73 +3072,452 @@ async function generateWordSync(ctx: ToolExecutionContext, params: Record<string
       expected_output_format: 'json',
     });
   }
-
-  // com áudio em memória: Whisper local WORD-LEVEL de verdade.
-  // Import dinâmico de propósito (lição L2): as provas que compilam o
-  // executor em Node não puxam a cadeia worker/transformers — só este
-  // caminho de runtime (que só existe no renderer) carrega o motor.
-  ctx.log(`transcrevendo "${file.name}" palavra por palavra (Whisper local)…`);
-  try {
-    const [{ transcribeFileWordSync, hasCachedWhisperModel }, { useSettings }] = await Promise.all([
-      import('../editor/subtitles'),
-      import('../editor/settings'),
-    ]);
-    const settings = useSettings.getState();
-    const model = (settings as any).whisperModel === 'small' || (settings as any).whisperModel === 'tiny'
-      ? (settings as any).whisperModel
-      : 'base';
-    // [t61/bug3] PRE-FLIGHT — falhar RÁPIDO: sem modelo em cache a transcrição
-    // penduraria no download DENTRO do worker (rede lenta = turno engolido).
-    // Recusa na hora com instrução clara; nada roda, nada pendura.
-    if (!hasCachedWhisperModel(model as 'tiny' | 'base' | 'small')) {
-      const mb = model === 'tiny' ? '40' : model === 'small' ? '250' : '80';
-      ctx.log(`whisper sem modelo em cache (${model}) — recusa rápida com instrução`);
-      worklogManager.logDecision('subtitle_generate_word_sync', `recusa rápida: modelo ${model} sem cache (t61/bug3)`);
-      return {
-        ok: false,
-        summary:
-          `O modelo de transcrição (${model}) ainda NÃO está em cache neste app — para não pendurar o comando, ` +
-          `NADA rodou (nem download, nem transcrição). Baixe primeiro na aba Modelos → Baixar (~${mb} MB, só na 1ª vez, ` +
-          `fica em cache) — o local_models_status mostra o estado — e reenvie o comando.`,
-      };
-    }
-    const segments = await transcribeFileWordSync(file, lang, model, maxWords, (p) => {
-      if (p.stage === 'transcribe' && p.pct != null) ctx.log(`whisper: ${Math.round(p.pct * 100)}%`);
-    });
-    const words = segments.flatMap((s) =>
-      (s.words || []).map((w) => ({ w: w.w, start: Number((s.start + w.s).toFixed(3)), end: Number((s.start + w.e).toFixed(3)) }))
-    );
-    worklogManager.logDecision('subtitle_generate_word_sync', `Whisper real: ${words.length} palavras / ${segments.length} segmentos`);
+  const cacheKey = `mix|${mixShapeHash(audible)}|${lang}|${model}|${winStart.toFixed(2)}-${winEnd.toFixed(2)}`;
+  const hit = transcriptCache.get(cacheKey);
+  if (hit) {
+    ctx.log(`cache de transcrição (mix da janela ${winStart.toFixed(1)}s–${winEnd.toFixed(1)}s, ${hit.words.length} palavras)`);
     return {
       ok: true,
-      summary: `Transcrição word-level concluída (Whisper local): ${words.length} palavras em ${segments.length} caixinhas de 1 a ${maxWords} palavra(s) (words_per_batch aceita 1..4 — 1 = caixinha única estilo hormozi/TikTok). Os tempos por palavra estão em data.words — prontos para legendas sincronizadas (subtitle_apply_preset aceita data.segments direto).`,
-      data: {
-        words,
-        segments: segments.map((s) => ({
-          text: s.text,
-          start: Number(s.start.toFixed(3)),
-          end: Number(s.end.toFixed(3)),
-          words: (s.words || []).map((w) => ({ w: w.w, s: Number(w.s.toFixed(3)), e: Number(w.e.toFixed(3)) })),
-        })),
-      },
-    };
-  } catch (e: any) {
-    // honest-fall: o ASR não abriu (worker bloqueado / modelo sem rede na
-    // 1ª vez) → entrego os limites REAIS de cada bloco de fala + a direção.
-    ctx.log(`whisper indisponível (${String(e?.message || e).slice(0, 120)}) — caindo para blocos de fala por RMS`);
-    const analysis = await analyzeSilences(file, { thresholdDb: -35, minSilenceSec: 0.25, paddingSec: 0.05 });
-    if (!analysis.ok) {
-      return { ok: false, summary: `Não consegui decodificar o áudio: ${analysis.error}` };
-    }
-    const speech = analysis.segments.filter((s) => s.speech);
-    return {
-      ok: false,
-      summary: `Whisper local não abriu (${String(e?.message || e).slice(0, 140)}). Fallback honesto: ${speech.length} blocos de fala reais em ${analysis.durationSec.toFixed(1)}s (limites por RMS, SEM tempos por palavra). Para destravar: gere legendas uma vez no Editor (painel Legendas → Gerar) ou verifique a rede — o modelo base (~80 MB) baixa na 1ª utilização e fica em cache.`,
-      data: {
-        speechBlocks: speech.map((s) => ({ start: Number(s.start.toFixed(2)), end: Number(s.end.toFixed(2)) })),
-      },
+      summary: `Transcrição word-level (cache da sessão) do MIX da janela ${winStart.toFixed(1)}s–${winEnd.toFixed(1)}s: ${hit.words.length} palavras. FONTE: data.source (kind=timeline-mix, tempos ABSOLUTOS da timeline).`,
+      data: { ...hit, cacheHit: true },
     };
   }
+  ctx.log(`mixando ${audible.length} clipe(s) com áudio na janela ${winStart.toFixed(1)}s–${winEnd.toFixed(1)}s…`);
+  const { pcm, clipCount, durationSec } = await mixHarnessPcm16k(clips, winStart, winEnd);
+  if (!pcm.length || clipCount === 0) {
+    return {
+      ok: false,
+      summary: `A janela ${winStart.toFixed(1)}s–${winEnd.toFixed(1)}s não tem mídia audível (nenhum clipe com áudio registrado intersecta a janela). Clipes com mídia: ${audible.map((c) => `"${c.name}" @${c.startSec.toFixed(1)}s`).join(' · ')}.`,
+    };
+  }
+  try {
+    const { transcribePcmWordSync } = await import('../editor/subtitles');
+    const measured = measureSpeechBlocks(pcm, 16000, { thresholdDb: -35, minSilenceSec: 0.25, paddingSec: 0.05 });
+    // [r17/t66·d4] VIA DE QUALIDADE: o MIX vai ao servidor como WAV 16k mono
+    // (encodeWav16kMono) — o wasm base segue fallback com nota honesta.
+    const { words: rawWords, engine, engineNote } = await transcribeViaServerOrWasm(
+      ctx,
+      async () => encodeWav16kMono(pcm),
+      lang,
+      model as 'tiny' | 'base' | 'small',
+      async () => {
+        const segments = await transcribePcmWordSync(pcm, lang, model, maxWords, (p) => {
+          if (p.stage === 'transcribe' && p.pct != null) ctx.log(`whisper: ${Math.round(p.pct * 100)}%`);
+        });
+        return segments.flatMap((s) => (s.words || []).map((w) => ({ w: w.w, s: s.start + w.s, e: s.start + w.e })));
+      }
+    );
+    const guard = guardWhisperWords(rawWords, {
+      startSec: 0,
+      endSec: measured.durationSec,
+      speechBlocks: measured.blocks,
+      sourceLabel: `mix da timeline ${winStart.toFixed(1)}s–${winEnd.toFixed(1)}s (${clipCount} clipe(s))`,
+    });
+    if (guard.verdict === 'reject' || guard.verdict === 'no-speech') {
+      worklogManager.logDecision('subtitle_generate_word_sync', `guarda rejeitou (mix ${winStart}-${winEnd}s): ${guard.verdict}`);
+      return { ok: false, summary: guard.note, data: { guard } };
+    }
+    // tempos relativos à janela → ABSOLUTOS da timeline (prontos pro karaokê)
+    const words = guard.words.map((w) => ({
+      w: w.w,
+      start: Number((w.s + winStart).toFixed(3)),
+      end: Number((w.e + winStart).toFixed(3)),
+    }));
+    const outSegments = regroupWords(words, maxWords);
+    const source = {
+      kind: 'timeline-mix' as const,
+      startSec: Number(winStart.toFixed(3)),
+      endSec: Number((winStart + measured.durationSec).toFixed(3)),
+      clipCount,
+      windowRequested: { startSec: Number(winStart.toFixed(3)), endSec: Number(winEnd.toFixed(3)) },
+      engine,
+      note: 'tempos ABSOLUTOS da timeline (o MIX do que se ouve na janela) — prontos para legendas',
+    };
+    const entry: TranscriptEntry = { words, segments: outSegments, source, at: Date.now() };
+    rememberTranscript(cacheKey, entry);
+    worklogManager.logDecision(
+      'subtitle_generate_word_sync',
+      `Whisper real (fonte DECLARADA: mix ${winStart.toFixed(1)}s–${winEnd.toFixed(1)}s, ${clipCount} clipes): ${words.length} palavras / guarda ${guard.verdict}`
+    );
+    return {
+      ok: true,
+      summary:
+        `Transcrição word-level concluída (${engine}) do MIX da janela ${winStart.toFixed(1)}s–${winEnd.toFixed(1)}s (${clipCount} clipe(s) com áudio): ${words.length} palavras em ${outSegments.length} caixinhas de 1 a ${maxWords} palavra(s).` +
+        ` FONTE DECLARADA em data.source (kind=timeline-mix, tempos ABSOLUTOS da timeline — subtitle_apply_preset aceita data.segments direto).` +
+        (engineNote ? ` NOTA DO MOTOR: ${engineNote}.` : '') +
+        (guard.verdict === 'suspect' ? ` NOTA DA GUARDA: ${guard.note}` : ''),
+      data: { words, segments: outSegments, source, guard },
+    };
+  } catch (e: any) {
+    return whisperHonestFallMix(ctx, pcm, e, winStart);
+  }
+}
+
+/** [t66] honest-fall do modo clip — o molde t43 intacto (RMS + direção). */
+async function whisperHonestFallClip(
+  ctx: ToolExecutionContext,
+  file: File,
+  e: any
+): Promise<ToolExecutionResult> {
+  ctx.log(`whisper indisponível (${String(e?.message || e).slice(0, 120)}) — caindo para blocos de fala por RMS`);
+  const analysis = await analyzeSilences(file, { thresholdDb: -35, minSilenceSec: 0.25, paddingSec: 0.05 });
+  if (!analysis.ok) {
+    return { ok: false, summary: `Não consegui decodificar o áudio: ${analysis.error}` };
+  }
+  const speech = analysis.segments.filter((s) => s.speech);
+  return {
+    ok: false,
+    summary: `Whisper local não abriu (${String(e?.message || e).slice(0, 140)}). Fallback honesto: ${speech.length} blocos de fala reais em ${analysis.durationSec.toFixed(1)}s (limites por RMS, SEM tempos por palavra). Para destravar: gere legendas uma vez no Editor (painel Legendas → Gerar) ou verifique a rede — o modelo base (~80 MB) baixa na 1ª utilização e fica em cache.`,
+    data: {
+      speechBlocks: speech.map((s) => ({ start: Number(s.start.toFixed(2)), end: Number(s.end.toFixed(2)) })),
+    },
+  };
+}
+
+/** [t66] honest-fall do modo timeline — a mesma régua RMS, medida no PCM do mix. */
+async function whisperHonestFallMix(
+  ctx: ToolExecutionContext,
+  pcm: Float32Array,
+  e: any,
+  winStart: number
+): Promise<ToolExecutionResult> {
+  ctx.log(`whisper indisponível (${String(e?.message || e).slice(0, 120)}) — caindo para blocos de fala por RMS do mix`);
+  const measured = measureSpeechBlocks(pcm, 16000, { thresholdDb: -35, minSilenceSec: 0.25, paddingSec: 0.05 });
+  return {
+    ok: false,
+    summary: `Whisper local não abriu (${String(e?.message || e).slice(0, 140)}). Fallback honesto: ${measured.blocks.length} bloco(s) de fala real(is) em ${measured.durationSec.toFixed(1)}s de mix (limites por RMS, SEM tempos por palavra). Para destravar: gere legendas uma vez no Editor (painel Legendas → Gerar) ou verifique a rede — o modelo base (~80 MB) baixa na 1ª utilização e fica em cache.`,
+    data: {
+      speechBlocks: measured.blocks.map((b) => ({
+        start: Number((b.start + winStart).toFixed(2)),
+        end: Number((b.end + winStart).toFixed(2)),
+      })),
+    },
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* [r17/t66·d3] CONFERÊNCIA PÓS-EDIÇÃO — o conferir-não-confiar         */
+/* aplicado à EDIÇÃO. Padrão adotado COM CRÉDITO do ref do dono         */
+/* github.com/vitormenoli/claude-video-editor: eles re-transcrevem o    */
+/* áudio EDITADO para conferir os cortes antes do render — "nunca       */
+/* inventa fala, edição é cortar e decorar o que foi gravado" é a       */
+/* filosofia deles e a nossa. O envelope de veredito (confirmed |       */
+/* contradiction | skipped, com contradiction DISTINCTO de "não         */
+/* checado") segue o _operation da ref davinci-resolve-mcp anotada      */
+/* pelo líder como evolução do ToolExecutionResult.                     */
+/* ------------------------------------------------------------------ */
+
+/** Normalização de palavra para comparação (minúscula, sem acento/pontuação). */
+function normTxt(t: string): string {
+  return String(t)
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]/g, '');
+}
+
+/**
+ * Material EDITADO em PCM 16k mono: concatena as fatias MANTIDAS do arquivo
+ * (molde do mixHarnessPcm16k — um OfflineAudioContext 16k, fatias agendadas
+ * em sequência, resample automático do buffer nativo).
+ */
+async function buildKeptRangesPcm(
+  file: File,
+  ranges: Array<[number, number]>
+): Promise<{ pcm: Float32Array; durationSec: number }> {
+  const total = ranges.reduce((a, [s, e]) => a + Math.max(0, e - s), 0);
+  if (total <= 0.05 || !ranges.length) return { pcm: new Float32Array(0), durationSec: 0 };
+  const { decodeAudioOf } = await import('../editor/wav');
+  const buf = await decodeAudioOf(file, Math.max(5, Math.ceil(ranges[ranges.length - 1][1])));
+  const OAC: typeof OfflineAudioContext =
+    window.OfflineAudioContext ||
+    (window as unknown as { webkitOfflineAudioContext: typeof OfflineAudioContext }).webkitOfflineAudioContext;
+  const off = new OAC(1, Math.max(1, Math.ceil(total * 16000)), 16000);
+  let cursor = 0;
+  for (const [s, e] of ranges) {
+    const d = Math.max(0, e - s);
+    if (d <= 0.01) continue;
+    const src = off.createBufferSource();
+    src.buffer = buf;
+    src.start(cursor, s, d);
+    src.connect(off.destination);
+    cursor += d;
+  }
+  const rendered = await off.startRendering();
+  return { pcm: new Float32Array(rendered.getChannelData(0)), durationSec: total };
+}
+
+/**
+ * A CONFERÊNCIA: re-transcreve o material EDITADO (as fatias mantidas) e
+ * compara com o esperado derivado da PRÉVIA da sessão (a transcrição do
+ * clipe em cache — rode subtitle_generate_word_sync target=clip_id antes de
+ * editar para ativar). Nunca lança — conferência que derruba a tool seria
+ * pior que nenhuma conferência: o veredito é sempre um bloco honesto.
+ */
+async function verifyEditedClip(
+  ctx: ToolExecutionContext,
+  file: File,
+  mediaUrl: string,
+  keptRanges: Array<[number, number]>,
+  label: string
+): Promise<Record<string, unknown>> {
+  const method =
+    'conferência pós-edição: re-transcrição do material editado + comparação com a prévia (conferir-não-confiar aplicado à EDIÇÃO — padrão do ref github.com/vitormenoli/claude-video-editor, adotado com crédito)';
+  const skipped = (reason: string): Record<string, unknown> => ({
+    status: 'skipped',
+    method,
+    reason,
+    note: `Conferência NÃO executada: ${reason}. A edição foi aplicada e está declarada no retorno — para conferir manualmente, rode subtitle_generate_word_sync no material editado e compare com a prévia.`,
+  });
+  try {
+    // 1) a prévia: transcrição em cache DESTE clipe (qualquer lang/model)
+    let previa: TranscriptEntry | null = null;
+    for (const [k, v] of transcriptCache) {
+      if (k.startsWith(`clip|${mediaUrl}|`)) {
+        previa = v;
+        break;
+      }
+    }
+    if (!previa || !previa.words.length) {
+      return skipped(
+        'não há transcrição prévia deste clipe na sessão — rode subtitle_generate_word_sync com target=clip_id ANTES de editar para ativar a conferência'
+      );
+    }
+    // 2) pre-flight do modelo (a régua t61/bug3 — re-transcrever sem cache penduraria)
+    const { hasCachedWhisperModel } = await import('../editor/subtitles');
+    const { useSettings } = await import('../editor/settings');
+    const settings = useSettings.getState();
+    const model =
+      (settings as any).whisperModel === 'small' || (settings as any).whisperModel === 'tiny'
+        ? (settings as any).whisperModel
+        : 'base';
+    if (!hasCachedWhisperModel(model as 'tiny' | 'base' | 'small')) {
+      return skipped(`modelo ${model} sem cache — a re-transcrição penduraria no download (baixe na aba Modelos e re-edite, ou verify:false)`);
+    }
+    // 3) o material editado em PCM + re-transcrição com a guarda
+    const { pcm, durationSec } = await buildKeptRangesPcm(file, keptRanges);
+    if (!pcm.length) return skipped('material editado ficou vazio (nada mantido)');
+    const { transcribePcmWordSync } = await import('../editor/subtitles');
+    ctx.log(`conferência pós-edição (${label}): re-transcrevendo ${durationSec.toFixed(1)}s de material editado…`);
+    const [segments, measured] = await Promise.all([
+      transcribePcmWordSync(pcm, 'pt', model as 'tiny' | 'base' | 'small', 2, (p) => {
+        if (p.stage === 'transcribe' && p.pct != null) ctx.log(`conferência whisper: ${Math.round(p.pct * 100)}%`);
+      }),
+      Promise.resolve(measureSpeechBlocks(pcm, 16000, { thresholdDb: -35, minSilenceSec: 0.25, paddingSec: 0.05 })),
+    ]);
+    const rawWords = segments.flatMap((s) =>
+      (s.words || []).map((w) => ({ w: w.w, s: s.start + w.s, e: s.start + w.e }))
+    );
+    const guard = guardWhisperWords(rawWords, {
+      startSec: 0,
+      endSec: measured.durationSec,
+      speechBlocks: measured.blocks,
+      sourceLabel: `material editado (${label})`,
+    });
+    if (guard.verdict === 'reject' || guard.verdict === 'no-speech') {
+      return skipped(`a re-transcrição do editado não sustentou a guarda (${guard.verdict}) — ${guard.note.slice(0, 140)}`);
+    }
+    const measuredWords = guard.words;
+    // 4) o esperado: words da prévia cuja MAIORIA cai em trecho mantido
+    const keepRatio = (s: number, e: number): number => {
+      const dur = Math.max(0.001, e - s);
+      let inside = 0;
+      for (const [ks, ke] of keptRanges) {
+        const lo = Math.max(s, ks);
+        const hi = Math.min(e, ke);
+        if (hi > lo) inside += hi - lo;
+      }
+      return inside / dur;
+    };
+    const expectedWords = previa.words.filter((w) => keepRatio(w.start, w.end) >= 0.5);
+    // 5) fala NOVA: palavra medida que NÃO está na prévia — edição não inventa fala
+    const previaSet = new Set(previa.words.map((w) => normTxt(w.w)).filter((x) => x !== ''));
+    const newSpeech = measuredWords.filter((w) => normTxt(w.w) !== '' && !previaSet.has(normTxt(w.w)));
+    const ratio = expectedWords.length > 0 ? measuredWords.length / expectedWords.length : measuredWords.length === 0 ? 1 : Number.POSITIVE_INFINITY;
+    const okCount =
+      expectedWords.length === 0 ? measuredWords.length === 0 : Number.isFinite(ratio) && Math.abs(ratio - 1) <= 0.35;
+    const okNew = newSpeech.length <= Math.max(1, Math.ceil(measuredWords.length * 0.08));
+    const status: 'confirmed' | 'contradiction' = okCount && okNew ? 'confirmed' : 'contradiction';
+    const diffs: string[] = [];
+    if (!okCount) {
+      diffs.push(
+        expectedWords.length === 0
+          ? `esperado 0 palavras sobreviventes mas a re-transcrição achou ${measuredWords.length}`
+          : `contagem divergente: esperado ~${expectedWords.length} palavras (prévia ∩ trechos mantidos), medido ${measuredWords.length} (razão ${ratio.toFixed(2)})`
+      );
+    }
+    if (!okNew) {
+      diffs.push(`fala NOVA no editado (${newSpeech.length} palavras fora da prévia: ${newSpeech.slice(0, 6).map((w) => w.w).join(' ')}…) — edição é cortar e decorar, nunca inventar`);
+    }
+    const note =
+      status === 'confirmed'
+        ? `o editado sustenta a prévia: ~${expectedWords.length} palavras esperadas, ${measuredWords.length} medidas, zero fala nova — os cortes cortaram o que deviam.`
+        : diffs.join(' · ');
+    worklogManager.logDecision(label, `conferência pós-edição: ${status} (esperado ~${expectedWords.length}, medido ${measuredWords.length}, nova ${newSpeech.length})`);
+    return {
+      status,
+      method,
+      expectedWords: expectedWords.length,
+      measuredWords: measuredWords.length,
+      newSpeechWords: newSpeech.map((w) => w.w).slice(0, 8),
+      keptRanges: keptRanges.map(([s, e]) => ({ start: Number(s.toFixed(3)), end: Number(e.toFixed(3)) })),
+      editedDurationSec: Number(durationSec.toFixed(2)),
+      guard: { verdict: guard.verdict, clamped: guard.clampedCount, droppedMute: guard.droppedMute },
+      note,
+    };
+  } catch (e: any) {
+    return skipped(`re-transcrição do editado falhou (${String(e?.message || e).slice(0, 120)})`);
+  }
+}
+
+/**
+ * [r17/t66·d3] Remoção de fillers REAL — antes um stub honesto que recusava
+ * com direção. COM a transcrição word-level em mãos (prévia da sessão do
+ * clipe — rode subtitle_generate_word_sync target=clip_id antes), corta os
+ * trechos dos fillers e reconstrói o clipe no MESMO motor/formato do
+ * removeSilences (clipes "keep X–Ys do original"), com o gate broad-mutation
+ * da irmã (>20% pede confirmação) e a CONFERÊNCIA PÓS-EDIÇÃO no retorno.
+ * Default conservador: só hesitações inequívocas — palavras de conteúdo
+ * ("tipo", "então", "sabe") só entram se o caller listar (e a conferência
+ * acusa se o corte comer fala de verdade).
+ */
+async function removeFillers(ctx: ToolExecutionContext, params: Record<string, any>): Promise<ToolExecutionResult> {
+  const clips = ctx.getClips();
+  const target =
+    (params.clip_id && clips.find((c) => c.id === params.clip_id)) ||
+    clips.find((c) => c.trackIndex === 0 && c.mediaUrl) ||
+    clips.find((c) => c.trackIndex === 0);
+  if (!target || !target.mediaUrl) {
+    return {
+      ok: false,
+      summary: 'Nenhum clipe com mídia na timeline para remover fillers. Importe mídia primeiro (aba Mídia ou launcher).',
+    };
+  }
+  const file = getRegisteredFile(target.mediaUrl);
+  if (!file) {
+    return {
+      ok: false,
+      summary: 'O arquivo original desta mídia não está mais em memória (sessão recarregada). Reimporte pela aba Mídia.',
+    };
+  }
+  // a transcrição em mãos: a prévia da sessão DESTE clipe (qualquer lang/model)
+  let previa: TranscriptEntry | null = null;
+  for (const [k, v] of transcriptCache) {
+    if (k.startsWith(`clip|${target.mediaUrl}|`)) {
+      previa = v;
+      break;
+    }
+  }
+  if (!previa || !previa.words.length) {
+    return {
+      ok: false,
+      summary:
+        'Remoção de fillers precisa da transcrição palavra por palavra DESTE clipe na sessão. ' +
+        'Rode subtitle_generate_word_sync com target=clip_id e clip_id deste clipe primeiro — ' +
+        'com a prévia em cache, esta tool corta os trechos de filler e CONFERE o resultado (data.verification).',
+    };
+  }
+  const fillerWords: string[] =
+    Array.isArray(params.filler_words) && params.filler_words.length
+      ? params.filler_words.map((f: any) => String(f))
+      : ['éh', 'eh', 'ah', 'ahn', 'ehn', 'hum', 'hmm', 'mm', 'uh', 'um'];
+  const margin = Math.max(0.01, Math.min(0.3, Number(params.margin_ms ?? 50) / 1000));
+  const fillerSet = new Set(fillerWords.map(normTxt).filter((x) => x !== ''));
+  // o material do clipe = durationSec na timeline × speed = trecho do ARQUIVO
+  const materialDur = Math.max(0.5, target.durationSec * (target.speed ?? 1));
+  const cuts: Array<[number, number]> = previa.words
+    .filter((w) => w.start >= -0.01 && w.start < materialDur && fillerSet.has(normTxt(w.w)))
+    .map((w) => [Math.max(0, w.start - margin), Math.min(materialDur, w.end + margin)] as [number, number])
+    .sort((a, b) => a[0] - b[0]);
+  const merged: Array<[number, number]> = [];
+  for (const c of cuts) {
+    const last = merged[merged.length - 1];
+    if (last && c[0] <= last[1]) last[1] = Math.max(last[1], c[1]);
+    else merged.push([c[0], c[1]]);
+  }
+  const removedCount = previa.words.filter((w) => w.start < materialDur && fillerSet.has(normTxt(w.w))).length;
+  if (!merged.length) {
+    return {
+      ok: true,
+      summary: `Nenhum filler da lista encontrado na transcrição do clipe "${target.name}" (${previa.words.length} palavras na prévia) — nada foi alterado. Passe filler_words com os termos a cortar se a lista default não cobre.`,
+      data: { removedFillers: 0, verification: { status: 'skipped', reason: 'nada foi editado' } },
+    };
+  }
+  // keptRanges: o complemento dos cortes dentro do material do clipe
+  const keptRanges: Array<[number, number]> = [];
+  let kcursor = 0;
+  for (const [s, e] of merged) {
+    if (s > kcursor + 0.01) keptRanges.push([kcursor, s]);
+    kcursor = Math.max(kcursor, e);
+  }
+  if (materialDur > kcursor + 0.01) keptRanges.push([kcursor, materialDur]);
+  const cutSec = merged.reduce((a, [s, e]) => a + (e - s), 0);
+  const cutPct = (cutSec / materialDur) * 100;
+  // gate broad-mutation — a MESMA régua da irmã remove_silences
+  if (cutPct > 20 && params.confirmed !== true) {
+    const gk = gateKeyOf('timeline_remove_fillers', params);
+    const planGate = planMode.consumesPlanGate(
+      'timeline_remove_fillers',
+      { margin_ms: Number(params.margin_ms ?? 50), fillers: fillerWords.length },
+      cutPct
+    );
+    if (planGate.ok) {
+      ctx.log(`gate satisfeito pelo plano aprovado (passo ${planGate.stepN}) — corte real ${cutPct.toFixed(0)}%`);
+    } else if (planGate.reason === 'divergence') {
+      return {
+        ok: false,
+        summary: `RE-ARMADO — divergência material do que foi aprovado no plano: a estimativa aprovada era ~${planGate.approvedPct ?? '?'}%, o corte real de fillers é ${cutPct.toFixed(0)}% (${cutSec.toFixed(1)}s de ${materialDur.toFixed(1)}s). O gate volta a exigir confirmação explícita: pergunte ao usuário com session_ask_clarification (gate_key: "${gk}") e, no SIM, reexecute com confirmed: true — ou re-proponha o plano com a estimativa corrigida.`,
+      };
+    } else if (isGateApproved(gk, 'timeline_remove_fillers')) {
+      ctx.log('confirmação prévia do usuário aplicada (gate)');
+    } else {
+      rememberGate('timeline_remove_fillers');
+      return {
+        ok: false,
+        summary: `A remoção de fillers descartaria ${cutPct.toFixed(0)}% do material (${cutSec.toFixed(1)}s de ${materialDur.toFixed(1)}s — ${removedCount} ocorrência(s) de ${fillerWords.join(', ')}). Pergunte ao usuário com session_ask_clarification (inclua gate_key: "${gk}") e, quando ele responder SIM, reexecute esta MESMA ferramenta com os MESMOS parâmetros + confirmed: true.`,
+      };
+    }
+  }
+  // reconstrói o clipe — o MESMO motor/formato do removeSilences
+  const others = clips.filter((c) => c.id !== target.id);
+  let pos = target.startSec;
+  const newClips: TimelineClipLite[] = keptRanges.map(([s, e], i) => {
+    const dur = e - s;
+    const nc: TimelineClipLite = {
+      ...target,
+      id: `${target.id}_f${i}_${Date.now().toString(36).slice(-4)}`,
+      name: `${target.name} · fala ${i + 1}`,
+      startSec: pos,
+      durationSec: dur,
+      notes: `keep ${s.toFixed(2)}s–${e.toFixed(2)}s do original`,
+    };
+    pos += dur;
+    return nc;
+  });
+  ctx.setClips([...others, ...newClips]);
+  worklogManager.logDecision(
+    'timeline_remove_fillers',
+    `${removedCount} filler(es) cortados em ${merged.length} trecho(s); ${cutSec.toFixed(1)}s (${cutPct.toFixed(0)}%) do material`
+  );
+  // CONFERÊNCIA PÓS-EDIÇÃO (d3)
+  let verification: Record<string, unknown> | undefined;
+  if (params.verify !== false) {
+    verification = await verifyEditedClip(ctx, file, target.mediaUrl!, keptRanges, 'timeline_remove_fillers');
+  }
+  return {
+    ok: true,
+    summary:
+      `Fillers removidos: ${removedCount} ocorrência(s) de ${fillerWords.join(', ')} em ${merged.length} trecho(s) — ${cutSec.toFixed(1)}s cortados (${cutPct.toFixed(0)}% de ${materialDur.toFixed(1)}s de material), ${keptRanges.length} trechos mantidos.` +
+      (verification
+        ? ` CONFERÊNCIA PÓS-EDIÇÃO: ${(verification as any).status}${(verification as any).note ? ' — ' + String((verification as any).note).slice(0, 200) : ''}.`
+        : ''),
+    data: {
+      removedFillers: removedCount,
+      cutRanges: merged.map(([s, e]) => ({ start: Number(s.toFixed(3)), end: Number(e.toFixed(3)) })),
+      keptRanges: keptRanges.map(([s, e]) => ({ start: Number(s.toFixed(3)), end: Number(e.toFixed(3)) })),
+      ...(verification ? { verification } : {}),
+    },
+  };
 }
 
 /* ------------------------------------------------------------------ */
