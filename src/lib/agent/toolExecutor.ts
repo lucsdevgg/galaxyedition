@@ -26,7 +26,7 @@ import { mapExportPreset, platformDeadZonePx, type ExportPresetCodec } from '../
 // [r17/t66·d1] GUARDA DE ALUCINAÇÃO — lib PURA (molde ctcAlign: zero imports,
 // import estático seguro para as provas em Node) aplicada caller-side na
 // saída do Whisper: clamp nos limites + sem-fala por RMS MEDIDO + sintomas.
-import { guardWhisperWords, measureSpeechBlocks } from '../editor/whisperGuard';
+import { guardWhisperWords, measureSpeechBlocks, type GuardWord } from '../editor/whisperGuard';
 import {
   LauncherMediaItem,
   analyzeSilences,
@@ -120,7 +120,7 @@ import {
 } from './styleAnalysis';
 // [t38] status REAL dos modelos locais — lib pura com fontes INJETÁDAS;
 // o adaptador abaixo liga localStorage/fetchProviderModels/subAgentRouter.
-import { buildLocalModelsStatus, type LocalModelsInputs, readDemucsEndpoint, DEMUCS_CONTRACT_PATH } from './localModelsStatus';
+import { buildLocalModelsStatus, type LocalModelsInputs, readDemucsEndpoint, DEMUCS_CONTRACT_PATH, readWhisperEndpoint, WHISPER_CONTRACT_PATH } from './localModelsStatus';
 import { fetchProviderModels } from './providers';
 // [t61/bug4] régua de portador de voz — a MESMA fonte de PCM do ducking
 import { isVoiceCarrierClip } from './voiceCarrier';
@@ -2758,6 +2758,109 @@ function regroupWords(
   return segments;
 }
 
+/* ------------------------------------------------------------------ */
+/* [r17/t66·d4] VIA DE QUALIDADE — servidor Whisper local (large-v3).   */
+/* O molde exato do demucs r16/A.2: endpoint no galaxycut_api_keys      */
+/* (readWhisperEndpoint), contrato NOSSO (scripts/whisper-local-server.py,*/
+/* POST /transcribe), honest-degraded sem servidor (o wasm base segue   */
+/* fallback com a guarda — offline-first intacto).                      */
+/* ------------------------------------------------------------------ */
+
+/** Encoda PCM 16k mono como WAV 16-bit (para mandar o MIX ao servidor). */
+function encodeWav16kMono(pcm: Float32Array): Uint8Array {
+  const n = pcm.length;
+  const buf = new ArrayBuffer(44 + n * 2);
+  const v = new DataView(buf);
+  const w = (o: number, s: string) => {
+    for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i));
+  };
+  w(0, 'RIFF');
+  v.setUint32(4, 36 + n * 2, true);
+  w(8, 'WAVE');
+  w(12, 'fmt ');
+  v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); // PCM
+  v.setUint16(22, 1, true); // mono
+  v.setUint32(24, 16000, true);
+  v.setUint32(28, 32000, true); // sr × 2 bytes
+  v.setUint16(32, 2, true);
+  v.setUint16(34, 16, true);
+  w(36, 'data');
+  v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) {
+    const s = Math.max(-1, Math.min(1, pcm[i]));
+    v.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+  }
+  return new Uint8Array(buf);
+}
+
+/** Uma transcrição no servidor da casa (molde do fetch demucs). LANÇA no erro. */
+async function tryWhisperServerTranscribe(
+  endpoint: string,
+  bytes: Uint8Array,
+  lang: string
+): Promise<{ words: GuardWord[]; model: string; note: string }> {
+  let b64 = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    b64 += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  const res = await fetch(endpoint.replace(/\/+$/, '') + WHISPER_CONTRACT_PATH, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ in: b64, lang: lang === 'auto' ? null : lang }),
+  });
+  const json: any = await res.json();
+  if (!res.ok || !json?.ok || !Array.isArray(json.words)) {
+    throw new Error(json?.error || `HTTP ${res.status}`);
+  }
+  return {
+    words: json.words
+      .map((w: any) => ({ w: String(w?.w ?? ''), s: Number(w?.s), e: Number(w?.e) }))
+      .filter((w: GuardWord) => w.w !== '' && Number.isFinite(w.s) && Number.isFinite(w.e) && w.e > w.s),
+    model: String(json.model || 'large-v3'),
+    note: String(json.note || ''),
+  };
+}
+
+/**
+ * A VIA DE QUALIDADE com fallback honesto: servidor configurado → large-v3
+ * dele; servidor caído/ausente → wasm base com a nota (o offline-first da
+ * casa — o base segue fallback, a guarda d1 cobre OS DOIS caminhos).
+ */
+async function transcribeViaServerOrWasm(
+  ctx: ToolExecutionContext,
+  getBytes: () => Promise<Uint8Array>,
+  lang: string,
+  model: 'tiny' | 'base' | 'small',
+  wasmFallback: () => Promise<GuardWord[]>
+): Promise<{ words: GuardWord[]; engine: string; engineNote: string }> {
+  const ep = typeof localStorage !== 'undefined' ? readWhisperEndpoint((k) => localStorage.getItem(k)) : '';
+  if (ep) {
+    try {
+      ctx.log(`via de qualidade: servidor Whisper local (${ep}) — large-v3 word-level…`);
+      const srv = await tryWhisperServerTranscribe(ep, await getBytes(), lang);
+      if (srv.words.length) {
+        return { words: srv.words, engine: `whisper-local-server (${srv.model})`, engineNote: srv.note };
+      }
+      ctx.log('servidor respondeu com ZERO palavras — caindo pro wasm base com nota');
+      return {
+        words: await wasmFallback(),
+        engine: `whisper wasm (${model}/q8)`,
+        engineNote: `servidor ${ep} devolveu zero palavras — fallback wasm base`,
+      };
+    } catch (e: any) {
+      const causa = String(e?.message || e).slice(0, 100);
+      ctx.log(`servidor Whisper não respondeu (${causa}) — fallback wasm base com nota`);
+      return {
+        words: await wasmFallback(),
+        engine: `whisper wasm (${model}/q8)`,
+        engineNote: `servidor ${ep} não respondeu (${causa}) — usado o wasm base`,
+      };
+    }
+  }
+  return { words: await wasmFallback(), engine: `whisper wasm (${model}/q8)`, engineNote: '' };
+}
+
 /**
  * [r17/t66·d2] MIX da janela da timeline do harness — o PCM 16k mono do que
  * se OUVE entre winStart e winEnd. Molde físico do extractTimelinePcm16k do
@@ -2886,15 +2989,23 @@ async function generateWordSync(ctx: ToolExecutionContext, params: Record<string
       // transcrição + régua RMS do MESMO arquivo em paralelo (a guarda d1
       // precisa da duração REAL e dos blocos de fala MEDIDOS)
       const { transcribeFileWordSync } = await import('../editor/subtitles');
-      const [segments, analysis] = await Promise.all([
-        transcribeFileWordSync(file, lang, model, maxWords, (p) => {
-          if (p.stage === 'transcribe' && p.pct != null) ctx.log(`whisper: ${Math.round(p.pct * 100)}%`);
-        }),
-        analyzeSilences(file, { thresholdDb: -35, minSilenceSec: 0.25, paddingSec: 0.05 }),
-      ]);
-      const rawWords = segments.flatMap((s) =>
-        (s.words || []).map((w) => ({ w: w.w, s: s.start + w.s, e: s.start + w.e }))
+      const analysisP = analyzeSilences(file, { thresholdDb: -35, minSilenceSec: 0.25, paddingSec: 0.05 });
+      // [r17/t66·d4] VIA DE QUALIDADE: servidor Whisper local (large-v3) quando
+      // configurado — o wasm base segue fallback com nota honesta (a guarda d1
+      // cobre OS DOIS motores: clamp + sem-fala por RMS medido são caller-side).
+      const { words: rawWords, engine, engineNote } = await transcribeViaServerOrWasm(
+        ctx,
+        async () => new Uint8Array(await file.arrayBuffer()),
+        lang,
+        model as 'tiny' | 'base' | 'small',
+        async () => {
+          const segments = await transcribeFileWordSync(file, lang, model, maxWords, (p) => {
+            if (p.stage === 'transcribe' && p.pct != null) ctx.log(`whisper: ${Math.round(p.pct * 100)}%`);
+          });
+          return segments.flatMap((s) => (s.words || []).map((w) => ({ w: w.w, s: s.start + w.s, e: s.start + w.e })));
+        }
       );
+      const analysis = await analysisP;
       const guard = guardWhisperWords(rawWords, {
         startSec: 0,
         endSec: analysis.ok ? analysis.durationSec : Number.POSITIVE_INFINITY,
@@ -2918,6 +3029,7 @@ async function generateWordSync(ctx: ToolExecutionContext, params: Record<string
         fileName: file.name,
         clipStartSec: Number(clip.startSec.toFixed(3)),
         durationSec: analysis.ok ? Number(analysis.durationSec.toFixed(3)) : undefined,
+        engine,
         note: 'tempos NO ARQUIVO do clipe (0 = início do áudio dele); p/ posicioná-lo na timeline some clipStartSec (data.source)',
       };
       const entry: TranscriptEntry = { words, segments: outSegments, source, at: Date.now() };
@@ -2929,8 +3041,9 @@ async function generateWordSync(ctx: ToolExecutionContext, params: Record<string
       return {
         ok: true,
         summary:
-          `Transcrição word-level concluída (Whisper local) do clipe "${clip.name}": ${words.length} palavras em ${outSegments.length} caixinhas de 1 a ${maxWords} palavra(s).` +
+          `Transcrição word-level concluída (${engine}) do clipe "${clip.name}": ${words.length} palavras em ${outSegments.length} caixinhas de 1 a ${maxWords} palavra(s).` +
           ` FONTE DECLARADA em data.source (kind=clip — o áudio DESTE clipe, tempos no arquivo dele).` +
+          (engineNote ? ` NOTA DO MOTOR: ${engineNote}.` : '') +
           (guard.verdict === 'suspect' ? ` NOTA DA GUARDA: ${guard.note}` : ''),
         data: { words, segments: outSegments, source, guard },
       };
@@ -2979,14 +3092,20 @@ async function generateWordSync(ctx: ToolExecutionContext, params: Record<string
   }
   try {
     const { transcribePcmWordSync } = await import('../editor/subtitles');
-    const [segments, measured] = await Promise.all([
-      transcribePcmWordSync(pcm, lang, model, maxWords, (p) => {
-        if (p.stage === 'transcribe' && p.pct != null) ctx.log(`whisper: ${Math.round(p.pct * 100)}%`);
-      }),
-      Promise.resolve(measureSpeechBlocks(pcm, 16000, { thresholdDb: -35, minSilenceSec: 0.25, paddingSec: 0.05 })),
-    ]);
-    const rawWords = segments.flatMap((s) =>
-      (s.words || []).map((w) => ({ w: w.w, s: s.start + w.s, e: s.start + w.e }))
+    const measured = measureSpeechBlocks(pcm, 16000, { thresholdDb: -35, minSilenceSec: 0.25, paddingSec: 0.05 });
+    // [r17/t66·d4] VIA DE QUALIDADE: o MIX vai ao servidor como WAV 16k mono
+    // (encodeWav16kMono) — o wasm base segue fallback com nota honesta.
+    const { words: rawWords, engine, engineNote } = await transcribeViaServerOrWasm(
+      ctx,
+      async () => encodeWav16kMono(pcm),
+      lang,
+      model as 'tiny' | 'base' | 'small',
+      async () => {
+        const segments = await transcribePcmWordSync(pcm, lang, model, maxWords, (p) => {
+          if (p.stage === 'transcribe' && p.pct != null) ctx.log(`whisper: ${Math.round(p.pct * 100)}%`);
+        });
+        return segments.flatMap((s) => (s.words || []).map((w) => ({ w: w.w, s: s.start + w.s, e: s.start + w.e })));
+      }
     );
     const guard = guardWhisperWords(rawWords, {
       startSec: 0,
@@ -3011,6 +3130,7 @@ async function generateWordSync(ctx: ToolExecutionContext, params: Record<string
       endSec: Number((winStart + measured.durationSec).toFixed(3)),
       clipCount,
       windowRequested: { startSec: Number(winStart.toFixed(3)), endSec: Number(winEnd.toFixed(3)) },
+      engine,
       note: 'tempos ABSOLUTOS da timeline (o MIX do que se ouve na janela) — prontos para legendas',
     };
     const entry: TranscriptEntry = { words, segments: outSegments, source, at: Date.now() };
@@ -3022,8 +3142,9 @@ async function generateWordSync(ctx: ToolExecutionContext, params: Record<string
     return {
       ok: true,
       summary:
-        `Transcrição word-level concluída (Whisper local) do MIX da janela ${winStart.toFixed(1)}s–${winEnd.toFixed(1)}s (${clipCount} clipe(s) com áudio): ${words.length} palavras em ${outSegments.length} caixinhas de 1 a ${maxWords} palavra(s).` +
+        `Transcrição word-level concluída (${engine}) do MIX da janela ${winStart.toFixed(1)}s–${winEnd.toFixed(1)}s (${clipCount} clipe(s) com áudio): ${words.length} palavras em ${outSegments.length} caixinhas de 1 a ${maxWords} palavra(s).` +
         ` FONTE DECLARADA em data.source (kind=timeline-mix, tempos ABSOLUTOS da timeline — subtitle_apply_preset aceita data.segments direto).` +
+        (engineNote ? ` NOTA DO MOTOR: ${engineNote}.` : '') +
         (guard.verdict === 'suspect' ? ` NOTA DA GUARDA: ${guard.note}` : ''),
       data: { words, segments: outSegments, source, guard },
     };

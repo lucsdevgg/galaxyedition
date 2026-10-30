@@ -179,6 +179,30 @@ export function readDemucsEndpoint(getItem: (k: string) => string | null): strin
 export const DEMUCS_CONTRACT_PATH = '/separate';
 
 /**
+ * [r17/t66·d4] Endpoint do servidor Whisper local (large-v3) — o MESMO gesto
+ * do Demucs (readDemucsEndpoint acima): a chave vive no galaxycut_api_keys,
+ * o padrão é a porta do wrapper da casa. Sem chave → '' → a tool
+ * subtitle_generate_word_sync segue no wasm base com a guarda de alucinação
+ * (offline-first intacto, o base segue fallback — honest-degraded nunca
+ * promessa mágica).
+ */
+export function readWhisperEndpoint(getItem: (k: string) => string | null): string {
+  const keys = readJson(getItem, API_KEYS_KEY);
+  const endpoint = keys.whisper_local;
+  return typeof endpoint === 'string' && endpoint.trim() !== '' ? endpoint.trim() : '';
+}
+
+/**
+ * [r17/t66·d4] Contrato do servidor Whisper local (scripts/whisper-local-server.py):
+ * POST {endpoint}/transcribe { in: <base64 do arquivo>, lang }
+ * → { ok: true, words: [{w, s, e}], model, note }. O wrapper é NOSSO
+ * (~120 linhas, MIT-friendly); faster-whisper large-v3 roda FORA do app
+ * (o ref github.com/vitormenoli/claude-video-editor usa large-v3 com
+ * transcripts limpos — a via do degrau sem quebrar o offline-first do wasm).
+ */
+export const WHISPER_CONTRACT_PATH = '/transcribe';
+
+/**
  * Tag instalada? A MESMA semântica do ModelHub (ModelHubModal.tsx:519):
  * exata, variante com ':' (llama3.2:3b ⊂ llama3.2) ou família inversa.
  * Cópia deliberada SEM import (importar .tsx numa lib pura não vive em Node)
@@ -220,6 +244,12 @@ export function localCapabilityFacts(): CapabilityStatus[] {
       name: 'Stems de verdade (Demucs local)',
       implemented: false,
       note: 'O caminho do endpoint local está implementado (audio_separate_stems consulta o servidor Demucs quando configurado na aba Modelos); o modelo em si NÃO vive no app — requer o servidor Python local (pip install demucs + scripts/demucs-local-server.py). Sem servidor, a tool usa o DSP com a nota honesta.',
+    },
+    {
+      id: 'whisper_local_server',
+      name: 'Transcrição large-v3 (servidor Whisper local)',
+      implemented: false,
+      note: 'O caminho do endpoint local está implementado (subtitle_generate_word_sync consulta o servidor Whisper quando configurado na aba Modelos); o modelo em si NÃO vive no app — requer o servidor Python local (pip install faster-whisper + scripts/whisper-local-server.py, molde do demucs r16/A.2). Sem servidor, a tool usa o wasm base com a guarda de alucinação (offline-first).',
     },
   ];
 }

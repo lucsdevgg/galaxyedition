@@ -726,6 +726,16 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig, fo
     }
   });
   const [demucsNote, setDemucsNote] = useState<string>('');
+  // [r17/t66·d4] endpoint do servidor Whisper local (mesma chave que a tool
+  // lê: galaxycut_api_keys.whisper_local — readWhisperEndpoint)
+  const [whisperLocalEndpoint, setWhisperLocalEndpoint] = useState<string>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('galaxycut_api_keys') || '{}').whisper_local || '';
+    } catch {
+      return '';
+    }
+  });
+  const [whisperLocalNote, setWhisperLocalNote] = useState<string>('');
   // [t43] download/limpeza do Whisper tem progresso próprio (não é ollama pull)
   const [whisperBusy, setWhisperBusy] = useState(false);
   const localModelsAutoChecked = useRef(false);
@@ -994,6 +1004,41 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig, fo
       }
     } finally {
       setPullingModel(null);
+    }
+  };
+
+  /** [r17/t66·d4] Salva o endpoint Whisper local na MESMA chave que a tool
+   * lê (galaxycut_api_keys.whisper_local) e testa o contrato do wrapper. */
+  const saveWhisperLocalEndpoint = async () => {
+    setWhisperLocalNote('');
+    try {
+      const keys = JSON.parse(localStorage.getItem('galaxycut_api_keys') || '{}');
+      const ep = whisperLocalEndpoint.trim();
+      if (ep) keys.whisper_local = ep;
+      else delete keys.whisper_local;
+      localStorage.setItem('galaxycut_api_keys', JSON.stringify(keys));
+    } catch {
+      setWhisperLocalNote('Não consegui salvar a chave (localStorage) — tente de novo.');
+      return;
+    }
+    setLocalModels((prev) => prev.map((m) => (m.id === 'whisper_local_server' ? { ...m, detected: true } : m)));
+    if (!whisperLocalEndpoint.trim()) {
+      setWhisperLocalNote('Endpoint limpo — a transcrição volta ao wasm base com a guarda de alucinação (offline-first).');
+      return;
+    }
+    try {
+      const res = await fetch(whisperLocalEndpoint.trim().replace(/\/+$/, '') + '/health');
+      const j: any = await res.json();
+      setWhisperLocalNote(
+        j?.ok
+          ? `Servidor Whisper vivo em ${whisperLocalEndpoint.trim()} (modelo ${j.model || 'large-v3'}). A transcrição word-level passa a ser do large-v3 — a guarda de alucinação continua ativa nos dois motores.`
+          : `Endpoint respondeu, mas sem ok:true — confira se é o wrapper da casa (scripts/whisper-local-server.py).`
+      );
+    } catch (e: any) {
+      setWhisperLocalNote(
+        `Endpoint salvo, mas não respondeu agora (${String(e?.message || e).slice(0, 60)}). ` +
+          'A tool usará o wasm base com a guarda até o servidor acordar (honest-degraded — o motor NÃO mente sobre o método).'
+      );
     }
   };
 
@@ -1590,6 +1635,31 @@ export function ModelHubModal({ isOpen, onClose, currentConfig, onSaveConfig, fo
                             {demucsNote && <p className="text-[11px] leading-relaxed text-[var(--t2)]">{demucsNote}</p>}
                             <p className="text-[10px] text-[var(--t2)]/80 leading-relaxed">
                               pip install demucs → python scripts/demucs-local-server.py (wrapper da casa, r16) → aponte o endpoint aqui.
+                            </p>
+                          </div>
+                        )}
+                        {m.id === 'whisper_local_server' && (
+                          <div className="mt-2 space-y-1.5">
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="text"
+                                value={whisperLocalEndpoint}
+                                onChange={(e) => setWhisperLocalEndpoint(e.target.value)}
+                                placeholder="http://127.0.0.1:8472"
+                                className="flex-1 px-2.5 py-1.5 rounded-lg bg-[var(--s2)] border border-[var(--b1)] text-xs font-mono text-[var(--t1)] placeholder:text-[var(--t2)]/50 focus:outline-none focus:border-[var(--gc-blue)]"
+                              />
+                              <button
+                                type="button"
+                                onClick={saveWhisperLocalEndpoint}
+                                title="Salva e testa o servidor Whisper local (contrato do wrapper da casa)"
+                                className="px-3 py-1.5 rounded-lg bg-[var(--s0)] hover:bg-[var(--s2)] border border-[var(--b1)] text-xs font-medium text-[var(--t1)] transition-colors whitespace-nowrap"
+                              >
+                                Salvar e testar
+                              </button>
+                            </div>
+                            {whisperLocalNote && <p className="text-[11px] leading-relaxed text-[var(--t2)]">{whisperLocalNote}</p>}
+                            <p className="text-[10px] text-[var(--t2)]/80 leading-relaxed">
+                              pip install faster-whisper → python scripts/whisper-local-server.py (wrapper da casa, r17/t66) → aponte o endpoint aqui.
                             </p>
                           </div>
                         )}

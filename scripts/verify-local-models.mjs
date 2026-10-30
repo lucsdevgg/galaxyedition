@@ -211,8 +211,11 @@ async function main() {
   // entra com padrão honesto PRÓPRIO: implemented:false porque o MODELO não vive no
   // app (o caminho do endpoint SIM está implementado — a nota diz os dois lados,
   // sem teatro). As 2 da era t39 seguem com o padrão original (não implementado + t39).
+  // [r17/t66·d4 RE-ANCORAGEM F7b COM CAUSA]: 3→4 — a whisper_local_server entra
+  // no MESMO molde da demucs (large-v3 fora do app, wasm base com guarda como
+  // fallback — o decreto t66/d4), re-ancorada no mesmo commit da capability.
   const caps = L.localCapabilityFacts();
-  assert(caps.length === 3, '3 capacidades (scene-detect WASM + OCR da era t39 + demucs_stems_local da r16/A.2 — re-ancoragem no mesmo commit da capability, molde t59/f80537e)');
+  assert(caps.length === 4, '4 capacidades (scene-detect WASM + OCR da era t39 + demucs_stems_local da r16/A.2 + whisper_local_server da r17/t66·d4 — re-ancoragens no mesmo commit de cada capability, molde t59/f80537e)');
   assert(
     caps.filter((c) => c.id === 'scene_detect_wasm' || c.id === 'tesseract_ocr_offline')
       .every((c) => c.implemented === false && c.note.toLowerCase().includes('não implementado') && c.note.includes('t39')),
