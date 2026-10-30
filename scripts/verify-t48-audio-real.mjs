@@ -248,7 +248,10 @@ try {
     assert(ex.includes('music_') && ex.includes('sfx_'), 'B: normalize poupa trilha e SFX pela convenção de nome');
 
     const eng = read('src/lib/editor/exportEngine.ts');
-    assert(eng.includes('import { buildClipEnvelope } from "../agent/audioTools"'), 'B: exportEngine importa a lib pura');
+    // [r16/C4 RE-ANCORAGEM COM CAUSA] o import da lib pura CRESCEU:
+    // buildClipEnvelope (t48) + applyExportLoudness (estágio de loudness do
+    // export, spec r16 §4) — a lib segue PURA, o import é do mesmo lugar.
+    assert(eng.includes('import { buildClipEnvelope, applyExportLoudness } from "../agent/audioTools"'), 'B: exportEngine importa a lib pura (t48 + estágio r16/C4)');
     assert(eng.includes('c.ducking?.intervals?.length'), 'B: renderAudioMix tem o ramo do ducking');
     assert(eng.includes('pts[i].g * g0') && eng.includes('linearRampToValueAtTime(Math.max(0.0001, pts[i].g * g0)'), 'B: polígono agendado escalado pelo volume base (g0)');
     assert(eng.includes('buildClipEnvelope({ startSec: c.start,'), 'B: o shift absoluto→relativo é passado no export');
