@@ -18,7 +18,7 @@ import { createPonteBridge } from '@/lib/agent/ponte/bridge';
 import { resultPayload, type PonteExternalCommand, type PonteResultPayload } from '@/lib/agent/ponte/protocol';
 // [t61/bug3] política de despacho do turno externo — meta na hora, um pesado
 // por vez, teto de segurança: o loop NUNCA mais morre preso num turno.
-import { decideDispatch, withTurnDeadline } from '@/lib/agent/ponte/dispatchPolicy';
+import { decideDispatch, withTurnDeadline, PONTE_EXTERNAL_TURN_TIMEOUT_MS } from '@/lib/agent/ponte/dispatchPolicy';
 import { worklogManager } from '@/lib/agent/worklogManager';
 import type { ThinkingLevel } from '@/lib/agent/thinkingLevels';
 import type { ChatTurn } from '../acc-cards/types';
@@ -51,11 +51,32 @@ export function usePonteExternalTurn({
   const runExternalTurnRef = useRef<(cmd: PonteExternalCommand) => Promise<PonteResultPayload>>(
     async () => resultPayload(0, { ok: false, error: 'host da ponte não ativo' }),
   );
+  /** [t65/d6] O comando externo CORRENTE (o jobId dos pesados) — setado por
+   *  runExternalTurn, lido pelo canal reportJobProgress do ctx. */
+  const currentJobIdRef = useRef<number | null>(null);
+
+  /** [t65/d6] O rótulo humano do job (o dono lê no ponte_status). */
+  function labelForAction(action: string): string {
+    if (action.includes('transcribe') || action.includes('subtitle')) return 'Transcrição (whisper local)';
+    if (action.includes('render') || action.includes('export')) return 'Renderização/Export';
+    if (action === 'timeline_audit_visual') return 'QA visual';
+    return action;
+  }
+
+  /** [t65/d6] A ação de UM jobId vivo (o job já nasceu no despacho com a
+   *  ação real; o canal reportJobProgress só a usa se criar sozinho). */
+  function currentActionFor(jobId: number): string {
+    const j = ponteStore.getState().jobs.find((x) => x.id === jobId);
+    return j ? j.action : 'job';
+  }
 
   /** Um comando externo = UM turno com cards reais (P5/P7/P8/P14). */
   const runExternalTurn = async (cmd: PonteExternalCommand): Promise<PonteResultPayload> => {
     const bridge = ponteBridgeRef.current;
     if (bridge === null) return resultPayload(cmd.id, { ok: false, error: 'host da ponte não ativo' });
+    // [t65/d6] o jobId corrente: tools pesadas narram progresso contra ELE
+    currentJobIdRef.current = cmd.id;
+    try {
     // [t25/J6] snapshot pré-turno externo — a MESMA âncora do "Reverter turno"
     const snapId = worklogManager.saveSnapshot(`ponte: comando #${cmd.id} (${cmd.action})`, toolContextRef.current.getClips());
     const turnId = `turn_${Date.now()}`; // id na gramática J6 (revertTurn extrai o ts)
@@ -109,6 +130,9 @@ export function usePonteExternalTurn({
     onStatusRef.current?.('idle');
     ponteStore.recordCommandResult({ id: cmd.id, action: cmd.action, ok: payload.ok === true, atMs: Date.now() });
     return payload;
+    } finally {
+      currentJobIdRef.current = null;
+    }
   };
   // sync PÓS-render (react-hooks/refs): o loop lê na hora da chamada
   useEffect(() => {
@@ -129,6 +153,10 @@ export function usePonteExternalTurn({
     // (re)monta o host pro pareamento corrente — o MESMO executor do interno:
     // gates t24, orçamento do plano, snapshots por passo J7 e desvio EX3 vivem
     // DENTRO dele; a ponte não reimplementa nada (invariante da spec §0).
+    // [t65/d6] o ctx ganha o canal de progresso: os jobs PESADOS (transcrição/
+    // export) narram 0-100% pro host da ponte, que quantiza 10-em-10 (a régua
+    // do dono) e serve no ponte_status — a ponte deixa de ser CEGA por
+    // 105-205s (o grito nº2 do campo).
     const executor = createToolExecutor({
       getClips: (...a) => toolContextRef.current.getClips(...a),
       setClips: (...a) => toolContextRef.current.setClips(...a),
@@ -146,6 +174,12 @@ export function usePonteExternalTurn({
       askClarification: (q) => askClarPonteRef.current(q), // P6: o gate abre NO APP
       // sub-agente = o MESMO cérebro de delegação (sem key: falha honesta do provider)
       runSubAgent: (role, task, context) => runSubAgentOnce(role, task, context),
+      // [t65/d6] canal de progresso: o host resolve o jobId do comando
+      // externo CORRENTE (currentJobIdRef) — a tool só narra a porcentagem
+      reportJobProgress: (pct, label) => {
+        const jobId = currentJobIdRef.current;
+        if (jobId !== null) ponteStore.recordJobProgress(jobId, currentActionFor(jobId), pct, label);
+      },
     });
     ponteBridgeRef.current = createPonteBridge({
       mode: () => ponteStore.getState().pairing.mode, // camada 3 física, viva
@@ -155,6 +189,13 @@ export function usePonteExternalTurn({
         const s = ponteStore.getState().link;
         return { lastSeenMs: s?.lastSeenMs ?? null, unconfirmedResults: s?.unconfirmedResults ?? 0 };
       },
+      // [t65/d6] os jobs do host: o ponte_status serve progresso 10-em-10
+      // e os resultados pós-teto PRESERVADOS (o limbo do #158 morre)
+      jobs: () => ponteStore.jobViews(),
+      // [t65/d3] as respostas do dono: as NOVAS viajam INTEIRAS no
+      // ponte_get_context (a cura da resposta truncada/enterrada do campo)
+      clarifications: () => ponteStore.getState().clarifications,
+      ackClarifications: () => ponteStore.markClarificationsServed(),
       getPlanPhase: () => planMode.phase(), // a IA lê a aprovação no ponte_status
       preflight: () => {
         const s = ponteStore.getState().pairing;
@@ -207,10 +248,16 @@ export function usePonteExternalTurn({
             }
             // heavy-execute: com teto de segurança, SEM await — o loop segue pollando
             inflight = { id: cmd.id };
+            // [t65/d6] o job NASCE no host: o externo vê o pesado CORRENDO
+            ponteStore.recordJobProgress(cmd.id, cmd.action, 0, labelForAction(cmd.action));
             void withTurnDeadline(runExternalTurnRef.current(cmd), cmd, {
               set: (fn, ms) => window.setTimeout(fn, ms),
               clear: (h) => window.clearTimeout(h as number),
-            }, resultPayload)
+            }, resultPayload, PONTE_EXTERNAL_TURN_TIMEOUT_MS, (jobId, action, kind, summary) => {
+              // 'done' = venceu antes do teto; 'late' = concluiu DEPOIS (o
+              // limbo do #158 morre: resultado preservado no ponte_status)
+              ponteStore.closeJob(jobId, kind, summary);
+            })
               .then(async (payload) => {
                 await poller.postResult(payload); // U3-U5: resultado postado assim que vence
               })

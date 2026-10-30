@@ -138,8 +138,11 @@ async function main() {
   // [t56/F7b] +timeline_audit_visual (READ-ONLY — fora de MUTATING_TOOLS por contrato).
   // [líder/rodada14] MERGE t60×t56: contagem unificada registry 57 · MUTATING 16.
   // [t64/F7b] 57→58: timeline_capture_frame (read-only, FORA do MUTATING_TOOLS).
-  assert(GALAXYCUT_AI_TOOLS.length === 58, `registry tem 58 tools (52 + as 4 da Pasta do Agente t60 + timeline_audit_visual t56 + timeline_capture_frame t64; prova acompanha a realidade) — encontrado ${GALAXYCUT_AI_TOOLS.length}`);
-  assert(MUTATING_TOOLS.size === 16, `16 mutantes bloqueáveis (14 + pasta_import_media/pasta_export_file da t60) — encontrado ${MUTATING_TOOLS.size}`);
+  // [t65/d1/F7b] 58 → 59: timeline_add_clip (o "arrastar" do agente — mutação
+  // aditiva com gate t24, spec t65 §2.4).
+  assert(GALAXYCUT_AI_TOOLS.length === 59, `registry tem 59 tools (52 + as 4 da Pasta do Agente t60 + timeline_audit_visual t56 + timeline_capture_frame t64 + timeline_add_clip t65; prova acompanha a realidade) — encontrado ${GALAXYCUT_AI_TOOLS.length}`);
+  // [t65/d1/F7b] 16 → 17: + timeline_add_clip (drop do agente na timeline).
+  assert(MUTATING_TOOLS.size === 17, `17 mutantes bloqueáveis (14 + pasta_import_media/pasta_export_file da t60 + timeline_add_clip da t65) — encontrado ${MUTATING_TOOLS.size}`);
   assert(planMode.phase() === 'planning', 'fase inicial = planning');
 
   /* ---------------- C1: read-only + plan_propose ---------------- */

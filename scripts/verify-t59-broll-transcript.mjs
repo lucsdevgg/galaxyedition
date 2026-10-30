@@ -248,7 +248,7 @@ try {
   // [líder/rodada14] MERGE t60×t56: contagem unificada 57.
   // [t64/F7b] 57→58: timeline_capture_frame (OS OLHOS, read-only) — a intenção
   // do D segue viva: visual_insert_broll continua ÚNICA.
-  assert(RG.GALAXYCUT_AI_TOOLS.length === 58, `D: registry com EXATAMENTE 58 tools (52 da fotografia t59 + timeline_audit_visual t56 + as 4 da Pasta t60 + timeline_capture_frame t64); achou ${RG.GALAXYCUT_AI_TOOLS.length}`);
+  assert(RG.GALAXYCUT_AI_TOOLS.length === 59, `D: registry com EXATAMENTE 59 tools (52 da fotografia t59 + timeline_audit_visual t56 + as 4 da Pasta t60 + timeline_capture_frame t64 + timeline_add_clip t65); achou ${RG.GALAXYCUT_AI_TOOLS.length}`);
   const broll = RG.GALAXYCUT_AI_TOOLS.filter((t) => t.name === 'visual_insert_broll');
   assert(broll.length === 1, 'D: visual_insert_broll existe UMA vez (estendida, não duplicada)');
   const B = broll[0];
@@ -347,7 +347,7 @@ try {
   // [t60/F7b] 14→16: as 2 mutantes da PASTA DO AGENTE (pasta_import_media,
   // pasta_export_file) entraram no set — gate t24 exigido pelos decretos d3/d8.
   // A gêmea visual_insert_broll segue FORA do set (a agulha abaixo NÃO mexeu).
-  assert(PM.MUTATING_TOOLS.size === 16, `G: MUTATING_TOOLS com 16 (14 + pasta_import_media/pasta_export_file da t60); achou ${PM.MUTATING_TOOLS.size}`);
+  assert(PM.MUTATING_TOOLS.size === 17, `G: MUTATING_TOOLS com 17 (14 + pasta_import_media/pasta_export_file da t60 + timeline_add_clip da t65); achou ${PM.MUTATING_TOOLS.size}`);
   assert(!PM.MUTATING_TOOLS.has('visual_insert_broll'), 'G: visual_insert_broll segue FORA do set (a gêmea exata de sempre — aditiva, não cirúrgica)');
   const gi = read('.gitignore');
   assert(gi.includes('.t59verify-'), 'G: tmp da prova no .gitignore (lição t48)');

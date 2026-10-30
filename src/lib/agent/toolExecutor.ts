@@ -28,6 +28,7 @@ import {
   analyzeSilences,
   getRegisteredFile,
   probeMediaFile,
+  kindOfMedia,
   AudioSegment,
 } from './mediaFile';
 // [t60] PASTA DO AGENTE — a régua de contexto em lib PURA (allowlist,
@@ -36,6 +37,22 @@ import {
 // leem do MESMO sítio sem a tool re-listar).
 import { safeRelPath, grantSectionForPrompt, GALAXYCUT_SUBDIR } from './pastaGuard';
 import { pastaStore, type PastaGrantSnapshot } from './pastaStore';
+// [t65] A PONTE AUTÔNOMA — a régua da IA montadora em lib PURA (spec
+// docs/spec-t65-ponte-autonoma.md §2-§7): resolução por NOME, routing por
+// tipo, posicionamento que NUNCA empilha, folder-in-grant, quantize10,
+// revalidação de plano-fantasma. O executor consome a MESMA régua da prova.
+import {
+  resolveMediaByName,
+  trackForKind,
+  compatibleTrack,
+  trackMismatchNote,
+  findHarnessSlot,
+  buildHarnessClip,
+  clipDurationFor,
+  resolveFolderInGrant,
+  HARNESS_TRACK_INDEX,
+  type HarnessTrackId,
+} from './autonomiaGuard';
 // [t64] OS OLHOS DO AGENTE — a régua de decisão em lib PURA (endereço do
 // relatório t56, chave de cache, budget, escada, envelope); o decode/cache/
 // rate-limit vivem NO MAIN (handler timeline:capture-frame) e chegam aqui
@@ -201,6 +218,13 @@ export interface ToolExecutionContext {
    * tabela única aspectToProjectSize). Opcional: pontes/provas podem omitir
    * — a tool cai no aspect do params (default '16:9', documentado no schema). */
   getProjectAspect?: () => string;
+  /** [t65/d6] Canal de progresso de jobs PESADOS (transcrição/export):
+   *  a tool narra 0-100% e o HOST da ponte resolve o jobId (o comando
+   *  externo corrente) e quantiza 10-em-10 (régua do dono) pro
+   *  ponte_status (jobs[]). Opcional: o modo interno não o consome — o
+   *  console do app segue sendo o canal dele; a ausência é declarada,
+   *  nunca inventada (spec t65 §7.3). */
+  reportJobProgress?: (pct: number, label?: string) => void;
 }
 
 export interface ToolExecutionResult {
@@ -342,7 +366,13 @@ export function createToolExecutor(ctx: ToolExecutionContext): ToolExecutor {
     // mutantes bloqueadas em planning/proposed (read-only de verdade, não
     // sugestão de prompt); em executing, passo corrente liberado e desvio
     // exige deviation_reason (EX 3). Leitura/análise/diálogo: livres (EX 1).
-    const planGate = planMode.checkToolGate(toolName, params);
+    // [t65/d4] sessionNames = os nomes REAIS do estado (clipes + mídia) —
+    // a 1ª consulta de um plano RESTAURADO revalida os alvos contra eles.
+    const sessionNames = [
+      ...ctx.getClips().map((c) => c.name || ''),
+      ...(ctx.getMediaLibrary?.() ?? []).map((m) => m.name || ''),
+    ].filter((n) => n.length > 0);
+    const planGate = planMode.checkToolGate(toolName, params, sessionNames);
     if (planGate) return planGate;
 
     // [t24] execução contra plano: snapshot automático ANTES de cada mutação
@@ -379,6 +409,11 @@ async function dispatchTool(ctx: ToolExecutionContext, toolName: string, params:
           return splitClip(ctx, params);
         case 'timeline_reorder_clips':
           return reorderClips(ctx, params);
+        // [t65/d1] A PONTE AUTÔNOMA: o "arrastar" do agente — monta mídia DA
+        // SESSÃO na timeline com routing por tipo e posicionamento que nunca
+        // empilha (régua autonomiaGuard). MUTANTE: gate t24 no molde das irmãs.
+        case 'timeline_add_clip':
+          return timelineAddClipTool(ctx, params);
         case 'timeline_remove_silences':
           return removeSilences(ctx, params);
         case 'timeline_remove_fillers':
@@ -705,6 +740,93 @@ function reorderClips(ctx: ToolExecutionContext, params: Record<string, any>): T
   worklogManager.logDecision('timeline_reorder_clips', params.reason || 'Reordenação de clipes');
 
   return { ok: true, summary: `Ordem aplicada: ${order.join(' → ')}.` };
+}
+
+/* ------------------------------------------------------------------ */
+/* [t65/d1] timeline_add_clip — o "arrastar" do agente. A régua é a     */
+/* lib PURA autonomiaGuard (uma verdade só): resolução por NOME,       */
+/* routing por tipo, compatibilidade DECLARADA (recusa que ensina),    */
+/* posicionamento que NUNCA empilha, mediaKind SEMPRE preenchido.      */
+/* ------------------------------------------------------------------ */
+function timelineAddClipTool(ctx: ToolExecutionContext, params: Record<string, any>): ToolExecutionResult {
+  const mediaName = String(params.media_name ?? '').trim();
+  const library = ctx.getMediaLibrary?.() ?? [];
+
+  // §2.1 — o NOME é o contrato da sessão
+  const resolution = resolveMediaByName(mediaName, library);
+  if (resolution.ok !== true) {
+    return { ok: false, summary: resolution.note };
+  }
+  const media = resolution.media;
+
+  // §2.2 — routing por tipo + compatibilidade declarada
+  const kind = (media.kind === 'audio' || media.kind === 'image' || media.kind === 'video'
+    ? media.kind
+    : 'video') as 'audio' | 'image' | 'video';
+  const trackParam = typeof params.track === 'string' ? params.track.trim().toUpperCase() : '';
+  const track: HarnessTrackId = (
+    ['V1', 'V2', 'T1', 'A1', 'A2'] as const
+  ).includes(trackParam as HarnessTrackId)
+    ? (trackParam as HarnessTrackId)
+    : trackForKind(kind);
+  if (!compatibleTrack(kind, track)) {
+    return { ok: false, summary: trackMismatchNote(kind, track) };
+  }
+  const trackIndex = HARNESS_TRACK_INDEX[track];
+
+  // §2.3 — posicionamento: start pedida (default: fim da track alvo) + nunca empilha
+  const clips = ctx.getClips();
+  const durInfo = clipDurationFor(media);
+  const durationSec = Number.isFinite(Number(params.duration_sec)) && Number(params.duration_sec) > 0
+    ? Number(params.duration_sec)
+    : durInfo.durationSec;
+  const trackEnd = clips
+    .filter((c) => c.trackIndex === trackIndex)
+    .reduce((acc, c) => Math.max(acc, c.startSec + c.durationSec), 0);
+  const want = Number.isFinite(Number(params.start_sec)) ? Math.max(0, Number(params.start_sec)) : trackEnd;
+  const slot = findHarnessSlot(clips, trackIndex, want, durationSec);
+
+  // §2.2 — o clipe nasce com mediaKind SEMPRE (lição da ferida :388)
+  const newClip = {
+    ...buildHarnessClip({
+      id: `clip_${Date.now().toString(36)}_${clips.length}`,
+      name: media.name,
+      mediaKind: kind,
+      trackIndex,
+      startSec: slot.start,
+      durationSec,
+      mediaUrl: media.objectUrl,
+      inPointSec: Number.isFinite(Number(params.in_point_sec)) ? Math.max(0, Number(params.in_point_sec)) : undefined,
+      outPointSec: Number.isFinite(Number(params.out_point_sec)) ? Number(params.out_point_sec) : undefined,
+    }),
+  } as TimelineClipLite;
+
+  ctx.setClips([...clips, newClip]);
+  ctx.log(`[t65] ${media.name} montado em ${track} @ ${slot.start.toFixed(2)}s (${durationSec.toFixed(2)}s · ${kind})`);
+  worklogManager.logDecision(
+    'timeline_add_clip',
+    `"${media.name}" (${kind}) montado em ${track} @ ${slot.start.toFixed(1)}s — ${slot.moved ? 'reposicionado (nunca empilha)' : 'posição pedida'} · ${durInfo.note}`,
+  );
+
+  const trackLabel = track === 'V1' ? 'V1 (principal)' : track === 'V2' ? 'V2 (sobreposição)' : track === 'A1' ? 'A1 (trilha)' : track === 'A2' ? 'A2 (efeitos)' : 'T1';
+  return {
+    ok: true,
+    summary:
+      `"${media.name}" montado em ${trackLabel}: ${slot.note} · duração ${durationSec.toFixed(2)}s (${durInfo.note})` +
+      (slot.moved ? ' — o ponto pedido estava ocupado, fui pro vão livre mais próximo.' : '') +
+      (!durInfo.measured ? ' ATENÇÃO: duração default — a mídia entrou sem medição.' : ''),
+    data: {
+      clip_id: newClip.id,
+      media_name: media.name,
+      kind,
+      track,
+      track_index: trackIndex,
+      start_sec: Number(slot.start.toFixed(3)),
+      duration_sec: Number(durationSec.toFixed(3)),
+      moved: slot.moved,
+      duration_measured: durInfo.measured,
+    },
+  };
 }
 
 /**
@@ -1916,11 +2038,34 @@ async function runSystemCommand(ctx: ToolExecutionContext, params: Record<string
   };
 }
 
-/** Importa mídia da máquina do usuário — desktop com diálogo nativo; web orienta. */
+/**
+ * [t65/d2] Importa mídia local — AUTÔNOMO por caminho (a cura do diálogo
+ * surpresa que roubou o foco do dono 2× e do kind:'video' hardcoded que
+ * transformou o mp3 dele em "vídeo"). Rotas, em ordem de guarda (spec §3):
+ *   1. `use_dialog:true` — o diálogo nativo EXPLÍCITO (escolha do dono);
+ *   2. `folder_path` DENTRO da concessão ativa (pasta_status é a fonte) —
+ *      arquivo: import por CAMINHO com probe REAL (a mesma física da
+ *      pasta_import_media: readPastaMedia → File → probeMediaFile);
+ *      pasta-raiz: todos os arquivos de mídia DIRETOS (≤50/linha);
+ *   3. sem concessão/fora — recusa que ensina (a fronteira é o gesto dele).
+ * O kind é derivado da extensão/MIME (kindOfMedia) — NUNCA hardcoded.
+ */
 async function importLocalMedia(ctx: ToolExecutionContext, params: Record<string, any>): Promise<ToolExecutionResult> {
   const bridge = desktopBridge();
+  const useDialog = params.use_dialog === true;
+  const folderPath = typeof params.folder_path === 'string' ? params.folder_path.trim() : '';
 
-  if (bridge?.pickMediaFiles) {
+  if (!useDialog && !folderPath) {
+    return {
+      ok: false,
+      summary:
+        'Informe folder_path (caminho DENTRO da pasta concedida — arquivo ou a pasta inteira) OU use_dialog:true para o diálogo nativo. ' +
+        'Sem nenhum dos dois eu não sei de onde importar.',
+    };
+  }
+
+  // rota 1 — diálogo nativo EXPLÍCITO (nunca surpresa; a escolha é do dono)
+  if (useDialog && bridge?.pickMediaFiles) {
     const res = await bridge.pickMediaFiles();
     if (res.canceled || !res.files?.length) {
       return { ok: false, summary: 'Importação cancelada pelo usuário (nenhum arquivo escolhido).' };
@@ -1928,28 +2073,140 @@ async function importLocalMedia(ctx: ToolExecutionContext, params: Record<string
     if (!ctx.addMedia) {
       return { ok: false, summary: 'Biblioteca de mídia não disponível nesta sessão.' };
     }
+    // [t65/d2] o kind do diálogo também é REAL: deriva do nome do arquivo
+    // (o diálogo devolve path/name/size, não bytes — sem probe possível aqui;
+    // a medição real acontece na rota por caminho, que LÊ o arquivo)
     const items: LauncherMediaItem[] = res.files.map((f) => ({
       name: f.name,
       size: f.size,
       type: 'local-file',
-      kind: 'video',
+      kind: kindOfMedia('', f.name),
       localPath: f.path,
     }));
     ctx.addMedia(items);
-    worklogManager.logDecision('media_import_local_folder', `${items.length} arquivo(s) importado(s) via diálogo nativo`);
+    worklogManager.logDecision('media_import_local_folder', `${items.length} arquivo(s) via diálogo nativo EXPLÍCITO (use_dialog) com kind derivado do arquivo`);
     return {
       ok: true,
-      summary: `${items.length} arquivo(s) importado(s) para a biblioteca de mídia do projeto.`,
-      data: { files: items.map((i) => i.name) },
+      summary: `${items.length} arquivo(s) importado(s) pelo diálogo (escolha explícita do dono) com tipo real derivado de cada arquivo.`,
+      data: { files: items.map((i) => ({ name: i.name, kind: i.kind, durationSec: i.durationSec })) },
     };
   }
 
+  // rota 2/3 — import POR CAMINHO contra a concessão ativa (pasta_status é a fonte)
+  if (!bridge?.pastaStatus || !bridge?.readPastaMedia || !bridge?.listPasta) {
+    return useDialog
+      ? {
+          ok: false,
+          summary:
+            'Na versão web, o agente não acessa o sistema de arquivos. Importe pela aba Mídia (botão "Adicionar mídias") — os arquivos entram na mesma biblioteca que eu vejo.',
+        }
+      : pastaWebFail();
+  }
+  if (!ctx.addMedia) {
+    return { ok: false, summary: 'Biblioteca de mídia não disponível nesta sessão.' };
+  }
+
+  const st = await bridge.pastaStatus();
+  const grant = st.granted ? st.path : null;
+  const resolution = resolveFolderInGrant(folderPath, grant);
+  if (resolution.ok !== true) {
+    return { ok: false, summary: resolution.note };
+  }
+
+  // §3.2 — os relPaths a importar: UM arquivo, ou todos de mídia da pasta pedida
+  let rels: string[] = [];
+  let isFolder = resolution.isGrantRoot;
+  if (!resolution.isGrantRoot && resolution.relPath) {
+    // caminho com extensão de mídia → arquivo; senão → pasta (varre diretos)
+    const ext = (resolution.relPath.split('.').pop() || '').toLowerCase();
+    if (ext && MEDIA_KNOWN_EXTS.has(ext)) {
+      rels = [resolution.relPath];
+    } else {
+      isFolder = true;
+      const listing = await bridge.listPasta();
+      if (listing.error) return { ok: false, summary: `Falha ao ler a pasta concedida: ${listing.error}` };
+      const base = `${resolution.relPath}/`;
+      rels = (listing.entries ?? [])
+        .map((e: { relPath: string }) => e.relPath)
+        .filter((r: string) => r.startsWith(base) && r.split('/').length === base.split('/').length);
+    }
+  } else if (resolution.isGrantRoot) {
+    const listing = await bridge.listPasta();
+    if (listing.error) return { ok: false, summary: `Falha ao ler a pasta concedida: ${listing.error}` };
+    rels = (listing.entries ?? [])
+      .map((e: { relPath: string }) => e.relPath)
+      .filter((r: string) => !r.includes('/')); // raiz: só diretos (não-recursivo)
+  }
+  if (!rels.length) {
+    return {
+      ok: false,
+      summary: isFolder
+        ? `Nenhuma mídia direta em "${folderPath}" (não-recurso por linha — subpastas pedem caminho mais fundo ou pasta_import_media).`
+        : `"${folderPath}" não tem extensão de mídia reconhecida.`,
+    };
+  }
+  if (rels.length > 50) {
+    return { ok: false, summary: `Muitos arquivos de uma vez (${rels.length}). Importe em lotes de até 50 — cada arquivo é lido e medido de verdade.` };
+  }
+
+  // §3.2 — a física da pasta_import_media (readPastaMedia → File → probe REAL)
+  const imported: LauncherMediaItem[] = [];
+  const failed: { rel: string; reason: string }[] = [];
+  for (const rel of rels) {
+    const res = await bridge.readPastaMedia(rel);
+    if (res.error || !res.buffer) {
+      failed.push({ rel, reason: res.error || 'arquivo vazio' });
+      continue;
+    }
+    try {
+      const file = new File([res.buffer], res.name || rel.split('/').pop() || 'arquivo', {
+        type: kindMimeFor((rel.split('.').pop() || '').toLowerCase()),
+      });
+      const probed = await probeMediaFile(file);
+      imported.push({ ...probed, localPath: `${st.path}/${rel}` });
+    } catch (e: any) {
+      failed.push({ rel, reason: String(e?.message || e).slice(0, 80) });
+    }
+  }
+
+  if (imported.length) {
+    ctx.addMedia(imported);
+    pastaStore.setGranted(st.path);
+    worklogManager.logDecision(
+      'media_import_local_folder',
+      `${imported.length} mídia(s) importada(s) POR CAMINHO dentro da concessão com probe real e kind derivado (${imported.map((i) => i.kind).join(', ')})`,
+    );
+  }
+
+  const durInfo = imported
+    .filter((i) => typeof i.durationSec === 'number')
+    .map((i) => `${i.name} (${i.kind}${i.durationSec ? `, ${i.durationSec.toFixed(1)}s` : ''})`)
+    .slice(0, 10);
+
   return {
-    ok: false,
+    ok: imported.length > 0,
     summary:
-      'Na versão web, o agente não acessa o sistema de arquivos. Importe pela aba Mídia (botão "Adicionar mídias") — os arquivos entram na mesma biblioteca que eu vejo.',
+      (imported.length
+        ? `${imported.length} mídia(s) importada(s) POR CAMINHO com medição real — tipo de cada arquivo derivado da extensão (nunca "vídeo" fixo). `
+        : '') +
+      (durInfo.length ? `Importadas: ${durInfo.join('; ')}. ` : '') +
+      (failed.length ? `Falhou: ${failed.map((f) => `${f.rel} (${f.reason})}`).join('; ')}.` : '') +
+      (imported.length
+        ? 'Já estão na aba Mídia e no meu contexto do próximo turno — monte com timeline_add_clip (media_name exato).'
+        : ''),
+    data: {
+      imported: imported.map((i) => ({ name: i.name, kind: i.kind, durationSec: i.durationSec, width: i.width, height: i.height })),
+      failed,
+      path: folderPath,
+    },
   };
 }
+
+/** [t65/d2] extensões que caracterizam ARQUIVO de mídia (a régua mediaFile.kindOfMedia). */
+const MEDIA_KNOWN_EXTS: ReadonlySet<string> = new Set([
+  'mp4', 'mkv', 'webm', 'mov', 'avi', 'mp3', 'wav', 'aac', 'ogg', 'flac', 'm4a',
+  'png', 'jpg', 'jpeg', 'webp', 'gif', 'avif',
+]);
 
 /* ------------------------------------------------------------------ */
 /* [t60] PASTA DO AGENTE — os 4 executores (spec docs/                 */
@@ -2737,7 +2994,13 @@ async function generateWordSync(ctx: ToolExecutionContext, params: Record<string
       };
     }
     const segments = await transcribeFileWordSync(file, lang, model, maxWords, (p) => {
-      if (p.stage === 'transcribe' && p.pct != null) ctx.log(`whisper: ${Math.round(p.pct * 100)}%`);
+      if (p.stage === 'transcribe' && p.pct != null) {
+        ctx.log(`whisper: ${Math.round(p.pct * 100)}%`);
+        // [t65/d6] o mesmo progresso no CANAL DA PONTE: o host quantiza
+        // 10-em-10 (a régua do dono) e serve no ponte_status (jobs[]) — a
+        // ponte deixa de ser CEGA pelos 105-205s da transcrição.
+        ctx.reportJobProgress?.(p.pct * 100, 'Transcrição (whisper local)');
+      }
     });
     const words = segments.flatMap((s) =>
       (s.words || []).map((w) => ({ w: w.w, start: Number((s.start + w.s).toFixed(3)), end: Number((s.start + w.e).toFixed(3)) }))

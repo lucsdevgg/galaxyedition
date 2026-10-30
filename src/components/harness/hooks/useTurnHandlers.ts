@@ -154,11 +154,15 @@ export function useTurnHandlers({
     // a pergunta foi respondida: remove o card e, se era um gate aprovado,
     // registra a aprovação para a reexecução da ferramenta
 
-    // [t30/P6] se a pergunta veio de um turno EXTERNO, a resposta do usuário
-    // aprova o gate e NARRA no worklog (a IA lê via ponte_get_context e
-    // reenvia com confirmed:true) — NÃO disparamos turno interno: seria o
-    // cérebro errado (ou puro ruído de erro sem API key).
+    // [t30/P6 + t65/d3] se a pergunta veio de um turno EXTERNO (ou a ponte
+    // está PAREADA — o cérebro externo é o Diretor dele), a resposta do
+    // usuário vira EVENTO ESTRUTURADO na ponte: INTEIRA no ponte_get_context
+    // (data.clarifications), sem cap e sem ficar enterrada entre as últimas
+    // 5 decisões do worklog cortadas em 90 chars (spec t65 §4) — e NUNCA
+    // disparamos turno interno: seria o cérebro ERRADO (ou puro ruído de
+    // erro 'Nenhum modelo configurado' — o 3× do campo).
     let answeredPonte = { value: false };
+    const pontePareada = ponteStore.getState().pairing.agentToken !== null;
     setTurns((prev) =>
       prev.map((t) => {
         if (looksLikeApproval(answer)) {
@@ -167,8 +171,14 @@ export function useTurnHandlers({
           approveRecentGates();
         }
         if (t.clarification === undefined) return t;
-        if (t.userText.startsWith('[ponte]')) {
+        if (t.userText.startsWith('[ponte]') || pontePareada) {
           answeredPonte.value = true;
+          const cmdIdMatch = /#(\d+)/.exec(t.userText || '');
+          ponteStore.recordClarification({
+            question: t.clarification.question,
+            answer,
+            cmdId: cmdIdMatch ? Number(cmdIdMatch[1]) : null,
+          });
           worklogManager.logDecision('ponte_clarification', `usuário respondeu no app: "${answer}"`);
           return { ...t, clarification: undefined, approvalChip: `Usuário respondeu: ${answer.slice(0, 120)}` };
         }

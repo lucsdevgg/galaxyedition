@@ -1,5 +1,5 @@
 /**
- * GalaxyCut AI — Tools & Skills Registry (58 Official MCP Tools with General Subagents & System Execution)
+ * GalaxyCut AI — Tools & Skills Registry (59 Official MCP Tools with General Subagents & System Execution) — [t65/F7b] 58→59: timeline_add_clip (a ponte autônoma)
  * [t38] local_models_status é a 50ª (read-only).
  * [t56] timeline_audit_visual é a 53ª: QA visual pré-export (read-only) — a
  * contagem acima acompanha a realidade medida na árvore (header honesto).
@@ -152,6 +152,30 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
         track_index: { type: 'number', description: 'Filtrar por faixa: 0/1=visuais, 2=legendas, 3/4=áudio (opcional)' },
         kind: { type: 'string', enum: ['caption', 'motion', 'media', 'audio'], description: 'Filtrar por tipo (opcional)' },
       },
+    },
+  },
+  {
+    // [t65/d1] A PONTE AUTÔNOMA — a 59ª. O grito do dono: "o app não está
+    // autônomo, eu tenho que fazer tudo" — ele arrastou o vídeo E o mp3 na
+    // mão porque a IA só edita o que JÁ existe. Esta tool MONTA mídia da
+    // sessão na timeline (o drop do agente). MUTANTE com gate t24 no molde
+    // das irmãs; entra na PONTE sozinha (PONTE_EDITING_ACTIONS deriva do
+    // registry — 53→54).
+    name: 'timeline_add_clip',
+    category: 'Decupagem & Ritmo',
+    description:
+      'Monta mídia DA BIBLIOTECA da sessão na timeline (o "arrastar" do agente): resolve pelo NOME exato (o mesmo do contexto/pasta_list), deriva a faixa pelo tipo (vídeo→V1, imagem→V2/b-roll, áudio→A1/trilha — ou informe track) e posiciona em start_sec SEM EMPILHAR (ponto ocupado → vão livre mais próximo, com nota). A duração é a REAL medida na importação (imagem: 4.8s). Incompatibilidade tipo↔faixa = recusa que ensina (mp3 é áudio — peça track A1).',
+    parameters: {
+      type: 'object',
+      properties: {
+        media_name: { type: 'string', description: 'NOME exato da mídia na biblioteca da sessão (o contrato — mesmo nome que aparece no meu contexto de turno)' },
+        track: { type: 'string', enum: ['V1', 'V2', 'T1', 'A1', 'A2'], description: 'Faixa explícita (default: deriva pelo tipo — vídeo→V1, imagem→V2, áudio→A1)' },
+        start_sec: { type: 'number', description: 'Posição em segundos (default: fim da faixa alvo — nunca empilha)' },
+        duration_sec: { type: 'number', description: 'Duração em segundos (default: a real medida; imagem 4.8s)' },
+        in_point_sec: { type: 'number', description: 'Início do trecho na FONTE em segundos (default 0)' },
+        out_point_sec: { type: 'number', description: 'Fim do trecho na FONTE em segundos (default: duração real)' },
+      },
+      required: ['media_name'],
     },
   },
   {
@@ -826,13 +850,24 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
   {
     name: 'media_import_local_folder',
     category: 'Mídia & Stock',
-    description: 'Importa arquivos e pastas locais para a biblioteca de edição',
+    description:
+      'Importa mídia local pelo CAMINHO (dentro da pasta concedida pelo dono) com medição real de duração/dimensões — o tipo vem da extensão (mp3=áudio, png=imagem). O caminho pode ser um arquivo OU a pasta concessa inteira. Sem pasta concedida: recusa ensinando o /pasta. O diálogo nativo SÓ abre com use_dialog:true (nunca surpresa).',
     parameters: {
       type: 'object',
       properties: {
-        folder_path: { type: 'string' },
+        folder_path: {
+          type: 'string',
+          description: 'Caminho do arquivo ou pasta DENTRO da concessão ativa (a fonte é o pasta_status)',
+        },
+        use_dialog: {
+          type: 'boolean',
+          description: 'true = abre o diálogo nativo de arquivos (a escolha explícita do dono; default false — importe pelo caminho)',
+        },
       },
-      required: ['folder_path'],
+      // [t65/d2] SEM required fixo: folder_path OU use_dialog (o executor
+      // valida e ensina) — a tool velha exigia folder_path e o IGNORAVA;
+      // agora quem decide a rota é o parâmetro, não o schema mentiroso.
+      required: [],
     },
   },
 

@@ -315,7 +315,9 @@ if (AG) {
   ok(/late/.test(dp) && /persist/i.test(dp), 'G20 dispatchPolicy captura o resultado tardio (d6 §7.2)');
 
   const protoSrc = readFileSync(join(ROOT, 'src/lib/agent/ponte/protocol.ts'), 'utf8');
-  ok(!/fs\b|readFile|writeFile/.test(protoSrc), 'G21 fronteira: protocol segue ZERO fs (§8.1)');
+  // needle de USO REAL (não a palavra 'fs' em comentário — a linha 44
+  // declara a fronteira "SEM fs" e um regex ingênuo daria falso positivo)
+  ok(!/from\s+['"](?:node:)?fs['"]|require\s*\(\s*['"](?:node:)?fs['"]|readFileSync|writeFileSync|readFile\(|writeFile\(/.test(protoSrc), 'G21 fronteira: protocol segue ZERO fs (§8.1 — sem import/require/call de fs)');
 }
 
 /* ------------------------------------------------------------------ */

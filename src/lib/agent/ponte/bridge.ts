@@ -48,6 +48,7 @@ import {
   type PonteMode,
   type PonteResultPayload,
   type PonteRefusalKind,
+  type PonteJobView,
 } from './protocol';
 import { buildProjectContext } from '../projectContextBuilder';
 
@@ -70,6 +71,24 @@ export interface PonteBridgeConfig {
   getContextCtx: () => Parameters<typeof buildProjectContext>[0]['ctx'];
   /** Fatos de transporte do poller (lastSeen/nao-confirmados) pro status REAL. */
   link: () => PonteLinkFacts;
+  /** [t65/d6] Jobs VIVOS do host (transcrição/export): o ponte_status serve
+   *  progresso QUANTIZADO 10-em-10 e os resultados pós-teto PRESERVADOS
+   *  (state 'late' + lateResult — o limbo do #158 morre). Getter: o host
+   *  mantém a fonte (ponteStore/estado do hook). */
+  jobs?: () => PonteJobView[];
+  /** [t65/d3] Respostas do dono aos cards de clarificação da ponte — as
+   *  NOVAS (não servidas) viajam INTEIRAS na seção "### Respostas do dono"
+   *  do ponte_get_context; a leitura as marca servidas (entrega garantida
+   *  UMA vez inteira, histórico curto capped depois). */
+  clarifications?: () => {
+    question: string;
+    answer: string;
+    cmdId: number | null;
+    atMs: number;
+    served: boolean;
+  }[];
+  /** Fecha o ciclo de entrega: chamado após servir as novas no get_context. */
+  ackClarifications?: () => void;
   /** Fase da máquina de planos (t24) — a IA externa lê a aprovação daqui. */
   getPlanPhase?: () => string;
   /** Recusa operacional ANTES de executar (motivo = recusa que ensina) —
@@ -182,6 +201,7 @@ export function createPonteBridge(cfg: PonteBridgeConfig): {
             lastSeenMs: facts.lastSeenMs,
             nowMs: now(),
             unconfirmedResults: facts.unconfirmedResults,
+            jobs: cfg.jobs ? cfg.jobs() : [],
           }).data,
         };
         const phase = cfg.getPlanPhase === undefined ? undefined : cfg.getPlanPhase();
@@ -189,6 +209,28 @@ export function createPonteBridge(cfg: PonteBridgeConfig): {
       } else {
         // ponte_get_context = builder do t23 (P4: um só dono do estado)
         data = { ...ponteGetContextData({ ctx: cfg.getContextCtx() }).data };
+        // [t65/d3] AS RESPOSTAS DO DONO — o evento estruturado: as NOVAS
+        // desde a última leitura INTEIRAS (sem cap — a cura da resposta
+        // truncada em 90 chars e enterrada entre 5 decisões do worklog) +
+        // as 3 últimas já servidas (capped, histórico honesto). A leitura
+        // marca servidas: entrega UMA vez inteira, garantida.
+        const clars = cfg.clarifications ? cfg.clarifications() : [];
+        if (clars.length > 0) {
+          const novas = clars.filter((c) => c.served !== true);
+          const servidas = clars.filter((c) => c.served === true).slice(-3);
+          data.clarifications = {
+            novas: novas.map((c) => ({
+              pergunta: cap90(c.question),
+              resposta: c.answer, // INTEIRA — sem cap (spec t65 §4.2)
+              comando: c.cmdId,
+              at: c.atMs,
+            })),
+            recentes: servidas.map((c) => cap90(`${c.question} → ${c.answer}`)),
+          };
+          if (novas.length > 0 && typeof cfg.ackClarifications === 'function') {
+            cfg.ackClarifications();
+          }
+        }
       }
       const payload = resultPayload(id, { ok: true, data, durationMs: now() - started });
       audit({ id, action: cmd.action, ok: true, ts: now(), durationMs: now() - started });
@@ -267,4 +309,10 @@ function actionAttemptOf(raw: unknown): string {
     if (typeof a === 'string') return a.slice(0, 120);
   }
   return '(desconhecida)';
+}
+
+/** [t65/d3] Cap 90 honesto pro HISTÓRICO de respostas (as novas são inteiras). */
+function cap90(text: string): string {
+  const t = String(text || '');
+  return t.length > 90 ? `${t.slice(0, 89)}…` : t;
 }

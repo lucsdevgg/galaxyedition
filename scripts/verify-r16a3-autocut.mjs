@@ -117,7 +117,8 @@ try {
   const REG = require(findCompiled(path.join(tmp, 'reg'), 'toolsRegistry.js'));
   const tool = REG.GALAXYCUT_AI_TOOLS.find((t) => t.name === 'timeline_remove_silences');
   assert(!!tool, 'B: timeline_remove_silences presente');
-  assert(REG.GALAXYCUT_AI_TOOLS.length === 58, `B: registry segue 58 tools (enum de tool existente — ${REG.GALAXYCUT_AI_TOOLS.length})`);
+  // [t65/F7b] 58 → 59: timeline_add_clip (ponte autônoma — enum segue derivado, d12 intacto).
+  assert(REG.GALAXYCUT_AI_TOOLS.length === 59, `B: registry segue 59 tools (enum de tool existente — ${REG.GALAXYCUT_AI_TOOLS.length})`);
   assert(tool.parameters.properties.padding_curve?.default === 'adaptive', 'B: padding_curve default ADAPTIVE (d5: silêncio adaptativo ON)');
   assert(tool.parameters.properties.motion?.default === false, 'B: motion default FALSE (d5 MANTIDO OFF)');
   assert(String(tool.description).includes('v1.1'), 'B: a descrição diz HONESTO que motion é v1.1 (a UI do agent não promete)');

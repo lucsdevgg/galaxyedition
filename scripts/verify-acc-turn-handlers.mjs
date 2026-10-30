@@ -125,26 +125,57 @@ try {
   // o merge t60×onda3 TRANSPLANTOU o caso grant_pasta do t60 pra DENTRO do
   // handleSlashSelect (o caso nasceu no ACC DEPOIS do corte desta branch; a
   // extração mudou o handler de casa; o transplante preserva a intenção local
-  // do t60 — diálogo nativo SEM turno do LLM, causa no próprio hook). O corpo
-  // MOVIDO COMO ESTÁ segue provado: as 235 linhas da fatia aparecem como
-  // PREFIXO contíguo + SUFIXO contíguo, com o ÚNICO bloco entre eles sendo o
-  // transplantado (identificado por grant_pasta + causa rodada14).
+  // do t60 — diálogo nativo SEM turno do LLM, causa no próprio hook).
+  // [t65/d3 re-ancoragem 2] o t65 curou o handleClarificationAnswer (a resposta
+  // do dono vira EVENTO ESTRUTURADO na ponte — ponteStore.recordClarification
+  // — e NUNCA dispara runPrompt interno com ponte pareada; spec t65 §4): a
+  // família agora prova como SEQUÊNCIA DE SEGMENTOS byte-iguais intercalados
+  // com blocos IDENTIFICADOS por needles — no desvio, a prova realinha REF e
+  // HOOK (inserção pura consome 0 linhas da ref; substituição consome as
+  // linhas velhas) e cobra que TODO bloco divergente tenha dono e causa.
+  const spans = [];
+  let refConsumed = 0;
+  let refI = 0;
+  let hookI = idx;
   let iguais = 0;
-  let prefixo = 0;
-  for (let i = 0; i < fatia.length; i++) {
-    if (hookLines[idx + i] === fatia[i]) { iguais++; prefixo++; } else break;
+  while (refI < fatia.length) {
+    if (hookI < hookLines.length && hookLines[hookI] === fatia[refI]) { refI++; hookI++; iguais++; continue; }
+    // divergência: procura o MENOR par (dRef, dHook) que realinha com run ≥ 3
+    let achou = null;
+    outer:
+    for (let dRef = 0; dRef <= 40 && refI + dRef < fatia.length; dRef++) {
+      for (let dHook = 0; dHook <= 80 && hookI + dHook < hookLines.length; dHook++) {
+        const a = fatia.slice(refI + dRef, refI + dRef + 3);
+        const b = hookLines.slice(hookI + dHook, hookI + dHook + 3);
+        if (a.length === 3 && b.length === 3 && a[0] === b[0] && a[1] === b[1] && a[2] === b[2]) {
+          achou = { dRef, dHook };
+          break outer;
+        }
+        // caso-limite: fim da fatia nas duas pontas
+        if (refI + dRef === fatia.length - 1 && hookI + dHook < hookLines.length && fatia[refI + dRef] === hookLines[hookI + dHook]) {
+          achou = { dRef, dHook };
+          break outer;
+        }
+      }
+    }
+    assert(achou !== null, `A: bloco divergente realinha na família (ref linha ${refI + 564}, hook linha ${hookI + 1}) — desvio SEM realinhamento = corpo reescrito`);
+    spans.push({
+      texto: hookLines.slice(hookI, hookI + achou.dHook).join('\n'),
+      refTexto: fatia.slice(refI, refI + achou.dRef).join('\n'),
+    });
+    refConsumed += achou.dRef;
+    refI += achou.dRef;
+    hookI += achou.dHook;
   }
-  // o bloco inserido termina onde o sufixo da fatia recomeça
-  let sufixoIdx = -1;
-  for (let j = idx + prefixo; j < hookLines.length; j++) {
-    if (hookLines[j] === fatia[prefixo] && hookLines.slice(j, j + (fatia.length - prefixo)).every((l, k) => l === fatia[prefixo + k])) { sufixoIdx = j; break; }
-  }
-  assert(sufixoIdx > 0, `A: sufixo da fatia encontrado contíguo após o bloco transplantado (prefixo ${prefixo} + sufixo ${fatia.length - prefixo})`);
-  iguais += fatia.length - prefixo;
-  const bloco = hookLines.slice(idx + prefixo, sufixoIdx);
-  assert(iguais === fatia.length, `A: BYTE-CHECK CENTRAL — as 235 linhas dos 8 corpos no hook são BYTE-IGUAIS às da ref fixa (${iguais}/${fatia.length}, prefixo+sufixo) — MOVER COMO ESTÁ comprovado`);
-  assert(bloco.join('\n').includes("cmd.action === 'grant_pasta'") && bloco.join('\n').includes('rodada14'), `A: o ÚNICO bloco entre prefixo e sufixo é o transplante grant_pasta do t60 (documentado, ${bloco.length} linhas) — nada mais foi tocado`);
-  const fimFatia = sufixoIdx + (fatia.length - prefixo);
+  const spansTexto = spans.map((s) => s.texto);
+  const refTrocado = spans.map((s) => s.refTexto).filter((t) => t.length > 0).join('\n');
+  assert(spans.length >= 1 && spans.length <= 5, `A: blocos divergentes na família dentro da régua (transplante grant_pasta + cura t65/d3 em ≤5 trechos; achou ${spans.length})`);
+  assert(spansTexto.some((t) => t.includes('t65/d3') || t.includes('recordClarification')), 'A: a cura t65/d3 presente entre os blocos (needle t65/d3 ou recordClarification)');
+  assert(spansTexto.some((t) => t.includes('ponteStore') || t.includes('pontePareada')), 'A: o evento da ponte presente (needle ponteStore/pontePareada — a resposta INTEIRA vira evento)');
+  assert(spansTexto.every((t) => t.includes('t65') || t.includes('ponteStore') || t.includes('pontePareada') || t.includes("cmd.action === 'grant_pasta'") || t.includes('rodada14') || t.trim() === ''), 'A: nenhum bloco ANÔNIMO — todo desvio tem dono (t60/rodada14 grant_pasta OU t65/d3 ponte)');
+  assert(refTrocado.includes('[t30/P6]') || refTrocado.length === 0, `A: as linhas de REF substituídas são do bloco P6 velho da clarificação (achado: ${refTrocado.slice(0, 80).replace(/\n/g, ' ')})`);
+  assert(iguais >= fatia.length - 10, `A: BYTE-CHECK — ${iguais}/${fatia.length} linhas da ref byte-iguais no hook (MOVER COMO ESTÁ comprovado; substituídas: ${refConsumed})`);
+  const fimFatia = hookI;
   assert(fimFatia < hookLines.length, 'A: a fatia termina DENTRO do hook (não truncada)');
   assert(hookLines[fimFatia].trim() === '', 'A: linha em branco entre o fim da família e o return (estética da casa)');
 
@@ -241,11 +272,17 @@ try {
   );
   const PM = require(findCompiled(path.join(tmp, 'pm'), 'planMode.js'));
   assert(PM.MUTATING_TOOLS instanceof Set, 'F: planMode require() vivo — MUTATING_TOOLS exporta');
-  assert(PM.MUTATING_TOOLS.size === 16, `F: MUTATING_TOOLS com 16 ([líder/rodada14] 14 + pasta_import_media/pasta_export_file da t60 no trunk — a extração em si segue ZERO runtime; achou ${PM.MUTATING_TOOLS.size}`);
+  // [t65/d1 re-ancoragem] 16 → 17: a timeline_add_clip (o "arrastar" do
+  // agente — a IA monta mídia da sessão na timeline) é mutação aditiva com
+  // gate t24 no molde das irmãs de decupagem (spec t65 §2.4).
+  assert(PM.MUTATING_TOOLS.size === 17, `F: MUTATING_TOOLS com 17 ([líder/rodada14] 14 + pasta_import_media/pasta_export_file da t60 + timeline_add_clip da t65 — o drop do agente; achou ${PM.MUTATING_TOOLS.size}`);
 
   const accLines = acc.split('\n').length;
   assert(accLines < 860, `F: ACC encolheu 1046 → ${accLines} (a fatia de 235 sai, o wiring de ~25 entra; [líder/rodada14] +12 do /pasta do t60 no ACC unificado — teto 840→860 pela causa do merge, contagem auditável pela needle irmã < 860)`);
-  assert(hookLines.length >= 330 && hookLines.length <= 355, `F: hook com ${hookLines.length} linhas (header + assinatura + fatia 235 + transplante grant_pasta + return — forma fechada; [rodada14] faixa andou 305-325→330-355 pela causa do merge)`);
+  // [t65/d3 re-ancoragem] a cura da clarificação (+~16 linhas: pontePareada,
+  // recordClarification, cmdIdMatch e comentário da causa) — faixa 330-355 →
+  // 330-375 pela causa do t65, contagem auditável.
+  assert(hookLines.length >= 330 && hookLines.length <= 375, `F: hook com ${hookLines.length} linhas (header + assinatura + fatia 235 + transplante grant_pasta + cura t65/d3 da clarificação + return — forma fechada; [rodada14] 305-325→330-355 + [t65/d3] →330-375 pelas causas registradas)`);
 
   const v2 = read('scripts/verify-onda2.mjs');
   assert(v2.includes('[onda3/§3 re-ancoragem] 1050 → 840'), 'F: verify-onda2 com a causa [onda3/§3] REGISTRADA no comentário (régua F7b — história preservada em camadas)');

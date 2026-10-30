@@ -31,7 +31,11 @@ import {
   PONTE_MODES,
   type PonteMode,
   type PontePairingState,
+  type PonteJobView,
 } from './protocol';
+// [t65/d6] a régua do dono em lib PURA: progresso quantizado de 10 em 10
+// (100 SÓ quando concluiu de verdade) — a MESMA da prova verify-t65.
+import { quantize10 } from '../autonomiaGuard';
 
 /* ------------------------------------------------------------------ */
 /* Tipos públicos                                                       */
@@ -39,6 +43,10 @@ import {
 
 export const PONTE_PAIRING_STORAGE_KEY = 'galaxycut_ponte_pairing';
 export const PONTE_AUDIT_TAIL_MAX = 200;
+/** [t65/d3] cauda de respostas do dono guardadas (as novas + histórico curto). */
+export const PONTE_CLARIFICATIONS_MAX = 30;
+/** [t65/d6] jobs concluídos/late retidos no ponte_status (régua bounded). */
+export const PONTE_JOBS_FINISHED_MAX = 20;
 
 /**
  * Relay DA CASA — deploy público da conta lucasgabrieldevgg (Vercel,
@@ -88,6 +96,37 @@ export interface PonteState {
   planOrigin: 'ponte' | 'interno' | null;
   /** P13: aviso de backlog descartado no religamento (fresh=true). */
   freshNotice: { skipped: number } | null;
+  /** [t65/d3] RESPOSTAS DO DONO aos cards de clarificação pedidos pela
+   *  ponte — INTEIRAS (sem cap), com o comando que perguntou. O
+   *  ponte_get_context serve as NOVAS desde a última leitura; o ack é o
+   *  próximo comando de edição. A resposta deixa de ser uma linha de
+   *  worklog truncada em 90 chars enterrada entre 5 decisões. */
+  clarifications: PonteClarification[];
+  /** [t65/d6] Jobs VIVOS (transcrição/export): progresso QUANTIZADO 10-em-10
+   *  (a régua do dono) e os resultados pós-teto PRESERVADOS (state 'late' —
+   *  o limbo do #158 morre: servidos no próximo ponte_status, nunca
+   *  re-postados ao relay). Bounded (últimos 20 + os running). */
+  jobs: PonteJobEntry[];
+}
+
+/** [t65/d3] Uma resposta do dono — o evento estruturado da ponte. */
+export interface PonteClarification {
+  id: string;
+  /** a pergunta que a IA externa fez (via session_ask_clarification). */
+  question: string;
+  /** a resposta do dono — INTEIRA, sem cap (spec t65 §4.1). */
+  answer: string;
+  /** o comando da ponte que perguntou (null se o turno já fechara). */
+  cmdId: number | null;
+  atMs: number;
+  /** true depois que o ponte_get_context serviu como NOVA ao externo. */
+  served: boolean;
+}
+
+/** [t65/d6] O registro de job no host (a fonte do ponte_status jobs[]). */
+export interface PonteJobEntry extends PonteJobView {
+  /** resultado preservado quando concluiu APÓS o teto (spec §7.2). */
+  lateResult?: { summary: string; atMs: number };
 }
 
 export interface PonteStorageAdapter {
@@ -169,6 +208,8 @@ export function createPonteStore(opts?: { storage?: PonteStorageAdapter | null; 
     auditTail: [],
     planOrigin: null,
     freshNotice: null,
+    clarifications: [],
+    jobs: [],
   };
 
   function persistPairing(): void {
@@ -300,6 +341,83 @@ export function createPonteStore(opts?: { storage?: PonteStorageAdapter | null; 
     set({ ...state, planOrigin: origin });
   }
 
+  /* ---------------- [t65/d3] respostas do dono (o evento da ponte) ---------------- */
+
+  /** Registra a resposta INTEIRA do dono a um card de clarificação da ponte. */
+  function recordClarification(entry: {
+    question: string;
+    answer: string;
+    cmdId: number | null;
+  }): void {
+    const clarification: PonteClarification = {
+      id: `clar_${now().toString(36)}`,
+      question: String(entry.question || ''),
+      answer: String(entry.answer || ''),
+      cmdId: typeof entry.cmdId === 'number' ? entry.cmdId : null,
+      atMs: now(),
+      served: false,
+    };
+    const tail = [...state.clarifications, clarification];
+    if (tail.length > PONTE_CLARIFICATIONS_MAX) tail.splice(0, tail.length - PONTE_CLARIFICATIONS_MAX);
+    set({ ...state, clarifications: tail });
+  }
+
+  /** As respostas NOVAS (não servidas) — o ponte_get_context as entrega INTEIRAS. */
+  function pendingClarifications(): PonteClarification[] {
+    return state.clarifications.filter((c) => c.served !== true);
+  }
+
+  /** Marca como servidas (a leitura do get_context VÊ as novas e as fecha). */
+  function markClarificationsServed(): void {
+    // [t65] discriminante EXPLÍCITO (régua L7 do verify-ponte-bridge — lição
+    // 1405475: zero `!identificador` no store sem strict)
+    if (state.clarifications.every((c) => c.served === true)) return;
+    set({ ...state, clarifications: state.clarifications.map((c) => (c.served === true ? c : { ...c, served: true })) });
+  }
+
+  /* ---------------- [t65/d6] jobs (progresso 10-em-10 + pós-teto) ---------------- */
+
+  /** Avança o progresso de um job (canal reportJobProgress do executor). */
+  function recordJobProgress(jobId: number, action: string, pct: number, label?: string): void {
+    const idx = state.jobs.findIndex((j) => j.id === jobId);
+    if (idx >= 0) {
+      const j = state.jobs[idx];
+      if (j.state !== 'running') return; // fechado congela
+      const jobs = [...state.jobs];
+      jobs[idx] = { ...j, progressPct: quantize10(pct), label: label ?? j.label };
+      set({ ...state, jobs });
+      return;
+    }
+    set({
+      ...state,
+      jobs: [...state.jobs, { id: jobId, action, label, progressPct: quantize10(pct), state: 'running' }],
+    });
+  }
+
+  /** Fecha um job: 'done' normal ou 'late' (concluiu pós-teto, resultado preservado). */
+  function closeJob(jobId: number, kind: 'done' | 'late', lateSummary?: string): void {
+    const idx = state.jobs.findIndex((j) => j.id === jobId);
+    if (idx < 0) return;
+    const jobs = [...state.jobs];
+    const j = jobs[idx];
+    const closed: PonteJobEntry = { ...j, state: kind, progressPct: 100, doneAtMs: now() };
+    if (kind === 'late' && typeof lateSummary === 'string') {
+      closed.lateResult = { summary: lateSummary, atMs: now() };
+    }
+    jobs[idx] = closed;
+    // bounded: running SEMPRE ficam; concluídos/late rodam na cauda de 20
+    const running = jobs.filter((x) => x.state === 'running');
+    const finished = jobs.filter((x) => x.state !== 'running').slice(-PONTE_JOBS_FINISHED_MAX);
+    set({ ...state, jobs: [...running, ...finished] });
+  }
+
+  /** A vista pro ponte_status (o bridge consome pelo getter). */
+  function jobViews(): PonteJobView[] {
+    return state.jobs.map(({ lateResult, ...rest }) =>
+      lateResult ? { ...rest, lateResult } : rest,
+    );
+  }
+
   return {
     getState,
     subscribe,
@@ -315,6 +433,12 @@ export function createPonteStore(opts?: { storage?: PonteStorageAdapter | null; 
     recordAuditLine,
     recordCommandResult,
     markPlanOrigin,
+    recordClarification,
+    pendingClarifications,
+    markClarificationsServed,
+    recordJobProgress,
+    closeJob,
+    jobViews,
   };
 }
 
