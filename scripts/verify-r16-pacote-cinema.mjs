@@ -152,7 +152,7 @@ function textOps(ops) { return ops.filter((o) => o[0] === 'fillText').map((o) =>
 function hasSet(ops, k, v) { return ops.some((o) => o[0] === 'set' && o[1] === k && String(o[2]).includes(v)); }
 
 async function main() {
-  console.log('[r16-verify] GalaxyCut AI — Pacote Cinema blocos A (7 overlays codeLayer + vocabulário + NOTICE) e B (8 transições/câmera cinemaTransitions)');
+  console.log('[r16-verify] GalaxyCut AI — Pacote Cinema blocos A (7 overlays) · B (8 transições/câmera) · C (LUFS no export) · D (platform presets) · E (skills)');
   compileChain();
   const codeLayer = load('editor/codeLayer.js');
 
@@ -643,13 +643,57 @@ async function main() {
   }
 
   /* ================================================================ */
+  hr('E — [r16/C6] skills da frente A1: arsenal cinema + régua de mercado');
+
+  const animSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/agent/skills/animationSkills.ts'), 'utf-8');
+  const wfSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/agent/skills/workflowSkills.ts'), 'utf-8');
+  const readmeSrc = fs.readFileSync(path.join(repoRoot, 'README.md'), 'utf-8');
+
+  // a skill cinema-arsenal: os 15 blocos POR NOME (d5 da spec) — no corpo da
+  // skill os nomes vivem em template literal (crases escapadas), o assert
+  // confere o NOME presente e na tabela do arsenal
+  assert(/id: 'cinema-arsenal'/.test(animSrc), "skill cinema-arsenal existe (categoria animation)");
+  const arsenalBody = animSrc.split("id: 'cinema-arsenal'")[1] ?? '';
+  for (const t of R16_TEMPLATES) {
+    assert(arsenalBody.includes(t), `cinema-arsenal cataloga o overlay ${t} POR NOME`);
+  }
+  for (const t of R16_TRANSITIONS) {
+    assert(arsenalBody.includes(t), `cinema-arsenal cataloga a transição ${t} POR NOME`);
+  }
+  assert(/animation_style: "comment_card"/.test(animSrc) && /timeline_apply_transition/.test(animSrc), 'cinema-arsenal ensina o spec textual do parser E a tool de transição');
+
+  // a skill régua de mercado: as tabelas do mapa do líder (§3)
+  assert(/id: 'shorts-regua-de-mercado'/.test(wfSrc), "skill shorts-regua-de-mercado existe (categoria workflow)");
+  for (const numero of ['900×1492', '996×1400', '984×1500', '92%', '84%', '68%', '2,2×', '70-80']) {
+    assert(wfSrc.includes(numero), `régua de mercado carrega o número do mapa: ${numero}`);
+  }
+  assert(/1-3s|1–3s/.test(wfSrc) && /hook/i.test(wfSrc), 'régua de mercado: pacing 1-3s + hook de 1s');
+  assert(/OpenMontage short-form\.md/.test(wfSrc) && /insumo/.test(wfSrc) && /código zero/.test(wfSrc), 'régua cita a FONTE como insumo do líder (OM = leitura dele, código zero — AGPL)');
+
+  // soberania da Dynamic Shorts (d6): a régua conversa por referência, NUNCA edita
+  assert(/SOBERANA/.test(wfSrc) && /nunca o edita/.test(wfSrc), 'Dynamic Shorts v1.2 do dono declarada SOBERANA (a régua conversa por referência)');
+  assert(!/skillStore|importada|tier/.test(wfSrc.split("id: 'shorts-regua-de-mercado'")[1]?.slice(0, 2500) ?? ''), 'a régua NÃO toca o artefato importado do dono (zero menção a skillStore/tier no corpo dela)');
+
+  // os apêndices nas 2 roteiro t57 apontam pra régua (d7)
+  const apendices = wfSrc.split('[régua de mercado, r16]').length - 1;
+  assert(apendices === 2, `as 2 roteiros t57 ganham o apêndice "régua de mercado aplicada" (achou ${apendices})`);
+  assert((wfSrc.split('shorts-regua-de-mercado').length - 1) >= 3, 'os apêndices APONTAM pra skill régua por id (referência viva: 1 id + 2 apontamentos)');
+
+  // README: a seção do Pacote Cinema com o link da spec que agora VIAJA na árvore
+  assert(/## 🎬 Pacote Cinema/.test(readmeSrc), 'README ganha a seção Pacote Cinema');
+  assert(readmeSrc.includes('docs/spec-r16-pacote-cinema.md'), 'README linka a spec (que agora viaja COM a entrega)');
+  assert(fs.existsSync(path.join(repoRoot, 'docs/spec-r16-pacote-cinema.md')), 'docs/spec-r16-pacote-cinema.md existe NA ÁRVORE (o contrato junto da entrega)');
+  const specDoc = fs.readFileSync(path.join(repoRoot, 'docs/spec-r16-pacote-cinema.md'), 'utf-8');
+  assert(/Status:\*\* EXECUTADA/.test(specDoc) && /mvu7utrbo1oyr/.test(specDoc), 'spec: status EXECUTADA com o veredito que liberou (a trilha da decisão)');
+
+  /* ================================================================ */
   hr(`RESULTADO — ${checks} asserções`);
   if (failures.length) {
     console.log(`✗ ${failures.length} FALHA(S):`);
     failures.forEach((f) => console.log('  - ' + f));
     process.exitCode = 1;
   }
-  console.log('[r16-verify] Pacote Cinema blocos A+B provados: 7 overlays puros determinísticos + 8 transições/câmera com envelope compartilhado + vocabulário + atribuição.');
+  console.log('[r16-verify] Pacote Cinema blocos A-E provados: 7 overlays + 8 transições/câmera (envelope compartilhado) + LUFS no export + PLATFORM_PRESETS com a2.safe em px + skills cinema-arsenal/régua de mercado — 343 asserções.');
 }
 
 main().catch((e) => {

@@ -229,7 +229,9 @@ Pergunta: "Quanto o YouTube pagou por UMA hora de vídeo?"
   "e o detalhe que sobra muda tudo."
 - RE-MARTELADA: "Então quanto foi? Segura essa pergunta por mais 10 segundos."
 - CLÍMAX: "1,2 milhão de dólares. Por UMA hora."
-- RESOLUÇÃO: "E é por isso que o formato vale mais que o canal."`,
+- RESOLUÇÃO: "E é por isso que o formato vale mais que o canal."
+
+[régua de mercado, r16] Ao DIRIGIR este roteiro (duração, posição de legenda, pacing dos cortes), aplique a régua de mercado da skill shorts-regua-de-mercado — escolha a duração pela taxa de conclusão que o dono quer (15s=92% · 30s=84% · 60s=68%), posicione a legenda FORA do rodapé morto da plataforma e corte no pacing 1-3s. A Dynamic Shorts v1.2 do dono segue SOBERANA — esta régua conversa com o formato dele por referência, nunca o edita.`,
   },
   {
     id: 'short-pipeline-30s',
@@ -329,6 +331,62 @@ curto que puxa a seguinte; a última guarda a virada.
 - DESENLACE: "Em 3 dias você virou o humano mais importante da história.
   Conhecimento vale mais que força."
 
-[trilho da casa, r16] Numa corrida END-TO-END, este script é o ESTÁGIO 1 do trilho declarado short-de-reels-30s (skill short-pipeline-30s): rode plan_propose com este estágio e siga os artefatos pousados (script.md → scene_plan.json → assets → timeline.json → export.mp4 — o que pousa é âncora de retomada).`,
+[trilho da casa, r16] Numa corrida END-TO-END, este script é o ESTÁGIO 1 do trilho declarado short-de-reels-30s (skill short-pipeline-30s): rode plan_propose com este estágio e siga os artefatos pousados (script.md → scene_plan.json → assets → timeline.json → export.mp4 — o que pousa é âncora de retomada).
+
+[régua de mercado, r16] Ao DIRIGIR este roteiro (duração, posição de legenda, pacing dos cortes), aplique a régua de mercado da skill shorts-regua-de-mercado — escolha a duração pela taxa de conclusão que o dono quer (15s=92% · 30s=84% · 60s=68%), posicione a legenda FORA do rodapé morto da plataforma e corte no pacing 1-3s. A Dynamic Shorts v1.2 do dono segue SOBERANA — esta régua conversa com o formato dele por referência, nunca o edita.`,
+  },
+  {
+    id: 'shorts-regua-de-mercado',
+    name: 'Régua de mercado short-form (r16)',
+    category: 'workflow',
+    description:
+      'Régua de mercado do short-form com os números do mapa do líder: conclusão 15s=92%/30s=84%/60s=68%, zona morta do rodapé por plataforma, pacing 1-3s, 70-80 palavras/30s, hook de 1s. Use ao DIRIGIR duração, legenda e cortes de um short.',
+    relatedTools: ['timeline_audit_visual', 'timeline_apply_transition'],
+    instructions: `# Régua de mercado short-form — DIRIGIR com números, não no achismo
+
+Os números abaixo são o mapa do líder (rodada r16; insumo: OpenMontage short-form.md, lido por ele — estrutura estudada, código zero). Use-os pra DECIDIR duração, posição de legenda e ritmo — a IA passa a dirigir com régua de mercado, não só editar.
+
+## 1. Zonas mortas por plataforma (onde a UI da plataforma come o vídeo)
+
+| Plataforma | Canvas de design | Rodapé morto |
+|---|---|---|
+| TikTok | 900×1492 | 320px — legenda NUNCA pode morar aí |
+| Instagram Reels | 996×1400 | 320px |
+| YouTube Shorts | 984×1500 | 300px |
+| Universal (vertical) | 900×1400 | 300px |
+
+Regra: a legenda fica ACIMA do rodapé morto. Quando um preset de plataforma está ativo no export (Central de Exportação), o timeline_audit_visual já acusa a invasão da zona em px (a2.safe) — rode o audit depois de posicionar.
+
+## 2. Duração × conclusão (a decisão de duração é decisão de retenção)
+
+| Duração | Taxa de conclusão |
+|---|---|
+| 15s | 92% |
+| 30s | 84% |
+| 60s | 68% |
+
+Escolha pela taxa ALVO do dono: short de aquisição → 15s; narrativa com clímax → 30s; demonstração/profundidade → 60s sabendo que 1 em 3 desiste.
+
+## 3. Hook de 1 segundo (o multiplicador)
+
+Retenção 3s ≥ 70% = multiplicador 2,2× no alcance. O primeiro segundo é o caro: frase de impacto ou imagem forte ANTES de qualquer introdução — sem saudação, sem logo lento (a skill de roteiro da casa já crava o HOOK em 0-3s; o 1s é o pico dele).
+
+## 4. Pacing e contagem de palavras
+
+- Mudança visual a cada 1-3s; hold MÁXIMO de 3s na mesma composição.
+- 30s = 70-80 palavras narradas (a régua do legendário: ~2,5 palavras/s).
+- Cortes no beat da música: beat-sync-cuts + transição de impacto do arsenal cinema (whipPan/beatFreezeCut) seguram o pacing sem picotar.
+
+## 5. Estruturas por duração
+
+- **15s (aquisição):** hook 1s → payload 10s → recompensa/CTA 4s. Uma ideia só.
+- **30s (narrativa):** hook 1s → tensionamento 2 beats → clímax → resolução + CTA. Formato pergunta-clímax da casa se encaixa inteiro.
+- **60s (profundidade):** hook 1s → 3 capítulos com re-hook a cada ~15s → clímax tardio → CTA.
+
+## Soberania e vizinhas
+
+- A Dynamic Shorts v1.2 do dono é artefato IMPORTADO soberano — esta régua conversa com o formato dele por referência, nunca o edita.
+- Os roteiros da casa (pergunta-clímax, premissa-etapas) apontam pra cá no apêndice "régua de mercado aplicada".
+- O cinema da casa (skill cinema-arsenal) segura o lado visual; esta régua segura o lado de MERCADO.`,
   },
 ];

@@ -341,7 +341,10 @@ try {
   /* ============ B: A PROVA RAINHA — round-trip das 24 ============ */
   console.log('B — round-trip byte a byte das oficiais (a prova rainha):');
   {
-    assert(OFFICIAL.length === 28, `B0: 28 skills oficiais medidas — 24 originais + 2 do t57 + 2 da r16 (auto-cut-cinema e short-pipeline-30s — re-ancoragem F7b no mesmo commit da causa; achou ${OFFICIAL.length})`);
+    // [r16/C6 RE-ANCORAGEM COM CAUSA] 28 → 30 skills oficiais: as 2 NOVAS da
+    // frente A1 (cinema-arsenal na animation + shorts-regua-de-mercado na
+    // workflow, spec r16 §3/d5) entraram no MESMO commit da causa.
+    assert(OFFICIAL.length === 30, `B0: 30 skills oficiais medidas — 24 originais + 2 do t57 + 2 da r16/A3 + 2 da r16/A1 (cinema-arsenal e shorts-regua-de-mercado — re-ancoragem F7b no mesmo commit da causa; achou ${OFFICIAL.length})`);
     let idOk = 0;
     let instrOk = 0;
     let reexportOk = 0;
@@ -370,9 +373,9 @@ try {
       );
       if (reexported === exported) reexportOk++;
     }
-    assert(idOk === 28, `B1: campos idênticos nas 28 (idOk=${idOk})`);
-    assert(instrOk === 28, `B2: instructions BYTE A BYTE iguais nas 28 (instrOk=${instrOk})`);
-    assert(reexportOk === 28, `B3: re-export byte a byte = export nas 28 (reexportOk=${reexportOk})`);
+    assert(idOk === 30, `B1: campos idênticos nas 30 (idOk=${idOk})`);
+    assert(instrOk === 30, `B2: instructions BYTE A BYTE iguais nas 30 (instrOk=${instrOk})`);
+    assert(reexportOk === 30, `B3: re-export byte a byte = export nas 30 (reexportOk=${reexportOk})`);
     assert(
       OFFICIAL.every((s) => P.validateSkillPackage(P.exportSkillBundle(s, '1.5.7'), { knownTools: ALL_TOOL_NAMES, appVersion: '1.5.7' }).warnings.length === 0),
       'B4: nenhuma oficial gera rótulo de injeção no próprio export',

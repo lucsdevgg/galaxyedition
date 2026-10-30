@@ -172,6 +172,39 @@ especificação completa vive em
 
 ---
 
+## 🎬 Pacote Cinema — o vocabulário de cinema no motor que já é nosso
+
+O decreto "editor nível marvel" virou produto por rodada (r16), em três
+camadas — tudo **determinístico** (função pura de `(spec, t)` ou de
+`(type, p, W, H)`: a prévia e o export desenham pela MESMA função):
+
+- **7 overlays de motion** (catálogo 16→23): `cinema_lower`,
+  `comment_card`, `follow_cta`, `music_card`, `post_card`,
+  `anamorphic_flare`, `liquid_glass` — cards sociais e look cinema com a
+  física herdada do codeLayer (intensity/easing/direction/countTo).
+- **8 transições/câmera** (vocabulário 9→17): `whipPan` (corrida 1,5× com
+  smear de 8 fatias), `dollyZoom` (Vertigo — sujeito invariante, fundo
+  escala), `beatFreezeCut` (ramp → freeze + flash → hard cut com punch),
+  `dissolveFilm` (dither Bayer progressivo), `pushUp` (shove com
+  overshoot), `radial`, `scalePunch` (blow-up 2,5×), `blurCross`.
+- **Export de confiança**: loudness **-14 LUFS integrado (BS.1770-4)**
+  medido no mix inteiro com clamp de pico aproximado (sample-peak com
+  margem — o relatório diz exatamente o que aplicou), e **presets por
+  plataforma** (TikTok/Reels/Shorts/YouTube/Universal) que calibram
+  tamanho, bitrate e a **zona morta do rodapé em px** — o QA visual
+  (`a2.safe`) acusa legenda invadindo o território que a UI da plataforma
+  come.
+
+A IA alcança tudo por skill: `cinema-arsenal` (os 15 blocos por nome com o
+spec textual) e `shorts-regua-de-mercado` (duração×conclusão, hook de 1s,
+pacing, zonas mortas — a régua de mercado do short-form). A coreografia foi
+adaptada quadro a quadro do **HyperFrames** (HeyGen, Apache-2.0) — adaptação
+com atribuição em [`NOTICE.md`](NOTICE.md), implementação independente em
+Canvas 2D. Especificação:
+[`docs/spec-r16-pacote-cinema.md`](docs/spec-r16-pacote-cinema.md).
+
+---
+
 ## 🔒 License & Repository
 
 - **Repository**: Private (`lucasgabrieldevgg/galaxycut-ai`)
