@@ -38,7 +38,8 @@
  * (bumper: monograma + máscara + luz + tracking). Parâmetros no
  * CodeLayerSpec (intensity/easing/direction/impactCount/prefix/suffix/
  * decimals/stiffness/damping) — TODOS opcionais, defaults preservam os 10
- * antigos byte a byte. Catálogo: 16 templates.
+ * antigos byte a byte. Catálogo: 23 templates (16 do t51/t52 + 7 do R16
+ * Pacote Cinema — adaptação de coreografia do HyperFrames, ver NOTICE.md).
  */
 
 export type MotionTemplate =
@@ -58,6 +59,13 @@ export type MotionTemplate =
   | "kinetic_mask"
   | "counter_rich"
   | "logo_stinger"
+  | "cinema_lower"
+  | "comment_card"
+  | "follow_cta"
+  | "music_card"
+  | "post_card"
+  | "anamorphic_flare"
+  | "liquid_glass"
   | "fallback";
 
 export interface CodeLayerSpec {
@@ -110,6 +118,13 @@ export const MOTION_TEMPLATES: MotionTemplate[] = [
   "kinetic_mask",
   "counter_rich",
   "logo_stinger",
+  "cinema_lower",
+  "comment_card",
+  "follow_cta",
+  "music_card",
+  "post_card",
+  "anamorphic_flare",
+  "liquid_glass",
 ];
 
 /** Defaults de acento compartilhados (UI de propriedades + parse) — hex vive
@@ -143,6 +158,20 @@ export const MOTION_TEMPLATE_DESCRIPTION: Record<MotionTemplate, string> = {
     "contador rico: easing escolhível (expo/back/spring/elastic/cubic), prefixo, sufixo, decimais, anel + barra",
   logo_stinger:
     "bumper de abertura: monograma revelado por máscara, luz que varre, tracking fechando e partículas de assinatura",
+  cinema_lower:
+    "lower-third de cinema: barra dark glass entra por baixo (power3.out do HyperFrames yt-lower-third), filete dourado, shine que varre e subtítulo espaçado",
+  comment_card:
+    "card de comentário (yt-comment-card): avatar com pop elástico, texto revelado caractere a caractere e contagem de likes subindo — countTo é o número de likes",
+  follow_cta:
+    "CTA de follow (tiktok-follow): botão que é PRESSIONADO e solta com elastic.out, troca FOLLOW→FOLLOWING e vira cinza — a moeda dos shorts; countTo é a contagem de seguidores",
+  music_card:
+    "card de música (spotify-card): capa-vinil respirando em zoom lento, faixa/artista em stagger, barra de progresso que avança com o clipe",
+  post_card:
+    "print de post animado (x-post): card claro com avatar elástico, selo verificado e linha de ações — headline é o texto do post, subline é o @handle",
+  anamorphic_flare:
+    "look cinema barato (vfx-anamorphic-flare): streaks horizontais azuis em Lissajous com bloom aditivo e swell de ganho — o flare anamórfico como forma fechada em t",
+  liquid_glass:
+    "vidro líquido iOS (vfx-liquid-glass): cápsula frost com specular que vagueia (ponteiro sine.inOut), edges cromáticos ciano/rosa e respiração lenta",
   fallback: "título com fade + escala suave (honesto, sempre desenha)",
 };
 
@@ -463,6 +492,21 @@ export function parseCodeLayerSpec(
   if (stiffness !== undefined) spec.stiffness = stiffness;
   if (damping !== undefined) spec.damping = damping;
   return spec;
+}
+
+/** [r16] hex (#rgb/#rrggbb) → rgba() com alpha — streaks/bloom do flare e
+ * edges do vidro precisam de alpha variável sobre o accent do spec (o campo
+ * é hex por lei da casa; a conversão é pura e honesta no fallback). */
+function hexToRgba(hex: string, a: number): string {
+  let h = String(hex ?? "").replace("#", "").trim();
+  if (h.length === 3) h = [...h].map((c) => c + c).join("");
+  const n = parseInt(h.slice(0, 6), 16);
+  const alpha = Math.min(1, Math.max(0, a));
+  if (Number.isNaN(n)) return `rgba(0,229,255,${alpha})`;
+  const r = (n >> 16) & 255;
+  const g = (n >> 8) & 255;
+  const b = n & 255;
+  return `rgba(${r},${g},${b},${alpha})`;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1371,6 +1415,583 @@ export function drawCodeLayer(
       lx += widths[i] * track;
     });
     ctx.globalAlpha = alpha;
+  } else if (spec.template === "cinema_lower") {
+    /* ---- [r16] PACOTE CINEMA · cinema_lower (HyperFrames yt-lower-third,
+     * 242l) — coreografia portada: card desliza por baixo 0.5s power3.out
+     * (= easeOutCubic da casa), shine varre a barra UMA vez, saída espelhada
+     * pelo envelope. direction muda o eixo da entrada; easing escolhe a curva
+     * (default fiel ao HF: cubic). ---- */
+    const inten = Math.min(2, Math.max(0.25, spec.intensity ?? 1));
+    const ef = spec.easing ? easingFn(spec) : easeOutCubic;
+    const ep = ef(clamp01(t / 0.5));
+    const dir = spec.direction ?? "up";
+    const barH = baseSize * 2.35;
+    const barW = W * 0.64;
+    const by = H * 0.74; // terço inferior de broadcast
+    let ox = 0;
+    let oy = 0;
+    if (dir === "up") oy = H * 0.16 * (1 - ep);
+    else if (dir === "down") oy = -H * 0.16 * (1 - ep);
+    else if (dir === "left") ox = -W * 0.35 * (1 - ep);
+    else ox = W * 0.35 * (1 - ep);
+    ctx.globalAlpha = alpha;
+    ctx.translate(ox, oy);
+
+    // barra dark glass
+    const g = ctx.createLinearGradient(0, by, 0, by + barH);
+    g.addColorStop(0, "rgba(12,12,16,0.92)");
+    g.addColorStop(1, "rgba(12,12,16,0.70)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.roundRect(W * 0.06, by, barW * ep, barH, Math.min(14, barH * 0.28));
+    ctx.fill();
+    // filete dourado (o look cinema do bloco) + hairline superior
+    const gold = ctx.createLinearGradient(0, by, 0, by + barH);
+    gold.addColorStop(0, "#d4af37");
+    gold.addColorStop(1, "#f6e27a");
+    ctx.fillStyle = gold;
+    ctx.fillRect(W * 0.06, by, Math.max(4, W * 0.007) * ep, barH);
+    ctx.fillStyle = "rgba(255,255,255,0.16)";
+    ctx.fillRect(W * 0.06, by, barW * ep, Math.max(1, H * 0.0012));
+
+    // headline (stagger: só depois da barra abrir — o ritmo do HF)
+    if (ep > 0.4) {
+      const ta = clamp01((ep - 0.4) / 0.45) * outP;
+      ctx.globalAlpha = ta;
+      const tx = W * 0.06 + Math.max(4, W * 0.007) + baseSize * 0.7;
+      ctx.textAlign = "left";
+      ctx.font = `800 ${Math.round(baseSize * 0.92)}px Inter, "Segoe UI", system-ui, sans-serif`;
+      const l1 = wrapHeadline(ctx, spec.headline.toUpperCase(), barW - baseSize * 2).slice(0, 1)[0] ?? "";
+      drawOutlinedText(ctx, l1, tx, by + barH * (spec.subline ? 0.4 : 0.55), { stroke: "#000", strokeW: baseSize * 0.1 });
+      if (spec.subline) {
+        ctx.font = `600 ${Math.round(baseSize * 0.42)}px Inter, "Segoe UI", system-ui, sans-serif`;
+        ctx.fillStyle = "rgba(246,226,122,0.9)";
+        ctx.fillText([...spec.subline.toUpperCase()].join(" ").slice(0, 60), tx, by + barH * 0.74);
+      }
+      ctx.textAlign = "center";
+      ctx.globalAlpha = alpha;
+    }
+
+    // shine varrendo a barra (uma vez, depois de assentar)
+    const sweep = clamp01((t - 1.1) / 0.6);
+    if (sweep > 0 && sweep < 1) {
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      const sx = W * 0.06 + barW * sweep;
+      const shine = ctx.createLinearGradient(sx - W * 0.09, 0, sx + W * 0.09, 0);
+      shine.addColorStop(0, "rgba(255,255,255,0)");
+      shine.addColorStop(0.5, `rgba(255,255,255,${0.28 * inten})`);
+      shine.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = shine;
+      ctx.fillRect(W * 0.06, by, barW, barH);
+      ctx.restore();
+    }
+  } else if (spec.template === "comment_card") {
+    /* ---- [r16] PACOTE CINEMA · comment_card (HyperFrames yt-comment-card)
+     * — coreografia portada: avatar com pop back.out (easeOutBack 0.45s),
+     * meta sobe 0.4s com stagger 0.12s, texto do comentário revelado
+     * CARACTERE a CARACTERE (stagger do HF), linha de likes por último.
+     * countTo = número de likes. ---- */
+    const inten = Math.min(2, Math.max(0.25, spec.intensity ?? 1));
+    const ep = easeOutCubic(clamp01(t / 0.55));
+    const dir = spec.direction ?? "up";
+    const cw = Math.min(W * 0.52, baseSize * 10.5);
+    const ch = baseSize * 3.6;
+    const cx = W * 0.07;
+    const cyy = H * 0.58;
+    let ox = 0;
+    let oy = H * 0.14 * (1 - ep);
+    if (dir === "left") { ox = -W * 0.3 * (1 - ep); oy = 0; }
+    else if (dir === "right") { ox = W * 0.3 * (1 - ep); oy = 0; }
+    else if (dir === "down") oy = -H * 0.14 * (1 - ep);
+    ctx.globalAlpha = alpha;
+    ctx.translate(ox, oy);
+
+    // card escuro arredondado
+    ctx.fillStyle = "rgba(15,15,20,0.88)";
+    ctx.beginPath();
+    ctx.roundRect(cx, cyy, cw, ch, Math.min(22, baseSize * 0.6));
+    ctx.fill();
+
+    // avatar: círculo com a inicial, pop elástico (HF back.out)
+    const ap = easeOutBack(clamp01(t / 0.45));
+    const ar = baseSize * 0.95 * Math.max(0.05, ap);
+    const ax = cx + baseSize * 1.15;
+    const ay = cyy + baseSize * 1.25;
+    const av = ctx.createLinearGradient(ax - ar, ay - ar, ax + ar, ay + ar);
+    av.addColorStop(0, spec.accentA ?? "#00e5ff");
+    av.addColorStop(1, spec.accentB ?? "#ff2ea6");
+    ctx.fillStyle = av;
+    ctx.beginPath();
+    ctx.arc(ax, ay, ar, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#0b0b10";
+    ctx.font = `900 ${Math.round(ar)}px Inter, "Segoe UI", system-ui, sans-serif`;
+    ctx.fillText((spec.headline.trim()[0] ?? "G").toUpperCase(), ax, ay + ar * 0.05);
+
+    // meta: nome (subline) sobe com stagger 0.12s
+    const mp = easeOutCubic(clamp01((t - 0.12) / 0.4));
+    if (mp > 0) {
+      ctx.globalAlpha = alpha * mp;
+      ctx.textAlign = "left";
+      ctx.font = `800 ${Math.round(baseSize * 0.62)}px Inter, "Segoe UI", system-ui, sans-serif`;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillText((spec.subline ?? "comentário").toUpperCase().slice(0, 28), ax + ar + baseSize * 0.55, cyy + baseSize * 1.0 - (1 - mp) * baseSize * 0.3);
+      ctx.textAlign = "center";
+      ctx.globalAlpha = alpha;
+    }
+
+    // texto do comentário: headline revelada caractere a caractere
+    const body = spec.headline.trim() || "GALAXY CUT";
+    const shown = Math.ceil(body.length * clamp01((t - 0.25) / 0.9));
+    ctx.textAlign = "left";
+    ctx.font = `600 ${Math.round(baseSize * 0.58)}px Inter, "Segoe UI", system-ui, sans-serif`;
+    const wrapped = wrapHeadline(ctx, body, cw - baseSize * 1.9).slice(0, 3);
+    let budget = Math.max(0, shown);
+    wrapped.forEach((ln, i) => {
+      if (budget <= 0) return;
+      const part = ln.slice(0, budget);
+      budget -= ln.length;
+      ctx.fillStyle = "rgba(255,255,255,0.92)";
+      ctx.fillText(part, cx + baseSize * 1.0, cyy + baseSize * 2.15 + i * baseSize * 0.78);
+    });
+    ctx.textAlign = "center";
+
+    // linha de likes: ♥ pulsando (a moeda social NUNCA para) + countTo
+    // count-up (easeOutExpo 1.2s) + responder
+    const target = spec.countTo ?? 428;
+    const likes = Math.round(target * easeOutExpo(clamp01(t / 1.2)));
+    const lp = easeOutCubic(clamp01((t - 0.5) / 0.35));
+    if (lp > 0) {
+      ctx.globalAlpha = alpha * lp;
+      ctx.textAlign = "left";
+      ctx.font = `700 ${Math.round(baseSize * 0.5)}px Inter, "Segoe UI", system-ui, sans-serif`;
+      ctx.fillStyle = `rgba(255,86,120,${0.85 * inten})`;
+      const heartY = cyy + ch - baseSize * 0.5 + Math.sin(Math.PI * 2 * 1.2 * t) * baseSize * 0.045;
+      ctx.fillText("♥", cx + baseSize * 1.0, heartY);
+      ctx.fillStyle = "rgba(255,255,255,0.75)";
+      ctx.fillText(String(likes), cx + baseSize * 1.55, cyy + ch - baseSize * 0.5);
+      ctx.fillStyle = "rgba(255,255,255,0.45)";
+      ctx.fillText("responder", cx + baseSize * 4.2, cyy + ch - baseSize * 0.5);
+      ctx.textAlign = "center";
+      ctx.globalAlpha = alpha;
+    }
+  } else if (spec.template === "follow_cta") {
+    /* ---- [r16] PACOTE CINEMA · follow_cta (HyperFrames tiktok-follow, 263l)
+     * — coreografia portada: card por baixo 0.5s power3.out; botão PRESSIONA
+     * em 1.0s (scale 0.92 · 0.15s power2.out), SOLTA com elastic.out(1,0.4)
+     * em 1.15s, fundo troca pro cinza #2f2f2f e rótulo FOLLOW→FOLLOWING —
+     * a assinatura do bloco. countTo = seguidores. ---- */
+    const inten = Math.min(2, Math.max(0.25, spec.intensity ?? 1));
+    const ep = easeOutCubic(clamp01(t / 0.5));
+    const followers = Math.round((spec.countTo ?? 1284) * easeOutExpo(clamp01(t / 1.1)));
+    ctx.globalAlpha = alpha;
+    ctx.translate(0, H * 0.1 * (1 - ep));
+
+    // pill de perfil: avatar + @handle (headline, sem espaços)
+    const pw = Math.min(W * 0.6, baseSize * 9.5);
+    const ph = baseSize * 1.7;
+    const px = W / 2 - pw / 2;
+    const py = H * 0.62;
+    ctx.fillStyle = "rgba(12,12,16,0.82)";
+    ctx.beginPath();
+    ctx.roundRect(px, py, pw, ph, ph / 2);
+    ctx.fill();
+    const ar = baseSize * 0.62;
+    const ax = px + ph / 2;
+    const ay = py + ph / 2;
+    const av = ctx.createLinearGradient(ax - ar, ay - ar, ax + ar, ay + ar);
+    av.addColorStop(0, spec.accentA ?? "#00e5ff");
+    av.addColorStop(1, spec.accentB ?? "#ff2ea6");
+    ctx.fillStyle = av;
+    ctx.beginPath();
+    ctx.arc(ax, ay, ar, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#0b0b10";
+    ctx.font = `900 ${Math.round(ar * 1.15)}px Inter, "Segoe UI", system-ui, sans-serif`;
+    ctx.fillText((spec.headline.trim()[0] ?? "@").toUpperCase(), ax, ay + ar * 0.06);
+    ctx.font = `800 ${Math.round(baseSize * 0.62)}px Inter, "Segoe UI", system-ui, sans-serif`;
+    ctx.fillStyle = "#ffffff";
+    ctx.textAlign = "left";
+    ctx.fillText(("@" + spec.headline.trim().toLowerCase().replace(/\s+/g, "")).slice(0, 18), ax + ar + baseSize * 0.4, ay + baseSize * 0.08);
+    ctx.textAlign = "center";
+
+    // contagem de seguidores acima do botão
+    ctx.font = `700 ${Math.round(baseSize * 0.5)}px Inter, "Segoe UI", system-ui, sans-serif`;
+    ctx.fillStyle = "rgba(255,255,255,0.85)";
+    ctx.fillText(`${followers} seguidores`, W / 2, py + ph + baseSize * 0.75);
+
+    // botão: press (1.0s) → elastic release (1.15s) — o coração do bloco
+    let bs = 1;
+    if (t >= 1.15) bs = 1 + 0.08 * easeOutElastic(clamp01((t - 1.15) / 0.4));
+    else if (t >= 1.0) bs = 0.92 + 0.08 * easeOutCubic(clamp01((t - 1.0) / 0.15));
+    const followed = t >= 1.15; // swap FOLLOW → FOLLOWING (0.08s no HF)
+    const bw = baseSize * 6.2;
+    const bh = baseSize * 1.35;
+    const bx = W / 2 - bw / 2;
+    const byy = py + ph + baseSize * 1.15;
+    ctx.save();
+    ctx.translate(W / 2, byy + bh / 2);
+    ctx.scale(bs, bs);
+    ctx.translate(-W / 2, -(byy + bh / 2));
+    const bg = ctx.createLinearGradient(bx, byy, bx + bw, byy + bh);
+    if (followed) {
+      bg.addColorStop(0, "#2f2f2f");
+      bg.addColorStop(1, "#3a3a3a");
+    } else {
+      bg.addColorStop(0, spec.accentA ?? "#00e5ff");
+      bg.addColorStop(1, spec.accentB ?? "#ff2ea6");
+    }
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    ctx.roundRect(bx, byy, bw, bh, bh / 2);
+    ctx.fill();
+    ctx.font = `900 ${Math.round(baseSize * 0.6)}px Inter, "Segoe UI", system-ui, sans-serif`;
+    ctx.fillStyle = followed ? "rgba(255,255,255,0.85)" : "#0b0b10";
+    ctx.fillText(followed ? "FOLLOWING" : "FOLLOW", W / 2, byy + bh * 0.54);
+    ctx.restore();
+
+    // anel pulsando enquanto espera o toque (idle < 1.0s)
+    if (t < 1.0) {
+      const ring = 0.5 + 0.5 * Math.sin(t * Math.PI * 2 * 1.2);
+      ctx.strokeStyle = hexToRgba(spec.accentA ?? "#00e5ff", 0.45 * ring * inten);
+      ctx.lineWidth = Math.max(2, baseSize * 0.08);
+      ctx.beginPath();
+      ctx.roundRect(bx - 6, byy - 6, bw + 12, bh + 12, (bh + 12) / 2);
+      ctx.stroke();
+    }
+  } else if (spec.template === "music_card") {
+    /* ---- [r16] PACOTE CINEMA · music_card (HyperFrames spotify-card) —
+     * coreografia portada: capa e textos em stagger power2.out (= easeOutCubic
+     * 0.4-0.7s), RESPIRAÇÃO em zoom lento (scale 1→1.015 power1.inOut do HF
+     * → swell senoidal única sobre o clipe, como o gain do flare), barra de
+     * progresso avançando com o tempo do CLIPE, notas sobem da capa. ---- */
+    const inten = Math.min(2, Math.max(0.25, spec.intensity ?? 1));
+    const ep = easeOutCubic(clamp01(t / 0.7));
+    const breathe = 1 + 0.015 * Math.sin(Math.PI * clamp01(t / dur));
+    ctx.globalAlpha = alpha;
+    ctx.translate(0, H * 0.06 * (1 - ep));
+    ctx.translate(W * 0.5, H * 0.55);
+    ctx.scale(breathe, breathe);
+    ctx.translate(-W * 0.5, -H * 0.55);
+
+    const side = spec.direction === "right" ? W * 0.6 : W * 0.1;
+    const cardW = Math.min(W * 0.46, baseSize * 10.5);
+    const cardH = baseSize * 4.1;
+    ctx.fillStyle = "rgba(14,14,18,0.88)";
+    ctx.beginPath();
+    ctx.roundRect(side, H * 0.55 - cardH / 2, cardW, cardH, Math.min(20, baseSize * 0.5));
+    ctx.fill();
+    // capa-vinil: quadrado arredondado + sulcos concêntricos
+    const cov = baseSize * 2.9;
+    const cvx = side + baseSize * 0.6;
+    const cvy = H * 0.55 - cardH / 2 + (cardH - cov) / 2;
+    const covg = ctx.createLinearGradient(cvx, cvy, cvx + cov, cvy + cov);
+    covg.addColorStop(0, spec.accentA ?? "#00e5ff");
+    covg.addColorStop(1, spec.accentB ?? "#ff2ea6");
+    ctx.fillStyle = covg;
+    ctx.beginPath();
+    ctx.roundRect(cvx, cvy, cov, cov, Math.min(12, baseSize * 0.3));
+    ctx.fill();
+    ctx.strokeStyle = "rgba(10,10,14,0.55)";
+    for (let g2 = 1; g2 <= 3; g2++) {
+      ctx.lineWidth = Math.max(1, baseSize * 0.045);
+      ctx.beginPath();
+      ctx.arc(cvx + cov / 2, cvy + cov / 2, (cov / 2) * (g2 / 4.2), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    // notas subindo da capa (2, fases determinísticas por hash01)
+    for (let n2 = 0; n2 < 2; n2++) {
+      const np = clamp01((t - 0.6 - n2 * 0.5) / 1.4);
+      if (np <= 0 || np >= 1) continue;
+      const nx = cvx + cov * (0.3 + 0.4 * hash01(n2 * 9.1)) + Math.sin(np * Math.PI * 3 + n2) * baseSize * 0.35;
+      const ny = cvy - np * baseSize * 2.2;
+      ctx.globalAlpha = alpha * Math.sin(np * Math.PI) * 0.9;
+      ctx.font = `700 ${Math.round(baseSize * 0.7)}px Inter, "Segoe UI", system-ui, sans-serif`;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillText(n2 === 0 ? "♪" : "♫", nx, ny);
+      ctx.globalAlpha = alpha;
+    }
+    // faixa (headline) + artista (subline) em stagger
+    const tp = easeOutCubic(clamp01((t - 0.18) / 0.5));
+    if (tp > 0) {
+      ctx.globalAlpha = alpha * tp;
+      ctx.textAlign = "left";
+      ctx.font = `800 ${Math.round(baseSize * 0.68)}px Inter, "Segoe UI", system-ui, sans-serif`;
+      const tx = cvx + cov + baseSize * 0.65;
+      const track = wrapHeadline(ctx, spec.headline.toUpperCase(), side + cardW - tx - baseSize * 0.6).slice(0, 2);
+      ctx.fillStyle = "#ffffff";
+      track.forEach((ln, i) => ctx.fillText(ln, tx, H * 0.55 - baseSize * 0.55 + i * baseSize * 0.8 - (1 - tp) * baseSize * 0.2));
+      ctx.font = `600 ${Math.round(baseSize * 0.5)}px Inter, "Segoe UI", system-ui, sans-serif`;
+      ctx.fillStyle = "rgba(255,255,255,0.72)";
+      ctx.fillText((spec.subline ?? "trilha do clipe").slice(0, 32), tx, H * 0.55 + baseSize * 0.75);
+      ctx.textAlign = "center";
+      ctx.globalAlpha = alpha;
+    }
+    // barra de progresso: avança com o CLIPE (t/dur) + tempos mm:ss
+    const pgy = H * 0.55 + cardH / 2 - baseSize * 0.55;
+    const pgx = side + baseSize * 0.6;
+    const pgw = cardW - baseSize * 1.2;
+    ctx.fillStyle = "rgba(255,255,255,0.22)";
+    ctx.beginPath();
+    ctx.roundRect(pgx, pgy, pgw, Math.max(3, baseSize * 0.12), baseSize * 0.06);
+    ctx.fill();
+    const prog = clamp01(t / dur);
+    const pgrad = ctx.createLinearGradient(pgx, 0, pgx + pgw, 0);
+    pgrad.addColorStop(0, spec.accentA ?? "#00e5ff");
+    pgrad.addColorStop(1, spec.accentB ?? "#ff2ea6");
+    ctx.fillStyle = pgrad;
+    ctx.beginPath();
+    ctx.roundRect(pgx, pgy, Math.max(baseSize * 0.12, pgw * prog), Math.max(3, baseSize * 0.12), baseSize * 0.06);
+    ctx.fill();
+    ctx.font = `600 ${Math.round(baseSize * 0.38)}px Inter, "Segoe UI", system-ui, sans-serif`;
+    ctx.fillStyle = "rgba(255,255,255,0.6)";
+    const mmss = (s: number) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, "0")}`;
+    ctx.textAlign = "left";
+    ctx.fillText(mmss(t), pgx, pgy + baseSize * 0.55);
+    ctx.textAlign = "right";
+    ctx.fillText(mmss(dur), pgx + pgw, pgy + baseSize * 0.55);
+    ctx.textAlign = "center";
+  } else if (spec.template === "post_card") {
+    /* ---- [r16] PACOTE CINEMA · post_card (HyperFrames x-post) — coreografia
+     * portada: card CLARO entra por baixo 0.6s power3.out, avatar press/elastic
+     * (0.12s + elastic.out 0.4s — a mesma mão do tiktok-follow), nome+handle
+     * em stagger, saída y+400 power3.in (envelope da casa). headline = texto
+     * do post; subline = @handle; countTo = likes. ---- */
+    const ep = easeOutCubic(clamp01(t / 0.6));
+    ctx.globalAlpha = alpha;
+    ctx.translate(0, H * 0.18 * (1 - ep));
+
+    const cw = Math.min(W * 0.56, baseSize * 12);
+    const ch = baseSize * 4.6;
+    const cx = W / 2 - cw / 2;
+    const cyy = H * 0.3;
+    ctx.fillStyle = "rgba(255,255,255,0.97)";
+    ctx.beginPath();
+    ctx.roundRect(cx, cyy, cw, ch, Math.min(18, baseSize * 0.45));
+    ctx.fill();
+
+    // avatar: press (1.0s) → elastic release (1.15s)
+    let as2 = 1;
+    if (t >= 1.15) as2 = 1 + 0.07 * easeOutElastic(clamp01((t - 1.15) / 0.4));
+    else if (t >= 1.0) as2 = 0.9 + 0.1 * easeOutCubic(clamp01((t - 1.0) / 0.12));
+    const ar = baseSize * 0.85 * as2;
+    const ax = cx + baseSize * 1.1;
+    const ay = cyy + baseSize * 1.15;
+    const av = ctx.createLinearGradient(ax - ar, ay - ar, ax + ar, ay + ar);
+    av.addColorStop(0, spec.accentA ?? "#00e5ff");
+    av.addColorStop(1, spec.accentB ?? "#ff2ea6");
+    ctx.fillStyle = av;
+    ctx.beginPath();
+    ctx.arc(ax, ay, ar, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.font = `900 ${Math.round(ar)}px Inter, "Segoe UI", system-ui, sans-serif`;
+    ctx.fillText((spec.headline.trim()[0] ?? "G").toUpperCase(), ax, ay + ar * 0.05);
+
+    // nome + selo verificado (círculo azul + check de 2 traços) + @handle
+    const np = easeOutCubic(clamp01((t - 0.12) / 0.4));
+    ctx.textAlign = "left";
+    ctx.globalAlpha = alpha * np;
+    ctx.font = `800 ${Math.round(baseSize * 0.6)}px Inter, "Segoe UI", system-ui, sans-serif`;
+    ctx.fillStyle = "#0f1419";
+    const name = (spec.subline ?? "galaxy cut").replace(/^@/, "").slice(0, 24);
+    ctx.fillText(name.toUpperCase(), ax + ar + baseSize * 0.5, ay - baseSize * 0.12);
+    const vr = baseSize * 0.28;
+    const vx = ax + ar + baseSize * 0.55 + ctx.measureText(name.toUpperCase()).width + vr * 1.6;
+    const vy = ay - baseSize * 0.12;
+    ctx.fillStyle = "#1d9bf0";
+    ctx.beginPath();
+    ctx.arc(vx, vy, vr, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = Math.max(1.5, vr * 0.22);
+    ctx.beginPath();
+    ctx.moveTo(vx - vr * 0.42, vy);
+    ctx.lineTo(vx - vr * 0.1, vy + vr * 0.32);
+    ctx.lineTo(vx + vr * 0.46, vy - vr * 0.34);
+    ctx.stroke();
+    ctx.font = `600 ${Math.round(baseSize * 0.48)}px Inter, "Segoe UI", system-ui, sans-serif`;
+    ctx.fillStyle = "#536471";
+    ctx.fillText(("@" + name.toLowerCase().replace(/\s+/g, "")).slice(0, 26), ax + ar + baseSize * 0.5, ay + baseSize * 0.5);
+    ctx.globalAlpha = alpha;
+
+    // texto do post: headline, até 3 linhas, reveal por linha com stagger
+    ctx.font = `600 ${Math.round(baseSize * 0.58)}px Inter, "Segoe UI", system-ui, sans-serif`;
+    const body = wrapHeadline(ctx, spec.headline.trim() || "GALAXY CUT", cw - baseSize * 2.2).slice(0, 3);
+    body.forEach((ln, i) => {
+      const lp2 = easeOutCubic(clamp01((t - 0.3 - i * 0.12) / 0.4));
+      if (lp2 <= 0) return;
+      ctx.globalAlpha = alpha * lp2;
+      ctx.fillStyle = "#0f1419";
+      ctx.fillText(ln, cx + baseSize * 1.1, cyy + baseSize * 2.35 + i * baseSize * 0.82);
+    });
+    ctx.globalAlpha = alpha;
+
+    // linha de ações: responder · repost · curtir (countTo = likes)
+    const likes = Math.round((spec.countTo ?? 1847) * easeOutExpo(clamp01(t / 1.2)));
+    const rt = Math.max(1, Math.round(likes * 0.18));
+    const rp = Math.max(1, Math.round(likes * 0.07));
+    const ap2 = easeOutCubic(clamp01((t - 0.45) / 0.35));
+    if (ap2 > 0) {
+      ctx.globalAlpha = alpha * ap2;
+      ctx.font = `700 ${Math.round(baseSize * 0.46)}px Inter, "Segoe UI", system-ui, sans-serif`;
+      ctx.fillStyle = "#536471";
+      const acts: Array<[string, number]> = [["responder", rp], ["repost", rt], ["curtir", likes]];
+      let axx = cx + baseSize * 1.1;
+      acts.forEach(([lbl, n2]) => {
+        const txt = `${lbl} ${n2}`;
+        ctx.fillText(txt, axx, cyy + ch - baseSize * 0.55);
+        axx += ctx.measureText(txt).width + baseSize * 1.8;
+      });
+      ctx.globalAlpha = alpha;
+    }
+    ctx.textAlign = "center";
+  } else if (spec.template === "anamorphic_flare") {
+    /* ---- [r16] PACOTE CINEMA · anamorphic_flare (HyperFrames
+     * vfx-anamorphic-flare, 372l) — o bloco JÁ é Canvas 2D de forma fechada
+     * em t: port direto da FÍSICA. Elementos em Lissajous (x0+ax·sin(2π(fx·τ+px))),
+     * brilho oscilando (0.62+0.38·sin), high-pass (abaixo do limiar não há
+     * streak — o campo não borra), streaks horizontais com gradiente 0→α→0 em
+     * composição 'lighter', bloom radial por elemento e swell de ganho
+     * 0.75+0.35·sin(π·u) — o campo lê como um TAKE, não como loop.
+     * intensity estica o streak e acende mais elementos. ---- */
+    const inten = Math.min(2, Math.max(0.25, spec.intensity ?? 1));
+    const tau = t * 0.35;
+    const gain = 0.75 + 0.35 * Math.sin(Math.PI * clamp01(t / dur));
+    const halfLen = W * 0.16 * inten;
+    const tintA = spec.accentA ?? "#00e5ff";
+    ctx.globalAlpha = alpha;
+
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (let k2 = 0; k2 < 7; k2++) {
+      const seed = k2 * 17.31;
+      const x0 = W * (0.22 + 0.09 * k2 + (hash01(seed) - 0.5) * 0.08);
+      const y0 = cy + (hash01(seed + 1.7) - 0.5) * H * 0.42;
+      const ax = W * (0.05 + 0.06 * hash01(seed + 3.3));
+      const ay = H * (0.02 + 0.05 * hash01(seed + 5.9));
+      const fx = 0.06 + 0.12 * hash01(seed + 7.1);
+      const fy = 0.05 + 0.1 * hash01(seed + 9.7);
+      const px = hash01(seed + 11.3) * 6.28;
+      const py = hash01(seed + 13.9) * 6.28;
+      const v = 0.45 + 0.5 * hash01(seed + 15.1);
+      const fb = 0.4 + 0.5 * hash01(seed + 17.7);
+      const pb = hash01(seed + 19.3) * 6.28;
+      const x = x0 + ax * Math.sin(Math.PI * 2 * (fx * tau + px));
+      const y = y0 + ay * Math.sin(Math.PI * 2 * (fy * tau + py));
+      const bright = v * (0.62 + 0.38 * Math.sin(Math.PI * 2 * (fb * tau + pb)));
+      if (bright < 0.18) continue; // high-pass do HF
+      const sa = Math.min(0.9, bright * 0.55 * gain * inten);
+      // streak horizontal: gradiente 0→α→0 centrado no elemento
+      const st = ctx.createLinearGradient(x - halfLen, 0, x + halfLen, 0);
+      st.addColorStop(0, hexToRgba(tintA, 0));
+      st.addColorStop(0.5, hexToRgba(tintA, sa));
+      st.addColorStop(1, hexToRgba(tintA, 0));
+      ctx.fillStyle = st;
+      const sh = Math.max(2, H * 0.006 * (0.7 + hash01(seed + 23.1)));
+      ctx.fillRect(x - halfLen, y - sh / 2, halfLen * 2, sh);
+      // bloom radial
+      const br = Math.min(W, H) * (0.05 + 0.04 * hash01(seed + 29.7));
+      const bl = ctx.createRadialGradient(x, y, 0, x, y, br);
+      bl.addColorStop(0, hexToRgba(tintA, 0.38 * gain * inten * bright));
+      bl.addColorStop(0.4, hexToRgba(tintA, 0.12 * gain * inten * bright));
+      bl.addColorStop(1, hexToRgba(tintA, 0));
+      ctx.fillStyle = bl;
+      ctx.beginPath();
+      ctx.arc(x, y, br, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // título por cima do campo (source-over), glow no accent
+    ctx.globalAlpha = alpha;
+    ctx.save();
+    ctx.shadowColor = hexToRgba(tintA, 0.55);
+    ctx.shadowBlur = baseSize * 0.5 * inten;
+    ctx.fillStyle = "#ffffff";
+    lines.forEach((ln, i) => ctx.fillText(ln, W / 2, startY + i * lineH));
+    ctx.restore();
+  } else if (spec.template === "liquid_glass") {
+    /* ---- [r16] PACOTE CINEMA · liquid_glass (HyperFrames vfx-liquid-glass,
+     * WebGL) — aproximação Canvas2D HONESTA (d2 da spec): cápsula frost (a
+     * aproximação do backdrop-filter = camadas translúcidas empilhadas),
+     * specular que VAGUEIA (ponteiro sine.inOut por trechos no HF → caminho
+     * Lissajous fechado aqui), edges cromáticos ciano/rosa (a aberração do
+     * HF vira 3 strokes deslocados), respiração lenta. Paridade WebGL: v2
+     * (§2.4 da spec, declarado sem data). ---- */
+    const inten = Math.min(2, Math.max(0.25, spec.intensity ?? 1));
+    const breathe = 1 + 0.008 * Math.sin(Math.PI * clamp01(t / dur));
+    const ep = easeOutCubic(clamp01(t / 0.55));
+    ctx.globalAlpha = alpha * (0.35 + 0.65 * ep);
+    ctx.translate(W / 2, H * 0.52);
+    ctx.scale(breathe * (0.96 + 0.04 * ep), breathe * (0.96 + 0.04 * ep));
+    ctx.translate(-W / 2, -H * 0.52);
+
+    const cw = Math.min(W * 0.66, baseSize * 15);
+    const ch = baseSize * 3.2;
+    const cx = W / 2 - cw / 2;
+    const cyy = H * 0.52 - ch / 2;
+    const rad = ch / 2;
+    // frost: 3 camadas translúcidas
+    ctx.fillStyle = "rgba(16,18,26,0.42)";
+    ctx.beginPath();
+    ctx.roundRect(cx, cyy, cw, ch, rad);
+    ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,0.05)";
+    ctx.beginPath();
+    ctx.roundRect(cx + cw * 0.02, cyy + ch * 0.08, cw * 0.96, ch * 0.84, rad * 0.9);
+    ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,0.035)";
+    ctx.beginPath();
+    ctx.roundRect(cx + cw * 0.05, cyy + ch * 0.16, cw * 0.9, ch * 0.68, rad * 0.8);
+    ctx.fill();
+
+    // specular vagueando: caminho fechado (ponteiro do HF → Lissajous)
+    const px = W / 2 + cw * 0.34 * Math.sin(Math.PI * 2 * 0.23 * t);
+    const py = H * 0.52 + ch * 0.3 * Math.sin(Math.PI * 2 * 0.31 * t + 1.3);
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(cx, cyy, cw, ch, rad);
+    ctx.clip();
+    const sp = ctx.createRadialGradient(px, py, 0, px, py, Math.max(cw, ch) * 0.42);
+    sp.addColorStop(0, `rgba(255,255,255,${0.3 * inten})`);
+    sp.addColorStop(0.5, `rgba(255,255,255,${0.1 * inten})`);
+    sp.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = sp;
+    ctx.fillRect(cx, cyy, cw, ch);
+    ctx.restore();
+
+    // edges cromáticos: ciano à esquerda, rosa à direita, branco no centro
+    ctx.lineWidth = Math.max(1.5, baseSize * 0.045);
+    ctx.strokeStyle = hexToRgba(spec.accentA ?? "#00e5ff", 0.5 * inten);
+    ctx.beginPath();
+    ctx.roundRect(cx - 1.4, cyy, cw, ch, rad);
+    ctx.stroke();
+    ctx.strokeStyle = hexToRgba(spec.accentB ?? "#ff2ea6", 0.5 * inten);
+    ctx.beginPath();
+    ctx.roundRect(cx + 1.4, cyy, cw, ch, rad);
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(255,255,255,0.55)";
+    ctx.beginPath();
+    ctx.roundRect(cx, cyy, cw, ch, rad);
+    ctx.stroke();
+
+    // texto dentro: headline (glow suave) + subline
+    ctx.font = `800 ${Math.round(baseSize * 0.85)}px Inter, "Segoe UI", system-ui, sans-serif`;
+    ctx.save();
+    ctx.shadowColor = "rgba(255,255,255,0.35)";
+    ctx.shadowBlur = baseSize * 0.35;
+    ctx.fillStyle = "#ffffff";
+    const inLines = wrapHeadline(ctx, spec.headline.toUpperCase(), cw * 0.74).slice(0, 2);
+    const textY = H * 0.52 - (spec.subline ? baseSize * 0.3 : 0);
+    inLines.forEach((ln, i) => ctx.fillText(ln, W / 2, textY - ((inLines.length - 1) / 2 - i) * baseSize * 1.05));
+    ctx.restore();
+    if (spec.subline) {
+      ctx.font = `600 ${Math.round(baseSize * 0.48)}px Inter, "Segoe UI", system-ui, sans-serif`;
+      ctx.fillStyle = "rgba(255,255,255,0.72)";
+      ctx.fillText(spec.subline.toUpperCase().slice(0, 40), W / 2, H * 0.52 + baseSize * 1.05);
+    }
   } else {
     // fallback honesto: título com fade + scale suave (sempre desenha algo)
     const scale = 0.92 + 0.08 * clamp01(t / 0.5);

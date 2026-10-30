@@ -108,6 +108,10 @@ function recorderCtx() {
 
 const T52_TEMPLATES = ['impact_frame', 'chromatic_glitch', 'comic_wipe', 'kinetic_mask', 'counter_rich', 'logo_stinger'];
 const T51_TEMPLATES = ['glitch_pop', 'spring_scale', 'neon_pulse', 'cinematic_title', 'word_pop', 'zoom_punch', 'badge_stamp', 'particle_burst', 'lower_third', 'counter_badge'];
+/* [r16/C2] re-ancoragem F7b COM CAUSA: o catálogo cresceu 16→23 com o Pacote
+ * Cinema (7 overlays HyperFrames Apache-2 adaptados no codeLayer); esta
+ * suíte guarda o catálogo INTEIRO — antigos t51, novos t52 e novos r16. */
+const R16_TEMPLATES = ['cinema_lower', 'comment_card', 'follow_cta', 'music_card', 'post_card', 'anamorphic_flare', 'liquid_glass'];
 
 function draw(tpl, spec, t = 1.2, dur = 3) {
   const r = recorderCtx();
@@ -211,14 +215,19 @@ async function main() {
   assert(/847/.test(crEnd), 'counter_rich + spring lento: número FINAL exato (847 — o blend terminal nunca erra o alvo)');
 
   /* ================================================================ */
-  hr('C — não-regresso: catálogo 16, antigos intactos, errata typewriter');
+  hr('C — não-regresso: catálogo 23 (16 t51/t52 + 7 r16), antigos intactos, errata typewriter');
 
-  assert(codeLayer.MOTION_TEMPLATES.length === 16, `catálogo = 16 templates (achou ${codeLayer.MOTION_TEMPLATES.length})`);
+  /* [r16/C2] 16→23: os 7 do Pacote Cinema entraram no MESMO commit (regra
+   * da agulha: o número só muda com a causa junto). */
+  assert(codeLayer.MOTION_TEMPLATES.length === 23, `catálogo = 23 templates (achou ${codeLayer.MOTION_TEMPLATES.length})`);
   for (const t of T51_TEMPLATES) {
     assert(codeLayer.MOTION_TEMPLATES.includes(t), `template antigo ${t} SEGUE no catálogo`);
   }
   for (const t of T52_TEMPLATES) {
     assert(codeLayer.MOTION_TEMPLATES.includes(t), `template novo ${t} no catálogo`);
+  }
+  for (const t of R16_TEMPLATES) {
+    assert(codeLayer.MOTION_TEMPLATES.includes(t), `template r16 ${t} no catálogo`);
   }
   assert(codeLayer.parseCodeLayerSpec(undefined, 'export default () => <div>SEM NADA</div>;').template === 'fallback', 'TSX sem template → fallback honesto (t43 C1 preservado)');
 
@@ -264,8 +273,12 @@ async function main() {
     assert(kineticEnum.includes(t), `registry kinetic enum contém ${t}`);
     assert(injectEnum.includes(t), `registry inject enum contém ${t}`);
   }
+  for (const t of R16_TEMPLATES) {
+    assert(kineticEnum.includes(t), `registry kinetic enum contém ${t} (r16)`);
+    assert(injectEnum.includes(t), `registry inject enum contém ${t} (r16)`);
+  }
   assert(!kineticEnum.includes('typewriter'), 'ERRATA: typewriter FORA do enum da kinetic (enum = catálogo real)');
-  assert(kineticEnum.length === 16 && injectEnum.length === 16, `enums com os 16 templates (kinetic ${kineticEnum.length} · inject ${injectEnum.length})`);
+  assert(kineticEnum.length === 23 && injectEnum.length === 23, `enums com os 23 templates (kinetic ${kineticEnum.length} · inject ${injectEnum.length})`);
   assert(!!inject?.parameters?.properties?.intensity && !!inject?.parameters?.properties?.easing && !!inject?.parameters?.properties?.direction, 'inject expõe intensity/easing/direction (hints opcionais)');
   const updProps = update?.parameters?.properties ?? {};
   assert(!!updProps.motion_intensity && !!updProps.motion_easing && !!updProps.motion_direction, 'timeline_update_clip expõe motion_intensity/motion_easing/motion_direction (a ponte dirige a física)');
@@ -280,7 +293,10 @@ async function main() {
   for (const t of T52_TEMPLATES) {
     assert(skillText.includes(t), `skill da ponte cataloga ${t} (skill.ts + docs)`);
   }
-  assert(/16 templates com física de verdade/.test(docSkill), 'docs: ' + 'catálogo anunciado com a física (16 templates)');
+  for (const t of R16_TEMPLATES) {
+    assert(skillText.includes(t), `skill da ponte cataloga ${t} (r16 — skill.ts + docs)`);
+  }
+  assert(/23 templates com física de verdade/.test(docSkill), 'docs: ' + 'catálogo anunciado com a física (23 templates — r16/C2 re-ancorado)');
   assert(/motion_intensity/.test(docSkill) && /motion_easing/.test(docSkill), 'skill ensina a gramática dos parâmetros (motion_* na update)');
   assert(/Motion graphics: pergunte o ESTILO antes/.test(docSkill), 'REGRA DE OURO 9 na skill (motion: perguntar estilo — mesma régua das legendas)');
 

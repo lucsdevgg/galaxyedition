@@ -1,0 +1,363 @@
+#!/usr/bin/env node
+/**
+ * GalaxyCut AI — [r16/C2] Verificação reproduzível do PACOTE CINEMA (bloco A).
+ *
+ *     node scripts/verify-r16-pacote-cinema.mjs
+ *
+ * Spec: docs/spec-r16-pacote-cinema.md §9 C2 (veredito do líder d1-d12 GO,
+ * mensagem mvsp5vyx7ifan). Molde: verify-t52-motion.mjs (rodada 10).
+ *
+ * FAMÍLIAS PROVADAS:
+ *   A — CATÁLOGO: 23 templates = 16 t51/t52 + 7 r16; descrição Record
+ *        completa; os 7 novos são OVERLAYS (templateBackground "" — o vídeo
+ *        aparece embaixo, d4 da spec);
+ *   B — DETERMINISMO: cada novo template desenhado 2x no mesmo t → ops
+ *        IDÊNTICAS (função pura de (spec,t)); t vs t+1/30 → ops DIFERENTES
+ *        (anima VIVA); zero Math.random/Date.now e zero imports no codeLayer
+ *        (a lei nuclear t43 — o port HyperFrames não pode quebrá-la);
+ *   C — FORMAS EM N TEMPOS: cada template desenha em t ∈ {0.2, 0.6, 1.2,
+ *        2.4, dur-0.3}; envelope honesto (t≈0 → alpha < 0.15; meio do clipe
+ *        → alpha ≥ 0.15 — entra e sai, não teletransporta);
+ *   D — ASSINATURAS DA COREOGRAFIA PORTADA (HyperFrames → Canvas2D):
+ *        cinema_lower: barra roundRect + shine 'screen' + direction muda o
+ *          eixo da entrada;
+ *        comment_card: avatar arc + reveal caractere a caractere (o texto
+ *          cresce com t) + likes count-up;
+ *        follow_cta: FOLLOW antes de 1.15s, FOLLOWING depois + fundo vira
+ *          #2f2f2f (o swap do tiktok-follow);
+ *        music_card: tempos mm:ss avançam com t + nota ♪ sobe da capa;
+ *        post_card: card CLARO (255,255,255,0.97) + selo #1d9bf0 + contagem
+ *          de likes sobe;
+ *        anamorphic_flare: bloom createRadialGradient + composição
+ *          'lighter' + streak linear 0→α→0 (a física do vfx-anamorphic);
+ *        liquid_glass: clip da cápsula + specular radial que VAGUEIA (coords
+ *          mudam com t) + 3 edges cromáticos;
+ *   E — PARAMETRIZAÇÃO (a gramática do spec dirige os novos): intensity/
+ *        easing/direction/countTo mudam os traços;
+ *   F — PARSER: animation_style aceita os 7 nomes (hints + TSX); TSX sem
+ *        template → fallback (t43 C1 preservado);
+ *   G — VOCABULÁRIO DO AGENTE + ATRIBUIÇÃO: enums kinetic/inject com os 7;
+ *        description "23 no catálogo"; skill da ponte (skill.ts + docs +
+ *        fork byte a byte) cataloga os 7 e anuncia 23; NOTICE.md na raiz com
+ *        prior art HyperFrames/Apache-2/não-afiliação (d3) + codeLayer
+ *        referencia o NOTICE.
+ *   H — L4: exitCode SEMPRE no finally (a suíte declara = a suíte roda).
+ */
+
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(__dirname, '..');
+const forkRoot = path.resolve(repoRoot, '..', 'ponte-local');
+const tmp = fs.mkdtempSync(path.join(repoRoot, '.r16verify-'));
+
+const failures = [];
+let checks = 0;
+function assert(cond, label) {
+  checks++;
+  if (cond) console.log(`  ✓ ${label}`);
+  else { failures.push(label); console.log(`  ✗ FALHOU: ${label}`); }
+}
+function hr(t) { console.log(`\n${'='.repeat(68)}\n${t}\n${'='.repeat(68)}`); }
+
+function compileChain() {
+  const tscLocal = path.join(repoRoot, 'node_modules', '.bin', 'tsc');
+  const args = [
+    '--module', 'commonjs', '--target', 'es2020', '--lib', 'es2020,dom',
+    '--esModuleInterop', '--skipLibCheck', '--outDir', tmp,
+    path.join('src', 'lib', 'editor', 'codeLayer.ts'),
+    path.join('src', 'lib', 'editor', 'render.ts'),
+    path.join('src', 'lib', 'agent', 'toolsRegistry.ts'),
+  ];
+  if (fs.existsSync(tscLocal)) execFileSync(tscLocal, args, { cwd: repoRoot, stdio: 'pipe' });
+  else execFileSync('npx', ['--no-install', 'tsc', ...args], { cwd: repoRoot, stdio: 'pipe' });
+}
+
+const require = createRequire(import.meta.url);
+function load(rel) { return require(path.join(tmp, rel)); }
+
+/** ctx gravador — o do t52 + createRadialGradient (bloom/specular do r16). */
+function recorderCtx() {
+  const ops = [];
+  const grad = { addColorStop: (o, c) => ops.push(['grad-stop', Number(o.toFixed(3)), c]) };
+  const ctx = {
+    canvas: { width: 1920, height: 1080 },
+    save: () => ops.push(['save']),
+    restore: () => ops.push(['restore']),
+    fillRect: (x, y, w, h) => ops.push(['fillRect', +x.toFixed(2), +y.toFixed(2), +w.toFixed(2), +h.toFixed(2)]),
+    fillText: (txt, x, y) => ops.push(['fillText', txt, +x.toFixed(2), +y.toFixed(2)]),
+    strokeText: (txt, x, y) => ops.push(['strokeText', txt, +x.toFixed(2), +y.toFixed(2)]),
+    stroke: () => ops.push(['stroke']),
+    fill: () => ops.push(['fill']),
+    arc: (x, y, r, a0, a1) => ops.push(['arc', +x.toFixed(2), +y.toFixed(2), +r.toFixed(2), +a0.toFixed(2), +a1.toFixed(2)]),
+    moveTo: (x, y) => ops.push(['moveTo', +x.toFixed(2), +y.toFixed(2)]),
+    lineTo: (x, y) => ops.push(['lineTo', +x.toFixed(2), +y.toFixed(2)]),
+    closePath: () => ops.push(['closePath']),
+    rect: (x, y, w, h) => ops.push(['rect', +x.toFixed(2), +y.toFixed(2), +w.toFixed(2), +h.toFixed(2)]),
+    rotate: (a) => ops.push(['rotate', +a.toFixed(4)]),
+    transform: (a, b, c, d, e, f) => ops.push(['transform', +a.toFixed(4), +b.toFixed(4), +c.toFixed(4), +d.toFixed(4), +e.toFixed(2), +f.toFixed(2)]),
+    measureText: (t) => ({ width: String(t).length * 42 }),
+    translate: (x, y) => ops.push(['translate', +x.toFixed(2), +y.toFixed(2)]),
+    scale: (x, y) => ops.push(['scale', +x.toFixed(4), +y.toFixed(4)]),
+    beginPath: () => ops.push(['beginPath']),
+    roundRect: (x, y, w, h, r) => ops.push(['roundRect', +x.toFixed(2), +y.toFixed(2), +w.toFixed(2), +h.toFixed(2)]),
+    createLinearGradient: (x1, y1, x2, y2) => { ops.push(['grad', +x1.toFixed(2), +y1.toFixed(2), +x2.toFixed(2), +y2.toFixed(2)]); return grad; },
+    createRadialGradient: (x1, y1, r1, x2, y2, r2) => { ops.push(['rgrad', +x1.toFixed(2), +y1.toFixed(2), +r1.toFixed(2), +x2.toFixed(2), +y2.toFixed(2), +r2.toFixed(2)]); return grad; },
+    clearRect: () => ops.push(['clearRect']),
+    clip: () => ops.push(['clip']),
+  };
+  const props = {};
+  const handler = {
+    get(target, k) { return k in target ? target[k] : props[k]; },
+    set(target, k, v) { props[k] = v; ops.push(['set', k, String(v).slice(0, 40)]); return true; },
+  };
+  return { ctx: new Proxy(ctx, handler), ops, props };
+}
+
+const R16_TEMPLATES = ['cinema_lower', 'comment_card', 'follow_cta', 'music_card', 'post_card', 'anamorphic_flare', 'liquid_glass'];
+
+function draw(tpl, spec, t = 1.2, dur = 3) {
+  const r = recorderCtx();
+  const cl = load('editor/codeLayer.js');
+  cl.drawCodeLayer(r.ctx, 1920, 1080, { template: tpl, headline: 'GALAXY CUT DAY', ...spec }, t, dur);
+  return r.ops;
+}
+
+function maxAlpha(ops) {
+  let m = 0;
+  for (const op of ops) if (op[0] === 'set' && op[1] === 'globalAlpha') m = Math.max(m, Number(op[2]) || 0);
+  return m;
+}
+function textOps(ops) { return ops.filter((o) => o[0] === 'fillText').map((o) => String(o[1])); }
+function hasSet(ops, k, v) { return ops.some((o) => o[0] === 'set' && o[1] === k && String(o[2]).includes(v)); }
+
+async function main() {
+  console.log('[r16-verify] GalaxyCut AI — Pacote Cinema bloco A (7 overlays codeLayer + vocabulário + NOTICE)');
+  compileChain();
+  const codeLayer = load('editor/codeLayer.js');
+
+  /* ================================================================ */
+  hr('A — catálogo: 23 = 16 t51/t52 + 7 r16 · descrição completa · overlays');
+
+  assert(codeLayer.MOTION_TEMPLATES.length === 23, `catálogo = 23 (achou ${codeLayer.MOTION_TEMPLATES.length})`);
+  for (const t of R16_TEMPLATES) {
+    assert(codeLayer.MOTION_TEMPLATES.includes(t), `${t} no catálogo`);
+    assert(typeof codeLayer.MOTION_TEMPLATE_DESCRIPTION[t] === 'string' && codeLayer.MOTION_TEMPLATE_DESCRIPTION[t].length > 20, `${t} tem descrição de 1 linha (menus/IA/tooltips)`);
+    assert(codeLayer.templateBackground(t) === '', `${t} é OVERLAY (templateBackground "" — o vídeo aparece embaixo)`);
+  }
+  assert(Object.keys(codeLayer.MOTION_TEMPLATE_DESCRIPTION).length === 24, `descrição cobre 23 + fallback (achou ${Object.keys(codeLayer.MOTION_TEMPLATE_DESCRIPTION).length})`);
+
+  /* ================================================================ */
+  hr('B — determinismo: puro de (spec,t) · anima VIVA · lei nuclear t43');
+
+  for (const t of R16_TEMPLATES) {
+    const a = JSON.stringify(draw(t, {}, 1.2));
+    const b = JSON.stringify(draw(t, {}, 1.2));
+    assert(a === b, `${t}: mesmo (spec,t) → ops IDÊNTICAS (função pura)`);
+    const c = JSON.stringify(draw(t, {}, 1.2 + 1 / 30));
+    assert(a !== c, `${t}: t vs t+1/30 → ops DIFERENTES (anima viva)`);
+  }
+  const srcCode = fs.readFileSync(path.join(repoRoot, 'src/lib/editor/codeLayer.ts'), 'utf-8');
+  const codeStripped = srcCode.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+  assert(!/\bMath\.random\b/.test(codeStripped), 'CÓDIGO sem Math.random (lei nuclear — comentários documentam, código obedece)');
+  assert(!/Date\.now|new Date\(\)/.test(codeStripped), 'CÓDIGO sem Date.now/new Date (frame = função pura)');
+  assert(!/^import\s/m.test(srcCode), 'zero imports no codeLayer (lib PURA — o port não introduz dependência)');
+
+  /* ================================================================ */
+  hr('C — formas em N tempos + envelope honesto');
+
+  for (const t of R16_TEMPLATES) {
+    for (const tt of [0.2, 0.6, 1.2, 2.4, 2.7]) {
+      const ops = draw(t, {}, tt, 3);
+      assert(ops.length > 4, `${t} desenha em t=${tt} (${ops.length} ops)`);
+    }
+    const early = draw(t, {}, 0.02, 3);
+    assert(maxAlpha(early) < 0.15, `${t}: t≈0 → alpha < 0.15 (entra com fade, não teletransporta — max ${maxAlpha(early).toFixed(3)})`);
+    const mid = draw(t, {}, 1.5, 3);
+    assert(maxAlpha(mid) >= 0.15, `${t}: meio do clipe → alpha ≥ 0.15 (visível de verdade)`);
+  }
+
+  /* ================================================================ */
+  hr('D — assinaturas da coreografia portada (HyperFrames → Canvas2D)');
+
+  // cinema_lower: barra + shine 'screen' + direction muda o eixo
+  {
+    const clOps = draw('cinema_lower', { subline: 'edição de cinema' }, 1.4);
+    assert(clOps.some((o) => o[0] === 'roundRect'), 'cinema_lower: barra roundRect desenhada');
+    assert(hasSet(clOps, 'globalCompositeOperation', 'screen'), 'cinema_lower: shine varre em composição screen (t=1.4 na janela do sweep)');
+    assert(clOps.some((o) => o[0] === 'grad-stop' && String(o[2]).includes('#f6e27a')), 'cinema_lower: filete DOURADO presente (#f6e27a no gradiente)');
+    const upOps = draw('cinema_lower', { direction: 'up' }, 0.3);
+    const leftOps = draw('cinema_lower', { direction: 'left' }, 0.3);
+    assert(JSON.stringify(upOps) !== JSON.stringify(leftOps), 'cinema_lower: direction up ≠ left (eixo da entrada muda)');
+  }
+
+  // comment_card: avatar arc + reveal caractere a caractere + likes count-up
+  {
+    const ccOps = draw('comment_card', { subline: 'viewer' }, 1.2);
+    assert(ccOps.some((o) => o[0] === 'arc'), 'comment_card: avatar circular (arc)');
+    const early = textOps(draw('comment_card', {}, 0.5));
+    const late = textOps(draw('comment_card', {}, 1.5));
+    const earlyLen = early.join('').length;
+    const lateLen = late.join('').length;
+    assert(lateLen > earlyLen, `comment_card: texto cresce com t (reveal caractere a caractere — ${earlyLen} → ${lateLen} chars)`);
+    const l1 = textOps(draw('comment_card', { countTo: 999 }, 1.5));
+    const l2 = textOps(draw('comment_card', { countTo: 12345 }, 1.5));
+    assert(l1.join('|') !== l2.join('|'), 'comment_card: countTo muda a contagem de likes (999 ≠ 12345)');
+    assert(l2.some((s) => s.includes('12345')), 'comment_card: likes finais desenhados (12345 no frame)');
+  }
+
+  // follow_cta: FOLLOW→FOLLOWING + fundo cinza (o swap do tiktok-follow)
+  {
+    const before = draw('follow_cta', {}, 0.8);
+    const after = draw('follow_cta', {}, 1.5);
+    assert(textOps(before).some((s) => s === 'FOLLOW'), 'follow_cta: rótulo FOLLOW antes do toque (t=0.8)');
+    assert(!textOps(before).some((s) => s === 'FOLLOWING'), 'follow_cta: SEM FOLLOWING antes do toque');
+    assert(textOps(after).some((s) => s === 'FOLLOWING'), 'follow_cta: rótulo FOLLOWING depois do swap (t=1.5)');
+    assert(!textOps(after).some((s) => s === 'FOLLOW'), 'follow_cta: FOLLOW sumiu depois do swap');
+    assert(JSON.stringify(after).includes('2f2f2f'), 'follow_cta: fundo vira #2f2f2f depois do toque (o cinza do HF)');
+    assert(!JSON.stringify(before).includes('2f2f2f'), 'follow_cta: fundo NÃO é cinza antes do toque');
+    assert(textOps(after).some((s) => s.includes('seguidores')), 'follow_cta: contagem de seguidores desenhada');
+  }
+
+  // music_card: mm:ss avança + nota sobe
+  {
+    const m1 = textOps(draw('music_card', { subline: 'artista' }, 1.0));
+    const m2 = textOps(draw('music_card', { subline: 'artista' }, 2.0));
+    assert(m1.some((s) => /0:01/.test(s)) && m2.some((s) => /0:02/.test(s)), 'music_card: tempos mm:ss avançam com o clipe (0:01 → 0:02)');
+    assert(draw('music_card', {}, 1.2).some((o) => o[0] === 'fillText' && /♪|♫/.test(String(o[1]))), 'music_card: nota musical sobe da capa (♪/♫ no frame)');
+    assert(draw('music_card', {}, 1.2).some((o) => o[0] === 'arc'), 'music_card: sulcos de vinil (arcos concêntricos)');
+  }
+
+  // post_card: card claro + selo verificado + likes
+  {
+    const pcOps = draw('post_card', { subline: '@galaxy' }, 1.2);
+    assert(hasSet(pcOps, 'fillStyle', 'rgba(255,255,255,0.97)'), 'post_card: card CLARO (o look x — contraste com a casa dark)');
+    assert(hasSet(pcOps, 'fillStyle', '#1d9bf0'), 'post_card: selo verificado azul #1d9bf0');
+    assert(pcOps.some((o) => o[0] === 'grad-stop' && String(o[2]).includes('#f6e27a')) === false, 'post_card: sem dourado do cinema_lower (identidade própria)');
+    const p1 = textOps(draw('post_card', { countTo: 200 }, 1.5));
+    const p2 = textOps(draw('post_card', { countTo: 9000 }, 1.5));
+    assert(p1.join('|') !== p2.join('|'), 'post_card: countTo muda os likes (200 ≠ 9000)');
+    assert(p2.some((s) => s.includes('9000')), 'post_card: likes finais desenhados (9000 no frame)');
+  }
+
+  // anamorphic_flare: bloom radial + lighter + streak linear
+  {
+    const afOps = draw('anamorphic_flare', {}, 1.2);
+    assert(afOps.some((o) => o[0] === 'rgrad'), 'anamorphic_flare: bloom RADIAL por elemento (createRadialGradient)');
+    assert(hasSet(afOps, 'globalCompositeOperation', 'lighter'), 'anamorphic_flare: campo aditivo (composição lighter)');
+    const streaks = afOps.filter((o) => o[0] === 'grad');
+    assert(streaks.length > 0, 'anamorphic_flare: streaks horizontais (gradiente linear por elemento)');
+    assert(afOps.some((o) => o[0] === 'fillRect' && o[3] > 300), 'anamorphic_flare: streak largo (fillRect comprido — o flare horizontal)');
+    const a1 = draw('anamorphic_flare', {}, 1.0);
+    const a2 = draw('anamorphic_flare', {}, 2.0);
+    assert(JSON.stringify(a1) !== JSON.stringify(a2), 'anamorphic_flare: campo VIVE (Lissajous — t=1 ≠ t=2)');
+  }
+
+  // liquid_glass: clip + specular vagueia + edges cromáticos
+  {
+    const lgOps = draw('liquid_glass', { subline: 'iOS look' }, 1.2);
+    assert(lgOps.some((o) => o[0] === 'clip'), 'liquid_glass: specular RECORTE (clip na cápsula)');
+    assert(lgOps.some((o) => o[0] === 'rgrad'), 'liquid_glass: specular radial (createRadialGradient)');
+    const edges = lgOps.filter((o) => o[0] === 'roundRect');
+    assert(edges.length >= 5, `liquid_glass: cápsula + camadas frost + 3 edges cromáticos (${edges.length} roundRects)`);
+    const g1 = draw('liquid_glass', {}, 1.0).filter((o) => o[0] === 'rgrad');
+    const g2 = draw('liquid_glass', {}, 2.0).filter((o) => o[0] === 'rgrad');
+    assert(JSON.stringify(g1) !== JSON.stringify(g2), 'liquid_glass: specular VAGUEIA (coords mudam com t — o ponteiro do HF)');
+  }
+
+  /* ================================================================ */
+  hr('E — parametrização: a gramática do spec dirige os novos');
+
+  const vary = (tpl, key, va, vb, t = 0.3) => {
+    const a = JSON.stringify(draw(tpl, { [key]: va }, t));
+    const b = JSON.stringify(draw(tpl, { [key]: vb }, t));
+    return a !== b;
+  };
+  assert(vary('cinema_lower', 'intensity', 0.5, 2, 1.4), 'cinema_lower: intensity muda os traços (shine mais forte — testado NA janela do sweep)');
+  assert(vary('cinema_lower', 'easing', 'cubic', 'elastic', 0.3), 'cinema_lower: easing muda a curva de entrada (testado no meio do voo, não saturado)');
+  assert(vary('comment_card', 'direction', 'up', 'left', 0.3), 'comment_card: direction muda o eixo de entrada (no meio do voo)');
+  assert(vary('follow_cta', 'intensity', 0.5, 2, 0.8), 'follow_cta: intensity muda o anel pulsante (t<1.0, idle)');
+  assert(vary('music_card', 'direction', 'left', 'right', 1.2), 'music_card: direction muda o lado do card');
+  assert(vary('post_card', 'countTo', 100, 9999, 1.5), 'post_card: countTo muda os likes');
+  assert(vary('anamorphic_flare', 'intensity', 0.5, 2, 1.2), 'anamorphic_flare: intensity estica/acende o campo');
+  assert(vary('liquid_glass', 'intensity', 0.5, 2, 1.2), 'liquid_glass: intensity muda edges/specular');
+
+  /* ================================================================ */
+  hr('F — parser: o agente alcança os 7 por spec textual (hints + TSX)');
+
+  for (const t of R16_TEMPLATES) {
+    const s = codeLayer.parseCodeLayerSpec({ headline: 'TESTE R16', animation_style: t }, undefined);
+    assert(s.template === t, `animation_style "${t}" aceito pelo parser`);
+  }
+  const fromTsx = codeLayer.parseCodeLayerSpec(undefined, 'const p = { headline: "DO TSX", animation_style: "anamorphic_flare", intensity: 1.5 }; export default () => <h1>{p.headline}</h1>;');
+  assert(fromTsx.template === 'anamorphic_flare' && fromTsx.intensity === 1.5, 'TSX: animation_style anamorphic_flare + intensity extraídos');
+  assert(codeLayer.parseCodeLayerSpec(undefined, 'export default () => <div>SEM NADA</div>;').template === 'fallback', 'TSX sem template → fallback honesto (t43 C1 preservado)');
+  const invalid = codeLayer.parseCodeLayerSpec({ headline: 'X', animation_style: 'vfx-shatter' }, undefined);
+  assert(invalid.template === 'fallback', 'nome HyperFrames cru (vfx-shatter) → fallback (o NOME é o nosso, não o deles)');
+
+  /* ================================================================ */
+  hr('G — vocabulário do agente + atribuição Apache-2 §4 (NOTICE)');
+
+  const registry = load('agent/toolsRegistry.js');
+  const { GALAXYCUT_AI_TOOLS } = registry;
+  const kinetic = GALAXYCUT_AI_TOOLS.find((t) => t.name === 'code_generate_kinetic_typography');
+  const inject = GALAXYCUT_AI_TOOLS.find((t) => t.name === 'code_inject_to_timeline_track');
+  const kineticEnum = kinetic?.parameters?.properties?.animation_style?.enum ?? [];
+  const injectEnum = inject?.parameters?.properties?.animation_style?.enum ?? [];
+  const updateTool = GALAXYCUT_AI_TOOLS.find((t) => t.name === 'timeline_update_clip');
+  const motionTplDesc = updateTool?.parameters?.properties?.motion_template?.description ?? '';
+  for (const t of R16_TEMPLATES) {
+    assert(kineticEnum.includes(t), `enum kinetic contém ${t}`);
+    assert(injectEnum.includes(t), `enum inject contém ${t}`);
+  }
+  assert(/23 no catálogo/.test(motionTplDesc), 'timeline_update_clip: motion_template anuncia 23 no catálogo');
+  assert(GALAXYCUT_AI_TOOLS.length === 58, `registry segue 58 tools (d12: camada 1 não é tool — achou ${GALAXYCUT_AI_TOOLS.length})`);
+  assert(/NOTICE\.md/.test((inject?.parameters?.properties?.animation_style?.description ?? '')), 'enum do inject aponta pro NOTICE.md (atribuição visível pro agente)');
+
+  const srcSkill = fs.readFileSync(path.join(repoRoot, 'src/lib/agent/ponte/skill.ts'), 'utf-8');
+  const docSkill = fs.readFileSync(path.join(repoRoot, 'docs/skill-galaxycut-ponte.md'), 'utf-8');
+  const skillText = srcSkill + docSkill;
+  for (const t of R16_TEMPLATES) {
+    assert(skillText.includes(t), `skill da ponte cataloga ${t} (skill.ts + docs)`);
+  }
+  assert(/23 templates com física de verdade/.test(docSkill), 'skill anuncia 23 templates (re-ancorada no mesmo commit)');
+  assert(/HyperFrames/.test(docSkill) && /NOTICE\.md/.test(docSkill), 'skill cita a origem HyperFrames + NOTICE (honestidade da atribuição)');
+
+  if (fs.existsSync(path.join(forkRoot, 'SKILL.md'))) {
+    const forkSkill = fs.readFileSync(path.join(forkRoot, 'SKILL.md'), 'utf-8');
+    assert(forkSkill === docSkill, 'PAR CRUZADO: fork SKILL.md === app docs BYTE A BYTE (sync E4/t47 vivo com o r16)');
+  } else {
+    console.log('  · clone do fork ausente — par cruzado SKIPADO (honesto; o líder re-confere com o clone)');
+  }
+
+  const notice = fs.readFileSync(path.join(repoRoot, 'NOTICE.md'), 'utf-8').replace(/\s+/g, ' ');
+  assert(/HyperFrames/.test(notice) && /HeyGen/.test(notice), 'NOTICE.md: prior art HyperFrames/HeyGen nomeado');
+  assert(/Apache License 2\.0/.test(notice), 'NOTICE.md: licença Apache-2.0 citada (§4)');
+  assert(/not affiliated/.test(notice), 'NOTICE.md: não-afiliação declarada');
+  assert(/independently implemented/.test(notice), 'NOTICE.md: implementação independente declarada (coreografia, não código)');
+  for (const t of R16_TEMPLATES) {
+    assert(notice.includes(`\`${t}\``), `NOTICE.md: bloco ${t} na tabela de atribuição`);
+  }
+  assert(/NOTICE\.md/.test(srcCode), 'codeLayer.ts referencia o NOTICE.md no cabeçalho (a trilha da atribuição)');
+
+  /* ================================================================ */
+  hr(`RESULTADO — ${checks} asserções`);
+  if (failures.length) {
+    console.log(`✗ ${failures.length} FALHA(S):`);
+    failures.forEach((f) => console.log('  - ' + f));
+    process.exitCode = 1;
+  }
+  console.log('[r16-verify] Pacote Cinema bloco A provado: 7 overlays puros determinísticos + vocabulário + atribuição.');
+}
+
+main().catch((e) => {
+  console.error('[r16-verify] ERRO FATAL:', e);
+  process.exitCode = 1;
+}).finally(() => {
+  try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {}
+  process.exit(process.exitCode || 0);
+});
