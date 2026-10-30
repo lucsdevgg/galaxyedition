@@ -470,6 +470,27 @@ export async function transcribeFileWordSync(
   return segs;
 }
 
+/**
+ * [r17/t66·d2] Transcreve um PCM 16k mono JÁ EXTRAÍDO (o MIX da janela da
+ * timeline do harness) — o MESMO motor do transcribeFileWordSync (worker
+ * persistente + cadeia de fallback + tempos POR PALAVRA), sem re-decodificar
+ * arquivo: o caller misturou os clipes ele mesmo e entrega o PCM pronto.
+ * Os SEGMENTS voltam com tempos RELATIVOS AO PCM (janela) — o caller converte
+ * para absolutos da timeline e aplica a guarda (whisperGuard).
+ */
+export async function transcribePcmWordSync(
+  pcm: Float32Array,
+  lang: string,
+  model: WhisperModelId,
+  maxWords: number,
+  onProgress: (p: WhisperProgress) => void
+): Promise<SubSegment[]> {
+  onProgress({ stage: "prepare", pct: 0.08 });
+  const segs = await transcribeInWorkerWithFallback(pcm.slice(), lang, model, onProgress, maxWords);
+  if (!segs.length) throw new Error("sem fala detectada no áudio");
+  return segs;
+}
+
 /** MATA o worker suspeito — compartilhado pelo teto de segurança (transcrição/
  * download pendurado) e pelo cancelamento. A próxima chamada recria o worker
  * e repega o modelo do cache do navegador em segundos. */

@@ -649,13 +649,20 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
     category: 'Legendas & Retenção',
     // [t43] description honesta: o motor TEM Whisper word-level real — a tool
     // usa quando há mídia em memória; sem mídia, honest-fail com direção.
+    // [r17/t66·d2] FONTE DECLARADA: target explícito + data.source no retorno —
+    // a IA confia no que transcreveu porque o resultado DIZ a fonte (o campo
+    // #157≡#138 provou que fonte implícita é fonte errada).
     description:
-      'Transcrição word-level com tempos por palavra (Whisper local). Requer mídia de áudio/vídeo na sessão — o modelo baixa sozinho na 1ª vez (~80 MB). Devolve segments [{text,start,end,words}] prontos para o subtitle_apply_preset',
+      'Transcrição word-level com tempos por palavra (Whisper local) com a FONTE DECLARADA no data.source. Requer mídia de áudio/vídeo na sessão — o modelo baixa sozinho na 1ª vez (~80 MB). target=timeline (default): transcreve o MIX da janela da timeline (tempos ABSOLUTOS da timeline, prontos para o subtitle_apply_preset) — use start_sec/end_sec para restringir a janela. target=clip_id: transcreve O ÁUDIO DAQUELE clipe (tempos no arquivo dele; o source traz clipStartSec para converter) — use para narração limpa de um clipe específico. Guarda de alucinação embutida: words além da duração são clampadas/descartadas e fala sobre trecho mudo (RMS medido) não passa. Devolve segments [{text,start,end,words}]',
     parameters: {
       type: 'object',
       properties: {
         language: { type: 'string', default: 'pt' },
         words_per_batch: { type: 'number', default: 2, description: '1..4 palavras por caixinha — 1 = caixinha de palavra única (estilo hormozi/TikTok karaoke)' },
+        target: { type: 'string', enum: ['timeline', 'clip_id'], default: 'timeline', description: 'timeline = o MIX do que se ouve na janela (default) · clip_id = o áudio daquele clipe específico' },
+        clip_id: { type: 'string', description: 'Obrigatório quando target=clip_id — o id do clipe cujo áudio será transcrito' },
+        start_sec: { type: 'number', description: 'Início da janela no modo timeline (default: início da timeline)' },
+        end_sec: { type: 'number', description: 'Fim da janela no modo timeline (default: fim da timeline)' },
       },
     },
   },

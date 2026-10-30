@@ -32,8 +32,8 @@ export interface GuardOptions {
   startSec?: number;
   /** Fim da janela válida (s). Default +∞ (o caller passa a duração do material). */
   endSec?: number;
-  /** Blocos de fala medidos do PCM (opcional — sem eles a regra de mudo não roda). */
-  speechBlocks?: GuardSpeechBlock[];
+  /** Blocos de fala medidos do PCM (opcional — sem eles/null a regra de mudo não roda). */
+  speechBlocks?: GuardSpeechBlock[] | null;
   /** Fração mínima da palavra DENTRO de fala para sobreviver (default 0.5). */
   minSpeechRatio?: number;
   /** Debug ID pro caller nomear a fonte nos logs. */
@@ -161,9 +161,12 @@ export function guardWhisperWords(words: GuardWord[], opts: GuardOptions = {}): 
   const total = words.length;
   const kept = survived.length;
 
-  // sem fala MEDIDA em lugar nenhum + palavras alegadas → o campo das 3 palavras alucinadas
-  const hasSpeechMeasured = !blocks || blocks.some((b) => b.speech);
-  if (blocks && blocks.length && !hasSpeechMeasured && total > 0 && droppedMute >= total * 0.8) {
+  // sem fala MEDIDA em lugar nenhum + palavras alegadas → o campo das 3 palavras alucinadas.
+  // measured = a medição EXISTE (analyzeSilences devolve blocos cobrindo tudo — inclusive
+  // só-mudos; measureSpeechBlocks devolve SÓ os de fala — lista vazia = trecho todo mudo).
+  const measured = blocks !== null;
+  const hasSpeech = !blocks || blocks.some((b) => b.speech);
+  if (measured && !hasSpeech && total > 0 && (kept === 0 || droppedMute >= total * 0.8)) {
     return {
       words: [],
       clampedCount,
@@ -253,4 +256,80 @@ function round3(n: number): number {
 function fmtWin(start: number, end: number): string {
   const e = end === Number.POSITIVE_INFINITY ? '∞' : String(round3(end));
   return `${round3(start)}s–${e}s`;
+}
+
+/* ------------------------------------------------------------------ */
+/* [r17/t66·d1] Medidor RMS de PCM puro — a régua do "sem fala" medida. */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Analisa um PCM (mono, qualquer sampleRate) por janelas RMS de 20 ms e devolve
+ * os blocos COM FALA (threshold dBFS + histerese min-silence + padding). A
+ * física é a do analyzeSilences (mediaFile.ts) — aqui PURA e injetável: a prova
+ * roda em Node com vetores sintéticos, e o modo timeline da tool mede o MIX sem
+ * decodificar arquivo de novo (o PCM já veio do mixer).
+ *
+ * Lista vazia = trecho todo mudo (o guard entende: "sem fala detectada").
+ */
+export function measureSpeechBlocks(
+  pcm: Float32Array,
+  sampleRate: number,
+  opts: { thresholdDb?: number; minSilenceSec?: number; paddingSec?: number } = {}
+): { durationSec: number; blocks: GuardSpeechBlock[] } {
+  const thresholdDb = opts.thresholdDb ?? -35;
+  const minSilenceSec = opts.minSilenceSec ?? 0.25;
+  const paddingSec = opts.paddingSec ?? 0.05;
+  const durationSec = sampleRate > 0 ? pcm.length / sampleRate : 0;
+  if (pcm.length === 0 || sampleRate <= 0) return { durationSec: 0, blocks: [] };
+
+  // 1) RMS por janela de 20 ms → dBFS
+  const win = Math.max(1, Math.round(sampleRate * 0.02));
+  const nWins = Math.ceil(pcm.length / win);
+  const dbPerWin = new Float32Array(nWins);
+  for (let i = 0; i < nWins; i++) {
+    let sum = 0;
+    const from = i * win;
+    const to = Math.min(pcm.length, from + win);
+    for (let j = from; j < to; j++) sum += pcm[j] * pcm[j];
+    const rms = Math.sqrt(sum / Math.max(1, to - from));
+    dbPerWin[i] = 20 * Math.log10(Math.max(rms, 1e-9));
+  }
+
+  // 2) blocos contíguos acima do threshold, fundidos quando a pausa interna é
+  //    menor que minSilenceSec (histerese — pausa curta não quebra a fala)
+  const t0 = (i: number) => (i * win) / sampleRate;
+  const t1 = (i: number) => (Math.min(pcm.length, (i + 1) * win)) / sampleRate;
+  const raw: Array<[number, number]> = [];
+  let i = 0;
+  while (i < nWins) {
+    if (dbPerWin[i] > thresholdDb) {
+      const s = i;
+      let lastLoud = i;
+      let quiet = 0;
+      while (i < nWins) {
+        if (dbPerWin[i] > thresholdDb) {
+          lastLoud = i;
+          quiet = 0;
+        } else {
+          quiet++;
+          if (quiet * 0.02 >= minSilenceSec) break; // pausa longa fecha o bloco
+        }
+        i++;
+      }
+      raw.push([t0(s), t1(lastLoud)]);
+    } else {
+      i++;
+    }
+  }
+
+  // 3) padding ao redor da fala (o mesmo contrato do analyzeSilences)
+  const blocks: GuardSpeechBlock[] = [];
+  for (const [s, e] of raw) {
+    const ps = Math.max(0, s - paddingSec);
+    const pe = Math.min(durationSec, e + paddingSec);
+    const prev = blocks[blocks.length - 1];
+    if (prev && ps <= prev.end) prev.end = pe; // padding encostou: funde
+    else blocks.push({ start: round3(ps), end: round3(pe), speech: true });
+  }
+  return { durationSec: round3(durationSec), blocks };
 }
