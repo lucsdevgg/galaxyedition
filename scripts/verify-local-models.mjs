@@ -321,7 +321,9 @@ async function main() {
   assert(PM.GATED_TOOLS.has('local_models_status') === false, 'FORA dos GATED — sem gate de confirmação');
   // [t60/F7b] 14→16: +pasta_import_media/pasta_export_file (gate t24 pelos
   // decretos d3/d8 da spec t60). local_models_status segue FORA (agulha acima).
-  assert(PM.MUTATING_TOOLS.size === 16, '16 mutantes (14 + as 2 da Pasta do Agente t60)');
+  // [r17/t66·d3] RE-ANCORAGEM F7b 16→17: o timeline_remove_fillers virou REAL (era
+  // stub honesto) e é mutante como a irmã remove_silences — causa em planMode.ts.
+  assert(PM.MUTATING_TOOLS.size === 17, '17 mutantes (14 + as 2 da Pasta do Agente t60 + o remove_fillers real do t66/d3)');
 
   /* ---------------- C3 — CONSCIÊNCIA no prompt ---------------- */
   hr('C3 — systemPrompt: regra estática, zero estado assado');

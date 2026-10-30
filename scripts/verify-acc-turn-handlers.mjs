@@ -241,7 +241,9 @@ try {
   );
   const PM = require(findCompiled(path.join(tmp, 'pm'), 'planMode.js'));
   assert(PM.MUTATING_TOOLS instanceof Set, 'F: planMode require() vivo — MUTATING_TOOLS exporta');
-  assert(PM.MUTATING_TOOLS.size === 16, `F: MUTATING_TOOLS com 16 ([líder/rodada14] 14 + pasta_import_media/pasta_export_file da t60 no trunk — a extração em si segue ZERO runtime; achou ${PM.MUTATING_TOOLS.size}`);
+  // [r17/t66·d3] RE-ANCORAGEM F7b 16→17: o timeline_remove_fillers virou REAL (era
+  // stub honesto) e é mutante como a irmã remove_silences — causa em planMode.ts.
+  assert(PM.MUTATING_TOOLS.size === 17, `F: MUTATING_TOOLS com 17 ([líder/rodada14] 14 + pasta_import_media/pasta_export_file da t60 + o remove_fillers real do t66/d3 no trunk — a extração em si segue ZERO runtime; achou ${PM.MUTATING_TOOLS.size}`);
 
   const accLines = acc.split('\n').length;
   assert(accLines < 860, `F: ACC encolheu 1046 → ${accLines} (a fatia de 235 sai, o wiring de ~25 entra; [líder/rodada14] +12 do /pasta do t60 no ACC unificado — teto 840→860 pela causa do merge, contagem auditável pela needle irmã < 860)`);
