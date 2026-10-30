@@ -94,6 +94,8 @@ next-env.d.ts
 !/scripts/verify-t47-copiar-bloco.mjs
 !/scripts/fixtures/
 !/scripts/fixtures/lut-s2.cube
+!/scripts/verify-t65-ponte-autonoma.mjs
+.t65verify-*
 
 # desktop: binários e build ficam fora (CI gera)
 /desktop/node_modules/
