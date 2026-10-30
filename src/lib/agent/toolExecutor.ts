@@ -22,7 +22,7 @@ import { SubAgentRole } from './types';
 // fora de plano aprovado; desvio exige justificativa (EX 3 da diretriz).
 import { planMode } from './planMode';
 // [t32] validação real do preset de export contra o motor (mesma fonte do t29)
-import { mapExportPreset, type ExportPresetCodec } from '../editor/exportPresetMap';
+import { mapExportPreset, platformDeadZonePx, type ExportPresetCodec } from '../editor/exportPresetMap';
 import {
   LauncherMediaItem,
   analyzeSilences,
@@ -3285,6 +3285,21 @@ async function auditVisualTool(ctx: ToolExecutionContext, params: Record<string,
     return u && byUrl.has(u) ? byUrl.get(u)! : null;
   };
 
+  // [r16/C5 d11] preset de plataforma ATIVO no config do agente → o a2.safe
+  // calibra pela zona em PX da plataforma (rodapé morto escalado pro canvas do
+  // projeto) EM VEZ DO % genérico. Param explícito safe_zone_pct da chamada
+  // vence (a régua explícita do AGENTE é a mais específica); sem plataforma e
+  // sem param → o % genérico de sempre (regressão zero).
+  let safeZonePx: { bottom?: number } | undefined;
+  const activePlatform = subAgentRouter.getConfig().exportSettings?.platform;
+  if (!Number.isFinite(Number(params.safe_zone_pct)) && activePlatform) {
+    const platMap = mapExportPreset({ resolution: '1080p', fps: 30, codec: 'h264', platform: activePlatform });
+    if (platMap.supported && platMap.platform) {
+      const bottomPx = platformDeadZonePx(platMap.platform, canvas.h);
+      if (bottomPx != null && bottomPx > 0) safeZonePx = { bottom: bottomPx };
+    }
+  }
+
   const report = auditTimelineVisual(
     {
       clips: clips as unknown as QaClip[],
@@ -3292,6 +3307,7 @@ async function auditVisualTool(ctx: ToolExecutionContext, params: Record<string,
       canvas,
       lang,
       safeZonePct: Number.isFinite(Number(params.safe_zone_pct)) ? Number(params.safe_zone_pct) : undefined,
+      safeZonePx,
       minGapSec: Number.isFinite(Number(params.min_gap_sec)) ? Number(params.min_gap_sec) : undefined,
       checks: Array.isArray(params.checks) && params.checks.length ? params.checks : undefined,
     },

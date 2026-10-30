@@ -31,7 +31,9 @@ const REAL_FPS_ENUM: number[] = [...SUPPORTED_FPS];
 
 /** [t34] 25 efeitos reais do motor (EFFECT_CATALOG, render.ts applyPostEffects). */
 const REAL_EFFECT_ENUM: string[] = EFFECT_CATALOG.map((e) => e.type);
-/** [t34] 10 transições reais (TRANSITIONS, render.ts activeTransition). */
+/** [t34→r16/C3] 17 transições reais (TRANSITIONS, render.ts activeTransition) —
+ * 9 da t34 + as 8 do Pacote Cinema (cinemaTransitions.ts, enum de tool
+ * existente CRESCE, tool nova não nasce — d12 da spec r16). */
 const REAL_TRANSITION_ENUM: string[] = TRANSITIONS.map((t) => t.type).filter((t) => t !== 'none');
 /** [t34] 17 animações de entrada reais (ANIMATIONS_IN, ClipAnimation.inType). */
 const REAL_ANIM_IN_ENUM: string[] = ANIMATIONS_IN.map((a) => a.type).filter((a) => a !== 'none');
@@ -449,7 +451,7 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
   {
     name: 'timeline_apply_transition',
     category: 'Efeitos & Transições',
-    description: `Aplica transição de junção (dissolve, fade, slideLeft/slideRight, wipeLeft/wipeRight, zoom, flash, blurIn) na entrada de um clipe, ou animação de entrada (zoomIn, spinIn, popIn, typewriter…) quando não há clipe anterior na trilha`,
+    description: `Aplica transição de junção (dissolve, fade, slideLeft/slideRight, wipeLeft/wipeRight, zoom, flash, blurIn — e as 8 do Pacote Cinema: whipPan, dollyZoom, beatFreezeCut, dissolveFilm, pushUp, radial, scalePunch, blurCross) na entrada de um clipe, ou animação de entrada (zoomIn, spinIn, popIn, typewriter…) quando não há clipe anterior na trilha`,
     parameters: {
       type: 'object',
       properties: {

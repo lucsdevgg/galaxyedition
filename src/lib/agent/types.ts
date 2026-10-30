@@ -154,6 +154,10 @@ export interface VideoExportPresetConfig {
   // (diálogo nativo do desktop) — o path fantasma '/home/user/Videos/' morreu;
   // capa/thumbnail prometida sem gerador morreu junto.
   filename: string;
+  /** [r16/C5] plataforma alvo do export (spec r16 §5): calibra tamanho/bitrate/
+   * LUFS (estágio C4) e a zona morta do audit (a2.safe em px). Ausente/undefined
+   * = fluxo genérico de hoje — regressão zero pro usuário avulso. */
+  platform?: 'tiktok' | 'reels' | 'shorts' | 'youtube' | 'universal';
 }
 
 export type StyleDnaSourceType =

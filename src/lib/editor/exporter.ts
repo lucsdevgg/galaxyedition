@@ -15,6 +15,9 @@ import { GIFEncoder, quantize, applyPalette } from "gifenc";
 import { exportOffline, offlineSupported, OfflineProgressInfo, renderAudioMix } from "./exportEngine";
 // [t61/inst] instrumento de medida (diagnóstico de main thread no export)
 import { perfBegin } from "../agent/perfTrace";
+// [r16/C4] o estágio de loudness do export (spec r16 §4) — irmã da
+// normalizeLoudness, a MESMA física BS.1770-4 que as tools de clipe usam
+import { applyExportLoudness, dbToGain } from "../agent/audioTools";
 
 export type VideoFormat = "mp4" | "webm9" | "webm8" | "mov" | "mkv" | "gif" | "wav" | "mp3" | "png" | "jpg";
 
@@ -27,6 +30,13 @@ export interface ExportOptions {
   duration?: number;
   /** v7.3: cancelamento — setar cancelled=true aborta o render na hora */
   cancel?: { cancelled: boolean };
+  /** [r16/C4] alvo de loudness do export inteiro (LUFS BS.1770-4) — ausente
+   * = sem estágio. Flui pro motor offline (estágio no buffer pós-mix) E pro
+   * fallback realtime (pre-pass por master gain) — os dois caminhos bebem
+   * da MESMA medida (spec r16 §4). */
+  targetLufs?: number;
+  /** [r16/C4] teto de pico aproximado (dBTP por sample-peak com margem, d9). */
+  ceilingDbTp?: number;
 }
 
 export type ExportProgress = (p: number, info?: OfflineProgressInfo) => void;
@@ -35,6 +45,8 @@ export interface ExportResult {
   blob: Blob;
   ext: string;
   mime: string;
+  /** [r16/C4] relatório honesto do estágio de loudness (quando houver alvo). */
+  loudnessNote?: string;
 }
 
 /** candidatos de gravação por formato — o primeiro suportado vence */
@@ -137,8 +149,10 @@ export async function exportVideo(
         duration: opts.duration,
         onProgress,
         cancel: opts.cancel,
+        targetLufs: opts.targetLufs,
+        ceilingDbTp: opts.ceilingDbTp,
       });
-      return { blob: res.blob, ext: targetExt, mime: targetMime };
+      return { blob: res.blob, ext: targetExt, mime: targetMime, loudnessNote: res.loudnessNote };
     } catch (e) {
       const msg = String((e as Error)?.message ?? e);
       if (msg.includes("cancel")) throw e;
@@ -148,7 +162,7 @@ export async function exportVideo(
     }
   }
   const realRes = await exportRealtime(opts, onProgress);
-  return { blob: realRes.blob, ext: targetExt, mime: targetMime };
+  return { blob: realRes.blob, ext: targetExt, mime: targetMime, loudnessNote: realRes.loudnessNote };
 }
 
 /** Plano B: gravação em tempo real (MediaRecorder) — só quando o navegador não
@@ -209,44 +223,78 @@ async function exportRealtime(
   await waitReady();
   await new Promise((r) => setTimeout(r, 350)); // deca os seeks assentarem
 
-  const done = new Promise<void>((resolve) => {
-    rec.onstop = () => resolve();
-  });
-  rec.start(250);
-  usePlayback.getState().setPlaying(true);
-  if (opts.includeAudio !== false) {
-    audioEngine.ensureContext();
+  // [r16/C4] PRE-PASS de loudness do fallback realtime (spec r16 §4.5): mede
+  // o mix offline (a MESMA renderAudioMix do motor offline — os dois caminhos
+  // bebem da mesma medida) e aplica o ganho LÍQUIDO no master gain da sessão
+  // de gravação. O ganho volta a 1 no finally — a sessão do usuário nunca
+  // herda o loudness do export.
+  let loudnessNote: string | undefined;
+  let loudnessGain = 1;
+  if (opts.targetLufs != null && Number.isFinite(opts.targetLufs) && opts.includeAudio !== false) {
+    try {
+      const mix = await renderAudioMix(duration);
+      if (mix) {
+        const chL = mix.getChannelData(0);
+        const chR = mix.numberOfChannels > 1 ? mix.getChannelData(1) : chL;
+        const pre = applyExportLoudness([chL, chR], mix.sampleRate, {
+          targetLufs: opts.targetLufs,
+          ceilingDbTp: opts.ceilingDbTp,
+        });
+        loudnessNote = pre.report.note;
+        loudnessGain = dbToGain(pre.report.appliedGainDb);
+      }
+    } catch {
+      // segue SEM estágio — honesto: a gravação sai como o mix está
+    }
   }
 
-  await new Promise<void>((resolve) => {
-    const step = () => {
-      if (opts.cancel?.cancelled) {
-        resolve();
-        return;
-      }
-      const pb = usePlayback.getState();
-      const t = pb.playhead;
-      drawFrame(ctx, scaledProject, tracks, clips, t, { getElement: (id) => engine.getElement(id) });
-      onProgress(Math.min(0.999, t / duration), { stage: "render" });
-      if (!pb.playing || t >= duration - 0.001) {
-        resolve();
-        return;
-      }
-      requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
-  });
+  try {
+    audioEngine.ensureContext();
+    audioEngine.setExportLoudnessGain(loudnessGain);
 
-  usePlayback.getState().setPlaying(false);
-  engine.pause();
-  await new Promise((r) => setTimeout(r, 300));
-  rec.stop();
-  await done;
-  if (opts.cancel?.cancelled) throw new Error("exportação cancelada");
-  onProgress(1, { stage: "finish" });
+    const done = new Promise<void>((resolve) => {
+      rec.onstop = () => resolve();
+    });
+    rec.start(250);
+    usePlayback.getState().setPlaying(true);
+    if (opts.includeAudio !== false) {
+      audioEngine.ensureContext();
+    }
+
+    await new Promise<void>((resolve) => {
+      const step = () => {
+        if (opts.cancel?.cancelled) {
+          resolve();
+          return;
+        }
+        const pb = usePlayback.getState();
+        const t = pb.playhead;
+        drawFrame(ctx, scaledProject, tracks, clips, t, { getElement: (id) => engine.getElement(id) });
+        onProgress(Math.min(0.999, t / duration), { stage: "render" });
+        if (!pb.playing || t >= duration - 0.001) {
+          resolve();
+          return;
+        }
+        requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
+
+    usePlayback.getState().setPlaying(false);
+    engine.pause();
+    await new Promise((r) => setTimeout(r, 300));
+    rec.stop();
+    await done;
+    if (opts.cancel?.cancelled) throw new Error("exportação cancelada");
+    onProgress(1, { stage: "finish" });
+  } finally {
+    // o master gain volta a 1 SEMPRE — a sessão do usuário nunca herda o
+    // loudness do export (cancelamento incluso)
+    audioEngine.setExportLoudnessGain(1);
+  }
 
   const blob = new Blob(chunks, { type: picked.mime });
-  return { blob, ext: picked.ext, mime: picked.mime };
+  return { blob, ext: picked.ext, mime: picked.mime, loudnessNote };
 }
 
 /**

@@ -159,11 +159,14 @@ try {
   }
 
   /* ---------------- F: catálogo e seleção ---------------- */
-  hr('F — CATÁLOGO 24→26 (+2 da r16) e seleção por tokens em português');
-  assert(M.AGENT_SKILLS.length === 28, `F: AGENT_SKILLS tem 28 (24 + as 2 do t57 + as 2 da r16: auto-cut-cinema §A.3 e short-pipeline-30s §B — re-ancoragem F7b no mesmo commit da causa) — achei ${M.AGENT_SKILLS.length}`);
+  // [r16/C6 RE-ANCORAGEM COM CAUSA] 28 → 30: as 2 novas da frente A1
+  // (cinema-arsenal + shorts-regua-de-mercado, spec r16 §3/d5) + os APÊNDICES
+  // "régua de mercado aplicada" nas 2 roteiros t57 (mesma front, mesmo commit).
+  hr('F — CATÁLOGO 24→26→30 (+2 r16/A3, +2 r16/A1) e seleção por tokens em português');
+  assert(M.AGENT_SKILLS.length === 30, `F: AGENT_SKILLS tem 30 (24 + as 2 do t57 + as 2 da r16/A3: auto-cut-cinema §A.3 e short-pipeline-30s §B + as 2 da r16/A1: cinema-arsenal e shorts-regua-de-mercado — re-ancoragem F7b no mesmo commit da causa) — achei ${M.AGENT_SKILLS.length}`);
   const ids = M.AGENT_SKILLS.map((s) => s.id);
-  assert(new Set(ids).size === 28, 'F: ids únicos (28 sem colisão — as 2 da r16 entraram sem colidir)');
-  assert(M.AGENT_SKILLS.filter((s) => s.category === 'workflow').length === 8, 'F: categoria workflow 5→8 (4 no arquivo + export-checklist do editorSkills + as 2 do t57 + short-pipeline-30s da r16 — auto-cut-cinema é categoria AUDIO, da frente A.3)');
+  assert(new Set(ids).size === 30, 'F: ids únicos (30 sem colisão — as 4 da r16 entraram sem colidir)');
+  assert(M.AGENT_SKILLS.filter((s) => s.category === 'workflow').length === 9, 'F: categoria workflow 8→9 (a r16/A1 shorts-regua-de-mercado entrou aqui — re-ancoragem F7b no mesmo commit; cinema-arsenal é categoria animation)');
   const catalogo = M.skillsCatalogForPrompt();
   assert(catalogo.includes(`- [${SK1}]`), 'F: catálogo por prompt lista modelo-1');
   assert(catalogo.includes(`- [${SK2}]`), 'F: catálogo por prompt lista modelo-2');

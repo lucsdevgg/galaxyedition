@@ -203,6 +203,19 @@ export class AudioEngine {
     return this.recDest.stream;
   }
 
+  /**
+   * [r16/C4] ganho de loudness do export no fallback realtime (spec r16 §4.5):
+   * o pre-pass mede o mix offline (a MESMA renderAudioMix) e aplica o ganho
+   * líquido AQUI — o master é a única torneira entre a sessão e o gravador
+   * (getRecordingStream conecta o master no recDest). Sempre volta a 1 no
+   * finally do export — a sessão do usuário nunca herda o loudness.
+   */
+  setExportLoudnessGain(g: number) {
+    if (!this.ctx || !this.master) return;
+    const v = Math.max(0, Math.min(8, Number.isFinite(g) ? g : 1));
+    this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.01);
+  }
+
   pauseAll() {
     // ganho zero imediato evita vazamento de áudio ao pausar
     if (!this.ctx || !this.master) return;

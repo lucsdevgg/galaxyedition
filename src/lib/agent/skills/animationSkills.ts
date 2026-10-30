@@ -197,4 +197,55 @@ const value = Math.round(
 - Impacto sonoro: \`<Audio startFrame={n}\` alinhado ao "hit" visual exato.
 - Duração total típica: 30-60 frames @30fps (1-2 s).`,
   },
+  {
+    id: 'cinema-arsenal',
+    name: 'Arsenal cinema (r16) — os 15 blocos por nome',
+    category: 'animation',
+    description:
+      'Catálogo cinema r16 COMPLETO com o spec textual que o parser entende. Use quando pedirem cara de cinema: overlays sociais (comentário, follow, card de música, print de post), flare anamórfico, liquid glass, whip pan, dolly zoom, freeze no beat ou transição de impacto.',
+    relatedTools: ['code_generate_kinetic_typography', 'code_inject_to_timeline_track', 'timeline_apply_transition'],
+    relatedSubAgentRole: 'motion_graphics_coder',
+    instructions: `# Arsenal cinema (r16) — 15 blocos com nome e spec
+
+O catálogo cinema da casa (rodada 16, prior art HyperFrames/HeyGen Apache-2.0 — ver NOTICE.md na raiz do repo): **7 overlays** de motion (codeLayer, template textual) + **8 transições/câmera** (timeline_apply_transition). Todos determinísticos — função pura de (spec, t); a prévia e o export desenham pela MESMA função.
+
+## Os 7 overlays (animation_style no spec do codeLayer)
+
+| Nome | O que faz | Quando |
+|---|---|---|
+| \`cinema_lower\` | lower-third de cinema: barra dourada entra power3.out + shine varrendo | nome/título/crédito |
+| \`comment_card\` | card de comentário: avatar back.out + reveal caractere a caractere + likes count-up | shorts de reação |
+| \`follow_cta\` | botão follow: PRESSIONA 0.92 → solta elastic.out → FOLLOW vira FOLLOWING | CTA de followers |
+| \`music_card\` | card de música: stagger + respiração 1.015 + progresso mm:ss + nota ♪ | shorts de música/podcast |
+| \`post_card\` | print de post: card claro + selo verificado + likes count-up | shorts de opinião |
+| \`anamorphic_flare\` | flare horizontal: 7 elementos Lissajous + bloom radial + streaks | o look cinema barato |
+| \`liquid_glass\` | vidro vivo: frost em camadas + specular vagueando + edges ciano/rosa | estética iOS do momento |
+
+Spec textual que o parser entende (hints da tool ou objeto no TSX):
+\`\`\`js
+{ animation_style: "comment_card", headline: "@viewer: é REAL", countTo: 12400, intensity: 1.2, easing: "elastic", direction: "up" }
+\`\`\`
+A física herdada diriga tudo: \`intensity\` (0.25-2), \`easing\` (linear|cubic|elastic|back|expo), \`direction\` (up|down|left|right), \`countTo\` (número do count-up), \`prefix\`/\`suffix\`, \`decimals\`. Zero spec novo — os 7 são só coreografia nova na MESMA física.
+
+## As 8 transições/câmera (timeline_apply_transition, kind=transition)
+
+| Nome | O que faz | Quando |
+|---|---|---|
+| \`whipPan\` | corrida de câmera: as duas camadas correm 1,5× a largura com smear de 8 fatias | troca de cena enérgica |
+| \`dollyZoom\` | Vertigo: o fundo escala até 1,45× enquanto o sujeito fica INVARIANTE | revelação/impacto |
+| \`beatFreezeCut\` | ramp → freeze com flash de exposição → hard cut com punch | corte no beat da música |
+| \`dissolveFilm\` | dissolve com textura: revelação por dither (pixelação progressiva) | passagem de tempo suave com cara de filme |
+| \`pushUp\` | shove: o anterior sai INTEIRO por cima, o novo entra com overshoot | troca vertical de ritmo |
+| \`radial\` | círculo que cresce do centro até cobrir os cantos | revelação de produto |
+| \`scalePunch\` | blow-up: o anterior explode até 2,5× com blur saindo | acento forte |
+| \`blurCross\` | os dois lados borram em direções opostas (1,08/0,92) | passagem onírica |
+
+Uso: \`timeline_apply_transition { clip_id, kind: "transition", transition: "whipPan", duration: 0.5 }\` — a duração típica é 0.4-0.8s (whipPan e beatFreezeCut pedem ~0.6s pra respirar).
+
+## A régua de direção
+
+- Overlays e transições COMBINAM: \`beatFreezeCut\` num corte de beat + \`comment_card\` por cima é a gramática de short de reação.
+- O catálogo total é 23 templates de motion + 18 transições — os nomes acima são os 15 de cinema; os outros continuam válidos.
+- Duração×conclusão: transição rápida (≤0.5s) segura o pacing 1-3s da régua de mercado (skill shorts-regua-de-mercado).`,
+  },
 ];

@@ -18,7 +18,7 @@ import { useProject, usePlayback, computeEffectiveDuration } from "./store";
 import { registry } from "./media";
 import { drawFrame } from "./render";
 import { Clip, clipEnd, fadeEnvelope } from "./types";
-import { buildClipEnvelope } from "../agent/audioTools";
+import { buildClipEnvelope, applyExportLoudness } from "../agent/audioTools";
 
 export interface OfflineProgressInfo {
   stage: "prepare" | "render" | "finish";
@@ -38,6 +38,12 @@ export interface OfflineOptions {
   onProgress: (p: number, info?: OfflineProgressInfo) => void;
   /** objeto vivo: setar cancelled=true aborta o render o quanto antes */
   cancel?: { cancelled: boolean };
+  /** [r16/C4] alvo de loudness integrated do EXPORT inteiro (LUFS, BS.1770-4).
+   * Ausente = sem estágio (comportamento histórico intocado). O preset por
+   * plataforma (C5) resolve -14; o default da lib é -14 quando passado. */
+  targetLufs?: number;
+  /** [r16/C4] teto de pico aproximado (dBTP por sample-peak com margem, d9). */
+  ceilingDbTp?: number;
 }
 
 export interface OfflineResult {
@@ -46,6 +52,9 @@ export interface OfflineResult {
   mime: string;
   /** vídeo saiu sem faixa de áudio (codificador de áudio indisponível) */
   noAudio?: boolean;
+  /** [r16/C4] relatório honesto do estágio de loudness ("X LUFS medidos →
+   * alvo Y (ganho Z dB)…") — o MESMO formato de nota da tool de clipe. */
+  loudnessNote?: string;
 }
 
 
@@ -382,6 +391,38 @@ export async function exportOffline(opts: OfflineOptions): Promise<OfflineResult
     }
   }
 
+  // ---- 3b) [r16/C4] estágio de loudness do EXPORT (spec r16 §4) ----
+  // O gap medido pelo líder (medimos BS.1770-4 desde o t54 mas o export NUNCA
+  // normalizava) fechado NO PONTO de inserção decretado: renderAudioMix
+  // devolveu o buffer final 2ch 48kHz, o AudioEncoder ainda não rodou. Mede o
+  // integrated do mix INTEIRO, ganho linear pro alvo, clamp sample-peak com
+  // margem (aproximação honesta de dBTP — d9, sem teatro de precisão). Sem
+  // alvo → sem estágio (o comportamento histórico segue intacto).
+  let loudnessNote: string | undefined;
+  if (audioBuffer && opts.targetLufs != null && Number.isFinite(opts.targetLufs)) {
+    try {
+      const chL = audioBuffer.getChannelData(0);
+      const chR = audioBuffer.numberOfChannels > 1 ? audioBuffer.getChannelData(1) : chL;
+      const res = applyExportLoudness([chL, chR], audioBuffer.sampleRate, {
+        targetLufs: opts.targetLufs,
+        ceilingDbTp: opts.ceilingDbTp,
+      });
+      loudnessNote = res.report.note;
+      if (res.report.measuredLufs != null) {
+        // devolve buffer NOVO (cópia — o mix original nunca é mutado, molde
+        // da casa); silêncio mensurável-null segue SEM estágio, nota honesta.
+        const OAC: typeof OfflineAudioContext = window.OfflineAudioContext;
+        const oac = new OAC(2, audioBuffer.length, audioBuffer.sampleRate);
+        const nb = oac.createBuffer(2, audioBuffer.length, audioBuffer.sampleRate);
+        nb.getChannelData(0).set(res.channels[0]);
+        nb.getChannelData(1).set(res.channels[1] ?? res.channels[0]);
+        audioBuffer = nb;
+      }
+    } catch (e) {
+      console.warn("[r16/C4] estágio de loudness falhou — segue SEM estágio (honesto):", e);
+    }
+  }
+
   // ---- 4) muxer + codificadores ----
   let noAudio = false;
   const isMp4 = opts.format === "mp4";
@@ -648,7 +689,7 @@ export async function exportOffline(opts: OfflineOptions): Promise<OfflineResult
   }
 
   const mime = isMp4 ? "video/mp4" : "video/webm";
-  return { blob: new Blob([buffer], { type: mime }), ext: isMp4 ? "mp4" : "webm", mime, noAudio };
+  return { blob: new Blob([buffer], { type: mime }), ext: isMp4 ? "mp4" : "webm", mime, noAudio, loudnessNote };
 }
 
 function onProgress0(opts: OfflineOptions, p: number, info?: OfflineProgressInfo) {

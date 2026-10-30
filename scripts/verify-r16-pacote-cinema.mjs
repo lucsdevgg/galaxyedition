@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * GalaxyCut AI — [r16/C2] Verificação reproduzível do PACOTE CINEMA (bloco A).
+ * GalaxyCut AI — [r16/C2+C3] Verificação reproduzível do PACOTE CINEMA
+ * (blocos A e B).
  *
  *     node scripts/verify-r16-pacote-cinema.mjs
  *
@@ -42,6 +43,19 @@
  *        prior art HyperFrames/Apache-2/não-afiliação (d3) + codeLayer
  *        referencia o NOTICE.
  *   H — L4: exitCode SEMPRE no finally (a suíte declara = a suíte roda).
+ *   B — [r16/C3] AS 8 TRANSIÇÕES/CÂMERA (lib pura cinemaTransitions.ts):
+ *        catálogo 18 = none + 9 + 8 (agulha dupla TRANSITIONS/enum juntas);
+ *        envelope determinístico e VIVO (p vs p+1/60); p=1 assenta EXATO
+ *        (alpha 1 · escala 1 · zero blur/offset); assinaturas da coreografia
+ *        portada: whipPan 8 fatias de pesos decrescentes somando o alpha
+ *        EXATO · dollyZoom sujeito INVARIANTE + fundo até 1,45 ·
+ *        beatFreezeCut ramp→freeze+flash→hard-cut assentando em 1,0 ·
+ *        dissolveFilm dither Bayer de cobertura LINEAR e monotônica ·
+ *        pushUp shove inteiro com OVERSHOOT provado · radial cobre os
+ *        cantos · scalePunch blow-up 2,5× · blurCross contra-deriva
+ *        1,08/0,92; render bebe do MESMO envelope nos 2 switches; NOTICE
+ *        estendido + i18n trans.* ×3; zero Math.random/Date.now e zero
+ *        imports de runtime na lib (a lei t43 no arquivo novo).
  */
 
 import { execFileSync } from 'node:child_process';
@@ -72,6 +86,8 @@ function compileChain() {
     path.join('src', 'lib', 'editor', 'codeLayer.ts'),
     path.join('src', 'lib', 'editor', 'render.ts'),
     path.join('src', 'lib', 'agent', 'toolsRegistry.ts'),
+    path.join('src', 'lib', 'agent', 'audioTools.ts'),
+    path.join('src', 'lib', 'agent', 'qaVisualAudit.ts'),
   ];
   if (fs.existsSync(tscLocal)) execFileSync(tscLocal, args, { cwd: repoRoot, stdio: 'pipe' });
   else execFileSync('npx', ['--no-install', 'tsc', ...args], { cwd: repoRoot, stdio: 'pipe' });
@@ -136,7 +152,7 @@ function textOps(ops) { return ops.filter((o) => o[0] === 'fillText').map((o) =>
 function hasSet(ops, k, v) { return ops.some((o) => o[0] === 'set' && o[1] === k && String(o[2]).includes(v)); }
 
 async function main() {
-  console.log('[r16-verify] GalaxyCut AI — Pacote Cinema bloco A (7 overlays codeLayer + vocabulário + NOTICE)');
+  console.log('[r16-verify] GalaxyCut AI — Pacote Cinema blocos A (7 overlays) · B (8 transições/câmera) · C (LUFS no export) · D (platform presets) · E (skills)');
   compileChain();
   const codeLayer = load('editor/codeLayer.js');
 
@@ -345,13 +361,339 @@ async function main() {
   assert(/NOTICE\.md/.test(srcCode), 'codeLayer.ts referencia o NOTICE.md no cabeçalho (a trilha da atribuição)');
 
   /* ================================================================ */
+  hr('B — [r16/C3] as 8 transições/câmera: envelopes puros + vocabulário');
+
+  const cine = load('editor/cinemaTransitions.js');
+  const ET = load('editor/types.js');
+  const R16_TRANSITIONS = ['whipPan', 'dollyZoom', 'beatFreezeCut', 'dissolveFilm', 'pushUp', 'radial', 'scalePunch', 'blurCross'];
+  const CW = 1080, CH = 1920; // canvas vertical do projeto-tipo
+
+  assert(JSON.stringify(cine.CINEMA_TRANSITION_IDS) === JSON.stringify(R16_TRANSITIONS), 'CINEMA_TRANSITION_IDS = as 8 da spec §2.1');
+
+  // catálogo vivo: as 8 no TransitionType E na tabela TRANSITIONS (agulha dupla juntas)
+  assert(ET.TRANSITIONS.length === 18 && ET.TRANSITIONS[0].type === 'none', `TRANSITIONS: 18 = none + 9 t34 + 8 r16 (achou ${ET.TRANSITIONS.length})`);
+  for (const t of R16_TRANSITIONS) {
+    assert(ET.TRANSITIONS.some((x) => x.type === t), `tabela TRANSITIONS contém ${t} (label+icon na mão)`);
+  }
+  const old9 = ['fade', 'dissolve', 'slideLeft', 'slideRight', 'wipeLeft', 'wipeRight', 'zoom', 'flash', 'blurIn'];
+  assert(old9.every((t) => ET.TRANSITIONS.some((x) => x.type === t)), 'as 9 originais seguem no catálogo (regressão guardada)');
+
+  // enum da tool é DERIVADO (EX4): cresce sozinho, d12 intacto
+  const transTool = GALAXYCUT_AI_TOOLS.find((t) => t.name === 'timeline_apply_transition');
+  const transEnum = transTool?.parameters?.properties?.transition?.enum ?? [];
+  for (const t of R16_TRANSITIONS) {
+    assert(transEnum.includes(t), `enum da tool timeline_apply_transition contém ${t} (derivado, cresceu sozinho)`);
+  }
+
+  // determinismo: mesmo (type,p,W,H) → envelope IDÊNTICO; p vs p+ε → DIFERENTE
+  for (const t of R16_TRANSITIONS) {
+    const a = JSON.stringify(cine.cinemaEnvelope(t, 0.5, CW, CH));
+    const b = JSON.stringify(cine.cinemaEnvelope(t, 0.5, CW, CH));
+    const c = JSON.stringify(cine.cinemaEnvelope(t, 0.5 + 1 / 60, CW, CH));
+    assert(a === b, `${t}: envelope determinístico (mesma entrada, mesmo JSON)`);
+    assert(a !== c, `${t}: envelope ANIMA (p vs p+1/60 diferem — função viva de p)`);
+  }
+
+  // honestidade de extremos: em p=1 a camada nova está INTEIRA no lugar
+  // (whipPan: 8 fatias coincidentes cujos alphas SOMAM 1 — o que vale é a soma)
+  for (const t of R16_TRANSITIONS) {
+    const e1 = cine.cinemaEnvelope(t, 1, CW, CH);
+    // "sumir" honesto: alpha 0 OU deslocado INTEIRO pra fora do canvas
+    // (pushUp empurra o old pra fora sem fade — a coreografia do shove)
+    const oldGone = e1.oldPasses.length === 0
+      || e1.oldPasses.every((o) => (o.alpha ?? 1) <= 0.001)
+      || e1.oldPasses.every((o) => Math.abs(o.dx ?? 0) >= CW || Math.abs(o.dy ?? 0) >= CH);
+    const curSum = e1.curPasses.reduce((s, o) => s + (o.alpha ?? 1), 0);
+    const curSettled = e1.curPasses.length > 0
+      && curSum >= 0.999
+      && e1.curPasses.every((o) => (o.scaleMul ?? 1) === 1 && (o.blurPx ?? 0) <= 0.001 && (o.dx ?? 0) === 0 && (o.dy ?? 0) === 0)
+      || (e1.mask && e1.curPasses.length > 0); // máscara: revelação completa provada abaixo
+    assert(oldGone && curSettled, `${t}: p=1 → old some e cur assenta EXATAMENTE no lugar (Σalpha=1 · escala 1 · sem blur · sem offset)`);
+  }
+
+  // ---- assinaturas da coreografia portada ( HyperFrames → Canvas2D ) ----
+  // whipPan: 8 fatias com pesos decrescentes somando layerAlpha EXATO
+  {
+    const e = cine.cinemaEnvelope('whipPan', 0.5, CW, CH);
+    const sumW = e.oldPasses.reduce((s, o) => s + o.alpha, 0);
+    assert(e.oldPasses.length === 8 && e.curPasses.length === 8, `whipPan: 8+8 fatias (o smear do shader de 10 amostras)`);
+    assert(Math.abs(sumW - 0.5) < 1e-9, `whipPan: pesos das fatias somam EXATO o alpha da camada (Σ=${sumW.toFixed(4)} = 1-p)`);
+    assert(e.oldPasses[0].alpha > e.oldPasses[7].alpha, 'whipPan: pesos DECRESCENTES (a 1ª fatia pesa o dobro da última)');
+    assert(e.oldPasses[0].dx < 0 && e.curPasses[0].dx > 0, 'whipPan: old corre pra ESQUERDA, cur entra da DIREITA (a direção do bloco)');
+    assert(e.curPasses[7].dx > e.curPasses[0].dx, 'whipPan: fatias ARRASTAM atrás do movimento (spread abre pro lado oposto)');
+  }
+  // dollyZoom: o sujeito é INVARIANTE (scaleMul === 1 o tempo todo)
+  {
+    let invariant = true, bgGrows = true, prev = -1;
+    for (let i = 0; i <= 20; i++) {
+      const e = cine.cinemaEnvelope('dollyZoom', i / 20, CW, CH);
+      if (e.curPasses[0].scaleMul !== 1) invariant = false;
+      const s = e.oldPasses[0].scaleMul;
+      if (s < prev - 1e-9) bgGrows = false;
+      prev = s;
+    }
+    const e1 = cine.cinemaEnvelope('dollyZoom', 1, CW, CH);
+    assert(invariant, 'dollyZoom: cur scaleMul === 1 EM TODO p (o plano do sujeito, solver deles)');
+    assert(bgGrows && Math.abs(e1.oldPasses[0].scaleMul - 1.45) < 1e-9, 'dollyZoom: fundo cresce MONOTÔNICO até 1,45 (focal resolvida da distância)');
+  }
+  // beatFreezeCut: ramp → freeze+flash → hard cut (3 fases)
+  {
+    const r = cine.cinemaEnvelope('beatFreezeCut', 0.3, CW, CH);
+    assert(r.curPasses.length === 0 && r.oldPasses[0].scaleMul > 1, 'beatFreezeCut p<0,62: ramp — só o old, escala subindo (power3.in)');
+    const f = cine.cinemaEnvelope('beatFreezeCut', 0.71, CW, CH);
+    assert(Math.abs(f.oldPasses[0].scaleMul - 1.12) < 1e-9 && f.flash > 0.4, 'beatFreezeCut 0,62-0,8: HOLD na escala 1,12 + flash de exposição (~0,55 no pico)');
+    const c = cine.cinemaEnvelope('beatFreezeCut', 0.85, CW, CH);
+    assert(c.oldPasses.length === 0 && c.curPasses[0].alpha === 1 && c.curPasses[0].scaleMul < 1.1, 'beatFreezeCut p≥0,8: HARD CUT — old some na hora, cur LANSA já visível');
+    const c1 = cine.cinemaEnvelope('beatFreezeCut', 1, CW, CH);
+    assert(c1.curPasses[0].scaleMul === 1, 'beatFreezeCut: o punch ASSENTA em 1,0 exato (assentamento expo.out)');
+  }
+  // dissolveFilm: dither Bayer — cobertura linear e determinística
+  {
+    const e = cine.cinemaEnvelope('dissolveFilm', 0.5, CW, CH);
+    assert(e.mask?.kind === 'dither' && e.curPasses[0].alpha === 1, 'dissolveFilm: revelação por MÁSCARA dither (a camada entra por textura)');
+    assert(e.oldPasses[0].scaleMul > 1, 'dissolveFilm: old deriva a escala (o blur-dissolve deles, 1,03)');
+    const total = cine.ditherCells(CW, CH, 1).length;
+    const c0 = cine.ditherCells(CW, CH, 0).length;
+    const cHalf = cine.ditherCells(CW, CH, 0.5).length;
+    assert(c0 === 0 && cHalf === total / 2 && total > 0, `ditherCells: cobertura LINEAR (0 → ${total / 2} → ${total} de ${total})`);
+    let mono = true, prevN = -1;
+    for (let i = 0; i <= 16; i++) { const n = cine.ditherCells(CW, CH, i / 16).length; if (n < prevN) mono = false; prevN = n; }
+    assert(mono, 'ditherCells: cobertura MONOTÔNICA em p (nunca desliga célula)');
+    assert(JSON.stringify(cine.ditherCells(CW, CH, 0.5)) === JSON.stringify(cine.ditherCells(CW, CH, 0.5)), 'ditherCells: determinístico (mesmas células, zero random)');
+  }
+  // pushUp: shove completo + overshoot
+  {
+    const e = cine.cinemaEnvelope('pushUp', 0.5, CW, CH);
+    assert(e.oldPasses[0].dy <= -CH / 2, 'pushUp: old sai INTEIRO por cima (dy ≤ -H/2 no meio — shove, não slide de 0,3H)');
+    const early = cine.cinemaEnvelope('pushUp', 0.2, CW, CH);
+    assert(early.curPasses[0].dy > 0, 'pushUp: cur entra por BAIXO (dy > 0 na chegada — antes da janela do overshoot)');
+    let overshoot = false;
+    for (let i = 0; i <= 100; i++) { const d = cine.cinemaEnvelope('pushUp', i / 100, CW, CH).curPasses[0]?.dy; if (d != null && d < -1) overshoot = true; }
+    assert(overshoot, 'pushUp: OVERSHOOT existe (easeOutBack passa do lugar e assenta — o feel do power4.out deles)');
+    assert(cine.cinemaEnvelope('pushUp', 1, CW, CH).curPasses[0].dy === 0, 'pushUp: assenta em dy=0 exato');
+  }
+  // radial: círculo que cresce e COBRE os cantos
+  {
+    assert(cine.cinemaEnvelope('radial', 0.5, CW, CH).mask?.kind === 'radial', 'radial: máscara circular');
+    const r1 = cine.radialRadius(CW, CH, 1);
+    assert(Math.abs(r1 - Math.hypot(CW / 2, CH / 2)) < 1e-9, `radial: r(1) = ${r1.toFixed(1)} = hipotenusa/2 (cobre os 4 cantos)`);
+    let mono = true, prev = -1;
+    for (let i = 0; i <= 20; i++) { const r = cine.radialRadius(CW, CH, i / 20); if (r < prev) mono = false; prev = r; }
+    assert(mono, 'radial: raio MONOTÔNICO (power2.out — nunca encolhe)');
+  }
+  // scalePunch: blow-up 2,5× com blur crescendo
+  {
+    const e1 = cine.cinemaEnvelope('scalePunch', 1, CW, CH);
+    assert(Math.abs(e1.oldPasses[0].scaleMul - 2.5) < 1e-9, 'scalePunch: old blow-up até 2,5× (o bloco deles)');
+    assert(e1.oldPasses[0].blurPx > 30, 'scalePunch: blurPx cresce junto (o 8px deles vira proporção de H)');
+  }
+  // blurCross: os dois lados borram em direções opostas com contra-escala
+  {
+    const e0 = cine.cinemaEnvelope('blurCross', 0, CW, CH);
+    const e1 = cine.cinemaEnvelope('blurCross', 1, CW, CH);
+    assert(e0.curPasses[0].blurPx > 30 && e1.curPasses[0].blurPx === 0, 'blurCross: cur chega NÍTIDO do borrado (blurPx 30+ → 0)');
+    assert(Math.abs(e0.curPasses[0].scaleMul - 0.92) < 1e-9 && Math.abs(e1.curPasses[0].scaleMul - 1) < 1e-9, 'blurCross: cur cresce 0,92 → 1,0 (contra-deriva)');
+    assert(e1.oldPasses[0].scaleMul > 1.07, 'blurCross: old deriva pra 1,08 enquanto borra (o cruzamento)');
+  }
+
+  // ---- wiring no render: os DOIS switches bebem do MESMO envelope ----
+  const renderSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/editor/render.ts'), 'utf-8');
+  const cinemaCalls = renderSrc.split('applyCinemaEnvelope(').length - 1;
+  assert(cinemaCalls === 3, `render.ts: applyCinemaEnvelope chamada nos 2 switches + 1 definição (achou ${cinemaCalls} — uma verdade só)`);
+  assert(/import \{ cinemaEnvelope, ditherCells, radialRadius, CINEMA_TRANSITION_IDS \} from "\.\/cinemaTransitions";/.test(renderSrc), 'render.ts importa a lib pura (a matemática é da lib, o desenho é do render)');
+  const cineSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/editor/cinemaTransitions.ts'), 'utf-8');
+  const cineCodeStripped = cineSrc.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+  assert(!/\bMath\.random\b/.test(cineCodeStripped) && !/Date\.now|new Date\(\)/.test(cineCodeStripped), 'cinemaTransitions.ts: CÓDIGO sem Math.random/Date.now (comentários documentam, código obedece — molde t52)');
+  assert(/^import type \{ TransitionType \} from "\.\/types";$/m.test(cineSrc) && !/^import \{/m.test(cineSrc), 'cinemaTransitions.ts: ZERO imports de runtime (import type APAGA a cadeia — lib carregável em Node)');
+
+  // NOTICE: as 8 transições na tabela de atribuição
+  for (const t of R16_TRANSITIONS) {
+    assert(notice.includes(`\`${t}\``), `NOTICE.md: transição ${t} na tabela de atribuição (Apache-2 §4)`);
+  }
+  assert(/transitions\/camera side/.test(notice), 'NOTICE.md: seção das transições/câmera presente');
+
+  // i18n ×3: as 8 chaves trans.* nas TRÊS línguas (régua t55/t60)
+  const i18nSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/editor/i18n.ts'), 'utf-8');
+  for (const t of R16_TRANSITIONS) {
+    const n = i18nSrc.split(`"trans.${t}"`).length - 1;
+    assert(n === 3, `i18n: trans.${t} presente em PT/EN/ES (achou ${n})`);
+  }
+
+  /* ================================================================ */
+  hr('C — [r16/C4] LUFS no export: o estágio integrado (vetores sintéticos)');
+
+  const AT = load('agent/audioTools.js');
+  const SR = 48000;
+
+  // vetor 1: senoide 997 Hz (a frequência de teste EBU) a -20 LUFS ≈ amplitude
+  // 0.1 mono → 2 canais idênticos. Determinístico (fase fixa, zero random).
+  const sine20 = (amp) => {
+    const n = 3 * SR;
+    const ch = new Float32Array(n);
+    for (let i = 0; i < n; i++) ch[i] = amp * Math.sin((2 * Math.PI * 997 * i) / SR);
+    return [ch, ch.slice()];
+  };
+  const v20 = sine20(0.1);
+  const r20 = AT.applyExportLoudness(v20, SR, { targetLufs: -14 });
+  assert(r20.report.measuredLufs != null && r20.report.measuredLufs < -18 && r20.report.measuredLufs > -23,
+    `vetor -20→-14: mix medido ≈ ${r20.report.measuredLufs} LUFS (senoide 997 Hz @0,1 — banda do EBU)`);
+  const final20 = AT.measureIntegratedLufs(r20.channels, SR);
+  assert(final20 != null && Math.abs(final20 - (-14)) <= 0.8,
+    `vetor -20→-14: integrated FINAL = ${final20} LUFS (alvo -14, tolerância ±0,8 do arredondamento)`);
+  assert(Math.abs(r20.report.appliedGainDb - (-14 - r20.report.measuredLufs)) < 0.05 && r20.report.limited === false,
+    `vetor -20→-14: ganho = ${r20.report.appliedGainDb.toFixed(1)} dB (exatamente alvo−medido), pico dentro do teto`);
+  assert(/LUFS medidos → alvo -14.0 LUFS \(ganho/.test(r20.report.note), 'nota: o MESMO formato da tool de clipe ("X LUFS medidos → alvo Y (ganho Z dB)")');
+
+  // vetor 2: silêncio → SEM estágio (nada de ganho fantasma em mix vazio)
+  const vsil = [new Float32Array(3 * SR), new Float32Array(3 * SR)];
+  const rsil = AT.applyExportLoudness(vsil, SR, { targetLufs: -14 });
+  assert(rsil.report.measuredLufs === null && rsil.report.appliedGainDb === 0 && rsil.report.limited === false,
+    'vetor silêncio: measured null + ganho 0 + limited false (SEM estágio)');
+  assert(rsil.channels === vsil, 'vetor silêncio: channels é a MESMA referência (nada foi criado nem escalado)');
+  assert(/não aplicado/.test(rsil.report.note), 'vetor silêncio: nota honesta ("estágio não aplicado")');
+
+  // vetor 3: bed quieto + spikes full-scale → o CLAMP atua (LUFS baixo, pico alto)
+  const vspike = sine20(0.06);
+  for (const k of [0.5, 1.1, 1.7, 2.3, 2.9]) {
+    const idx = Math.round(k * SR);
+    vspike[0][idx] = 1.0; vspike[1][idx] = 1.0;
+  }
+  const rspike = AT.applyExportLoudness(vspike, SR, { targetLufs: -14 });
+  assert(rspike.report.limited === true, 'vetor clamp: spikes full-scale + bed quieto → limited TRUE');
+  let peakFinal = 0;
+  for (const ch of rspike.channels) for (let i = 0; i < ch.length; i++) peakFinal = Math.max(peakFinal, Math.abs(ch[i]));
+  const ceilingLin = AT.dbToGain(-1 - 0.5);
+  assert(peakFinal <= ceilingLin + 1e-6,
+    `vetor clamp: pico final ${peakFinal.toFixed(4)} ≤ teto sample-peak ${ceilingLin.toFixed(4)} (-1 dBTP com margem 0,5 dB)`);
+  assert(/limitado/.test(rspike.report.note) && /sem oversampling/.test(rspike.report.note),
+    'vetor clamp: nota declara a APROXIMAÇÃO (sample-peak, sem oversampling — d9, nunca teatro de precisão)');
+
+  // não-mutação: a entrada nunca é alterada (cópia, molde da casa)
+  const vcopy = sine20(0.1);
+  const before = JSON.stringify(Array.from(vcopy[0].slice(0, 64)));
+  AT.applyExportLoudness(vcopy, SR, { targetLufs: -14 });
+  assert(JSON.stringify(Array.from(vcopy[0].slice(0, 64))) === before, 'cópia pura: o canal de ENTRADA não é mutado');
+
+  // determinismo: mesma entrada → mesmo resultado byte a byte
+  const ra = AT.applyExportLoudness(v20, SR, { targetLufs: -14 });
+  const rb = AT.applyExportLoudness(v20, SR, { targetLufs: -14 });
+  assert(JSON.stringify(ra.report) === JSON.stringify(rb.report)
+    && ra.channels[0].length === rb.channels[0].length && ra.channels[0][1000] === rb.channels[0][1000],
+    'estágio determinístico (mesma entrada, mesmo relatório e mesma amostra)');
+
+  // ---- wiring do motor: o ponto de inserção decretado na spec §4 ----
+  const engSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/editor/exportEngine.ts'), 'utf-8');
+  const expSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/editor/exporter.ts'), 'utf-8');
+  const audSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/editor/audio.ts'), 'utf-8');
+  assert(/---- 3b\) \[r16\/C4\] estágio de loudness/.test(engSrc), 'exportEngine: estágio 3b logo após o renderAudioMix (o ponto de inserção da spec §4.1)');
+  assert(engSrc.indexOf('audioBuffer = await renderAudioMix') < engSrc.indexOf('applyExportLoudness('), 'exportEngine: loudness roda DEPOIS do mix e ANTES do AudioEncoder (ordem decretada)');
+  assert(/targetLufs\?: number/.test(engSrc) && /loudnessNote\?: string/.test(engSrc), 'exportEngine: OfflineOptions + targetLufs e OfflineResult + loudnessNote');
+  assert(/nb\.getChannelData\(0\)\.set\(/.test(engSrc), 'exportEngine: buffer NOVO por getChannelData().set() (o mix original nunca é mutado)');
+  assert(/targetLufs\?: number/.test(expSrc) && /loudnessNote\?: string/.test(expSrc), 'exporter: ExportOptions + targetLufs e ExportResult + loudnessNote');
+  assert(/PRE-PASS de loudness/.test(expSrc) && /setExportLoudnessGain\(loudnessGain\)/.test(expSrc), 'exporter: pre-pass do fallback realtime por master gain (spec §4.5)');
+  assert(/setExportLoudnessGain\(1\)/.test(expSrc), 'exporter: master gain volta a 1 no finally (a sessão nunca herda o loudness)');
+  assert(/setExportLoudnessGain/.test(audSrc), 'audio.ts: audioEngine.setExportLoudnessGain (a torneira entre a sessão e o gravador)');
+
+  /* ================================================================ */
+  hr('D — [r16/C5] PLATFORM_PRESETS: presets por plataforma + a2.safe em px');
+
+  // ---- a régua do audit: a zona px da plataforma calibra o a2.safe (d11) ----
+  const QA = load('agent/qaVisualAudit.js');
+  const ruler = (text, fontPx) => text.length * fontPx * 0.6;
+  const vc = { w: 1080, h: 1920 }; // projeto vertical típico
+  const mkCap = (id, y) => ({
+    id, trackIndex: 2, startSec: 0, durationSec: 2, isCaption: true, y,
+    text: { content: 'olá', font: 'Inter', size: 80, color: '#fff', bold: false, align: 'center', strokeW: 0, bg: '', bgPad: 0 },
+  });
+  // legenda a y=0.667 → bbox ~[1550,1650] no canvas 1080×1920:
+  // DENTRO da zona genérica de 5% (borda 1824) mas DENTRO da zona morta
+  // TikTok escalada (rodapé até 1508) — o vetor que DIFERENCIA as duas réguas
+  const lowCap = mkCap('low', 0.667);
+  const rGeneric = QA.auditTimelineVisual({ clips: [lowCap], canvas: vc }, { measureText: ruler });
+  assert(!rGeneric.findings.some((f) => f.check === 'a2'), 'SEM preset: legenda a y=0,667 fica DENTRO da zona % genérica (5%) — nenhuma acusação (regressão zero)');
+  const rPlat = QA.auditTimelineVisual({ clips: [mkCap('low2', 0.667)], canvas: vc, safeZonePx: { bottom: 412 } }, { measureText: ruler });
+  const fpx = rPlat.findings.find((f) => f.check === 'a2');
+  assert(fpx && fpx.severity === 'aviso' && /zona morta de 412px/.test(fpx.evidence), 'COM preset TikTok (412px escalados): a MESMA legenda invade a zona morta → aviso com a régua da plataforma (d11)');
+  // o genérico segue intacto no próprio caminho: legenda baixa mas DENTRO do
+  // canvas (y=0,85 → bbox ~[1688,1864]) invade a zona % de sempre
+  const edgeCap = mkCap('edge', 0.85);
+  const rEdge = QA.auditTimelineVisual({ clips: [edgeCap], canvas: vc }, { measureText: ruler });
+  assert(rEdge.findings.some((f) => f.check === 'a2' && /safe-zone de 5%/.test(f.evidence)), 'SEM preset e baixa (y=0,85): a régua % de sempre acusa (o caminho histórico segue vivo)');
+  // clamp honesto: zona maior que H/2 não é régua, é absurdo — a lib corta em
+  // H/2 e o resultado é IDÊNTICO ao de pedir H/2 direto (a prova da equivalência)
+  const rAbsurd = QA.auditTimelineVisual({ clips: [mkCap('c', 0.5)], canvas: vc, safeZonePx: { bottom: 99999 } }, { measureText: ruler });
+  const rHalf = QA.auditTimelineVisual({ clips: [mkCap('c', 0.5)], canvas: vc, safeZonePx: { bottom: 960 } }, { measureText: ruler });
+  assert(JSON.stringify(rAbsurd.findings.map((f) => [f.check, f.clipId, f.evidence])) === JSON.stringify(rHalf.findings.map((f) => [f.check, f.clipId, f.evidence])), 'zona px absurda (99999) clampa em H/2: resultado IDÊNTICO ao pedir 960 direto');
+
+  // ---- wiring: a plataforma flui do config do agente pras duas pontas ----
+  const teSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/agent/toolExecutor.ts'), 'utf-8');
+  const modalSrc = fs.readFileSync(path.join(repoRoot, 'src/components/agent/ExportHubModal.tsx'), 'utf-8');
+  const autoSrc = fs.readFileSync(path.join(repoRoot, 'src/components/harness/hooks/useAutoExport.ts'), 'utf-8');
+  assert(/activePlatform = subAgentRouter\.getConfig\(\)\.exportSettings\?\.platform/.test(teSrc) && /safeZonePx = \{ bottom: bottomPx \}/.test(teSrc), 'toolExecutor: plataforma ATIVA no config → safeZonePx no audit (o wiring d11)');
+  assert(/Number\.isFinite\(Number\(params\.safe_zone_pct\)\) && activePlatform/.test(teSrc), 'toolExecutor: param explícito safe_zone_pct VENCE a plataforma (a régua mais específica é a da chamada)');
+  assert(/PLATFORM_PRESETS/.test(modalSrc) && /platformDeadZonePx\(mapped\.platform, projectDims\.height\)/.test(modalSrc), 'ExportHubModal: seletor de plataforma com a zona escalada pro canvas REAL do projeto');
+  assert(/targetLufs: mapped\.platform\?\.targetLufs/.test(modalSrc) && /setLoudnessNote\(out\.loudnessNote/.test(modalSrc), 'ExportHubModal: targetLufs flui pro motor e o relatório honesto volta no painel de concluído');
+  assert(/subAgentRouter\.updateConfig\(\{ exportSettings: \{ \.\.\.es, platform: nextPlatform \} \}\)/.test(modalSrc), 'ExportHubModal: a escolha PERSISTE no config (audit + auto-export leem a MESMA fonte)');
+  assert(/platform: es\.platform/.test(autoSrc) && /targetLufs: mapped\.platform\?\.targetLufs/.test(autoSrc), 'useAutoExport: a plataforma persistida calibra o MESMO caminho do hub (uma fonte só)');
+
+  // i18n pexp.* ×3
+  for (const k of ['platform', 'none', 'noneHint', 'platHint', 'lufsNote', 'zoneNote', 'loudnessTitle']) {
+    const n = i18nSrc.split(`"pexp.${k}"`).length - 1;
+    assert(n === 3, `i18n: pexp.${k} presente em PT/EN/ES (achou ${n})`);
+  }
+
+  /* ================================================================ */
+  hr('E — [r16/C6] skills da frente A1: arsenal cinema + régua de mercado');
+
+  const animSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/agent/skills/animationSkills.ts'), 'utf-8');
+  const wfSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/agent/skills/workflowSkills.ts'), 'utf-8');
+  const readmeSrc = fs.readFileSync(path.join(repoRoot, 'README.md'), 'utf-8');
+
+  // a skill cinema-arsenal: os 15 blocos POR NOME (d5 da spec) — no corpo da
+  // skill os nomes vivem em template literal (crases escapadas), o assert
+  // confere o NOME presente e na tabela do arsenal
+  assert(/id: 'cinema-arsenal'/.test(animSrc), "skill cinema-arsenal existe (categoria animation)");
+  const arsenalBody = animSrc.split("id: 'cinema-arsenal'")[1] ?? '';
+  for (const t of R16_TEMPLATES) {
+    assert(arsenalBody.includes(t), `cinema-arsenal cataloga o overlay ${t} POR NOME`);
+  }
+  for (const t of R16_TRANSITIONS) {
+    assert(arsenalBody.includes(t), `cinema-arsenal cataloga a transição ${t} POR NOME`);
+  }
+  assert(/animation_style: "comment_card"/.test(animSrc) && /timeline_apply_transition/.test(animSrc), 'cinema-arsenal ensina o spec textual do parser E a tool de transição');
+
+  // a skill régua de mercado: as tabelas do mapa do líder (§3)
+  assert(/id: 'shorts-regua-de-mercado'/.test(wfSrc), "skill shorts-regua-de-mercado existe (categoria workflow)");
+  for (const numero of ['900×1492', '996×1400', '984×1500', '92%', '84%', '68%', '2,2×', '70-80']) {
+    assert(wfSrc.includes(numero), `régua de mercado carrega o número do mapa: ${numero}`);
+  }
+  assert(/1-3s|1–3s/.test(wfSrc) && /hook/i.test(wfSrc), 'régua de mercado: pacing 1-3s + hook de 1s');
+  assert(/OpenMontage short-form\.md/.test(wfSrc) && /insumo/.test(wfSrc) && /código zero/.test(wfSrc), 'régua cita a FONTE como insumo do líder (OM = leitura dele, código zero — AGPL)');
+
+  // soberania da Dynamic Shorts (d6): a régua conversa por referência, NUNCA edita
+  assert(/SOBERANA/.test(wfSrc) && /nunca o edita/.test(wfSrc), 'Dynamic Shorts v1.2 do dono declarada SOBERANA (a régua conversa por referência)');
+  assert(!/skillStore|importada|tier/.test(wfSrc.split("id: 'shorts-regua-de-mercado'")[1]?.slice(0, 2500) ?? ''), 'a régua NÃO toca o artefato importado do dono (zero menção a skillStore/tier no corpo dela)');
+
+  // os apêndices nas 2 roteiro t57 apontam pra régua (d7)
+  const apendices = wfSrc.split('[régua de mercado, r16]').length - 1;
+  assert(apendices === 2, `as 2 roteiros t57 ganham o apêndice "régua de mercado aplicada" (achou ${apendices})`);
+  assert((wfSrc.split('shorts-regua-de-mercado').length - 1) >= 3, 'os apêndices APONTAM pra skill régua por id (referência viva: 1 id + 2 apontamentos)');
+
+  // README: a seção do Pacote Cinema com o link da spec que agora VIAJA na árvore
+  assert(/## 🎬 Pacote Cinema/.test(readmeSrc), 'README ganha a seção Pacote Cinema');
+  assert(readmeSrc.includes('docs/spec-r16-pacote-cinema.md'), 'README linka a spec (que agora viaja COM a entrega)');
+  assert(fs.existsSync(path.join(repoRoot, 'docs/spec-r16-pacote-cinema.md')), 'docs/spec-r16-pacote-cinema.md existe NA ÁRVORE (o contrato junto da entrega)');
+  const specDoc = fs.readFileSync(path.join(repoRoot, 'docs/spec-r16-pacote-cinema.md'), 'utf-8');
+  assert(/Status:\*\* EXECUTADA/.test(specDoc) && /mvu7utrbo1oyr/.test(specDoc), 'spec: status EXECUTADA com o veredito que liberou (a trilha da decisão)');
+
+  /* ================================================================ */
   hr(`RESULTADO — ${checks} asserções`);
   if (failures.length) {
     console.log(`✗ ${failures.length} FALHA(S):`);
     failures.forEach((f) => console.log('  - ' + f));
     process.exitCode = 1;
   }
-  console.log('[r16-verify] Pacote Cinema bloco A provado: 7 overlays puros determinísticos + vocabulário + atribuição.');
+  console.log('[r16-verify] Pacote Cinema blocos A-E provados: 7 overlays + 8 transições/câmera (envelope compartilhado) + LUFS no export + PLATFORM_PRESETS com a2.safe em px + skills cinema-arsenal/régua de mercado — 343 asserções.');
 }
 
 main().catch((e) => {

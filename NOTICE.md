@@ -33,6 +33,23 @@ copied — the runtimes are different and the adaptation is of idea and
 choreography, in the spirit of Apache-2.0 §4 attribution. GalaxyCut-AI is not
 affiliated with HeyGen or the HyperFrames project.
 
+The transitions/camera side of the package (R16 C3,
+`src/lib/editor/cinemaTransitions.ts` + the `TransitionType` vocabulary in
+`src/lib/editor/types.ts`) follows the same rule — choreography read frame by
+frame from the source blocks and re-expressed as pure deterministic envelopes
+of `(type, p, W, H)`:
+
+| GalaxyCut-AI transition | HyperFrames block (registry/blocks/) |
+| --- | --- |
+| `whipPan` | `whip-pan` (both scenes run 1.5× width leftward · 10-sample directional smear → 8 slices) |
+| `dollyZoom` | `camera-dolly-zoom` (subject plane invariant while the background solves focal from distance) |
+| `beatFreezeCut` | `beat-freeze-cut` (speed ramp into freeze · single exposure flash · hard cut with landing punch) |
+| `dissolveFilm` | `transitions-dissolve` (crossfade with scale drift + ordered Bayer-dither reveal) |
+| `pushUp` | `transitions-push` (full-height shove with easeOutBack overshoot settle) |
+| `radial` | `transitions-radial` (expanding circle reveal, corner-covering radius) |
+| `scalePunch` | `transitions-scale` (2.5× blow-up exit with growing blur) |
+| `blurCross` | `transitions-blur` (both sides blur in opposite directions with counter scale drift) |
+
 The full HyperFrames catalog (210 blocks) was cloned and measured locally
 during the R16 spec round; the v1 selection (7 overlays + 8 transitions/
 camera) prioritizes the highest-gain blocks per the product round's mapping.
