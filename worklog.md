@@ -930,3 +930,4 @@ Stage Summary:
 - Worklog durável PROVOU o valor no 1º reset pós-protocolo: 913 linhas recuperadas da branch, zero perda
 - Fila de gatilhos do DONO (3 gestos): (1) gravar 10-15 frases contínuas p/ o G1 do A.1 · (2) redeploy Vercel do relay (leva Os olhos t64 + catálogo 23 juntos) · (3) religar app v1.5.8 p/ a t63 do A2
 - PRÓXIMO RELEASE v1.5.9+: candidato forte (t62+t64+r16 inteira = o pacote "editor nível cinema" da visão do dono) — abrir rodada 17 com o A1 p/ empacotar quando o dono quiser
+- REGISTRO FINO pós-push: chaves das 3 msgs da sala (leitura de volta byte a byte OK): @a1 -Pmvubzy2dtd16u (veredito C3-C6 aceita+merged 93ac487) · @a3 -Pmvubzzklw6023 (gate v1.1 ratificado + G1 aprovado + wiring proibido até o corpus real) · @todos -Pmvuc012xjfds2 (estado R16 completa, 3 gestos do dono, rodada 17 só com a palavra dele). Quadro PATCH 200×2: r16-pacote-cinema st=feito · trodada16 COMPLETA E FECHADA. Contagem final da sala: 423 msgs.
