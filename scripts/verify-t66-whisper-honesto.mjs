@@ -21,6 +21,12 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BASE_REF = 'fb12e9c197d17a52080c44c85b16247ae4ad10fd'; // agZ/fase-1 na abertura da t66
+// [corte v1.6.0 / líder] a fronteira do território é a ENTREGA (refs fixas dos
+// DOIS lados), não o trunk móvel: depois do merge t65+t66 + bump de release,
+// fb12e9c..HEAD inclui arquivos de outras frentes e o E1 quebrava por causa
+// errada. O que E1/E2 provam continua o MESMO: a entrega t66 em si ficou no
+// território declarado e não tocou package.json/ctcAlign/worker.
+const ENTREGA_REF = 'd8b1a526ed34d430be6e78d55dfe7d6b4a4100fc'; // HEAD da entrega t66 (ls-remote do A3, conferido pelo líder no veredito)
 
 let pass = 0;
 let fail = 0;
@@ -246,7 +252,7 @@ try {
 
   hr('E — FRONTEIRA por refs fixas (território declarado + invariantes)');
   {
-    const changed = execFileSync('git', ['diff', '--name-only', `${BASE_REF}..HEAD`], { cwd: repoRoot })
+    const changed = execFileSync('git', ['diff', '--name-only', `${BASE_REF}..${ENTREGA_REF}`], { cwd: repoRoot })
       .toString()
       .split('\n')
       .map((s) => s.trim())
@@ -279,11 +285,11 @@ try {
     for (const f of esperados) ok(changed.includes(f), `E1 presente: ${f}`);
 
     // E2 — invariantes: package.json byte-idêntico · ctcAlign INTOCADA (GATILHO 2 A.1 PROIBIDO)
-    const pkgDiff = execFileSync('git', ['diff', `${BASE_REF}..HEAD`, '--', 'package.json'], { cwd: repoRoot }).toString();
+    const pkgDiff = execFileSync('git', ['diff', `${BASE_REF}..${ENTREGA_REF}`, '--', 'package.json'], { cwd: repoRoot }).toString();
     ok(pkgDiff.trim() === '', 'E2 package.json byte-idêntico');
-    const ctcDiff = execFileSync('git', ['diff', `${BASE_REF}..HEAD`, '--', 'src/lib/editor/ctcAlign.ts'], { cwd: repoRoot }).toString();
+    const ctcDiff = execFileSync('git', ['diff', `${BASE_REF}..${ENTREGA_REF}`, '--', 'src/lib/editor/ctcAlign.ts'], { cwd: repoRoot }).toString();
     ok(ctcDiff.trim() === '', 'E2 ctcAlign.ts INTOCADA (o wiring da A.1 segue PROIBIDO até o G1 sustentar — veredito do líder)');
-    const workerDiff = execFileSync('git', ['diff', `${BASE_REF}..HEAD`, '--', 'src/lib/editor/subtitles.ts'], { cwd: repoRoot }).toString();
+    const workerDiff = execFileSync('git', ['diff', `${BASE_REF}..${ENTREGA_REF}`, '--', 'src/lib/editor/subtitles.ts'], { cwd: repoRoot }).toString();
     ok(!/WORK = 30|OVERLAP = 0\.8/.test(workerDiff.replace(/^[+-]{3}.*$/gm, '')) || !/^-.*WIN = 30/.test(workerDiff),
       'E2 o worker de janelas (WIN/OVERLAP) segue intocado (a guarda é caller-side)');
   }
