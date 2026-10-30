@@ -310,7 +310,9 @@ async function main() {
   // [t56/F7b] +timeline_audit_visual (READ-ONLY — só acompanha a contagem).
   // [líder/rodada14] MERGE t60×t56: contagem unificada 57 (52 + 4 pasta + 1 audit).
   // [t64/F7b] 57→58: timeline_capture_frame (read-only).
-  assert(R.GALAXYCUT_AI_TOOLS.length === 58, `registry tem 58 tools (52 + as 4 da Pasta do Agente t60 + timeline_audit_visual t56 + timeline_capture_frame t64) — encontrado ${R.GALAXYCUT_AI_TOOLS.length}`);
+  // [t65/d1 re-ancoragem] 58 → 59: timeline_add_clip (a 59ª — o "arrastar"
+  // do agente na ponte autônoma, spec t65 §2).
+  assert(R.GALAXYCUT_AI_TOOLS.length === 59, `registry tem 59 tools (52 + as 4 da Pasta do Agente t60 + timeline_audit_visual t56 + timeline_capture_frame t64 + timeline_add_clip t65) — encontrado ${R.GALAXYCUT_AI_TOOLS.length}`);
   const def = R.GALAXYCUT_AI_TOOLS.find((t) => t.name === 'local_models_status');
   assert(def !== undefined, 'def local_models_status presente no catálogo do LLM');
   assert(def.category === 'Modelos Locais', 'categoria própria e honesta');
@@ -321,9 +323,8 @@ async function main() {
   assert(PM.GATED_TOOLS.has('local_models_status') === false, 'FORA dos GATED — sem gate de confirmação');
   // [t60/F7b] 14→16: +pasta_import_media/pasta_export_file (gate t24 pelos
   // decretos d3/d8 da spec t60). local_models_status segue FORA (agulha acima).
-  // [r17/t66·d3] RE-ANCORAGEM F7b 16→17: o timeline_remove_fillers virou REAL (era
-  // stub honesto) e é mutante como a irmã remove_silences — causa em planMode.ts.
-  assert(PM.MUTATING_TOOLS.size === 17, '17 mutantes (14 + as 2 da Pasta do Agente t60 + o remove_fillers real do t66/d3)');
+  // [merge do líder t65+t66] RE-ANCORAGEM F7b 17→18: remove_fillers (t66/d3) + timeline_add_clip (t65/d1).
+  assert(PM.MUTATING_TOOLS.size === 18, '18 mutantes (14 + as 2 da Pasta do Agente t60 + remove_fillers t66/d3 + timeline_add_clip t65/d1)');
 
   /* ---------------- C3 — CONSCIÊNCIA no prompt ---------------- */
   hr('C3 — systemPrompt: regra estática, zero estado assado');

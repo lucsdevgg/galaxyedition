@@ -313,13 +313,14 @@ try {
   // registry 52→53 + schema documentando cada check
   // [t64/F7b] 57→58: timeline_capture_frame (OS OLHOS, read-only) — irmã de
   // categoria da audit (Qualidade & Export); o bloco B segue provando a def.
-  assert((reg.match(/^    name: '/gm) || []).length === 58, 'B registry com EXATAMENTE 58 defs (52 + timeline_audit_visual + as 4 da Pasta t60 + timeline_capture_frame t64)');
+  // [t65/F7b] 58→59: timeline_add_clip (a ponte autônoma).
+  assert((reg.match(/^    name: '/gm) || []).length === 59, 'B registry com EXATAMENTE 59 defs (52 + timeline_audit_visual + as 4 da Pasta t60 + timeline_capture_frame t64 + timeline_add_clip t65)');
   assert(reg.includes("name: 'timeline_audit_visual'"), 'B def timeline_audit_visual presente');
   assert(reg.includes("category: 'Qualidade & Export'"), 'B categoria nova e honesta');
   for (const c of ['a1','a2','a3','a4','a5','a6','a7','a8']) assert(reg.includes(`'${c}'`), `B schema enum com o check ${c}`);
   assert(reg.includes("'pt', 'en', 'es'"), 'B schema com o idioma do relatório (régua t58 na porta)');
   // [t64/F7b] header re-medido: 58 (57 + timeline_capture_frame t64).
-  assert(reg.includes('58 Official'), 'B header do registry HONESTO (58 Official — [t64/F7b] 57 + capture_frame)');
+  assert(reg.includes('59 Official'), 'B header do registry HONESTO (59 Official — [t64/F7b] 57 + capture_frame; [t65/F7b] + timeline_add_clip)');
 
   // executor: case + auditVisualTool + fronteira intacta
   assert(ex.includes("case 'timeline_audit_visual':") && ex.includes('return auditVisualTool(ctx, params);'), 'B case despachando auditVisualTool');
@@ -369,32 +370,32 @@ try {
   // timeline_capture_frame — OS OLHOS, read-only — entrou no registry E
   // derivou pra ponte pela lista viva; causa no próprio verify-ponte-protocol).
   const vp = src('scripts/verify-ponte-protocol.mjs');
-  assert(vp.includes("=== 58, 'M4 registry de partida: 58 tools"), 'C ponte-protocol M4: 58 no trunk t64 (causa no próprio arquivo)');
-  assert(vp.includes('PONTE_EDITING_ACTIONS.length === 53'), 'C ponte-protocol A2: edição 52→53 (derivação viva +1 pela capture_frame t64)');
-  assert(vp.includes('PONTE_FIXED_ACTIONS.length === 56'), 'C ponte-protocol A4: fixa 55→56');
-  assert(vp.includes('ping.data.tools === 53 && ping.data.meta === 3'), 'C ponte-protocol G2: ping 53+3');
+  assert(vp.includes("=== 59, 'M4 registry de partida: 59 tools"), 'C ponte-protocol M4: 59 no trunk t65 (causa no próprio arquivo — [t65/F7b] +timeline_add_clip)');
+  assert(vp.includes('PONTE_EDITING_ACTIONS.length === 54'), 'C ponte-protocol A2: edição 53→54 (derivação viva +1 pela timeline_add_clip t65)');
+  assert(vp.includes('PONTE_FIXED_ACTIONS.length === 57'), 'C ponte-protocol A4: fixa 56→57 ([t65/F7b] +timeline_add_clip)');
+  assert(vp.includes('ping.data.tools === 54 && ping.data.meta === 3'), 'C ponte-protocol G2: ping 54+3 ([t65/F7b])');
   const vs = src('scripts/verify-ponte-seed.mjs');
-  assert(vs.includes('data.tools === 53 && pingBody.body.data.meta === 3'), 'C ponte-seed T7: a ponta da rede vê 53');
+  assert(vs.includes('data.tools === 54 && pingBody.body.data.meta === 3'), 'C ponte-seed T7: a ponta da rede vê 54 ([t65/F7b])');
   const v36 = src('scripts/verify-t36-stock-ia.mjs');
-  assert((v36.match(/GALAXYCUT_AI_TOOLS\.length === 58/g) || []).length === 2, 'C t36 S0a+S6c: as duas fotografias 58 ([t64/F7b] 57 + capture_frame)');
+  assert((v36.match(/GALAXYCUT_AI_TOOLS\.length === 59/g) || []).length === 2, 'C t36 S0a+S6c: as duas fotografias 59 ([t65/F7b] 58 + timeline_add_clip)');
   const v39 = src('scripts/verify-t39-honest-fails.mjs');
-  assert(v39.includes('GALAXYCUT_AI_TOOLS.length === 58'), 'C t39 formal: 58 ([t64/F7b])');
+  assert(v39.includes('GALAXYCUT_AI_TOOLS.length === 59'), 'C t39 formal: 59 ([t65/F7b])');
   const vlm = src('scripts/verify-local-models.mjs');
-  assert(vlm.includes('GALAXYCUT_AI_TOOLS.length === 58'), 'C local-models: 58 ([t64/F7b])');
+  assert(vlm.includes('GALAXYCUT_AI_TOOLS.length === 59'), 'C local-models: 59 ([t65/F7b])');
   const vpm = src('scripts/verify-plan-mode.mjs');
-  assert(vpm.includes('GALAXYCUT_AI_TOOLS.length === 58'), 'C plan-mode: 58 ([t64/F7b])');
+  assert(vpm.includes('GALAXYCUT_AI_TOOLS.length === 59'), 'C plan-mode: 59 ([t65/F7b])');
   const vae = src('scripts/verify-agente-editor.mjs');
-  assert(vae.includes("includes('58 Official')"), 'C agente-editor: header honesto 58 Official ([t64/F7b] header re-medido)');
+  assert(vae.includes("includes('59 Official')"), 'C agente-editor: header honesto 59 Official ([t65/F7b] header re-medido)');
   const v59 = src('scripts/verify-t59-broll-transcript.mjs');
-  assert(v59.includes('GALAXYCUT_AI_TOOLS.length === 58'), 'C t59 D: 58 ([t64/F7b] — a intenção segue: visual_insert_broll continua ÚNICA)');
+  assert(v59.includes('GALAXYCUT_AI_TOOLS.length === 59'), 'C t59 D: 59 ([t65/F7b] — a intenção segue: visual_insert_broll continua ÚNICA)');
   // e o contrário: nenhum 57/52 de registry órfão ficou
   for (const f of ['verify-ponte-protocol.mjs','verify-t36-stock-ia.mjs','verify-t39-honest-fails.mjs','verify-local-models.mjs','verify-plan-mode.mjs','verify-t59-broll-transcript.mjs']) {
     const s2 = src(`scripts/${f}`);
     assert(!/GALAXYCUT_AI_TOOLS\.length === 52\b/.test(s2), `C ${f}: zero agulha órfã de 52 (a fotografia ANDOU)`);
   }
   const vt60 = src('scripts/verify-t60-pasta-agente.mjs');
-  assert(vt60.includes('names.length === 58') && vt60.includes('R.GALAXYCUT_AI_TOOLS.length === 58') && vt60.includes("includes('58 Official')"), 'C t60 G1/G5/H1 re-ancoradas 57→58 ([t64/F7b] causa no próprio arquivo)');
-  assert(vt60.includes('PONTE_EDITING_ACTIONS.length === 53') && vt60.includes('PONTE_FIXED_ACTIONS.length === 56'), 'C t60 H2/H3 re-ancoradas 52→53 / 55→56 (a capture_frame derivou; as 4 da pasta SEGUEM retidas)');
+  assert(vt60.includes('names.length === 59') && vt60.includes('R.GALAXYCUT_AI_TOOLS.length === 59') && vt60.includes("includes('59 Official')"), 'C t60 G1/G5/H1 re-ancoradas 58→59 ([t65/F7b] +timeline_add_clip — causa no próprio arquivo)');
+  assert(vt60.includes('PONTE_EDITING_ACTIONS.length === 54') && vt60.includes('PONTE_FIXED_ACTIONS.length === 57'), 'C t60 H2/H3 re-ancoradas 53→54 / 56→57 (a timeline_add_clip t65 derivou; as 4 da pasta SEGUEM retidas)');
 
   console.log(`\nverify-t56-qa-visual: ${n} asserções — 0 falhas`);
   console.log('SUITE: 34→35 provas (verify-t56-qa-visual.mjs entra na família).');

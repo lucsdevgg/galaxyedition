@@ -257,10 +257,16 @@ function buildToolsLine(): string {
  * Monta o bloco "Estado real do projeto" para o turno corrente.
  * Injete no FIM do system prompt (recência) — o runtime chama isso no
  * início de cada run(); os getters são frescos por delegação via ref.
+ * [t65/d5] `audience`: 'interno' (default — byte a byte o de hoje) ou
+ * 'ponte' (o cérebro externo: a seção da pasta recomenda SÓ o que a ponte
+ * liberta). `forbiddenTools` = a PONTE_FORBIDDEN_TOOLS VIVA, passada por
+ * quem a tem (o protocol) — a dica se filtra por ela, derivação viva.
  */
 export function buildProjectContext(opts: {
   ctx: Pick<ToolExecutionContext, 'getClips' | 'getMediaLibrary' | 'getActiveMediaInfo' | 'getPastaGrant'>;
   budgetChars?: number;
+  audience?: 'interno' | 'ponte';
+  forbiddenTools?: readonly string[];
 }): ProjectContextResult {
   const budgetChars = opts.budgetChars && opts.budgetChars > 0 ? opts.budgetChars : DEFAULT_CONTEXT_BUDGET_CHARS;
 
@@ -279,12 +285,18 @@ export function buildProjectContext(opts: {
   // (cap próprio ~700, régua de grantSectionForPrompt da lib pura).
   // Sem concessão → string VAZIA: o bloco fica byte a byte o de hoje
   // (não-regressão aprovada no GO — a prova E1/F17 confere).
+  // [t65/d5] o PÚBLICO atravessa: interno = o gesto é do cérebro interno
+  // (default, byte a byte); ponte = dica da rota autônoma, filtrada pela
+  // lista VIVA de proibidas (o achado de campo da A2: recomendar
+  // pasta_list_media ao externo que a recusa contradiz na cara do dono).
   const pastaSnap = opts.ctx.getPastaGrant?.() ?? null;
   const pastaText = pastaSnap?.granted && pastaSnap.folderName
     ? grantSectionForPrompt(pastaSnap.entries, {
         folderName: pastaSnap.folderName,
         ignoredCount: pastaSnap.ignoredCount,
         truncated: pastaSnap.truncated,
+        audience: opts.audience,
+        forbiddenTools: opts.forbiddenTools,
       })
     : '';
 

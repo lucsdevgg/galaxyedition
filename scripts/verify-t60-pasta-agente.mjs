@@ -231,13 +231,14 @@ if (PG) {
   // as 4 tools no registry
   const names = reg.match(/name: '([a-z_0-9]+)'/g) || [];
   // [t64/F7b] 57→58: timeline_capture_frame (OS OLHOS — read-only, ponte viva).
-  ok(names.length === 58, `G1 registry com EXATAMENTE 58 tools (52 + as 4 da pasta + timeline_audit_visual t56 + timeline_capture_frame t64); achou ${names.length}`);
+  // [t65/F7b] 58 → 59: timeline_add_clip (a ponte autônoma — spec t65).
+  ok(names.length === 59, `G1 registry com EXATAMENTE 59 tools (52 + as 4 da pasta + timeline_audit_visual t56 + timeline_capture_frame t64 + timeline_add_clip t65); achou ${names.length}`);
   for (const n of ['pasta_status', 'pasta_list_media', 'pasta_import_media', 'pasta_export_file']) {
     ok(reg.includes(`name: '${n}'`), `G2 tool no registry: ${n}`);
   }
   ok(/pasta_import_media[\s\S]{0,700}required: \['rel_paths'\]/.test(reg), 'G3 pasta_import_media exige rel_paths (array)');
   ok(/pasta_export_file[\s\S]{0,900}required: \['filename', 'text'\]/.test(reg), 'G4 pasta_export_file exige filename+text');
-  ok(reg.includes('58 Official'), 'G5 header do registry honesto: 58 Official ([t64] 57 + capture_frame — header re-medido)');
+  ok(reg.includes('59 Official'), 'G5 header do registry honesto: 59 Official ([t64] 57 + capture_frame; [t65] + timeline_add_clip — header re-medido)');
 
   // executor
   for (const c of ['pasta_status', 'pasta_list_media', 'pasta_import_media', 'pasta_export_file']) {
@@ -247,7 +248,15 @@ if (PG) {
   ok(/pastaImportTool[\s\S]{0,400}safeRelPath/.test(ex), 'G8 rel_paths validados pela régua PURA antes de tocar a ponte');
   ok(!ex.includes('readFileAsBase64?'), 'G9 readFileAsBase64 REMOVIDO da interface DesktopBridge (d9 — só resta a menção histórica no comentário)');
   ok(/pastaExportTool[\s\S]{0,1400}needsConfirm/.test(ex), 'G10 export devolve needsConfirm honesto pro LLM (d3)');
-  ok(/kind: 'video',\n\s*localPath: f\.path/.test(ex), 'G11 d6 não-regressão: a tool VELHA media_import_local_folder segue INTACTA (kind hardcoded dela não foi tocado)');
+  // [t65/d2 — INVERSÃO POR DECRETO R17] a tool VELHA foi CURADA pela ponte
+  // autônoma (decreto mvv5yu9gy0ble/d2): o kind:'video' hardcoded MORREU, o
+  // folder_path agora é LIDO (import por caminho com probe real) e o diálogo
+  // nativo virou use_dialog EXPLÍCITO. A intenção da G11 original (a entrega
+  // t60 não tocava a tool) foi SUPERSEDIDA pelo decreto — a nova régua prova a
+  // cura: kind derivado de kindOfMedia + folder_path resolvido na concessão.
+  ok(ex.includes("kind: kindOfMedia('', f.name)"), 'G11 [invertida pelo decreto t65/d2] a tool media_import_local_folder CURADA: kind DERIVADO do nome do arquivo (o hardcoded morreu)');
+  ok(/resolveFolderInGrant\(folderPath, grant\)/.test(ex), 'G11b folder_path LIDO contra a concessão ativa (a rota autônoma da spec t65 §3)');
+  ok(/use_dialog/.test(ex), 'G11c diálogo nativo SÓ como use_dialog explícito (nunca mais surpresa)');
 
   // planMode + protocolo
   ok(/'pasta_import_media',[\s\S]{0,60}'pasta_export_file',/.test(pm), 'G12 MUTATING_TOOLS com as 2 novas (gate t24)');
@@ -301,17 +310,16 @@ if (PG) {
     const P = require(join(TMP, 'agent/ponte/protocol.js'));
     const PM = require(join(TMP, 'agent/planMode.js'));
     const R = require(join(TMP, 'agent/toolsRegistry.js'));
-    ok(R.GALAXYCUT_AI_TOOLS.length === 58, `H1 registry vivo com 58 (57 no trunk + timeline_capture_frame t64); achou ${R.GALAXYCUT_AI_TOOLS.length}`);
+    ok(R.GALAXYCUT_AI_TOOLS.length === 59, `H1 registry vivo com 59 ([t65] + timeline_add_clip); achou ${R.GALAXYCUT_AI_TOOLS.length}`);
     // [t64/F7b] edição 52→53: a capture_frame derivou pra dentro pela lista
     // viva (decreto t64: a IA externa é quem VÊ o frame — INTERNAL-ONLY não).
-    ok(P.PONTE_EDITING_ACTIONS.length === 53, `H2 Emenda A REGRESSION: as 4 da pasta SEGUEM retidas (a edição andou 52→53 só porque timeline_capture_frame da t64 derivou pra dentro pela lista viva); achou ${P.PONTE_EDITING_ACTIONS.length}`);
-    ok(P.PONTE_FIXED_ACTIONS.length === 56, `H3 lista fixa 56 (53+3 — editing +1 pela capture_frame t64 derivada, as 4 da pasta retidas); achou ${P.PONTE_FIXED_ACTIONS.length}`);
+    ok(P.PONTE_EDITING_ACTIONS.length === 54, `H2 Emenda A REGRESSION: as 4 da pasta SEGUEM retidas (a edição andou 53→54 porque timeline_add_clip da t65 derivou pra dentro pela lista viva); achou ${P.PONTE_EDITING_ACTIONS.length}`);
+    ok(P.PONTE_FIXED_ACTIONS.length === 57, `H3 lista fixa 57 (54+3 — editing +1 pela timeline_add_clip t65 derivada, as 4 da pasta retidas); achou ${P.PONTE_FIXED_ACTIONS.length}`);
     ok(P.PONTE_EDITING_ACTIONS.includes('pasta_import_media') === false, 'H4 pasta_import_media FORA da ponte');
     ok(P.PONTE_EDITING_ACTIONS.includes('pasta_status') === false, 'H5 pasta_status FORA da ponte');
     ok(P.PONTE_EDITING_ACTIONS.includes('media_import_local_folder') === true, 'H6 a tool VELHA segue NA ponte (não-regressão d6)');
-    // [r17/t66·d3] RE-ANCORAGEM F7b 16→17: o timeline_remove_fillers virou REAL
-    // (era stub) e é mutante como a irmã remove_silences — causa em planMode.ts.
-    ok(PM.MUTATING_TOOLS.size === 17, `H7 MUTATING_TOOLS 17 (14 + as 2 da pasta + o remove_fillers real do t66); achou ${PM.MUTATING_TOOLS.size}`);
+    // [merge do líder t65+t66] RE-ANCORAGEM F7b 17→18: remove_fillers (t66/d3) + timeline_add_clip (t65/d1).
+    ok(PM.MUTATING_TOOLS.size === 18, `H7 MUTATING_TOOLS 18 (14 + as 2 da pasta + remove_fillers t66/d3 + timeline_add_clip t65/d1); achou ${PM.MUTATING_TOOLS.size}`);
     ok(PM.MUTATING_TOOLS.has('pasta_import_media') && PM.MUTATING_TOOLS.has('pasta_export_file'), 'H8 as 2 mutantes da pasta no set');
   } catch (e) {
     ok(false, `H bloco vivo falhou: ${String(e).slice(0, 200)}`);

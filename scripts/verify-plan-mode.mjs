@@ -138,10 +138,10 @@ async function main() {
   // [t56/F7b] +timeline_audit_visual (READ-ONLY — fora de MUTATING_TOOLS por contrato).
   // [líder/rodada14] MERGE t60×t56: contagem unificada registry 57 · MUTATING 16.
   // [t64/F7b] 57→58: timeline_capture_frame (read-only, FORA do MUTATING_TOOLS).
-  assert(GALAXYCUT_AI_TOOLS.length === 58, `registry tem 58 tools (52 + as 4 da Pasta do Agente t60 + timeline_audit_visual t56 + timeline_capture_frame t64; prova acompanha a realidade) — encontrado ${GALAXYCUT_AI_TOOLS.length}`);
-  // [r17/t66·d3] RE-ANCORAGEM F7b 16→17: o timeline_remove_fillers virou REAL (era
-  // stub honesto) e é mutante como a irmã remove_silences — causa em planMode.ts.
-  assert(MUTATING_TOOLS.size === 17, `17 mutantes bloqueáveis (14 + pasta_import_media/pasta_export_file da t60 + o timeline_remove_fillers real do t66/d3) — encontrado ${MUTATING_TOOLS.size}`);
+  // [merge do líder t65+t66] 58→59: timeline_add_clip da t65 (a t66 não soma tool — enum cresce, tool não nasce).
+  assert(GALAXYCUT_AI_TOOLS.length === 59, `registry tem 59 tools (52 + as 4 da Pasta do Agente t60 + timeline_audit_visual t56 + timeline_capture_frame t64 + timeline_add_clip t65; prova acompanha a realidade) — encontrado ${GALAXYCUT_AI_TOOLS.length}`);
+  // [merge do líder t65+t66] RE-ANCORAGEM F7b 17→18: remove_fillers (t66/d3) + timeline_add_clip (t65/d1).
+  assert(MUTATING_TOOLS.size === 18, `18 mutantes bloqueáveis (14 + pasta_import_media/pasta_export_file da t60 + o timeline_remove_fillers real do t66/d3 + o timeline_add_clip da t65/d1) — encontrado ${MUTATING_TOOLS.size}`);
   assert(planMode.phase() === 'planning', 'fase inicial = planning');
 
   /* ---------------- C1: read-only + plan_propose ---------------- */

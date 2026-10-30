@@ -76,25 +76,42 @@ export interface DeadlineClock {
  * truncagem e formato ficam lá, um só dono). */
 export type ResultBuilder = (id: number, outcome: { ok: boolean; error?: string; durationMs?: number }) => unknown;
 
-/** Corre a promessa do turno contra o TETO. Vencido: payload honesto
+/**
+ * [t65/d6] O destino do fim do job: quando o turno vence o teto, o payload
+ * honesto {ok:false} é postado — MAS se o worker concluir DEPOIS (o caso de
+ * campo #158: "as 3 palavras ficaram lá dentro"), o resultado PERSISTE em
+ * vez de morrer no limbo. `onJobEnd` recebe ('done' | 'late') — 'late' =
+ * concluiu após o teto, com o sumário preservado. Timer sem conclusão =
+ * job segue 'running' (o honesto: o trabalho segue em voo no app).
+ */
+export type JobEndSink = (cmdId: number, action: string, kind: 'done' | 'late', summary?: string) => void;
+
+/**
+ * Corre a promessa do turno contra o TETO. Vencido: payload honesto
  * {ok:false} pra postar (o host segue vivo); o turno-zumbi, se um dia
- * vencer, ainda limpa os cards dele sozinho — nada de dado falso. */
+ * vencer, ainda limpa os cards dele sozinho — nada de dado falso — e o
+ * RESULTADO chega ao sink `onJobEnd` ('late', preservado pro próximo poll).
+ */
 export function withTurnDeadline<T>(
   turn: Promise<T>,
   cmd: DispatchCommandLike,
   clock: DeadlineClock,
   buildResult: ResultBuilder,
   timeoutMs: number = PONTE_EXTERNAL_TURN_TIMEOUT_MS,
+  onJobEnd?: JobEndSink,
 ): Promise<T> {
   return new Promise<T>((resolve) => {
+    let timedOut = false;
     const handle = clock.set(() => {
+      timedOut = true;
       resolve(
         buildResult(cmd.id, {
           ok: false,
           error:
             `turno excedeu o teto de segurança de ${Math.round(timeoutMs / 1000)}s — ` +
             `o app segue vivo e pollando; nada foi perdido. Reenvie o comando ` +
-            `(se for transcrição, o modelo pode estar pendurado — o teto interno de 120s dele mata o worker).`,
+            `(se for transcrição, o modelo pode estar pendurado — o teto interno de 120s dele mata o worker). ` +
+            `Se o trabalho CONCLUIR depois, o resultado será preservado no ponte_status (job marcado "late").`,
           durationMs: timeoutMs,
         }) as T,
       );
@@ -102,12 +119,30 @@ export function withTurnDeadline<T>(
     turn.then(
       (payload) => {
         clock.clear(handle);
+        // [t65/d6] o fim do job SEMPRE chega ao sink: 'done' (antes do teto,
+        // o caminho normal) ou 'late' (DEPOIS do teto — o limbo do #158 morre:
+        // o resultado preservado no ponte_status, servido no próximo poll).
+        if (typeof onJobEnd === 'function') {
+          try {
+            const summary = lateSummaryOf(payload);
+            onJobEnd(cmd.id, cmd.action, timedOut ? 'late' : 'done', summary);
+          } catch {
+            /* o sink é convidado, não dono — o transporte segue */
+          }
+        }
         resolve(payload);
       },
       (err) => {
         // o runExternalTurn NUNCA rejeita (transporte pega tudo) — mas se
         // um dia rejeitar, a promessa daqui tem que vencer do mesmo jeito.
         clock.clear(handle);
+        if (typeof onJobEnd === 'function') {
+          try {
+            onJobEnd(cmd.id, cmd.action, timedOut ? 'late' : 'done', `falhou: ${err instanceof Error ? err.message : String(err)}`);
+          } catch {
+            /* sink convidado, não dono */
+          }
+        }
         resolve(
           buildResult(cmd.id, {
             ok: false,
@@ -118,4 +153,18 @@ export function withTurnDeadline<T>(
       },
     );
   });
+}
+
+/** O sumário honesto de um payload tardio (o formato §13 do protocolo). */
+function lateSummaryOf(payload: unknown): string {
+  if (payload && typeof payload === 'object') {
+    const p = payload as { ok?: boolean; data?: unknown; error?: string };
+    if (p.ok === true) {
+      const d = p.data as { summary?: string } | null | undefined;
+      if (typeof d?.summary === 'string' && d.summary.length > 0) return d.summary;
+      return '(concluído sem sumário)';
+    }
+    if (typeof p.error === 'string') return `falhou: ${p.error}`;
+  }
+  return '(resultado não serializável)';
 }

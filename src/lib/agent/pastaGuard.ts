@@ -224,6 +224,17 @@ export interface GrantSectionOpts {
   ignoredCount: number;
   /** a listagem foi truncada pelo teto de entradas? (honestidade) */
   truncated?: boolean;
+  /** [t65/d5] PÚBLICO da seção: 'interno' (default — o dono do gesto é o
+   *  cérebro interno; saída byte a byte a de hoje, não-regressão) ou
+   *  'ponte' (o cérebro externo: as dicas recomendam SÓ o que a ponte
+   *  liberta — a rota autônoma media_import_local_folder por folder_path
+   *  + timeline_add_clip; NUNCA pasta_*, que a PONTE_FORBIDDEN_TOOLS
+   *  recusa na cara do dono — o achado da A2 no campo). */
+  audience?: 'interno' | 'ponte';
+  /** [t65/d5] a lista VIVA de tools proibidas na ponte (PONTE_FORBIDDEN_TOOLS
+   *  — quem a tem, o protocol, passa; a dica da ponte se FILTRA por ela:
+   *  derivação viva, o que entrar na lista sai da dica sozinho). */
+  forbiddenTools?: readonly string[];
 }
 
 /**
@@ -247,7 +258,19 @@ export function grantSectionForPrompt(
     lines.push(`- ${e.name} · ${e.kind}${dim}`);
   }
   const header = `### Pasta do agente (${opts.folderName} · ${entries.length} mídia(s)${opts.ignoredCount ? ` · ${opts.ignoredCount} arquivo(s) não-mídia ignorado(s)` : ''})\n`;
-  const hint = `\nUse pasta_import_media para importar da pasta (relPath exato acima; NOME = contrato do banco de poses). Export escreve em ${GALAXYCUT_SUBDIR}/ dentro da pasta.`;
+
+  // [t65/d5] o PÚBLICO decide a dica: interno = o gesto é dele (byte a byte
+  // o de hoje); ponte = a rota AUTÔNOMA que a ponte liberta, filtrada pela
+  // lista VIVA de proibidas (derivação viva — zero lista na mão aqui).
+  const isPonte = opts.audience === 'ponte';
+  const forbidden = new Set(opts.forbiddenTools ?? []);
+  const hint = isPonte
+    ? buildPonteHint(forbidden)
+    : `\nUse pasta_import_media para importar da pasta (relPath exato acima; NOME = contrato do banco de poses). Export escreve em ${GALAXYCUT_SUBDIR}/ dentro da pasta.`;
+  const moreLine = isPonte
+    ? `peça media_import_local_folder com o caminho da subpasta para ver mais`
+    : `peça pasta_list_media com subpasta para ver mais`;
+
   // o ORÇAMENTO reserva hint + aviso de truncagem ANTES do loop — a
   // seção final (linhas + aviso + dica) cabe no cap de verdade, não
   // só as linhas (a prova E5 pega o cap furado no fim).
@@ -260,7 +283,29 @@ export function grantSectionForPrompt(
   }
   const truncLine =
     truncated || opts.truncated
-      ? `\n…(+${entries.length - out.length} mídia(s) não listadas — peça pasta_list_media com subpasta para ver mais)\n`
+      ? `\n…(+${entries.length - out.length} mídia(s) não listadas — ${moreLine})\n`
       : '\n';
   return header + out.join('\n') + truncLine + hint;
+}
+
+/**
+ * [t65/d5] A dica do cérebro EXTERNO: a rota autônoma (folder_path dentro
+ * da concessão → timeline_add_clip), filtrada pela lista VIVA — se a rota
+ * um dia virar proibida na ponte, a dica DECLARA em vez de recomendar o
+ * que a recusa contradiz na cara do dono (o achado de campo da A2).
+ */
+function buildPonteHint(forbidden: ReadonlySet<string>): string {
+  const importOk = !forbidden.has('media_import_local_folder');
+  const addClipOk = !forbidden.has('timeline_add_clip');
+  const parts: string[] = [];
+  if (importOk) {
+    parts.push(
+      addClipOk
+        ? `Importe com media_import_local_folder (folder_path: caminho de arquivo/pasta DENTRO desta concessão — medição real e tipo por extensão) e monte com timeline_add_clip (media_name exato, track derivada pelo tipo).`
+        : `Importe com media_import_local_folder (folder_path: caminho de arquivo/pasta DENTRO desta concessão — medição real e tipo por extensão).`,
+    );
+  } else {
+    parts.push('A importação local não está disponível nesta ponte — peça ao dono para importar pela aba Mídia do app.');
+  }
+  return `\n${parts.join(' ')} (NOME = contrato do banco de poses; a escrita em ${GALAXYCUT_SUBDIR}/ fica pro lado de dentro do app.)`;
 }

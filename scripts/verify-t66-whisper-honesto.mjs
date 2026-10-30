@@ -288,10 +288,11 @@ try {
       'E2 o worker de janelas (WIN/OVERLAP) segue intocado (a guarda é caller-side)');
   }
 
-  hr('F — runtime vivo: MUTATING 17 · GATED +fillers · caps 4 · registry 58');
+  hr('F — runtime vivo: MUTATING 18 (merge t65+t66) · GATED +fillers · caps 4 · registry 59');
   {
     const PM = require(path.join(tmp, 'agent', 'planMode.js'));
-    ok(PM.MUTATING_TOOLS.size === 17, `F1 MUTATING_TOOLS 17 (16 + remove_fillers real); achou ${PM.MUTATING_TOOLS.size}`);
+    // [merge do líder t65+t66] 17→18: a t65 (mergingada depois) somou timeline_add_clip.
+    ok(PM.MUTATING_TOOLS.size === 18, `F1 MUTATING_TOOLS 18 (16 + remove_fillers t66 + timeline_add_clip t65); achou ${PM.MUTATING_TOOLS.size}`);
     ok(PM.MUTATING_TOOLS.has('timeline_remove_fillers'), 'F1 o remove_fillers é mutante (era stub)');
     ok(PM.GATED_TOOLS.has('timeline_remove_fillers'), 'F1 GATED_TOOLS com o remove_fillers (gate broad-mutation)');
     ok(PM.MUTATING_TOOLS.has('timeline_capture_frame') === false, 'F1 capture_frame segue FORA (read-only t64 intacto)');
@@ -299,7 +300,8 @@ try {
     const caps = L.localCapabilityFacts();
     ok(caps.length === 4, `F2 4 capabilities (a whisper_local_server nova); achou ${caps.length}`);
     const R = require(path.join(tmp, 'agent', 'toolsRegistry.js'));
-    ok(R.GALAXYCUT_AI_TOOLS.length === 58, `F3 registry segue 58 (enum cresce, tool NÃO nasce); achou ${R.GALAXYCUT_AI_TOOLS.length}`);
+    // [merge do líder t65+t66] registry 58→59: timeline_add_clip da t65 (a t66 segue sem somar tool).
+    ok(R.GALAXYCUT_AI_TOOLS.length === 59, `F3 registry 59 no merge t65+t66 (a t66 não soma tool; a t65 somou timeline_add_clip); achou ${R.GALAXYCUT_AI_TOOLS.length}`);
     const tool = R.GALAXYCUT_AI_TOOLS.find((t) => t.name === 'subtitle_generate_word_sync');
     ok(tool && tool.parameters.properties.target && tool.parameters.properties.clip_id, 'F3 a tool existente ganhou params (não nasceu nova)');
   }

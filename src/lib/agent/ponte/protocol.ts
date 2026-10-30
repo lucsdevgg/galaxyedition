@@ -353,6 +353,25 @@ export interface PonteStatusInput {
   nowMs: number;
   /** Fila de resultados ainda não confirmados pelo relay (transporte honesto). */
   unconfirmedResults?: number;
+  /** [t65/d6] Jobs VIVOS do host (transcrição/export): progresso QUANTIZADO
+   *  de 10 em 10 (a régua do dono — "ver só de 10 em 10 até o 100"), e os
+   *  que concluíram DEPOIS do teto com o resultado PRESERVADO (state 'late'
+   *  + lateResult) — o limbo do #158 morre: servido aqui, nunca re-postado. */
+  jobs?: PonteJobView[];
+}
+
+/** [t65/d6] A vista de UM job pro ponte_status (régua quantize10 da lib). */
+export interface PonteJobView {
+  id: number;
+  action: string;
+  label?: string;
+  /** 0..90 durante (de 10 em 10); 100 SÓ quando concluiu de verdade. */
+  progressPct?: number;
+  state: 'running' | 'done' | 'late';
+  startedAtMs?: number;
+  doneAtMs?: number;
+  /** presente quando concluiu APÓS o teto: o resultado preservado. */
+  lateResult?: { summary: string; atMs: number };
 }
 
 export function ponteStatusData(input: PonteStatusInput): {
@@ -365,6 +384,8 @@ export function ponteStatusData(input: PonteStatusInput): {
     lastSeenMs: number | null;
     connectedWindowMs: number;
     unconfirmedResults: number;
+    /** [t65/d6] os jobs vivos/fechados — o cérebro externo VÊ o progresso. */
+    jobs: PonteJobView[];
   };
 } {
   const relayOk = input.lastSeenMs !== null && input.nowMs - input.lastSeenMs < PONTE_CONNECTED_WINDOW_MS;
@@ -378,6 +399,7 @@ export function ponteStatusData(input: PonteStatusInput): {
       lastSeenMs: input.lastSeenMs,
       connectedWindowMs: PONTE_CONNECTED_WINDOW_MS,
       unconfirmedResults: input.unconfirmedResults ?? 0,
+      jobs: input.jobs ?? [],
     },
   };
 }
@@ -387,12 +409,22 @@ export function ponteStatusData(input: PonteStatusInput): {
  * Um só dono do estado do projeto (o builder); a IA externa lê o MESMO bloco
  * que o cérebro interno recebe por turno — mesmo frescor, mesma honestidade
  * (vazio declarado, truncamento rotulado, nada stale).
+ * [t65/d5] AUDIENCE: o bloco da PONTE nasce com `audience:'ponte'` +
+ * `forbiddenTools = PONTE_FORBIDDEN_TOOLS` (a lista VIVA): a seção da pasta
+ * recomenda SÓ o que a ponte liberta (media_import_local_folder por
+ * folder_path + timeline_add_clip) — nunca pasta_*, que a própria ponte
+ * recusaria (o achado de campo da A2, spec t65 §6).
  */
 export function ponteGetContextData(opts: {
   ctx: Parameters<typeof buildProjectContext>[0]['ctx'];
   budgetChars?: number;
 }): { ok: true; data: { block: string; stats: ProjectContextResult['stats'] } } {
-  const r = buildProjectContext(opts);
+  const r = buildProjectContext({
+    ctx: opts.ctx,
+    budgetChars: opts.budgetChars,
+    audience: 'ponte',
+    forbiddenTools: PONTE_FORBIDDEN_TOOLS,
+  });
   return { ok: true, data: { block: r.block, stats: r.stats } };
 }
 

@@ -39,6 +39,10 @@ import { GALAXYCUT_AI_TOOLS } from './toolsRegistry';
 import { worklogManager } from './worklogManager';
 import { subAgentRouter } from './subAgentRouter';
 import { AgentMode } from './types';
+// [t65/d4] a régua da revalidação de plano-fantasma em lib PURA (spec §5):
+// o guard consulta revalidatePlanTargets com os nomes REAIS que o executor
+// entrega do ctx — nunca rejeita às cegas (prova em Node sem lista pula).
+import { revalidatePlanTargets } from './autonomiaGuard';
 
 /* ------------------------------------------------------------------ */
 /* Tipos                                                               */
@@ -86,6 +90,12 @@ export interface AgentPlan {
   autoApprovedBy?: 'full_access';
   rejectedReason?: string;
   editedByUser?: boolean;
+  /** [t65/d4] PLANO-FANTASMA: true quando o restore reidratou um plano em
+   *  execução de uma SESSÃO MORTA — a 1ª consulta de guard dispara a
+   *  revalidação de alvos (nenhum resolve → rejected UMA vez com motivo;
+   *  alguns → nota e segue; todos → limpa). Sem isto o guard cobra
+   *  deviation_reason pra sempre contra um alvo que nem existe mais. */
+  restoredSession?: boolean;
 }
 
 /** View imutável para a UI (PlanCard) — nada de estado interno vaza. */
@@ -131,9 +141,12 @@ export const MUTATING_TOOLS: ReadonlySet<string> = new Set([
   'pasta_export_file',
   // [r17/t66·d3] o timeline_remove_fillers virou REAL (era stub honesto que
   // recusava): agora CORTA trechos do clipe e reconstrói a timeline — mutante
-  // como a irmã timeline_remove_silences (16→17; as 3 provas irmãs que cravam
-  // 16 — turn-revert/t60/t64 — re-ancoradas com esta causa).
+  // como a irmã timeline_remove_silences.
+  // [r17/t65·d1] o "arrastar" do agente: montar mídia na timeline é mutação
+  // aditiva — gate no molde das irmãs de decupagem (a âncora é o passo).
+  // [merge do líder] 16→18: remove_fillers (t66) + add_clip (t65) somados.
   'timeline_remove_fillers',
+  'timeline_add_clip',
 ]);
 
 /** Tools com gate broad-mutation no executor — as únicas com ancoragem COND 2. */
@@ -514,8 +527,16 @@ export class PlanModeController {
    * O executor chama isto NO TOPO de toda tool. Retorna um resultado de
    * bloqueio (com mensagem que ENSINA) ou null quando liberada.
    * EX 1: leitura/análise/diálogo/memória → SEMPRE livres (null).
+   * [t65/d4] `sessionNames` = os nomes do estado ATUAL (clipes + mídia da
+   * sessão, fornecidos pelo executor que TEM o ctx): a 1ª consulta de um
+   * plano restaurado revalida os alvos contra o estado real — sem a lista
+   * (prova em Node sem ctx) a revalidação NÃO roda (nunca rejeita às cegas).
    */
-  checkToolGate(tool: string, params: Record<string, any>): { ok: boolean; summary: string } | null {
+  checkToolGate(
+    tool: string,
+    params: Record<string, any>,
+    sessionNames?: string[],
+  ): { ok: boolean; summary: string } | null {
     if (!MUTATING_TOOLS.has(tool)) return null;
     const phase = this.phase();
 
@@ -530,6 +551,39 @@ export class PlanModeController {
         ok: false,
         summary: `Bloqueada (plano pendente de aprovação): ${tool} só executa depois de o usuário aprovar o plano no card (Aprovar/Editar/Rejeitar). Se o pedido mudou, re-proponha com plan_propose (substitui o plano pendente).`,
       };
+    }
+
+    // [t65/d4] PLANO-FANTASMA: a 1ª consulta de guard de um plano RESTAURADO
+    // de sessão morta revalida os alvos AGORA (lazy — o estado da timeline
+    // já existe neste momento, e o executor entrega os nomes REAIS do ctx).
+    // UM veredito, nunca loop: nenhum alvo resolve → rejected com motivo (a
+    // cobrança 3× morre); alguns → nota no worklog e segue; todos → limpa.
+    if (
+      this.plan?.restoredSession === true &&
+      this.plan.status === 'executing' &&
+      Array.isArray(sessionNames)
+    ) {
+      const verdict = revalidatePlanTargets(this.plan.steps, sessionNames);
+      if (verdict.verdict === 'dead') {
+        this.plan = {
+          ...this.plan,
+          status: 'rejected',
+          rejectedReason: verdict.note,
+          restoredSession: undefined,
+        };
+        this.persist();
+        this.notify();
+        return {
+          ok: false,
+          summary: `PLANO-FANTASMA MORTO: ${verdict.note}`,
+        };
+      }
+      // alive/partial: o plano segue valendo (parcial com nota honesta)
+      this.plan = { ...this.plan, restoredSession: undefined };
+      this.persist();
+      if (verdict.verdict === 'partial') {
+        worklogManager.logDecision('plan_revalidated', verdict.note);
+      }
     }
 
     // executing: passo corrente, desvio justificado, ou bloqueio que ensina
@@ -966,6 +1020,13 @@ export class PlanModeController {
       const parsed = JSON.parse(raw);
       if (parsed?.plan?.id && Array.isArray(parsed.plan.steps)) {
         this.plan = parsed.plan as AgentPlan;
+        // [t65/d4] PLANO-FANTASMA: plano em EXECUÇÃO reidratado de uma sessão
+        // morta ganha a marca — a 1ª consulta de guard revalida os alvos
+        // (spec §5). Sem isto o guard cobra deviation_reason contra alvos
+        // que nem existem mais (o caso de campo: 3× seguidas).
+        if (this.plan.status === 'executing' || this.plan.status === 'approved') {
+          this.plan = { ...this.plan, restoredSession: true };
+        }
       }
     } catch {
       this.plan = null;
