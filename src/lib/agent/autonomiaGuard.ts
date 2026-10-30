@@ -478,3 +478,253 @@ export function closeJob(
   jobs[idx] = closed;
   return jobs;
 }
+
+/* ------------------------------------------------------------------ */
+/* [t67] TRACKS CERTOS — o modelo de faixas VIVO (espinha + extras)     */
+/* spec docs/spec-t67-tracks-certos.md §4.1/§5: a espinha de 5 é        */
+/* contrato; as extras nascem do timeline_add_track e sobrevivem no     */
+/* restart (persistência t62 v2). PURA: zero imports, testável em Node. */
+/* ------------------------------------------------------------------ */
+
+/** Kind estrutural de uma faixa (o agrupamento da engine, store.ts:967). */
+export type HarnessTrackKind = 'video' | 'text' | 'audio';
+
+/** UMA faixa — a espinha de 5 + as extras do agente (§4.1). `muted`/`hidden`
+ * são o estado vivo da barra (§5.2 — o agente declara, a UI e o export
+ * bridge leem o MESMO campo: uma verdade só). */
+export interface HarnessTrackDef {
+  id: string;
+  kind: HarnessTrackKind;
+  label: string;
+  muted?: boolean;
+  hidden?: boolean;
+}
+
+const TRACK_KIND_LABEL: Record<HarnessTrackKind, string> = {
+  video: 'Vídeo',
+  audio: 'Áudio',
+  text: 'Texto',
+};
+
+/**
+ * A ESPINHA estrutural do harness (spec §4.1 — intocável pelo agente, §5.1):
+ * os índices 0..4 são contrato de `trackIndex` (byte a byte os atuais).
+ */
+export function defaultHarnessTracks(): HarnessTrackDef[] {
+  return [
+    { id: 'V1', kind: 'video', label: 'V1 · Principal' },
+    { id: 'V2', kind: 'video', label: 'V2 · Sobreposição' },
+    { id: 'T1', kind: 'text', label: 'T1 · Legendas' },
+    { id: 'A1', kind: 'audio', label: 'A1 · Trilha' },
+    { id: 'A2', kind: 'audio', label: 'A2 · Efeitos' },
+  ];
+}
+
+/** O prefixo de id por kind (a sequência V3/A3/T2… por tipo). */
+function trackIdPrefix(kind: HarnessTrackKind): 'V' | 'T' | 'A' {
+  return kind === 'video' ? 'V' : kind === 'text' ? 'T' : 'A';
+}
+
+/** O PRÓXIMO id livre do kind (V3, A3, T2… — continua a sequência POR kind). */
+export function nextTrackId(tracks: ReadonlyArray<HarnessTrackDef>, kind: HarnessTrackKind): string {
+  const prefix = trackIdPrefix(kind);
+  let n = 1;
+  for (const t of tracks) {
+    const m = new RegExp(`^${prefix}(\\d+)$`).exec(t.id);
+    if (m) n = Math.max(n, Number(m[1]));
+  }
+  return `${prefix}${n + 1}`;
+}
+
+/**
+ * Resolve um id de faixa (case-insensitive) contra a LISTA viva — a fonte
+ * ÚNICA de resolução do d2/d3/add_clip (spec §3.1): espinha → 0..4; extra
+ * → índice na lista; inexistente → null (o caller recusa ensinando).
+ */
+export function resolveTrackId(
+  trackId: string,
+  tracks: ReadonlyArray<HarnessTrackDef>,
+): { index: number; def: HarnessTrackDef } | null {
+  const id = String(trackId || '').trim().toUpperCase();
+  if (!id) return null;
+  const index = tracks.findIndex((t) => t.id === id);
+  return index >= 0 ? { index, def: tracks[index] } : null;
+}
+
+/** Padrão reconhecível de id de faixa (V3, A7, T2…) — o gatilho da recusa-ensina (§4.3). */
+export function looksLikeTrackId(trackId: string): boolean {
+  return /^[VAT]\d+$/i.test(String(trackId || '').trim());
+}
+
+export interface AddTrackResult {
+  ok: boolean;
+  tracks?: HarnessTrackDef[];
+  track?: HarnessTrackDef;
+  note: string;
+}
+
+/** add_track (§4.2): appends a faixa NOVA do kind — índice = fim da lista, zero remap. */
+export function addHarnessTrack(
+  tracks: ReadonlyArray<HarnessTrackDef>,
+  kind: string,
+  label?: string,
+): AddTrackResult {
+  if (kind !== 'video' && kind !== 'audio' && kind !== 'text') {
+    return { ok: false, note: `kind "${String(kind)}" inválido — use 'video', 'audio' ou 'text' (a faixa nasce do agrupamento certo).` };
+  }
+  const id = nextTrackId(tracks, kind);
+  const def: HarnessTrackDef = {
+    id,
+    kind,
+    label: (String(label || '').trim() || `${id} · ${TRACK_KIND_LABEL[kind]}`).slice(0, 40),
+  };
+  return { ok: true, tracks: [...tracks, def], track: def, note: `faixa ${def.label} (kind ${kind}) criada no índice ${tracks.length}` };
+}
+
+/** O clipe mínimo que o remove/update de faixa precisa enxergar. */
+export interface TrackClipLike {
+  id: string;
+  trackIndex: number;
+}
+
+export interface RemoveTrackResult {
+  ok: boolean;
+  tracks?: HarnessTrackDef[];
+  clips?: TrackClipLike[];
+  removedClipIds?: string[];
+  note: string;
+}
+
+/**
+ * remove_track COM GUARDA (spec §5.1 — a recusa EM SILÊNCIO da engine
+ * store.ts:984-986 NÃO é o contrato do agente: aqui toda recusa tem CAUSA):
+ * espinha não se apaga; extra com clipes exige remove_clips EXPLÍCITO;
+ * última do kind fica (o agrupamento nunca fica órfão). O REMAP é honesto:
+ * clipes das faixas DEPOIS da removida sobem 1 índice (uma verdade só).
+ */
+export function removeHarnessTrack(
+  tracks: ReadonlyArray<HarnessTrackDef>,
+  trackId: string,
+  opts: { clips: ReadonlyArray<TrackClipLike>; removeClips?: boolean },
+): RemoveTrackResult {
+  const id = String(trackId || '').trim().toUpperCase();
+  const idx = tracks.findIndex((t) => t.id === id);
+  if (idx < 0) {
+    return { ok: false, note: `Faixa "${String(trackId)}" não existe — as faixas reais: ${tracks.map((t) => t.id).join(', ')}.` };
+  }
+  if (idx < defaultHarnessTracks().length) {
+    const extras = tracks.slice(defaultHarnessTracks().length);
+    return {
+      ok: false,
+      note:
+        `${id} é faixa ESTRUTURAL (a espinha de 5 do harness) — a estrutura mínima do projeto não se apaga. ` +
+        `As extras${extras.length ? ` (${extras.map((t) => t.id).join(', ')})` : ' (nenhuma ainda)'} são removíveis quando vazias.`,
+    };
+  }
+  const def = tracks[idx];
+  const onTrack = opts.clips.filter((c) => c.trackIndex === idx);
+  if (onTrack.length > 0 && opts.removeClips !== true) {
+    return {
+      ok: false,
+      note:
+        `${id} tem ${onTrack.length} clipe(s) — apagar camada cheia é destrutivo. ` +
+        `Confirme com remove_clips:true (a faixa E os clipes saem juntos, os nomes ficam no worklog) ou mova-os antes com timeline_update_clip(track=...).`,
+    };
+  }
+  const sameKind = tracks.filter((t) => t.kind === def.kind);
+  if (sameKind.length <= 1) {
+    return { ok: false, note: `${id} é a última faixa de ${TRACK_KIND_LABEL[def.kind]} — o agrupamento por tipo nunca fica órfão (molde da engine).` };
+  }
+  const next = tracks.filter((_, i) => i !== idx);
+  const removedClipIds = onTrack.map((c) => c.id);
+  const clips = opts.clips
+    .filter((c) => c.trackIndex !== idx)
+    .map((c) => (c.trackIndex > idx ? { ...c, trackIndex: c.trackIndex - 1 } : { ...c }));
+  return {
+    ok: true,
+    tracks: next,
+    clips,
+    removedClipIds,
+    note:
+      `faixa ${id} (${def.label}) removida` +
+      (removedClipIds.length ? ` com ${removedClipIds.length} clipe(s) (intenção explícita remove_clips)` : ' (vazia)') +
+      ` — clipes das faixas seguintes remapeados`,
+  };
+}
+
+export interface UpdateTrackResult {
+  ok: boolean;
+  tracks?: HarnessTrackDef[];
+  note: string;
+}
+
+/**
+ * update_track (§5.2 — o `toggleTrack` da engine store.ts:965 exposto com
+ * SEMÂNTICA DE ATRIBUIÇÃO: o agente DECLARA o estado que quer, não um flip
+ * cego): muted/hidden/label — só o que vier muda, a nota narra cada campo.
+ */
+export function updateHarnessTrack(
+  tracks: ReadonlyArray<HarnessTrackDef>,
+  trackId: string,
+  patch: { muted?: boolean; hidden?: boolean; label?: string },
+): UpdateTrackResult {
+  const id = String(trackId || '').trim().toUpperCase();
+  const idx = tracks.findIndex((t) => t.id === id);
+  if (idx < 0) {
+    return { ok: false, note: `Faixa "${String(trackId)}" não existe — as faixas reais: ${tracks.map((t) => t.id).join(', ')}.` };
+  }
+  const cur = tracks[idx];
+  const changed: string[] = [];
+  let def: HarnessTrackDef = { ...cur };
+  if (typeof patch.muted === 'boolean' && patch.muted !== cur.muted) {
+    def = { ...def, muted: patch.muted };
+    changed.push(`muted=${patch.muted}`);
+  }
+  if (typeof patch.hidden === 'boolean' && patch.hidden !== cur.hidden) {
+    def = { ...def, hidden: patch.hidden };
+    changed.push(`hidden=${patch.hidden}`);
+  }
+  if (typeof patch.label === 'string' && patch.label.trim() && patch.label.trim() !== cur.label) {
+    def = { ...def, label: patch.label.trim().slice(0, 40) };
+    changed.push(`label="${def.label}"`);
+  }
+  if (!changed.length) {
+    return { ok: true, tracks: [...tracks], note: `${id}: nada a mudar (muted/hidden/label já estão como pedidos)` };
+  }
+  const next = tracks.map((t, i) => (i === idx ? def : t));
+  return { ok: true, tracks: next, note: `${id}: ${changed.join(' · ')}` };
+}
+
+/**
+ * A régua de compatibilidade por CATEGORIA (spec §3.2 — o gêmeo PURO do
+ * `allowedTracks` humano, TimelineCodeView:144-150): legenda→faixas de
+ * texto; código TSX→vídeo; áudio→áudio; mídia vídeo/imagem→vídeo. O param
+ * `track` do update_clip e o add_clip bebem DAQUI — uma verdade só.
+ */
+export function allowedTrackIdsForClipCategory(
+  clip: {
+    isCaption?: boolean;
+    text?: unknown;
+    mediaUrl?: string;
+    tsxCode?: string;
+    code?: unknown;
+    mediaKind?: string;
+  },
+  tracks: ReadonlyArray<HarnessTrackDef>,
+): string[] {
+  const isCap = clip.isCaption === true || (!!clip.text && !clip.mediaUrl && !clip.tsxCode);
+  const kind: HarnessTrackKind = isCap
+    ? 'text'
+    : clip.tsxCode || clip.code
+      ? 'video'
+      : clip.mediaKind === 'audio'
+        ? 'audio'
+        : 'video';
+  return tracks.filter((t) => t.kind === kind).map((t) => t.id);
+}
+
+/** A nota honesta do destrutivo auditável (remove_clips — §5.1). */
+export function removedClipsNote(names: ReadonlyArray<string>): string {
+  if (!names.length) return '';
+  return `clipes removidos junto com a faixa: ${names.slice(0, 8).map((n) => `"${String(n).slice(0, 32)}"`).join(', ')}${names.length > 8 ? ` (+${names.length - 8})` : ''}`;
+}
