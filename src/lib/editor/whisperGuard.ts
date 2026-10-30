@@ -217,8 +217,11 @@ export function guardWhisperWords(words: GuardWord[], opts: GuardOptions = {}): 
 
   // --- veredito ---
   const hardSymptoms = symptoms.filter((s) => s.startsWith('timestamps além') || s.startsWith('densidade') || s.startsWith('repetição'));
+  // overflow TOTAL (todas as words estouram o fim por margem GROSSA) é hard sozinho:
+  // o modelo perdeu a referência temporal do material — a régua não deixa passar.
+  const allOverflowGross = total > 0 && overflowWords === total && overflowSec / total > 0.3;
   let verdict: GuardResult['verdict'] = 'ok';
-  if (hardSymptoms.length >= 2 || (hardSymptoms.length === 1 && kept === 0 && total > 0)) {
+  if (hardSymptoms.length >= 2 || (hardSymptoms.length >= 1 && (allOverflowGross || kept === 0))) {
     verdict = 'reject';
   } else if (symptoms.length > 0 || droppedMute > 0 || clampedCount > 2) {
     verdict = 'suspect';
