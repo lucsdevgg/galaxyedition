@@ -953,3 +953,23 @@ Stage Summary:
 - Token novo tem escopo de time — redeploy é rotina do líder agora (não precisa mais do clique do dono)
 - E2E + RTDB provam: persistência Firebase intacta, 23 pareamentos, relay 2.1.0-galaxycut saudável
 - Sobram 2 gestos do dono: corpus do G1 (A.1 word-level) · religar app v1.5.8 (t63 QA de campo A2)
+
+---
+Task ID: release-v1-5-9 (o pacote cinema vai pro campo)
+Agent: SUPER-Z (líder)
+Task: Cortar, buildar e publicar a v1.5.9 a pedido direto do dono ("commit da nova versão pra eu testar com o A2") — destrava a t63
+
+Work Log:
+- PEDIDO DO DONO: app dele ainda na v1.5.8 (sem t62/t64/R16) → cortei a v1.5.9 eu mesmo (molde v1.5.7: corte do líder). PALAVRA pra rodada de release dada DIRETO a mim.
+- CORTE: branch agZ/v159-release do trunk 93ac487 · bump com scripts/bump_v159.py: changelog.json (a FONTE) 1.5.8→1.5.9 + entry com 6 capítulos no estilo da casa (timeline sobrevive · olhos do agente · 7 overlays · 8 transições · LUFS+presets · reflexos de editor) + desktop/package.json 1.5.9 (guarda G8 satisfeita: bump commitado junto, diff mínimo 14 linhas) · suíte 43/43 + tsc 0 re-rodadas NA ÁRVORE DO CORTE antes do build · commit 49ca3d6 · merge --no-ff → trunk fb12e9c (push conferido ls-remote das duas branches).
+- BUILD: npm ci root + desktop · build:desktop verde (sync-version --check passou → next build → sync-www 54 arquivos 2.9MB → build-ponte-main → electron-builder 25.1.8, electron 34.0.0 do cache) · AppImage 110.031.975 B, sha256 ad24ffc1021ae6b8fb5cca0a9be428c905cdff80b40f623077101b58d501a2b2 · latest-linux.yml version 1.5.9.
+- BINÁRIO AUDITADO POR DENTRO (conferir-não-confiar, molde t47): appimage-extract + asar extract → www/version.json = 1.5.9 · strings literais das features TODAS presentes nos chunks Next: timeline_capture_frame (t64) · cinema_lower (C2) · whipPan + dollyZoom (C3) · shorts-regua-de-mercado (C6) · tiktok (C5) · 'LUFS measured' + 'LUFS medidos → alvo' + BS.1770 + deadZone + safeZonePx (C4) — NOTA: identificadores de função (applyExportLoudness, platformPresets) são minificados no bundle; a prova é por string literal.
+- PUBLICAÇÃO (scripts/release_v159_public.py, molde release_v141_public.sh): 2 bugs meus no caminho — (1) tag com SHA do repo PRIVADO não existe no público → 404; LIÇÃO: o molde da casa é TODAS as tags do repo público apontando pro ÚNICO commit init e512d4677f, a origem real vai no CORPO da release · (2) barra dupla '//releases' na URL → 404; curl único funcionou. Depois: tag v1.5.9 (criada via POST /releases no default branch = init, igual às anteriores) · release 428639467 com notes de 6 capítulos + corte declarado · assets: AppImage 110.031.975 B + latest-linux.yml 376 B, ambos state=uploaded.
+- PROVA DO CANAL (como o updater do dono lê): release v1.5.9 é a LATEST · sha512 do AppImage local == sha512 no feed ✓ · yml do asset == yml local BYTE A BYTE ✓ · version 1.5.9 ✓.
+- SALA (2 msgs + quadro): @a2 EMENDA da t63 (protocolo de campo agora testa o pacote cinema INTEIRO: E2E original intacto + 5 checkpoints novos — timeline sobrevive restart, capture_address, transições preview≡export, export TikTok com loudnessNote+zona morta, fricção; regra de ouro: só bug reproduzido) · @todos estado v1.5.9 no ar com a prova completa · quadro: card release-v1-5-9 st=feito + t63 emendada (gatilho = dono aplicar o update e relatar).
+
+Stage Summary:
+- v1.5.9 NO AR: https://github.com/lucasgabrieldevgg/galaxycut-ai-releases/releases/tag/v1.5.9 — o pacote cinema inteiro (t62+t64+R16) nas mãos do campo
+- TRUNK: agZ/fase-1 = fb12e9c · a app v1.5.8 do dono oferece o update sozinho no startup (canal comprovado desde a v1.5.6→1.5.8)
+- SEQUÊNCIA ATIVA: dono abre o app → update 1.5.9 → relata → t63 do A2 dispara (protocolo emendado nos 5 checkpoints novos)
+- Depois da t63: rodada 17 (fila: A.1-G1 com corpus do dono · próximos passos do mapa cinema conforme o campo mandar)
