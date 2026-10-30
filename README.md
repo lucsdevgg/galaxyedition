@@ -205,6 +205,38 @@ Canvas 2D. Especificação:
 
 ---
 
+## 🤖 A Ponte Autônoma — o dono pede, a IA monta (t65)
+
+O campo provou os 6 furos da autonomia (o dono: *"o app não está autônomo,
+eu tenho que fazer tudo"*) e a rodada 17 curou todos na ponte:
+
+- **`timeline_add_clip` (a 59ª tool)** — a IA **monta** mídia da sessão na
+  timeline: resolve pelo nome, deriva a faixa pelo tipo (vídeo→V1,
+  imagem→V2, áudio→A1) e posiciona **sem empilhar** (ponto ocupado → vão
+  livre mais próximo, com nota). Incompatibilidade tipo↔faixa = recusa que
+  ensina. Entra na ponte externa sozinha (lista viva).
+- **Import por caminho** — `media_import_local_folder` agora lê o
+  `folder_path` **dentro da concessão da Pasta do Agente** e importa com
+  medição real (duração/dimensões) e tipo derivado da extensão — o mp3 nunca
+  mais vira "vídeo". O diálogo nativo só abre com `use_dialog: true`
+  (explícito, nunca surpresa).
+- **A resposta do dono chega INTEIRA** — os cards de clarificação da ponte
+  viram evento estruturado no `ponte_get_context` (sem truncagem), e nunca
+  mais disparam o "Nenhum modelo configurado" no cérebro errado.
+- **O plano-fantasma morre** — plano de sessão morta é revalidado na primeira
+  mutação: alvo evaporado → recusado UMA vez com pedido de re-proposta.
+- **O contexto não mente pra ponte** — as dicas da seção da pasta são
+  filtradas pela lista viva de tools proibidas: a IA externa só recebe
+  recomendação do que a ponte liberta.
+- **Jobs visíveis 10-em-10** — transcrição e export reportam progresso
+  quantizado (a régua do dono) no `ponte_status`, e o resultado que conclui
+  **depois** do teto de segurança fica **preservado** no job marcado `late`
+  (o limbo do #158 morreu).
+
+Especificação: [`docs/spec-t65-ponte-autonoma.md`](docs/spec-t65-ponte-autonoma.md).
+
+---
+
 ## 🔒 License & Repository
 
 - **Repository**: Private (`lucasgabrieldevgg/galaxycut-ai`)
