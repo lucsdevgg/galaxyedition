@@ -86,6 +86,7 @@ function compileChain() {
     path.join('src', 'lib', 'editor', 'codeLayer.ts'),
     path.join('src', 'lib', 'editor', 'render.ts'),
     path.join('src', 'lib', 'agent', 'toolsRegistry.ts'),
+    path.join('src', 'lib', 'agent', 'audioTools.ts'),
   ];
   if (fs.existsSync(tscLocal)) execFileSync(tscLocal, args, { cwd: repoRoot, stdio: 'pipe' });
   else execFileSync('npx', ['--no-install', 'tsc', ...args], { cwd: repoRoot, stdio: 'pipe' });
@@ -516,6 +517,81 @@ async function main() {
     const n = i18nSrc.split(`"trans.${t}"`).length - 1;
     assert(n === 3, `i18n: trans.${t} presente em PT/EN/ES (achou ${n})`);
   }
+
+  /* ================================================================ */
+  hr('C — [r16/C4] LUFS no export: o estágio integrado (vetores sintéticos)');
+
+  const AT = load('agent/audioTools.js');
+  const SR = 48000;
+
+  // vetor 1: senoide 997 Hz (a frequência de teste EBU) a -20 LUFS ≈ amplitude
+  // 0.1 mono → 2 canais idênticos. Determinístico (fase fixa, zero random).
+  const sine20 = (amp) => {
+    const n = 3 * SR;
+    const ch = new Float32Array(n);
+    for (let i = 0; i < n; i++) ch[i] = amp * Math.sin((2 * Math.PI * 997 * i) / SR);
+    return [ch, ch.slice()];
+  };
+  const v20 = sine20(0.1);
+  const r20 = AT.applyExportLoudness(v20, SR, { targetLufs: -14 });
+  assert(r20.report.measuredLufs != null && r20.report.measuredLufs < -18 && r20.report.measuredLufs > -23,
+    `vetor -20→-14: mix medido ≈ ${r20.report.measuredLufs} LUFS (senoide 997 Hz @0,1 — banda do EBU)`);
+  const final20 = AT.measureIntegratedLufs(r20.channels, SR);
+  assert(final20 != null && Math.abs(final20 - (-14)) <= 0.8,
+    `vetor -20→-14: integrated FINAL = ${final20} LUFS (alvo -14, tolerância ±0,8 do arredondamento)`);
+  assert(Math.abs(r20.report.appliedGainDb - (-14 - r20.report.measuredLufs)) < 0.05 && r20.report.limited === false,
+    `vetor -20→-14: ganho = ${r20.report.appliedGainDb.toFixed(1)} dB (exatamente alvo−medido), pico dentro do teto`);
+  assert(/LUFS medidos → alvo -14.0 LUFS \(ganho/.test(r20.report.note), 'nota: o MESMO formato da tool de clipe ("X LUFS medidos → alvo Y (ganho Z dB)")');
+
+  // vetor 2: silêncio → SEM estágio (nada de ganho fantasma em mix vazio)
+  const vsil = [new Float32Array(3 * SR), new Float32Array(3 * SR)];
+  const rsil = AT.applyExportLoudness(vsil, SR, { targetLufs: -14 });
+  assert(rsil.report.measuredLufs === null && rsil.report.appliedGainDb === 0 && rsil.report.limited === false,
+    'vetor silêncio: measured null + ganho 0 + limited false (SEM estágio)');
+  assert(rsil.channels === vsil, 'vetor silêncio: channels é a MESMA referência (nada foi criado nem escalado)');
+  assert(/não aplicado/.test(rsil.report.note), 'vetor silêncio: nota honesta ("estágio não aplicado")');
+
+  // vetor 3: bed quieto + spikes full-scale → o CLAMP atua (LUFS baixo, pico alto)
+  const vspike = sine20(0.06);
+  for (const k of [0.5, 1.1, 1.7, 2.3, 2.9]) {
+    const idx = Math.round(k * SR);
+    vspike[0][idx] = 1.0; vspike[1][idx] = 1.0;
+  }
+  const rspike = AT.applyExportLoudness(vspike, SR, { targetLufs: -14 });
+  assert(rspike.report.limited === true, 'vetor clamp: spikes full-scale + bed quieto → limited TRUE');
+  let peakFinal = 0;
+  for (const ch of rspike.channels) for (let i = 0; i < ch.length; i++) peakFinal = Math.max(peakFinal, Math.abs(ch[i]));
+  const ceilingLin = AT.dbToGain(-1 - 0.5);
+  assert(peakFinal <= ceilingLin + 1e-6,
+    `vetor clamp: pico final ${peakFinal.toFixed(4)} ≤ teto sample-peak ${ceilingLin.toFixed(4)} (-1 dBTP com margem 0,5 dB)`);
+  assert(/limitado/.test(rspike.report.note) && /sem oversampling/.test(rspike.report.note),
+    'vetor clamp: nota declara a APROXIMAÇÃO (sample-peak, sem oversampling — d9, nunca teatro de precisão)');
+
+  // não-mutação: a entrada nunca é alterada (cópia, molde da casa)
+  const vcopy = sine20(0.1);
+  const before = JSON.stringify(Array.from(vcopy[0].slice(0, 64)));
+  AT.applyExportLoudness(vcopy, SR, { targetLufs: -14 });
+  assert(JSON.stringify(Array.from(vcopy[0].slice(0, 64))) === before, 'cópia pura: o canal de ENTRADA não é mutado');
+
+  // determinismo: mesma entrada → mesmo resultado byte a byte
+  const ra = AT.applyExportLoudness(v20, SR, { targetLufs: -14 });
+  const rb = AT.applyExportLoudness(v20, SR, { targetLufs: -14 });
+  assert(JSON.stringify(ra.report) === JSON.stringify(rb.report)
+    && ra.channels[0].length === rb.channels[0].length && ra.channels[0][1000] === rb.channels[0][1000],
+    'estágio determinístico (mesma entrada, mesmo relatório e mesma amostra)');
+
+  // ---- wiring do motor: o ponto de inserção decretado na spec §4 ----
+  const engSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/editor/exportEngine.ts'), 'utf-8');
+  const expSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/editor/exporter.ts'), 'utf-8');
+  const audSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/editor/audio.ts'), 'utf-8');
+  assert(/---- 3b\) \[r16\/C4\] estágio de loudness/.test(engSrc), 'exportEngine: estágio 3b logo após o renderAudioMix (o ponto de inserção da spec §4.1)');
+  assert(engSrc.indexOf('audioBuffer = await renderAudioMix') < engSrc.indexOf('applyExportLoudness('), 'exportEngine: loudness roda DEPOIS do mix e ANTES do AudioEncoder (ordem decretada)');
+  assert(/targetLufs\?: number/.test(engSrc) && /loudnessNote\?: string/.test(engSrc), 'exportEngine: OfflineOptions + targetLufs e OfflineResult + loudnessNote');
+  assert(/nb\.getChannelData\(0\)\.set\(/.test(engSrc), 'exportEngine: buffer NOVO por getChannelData().set() (o mix original nunca é mutado)');
+  assert(/targetLufs\?: number/.test(expSrc) && /loudnessNote\?: string/.test(expSrc), 'exporter: ExportOptions + targetLufs e ExportResult + loudnessNote');
+  assert(/PRE-PASS de loudness/.test(expSrc) && /setExportLoudnessGain\(loudnessGain\)/.test(expSrc), 'exporter: pre-pass do fallback realtime por master gain (spec §4.5)');
+  assert(/setExportLoudnessGain\(1\)/.test(expSrc), 'exporter: master gain volta a 1 no finally (a sessão nunca herda o loudness)');
+  assert(/setExportLoudnessGain/.test(audSrc), 'audio.ts: audioEngine.setExportLoudnessGain (a torneira entre a sessão e o gravador)');
 
   /* ================================================================ */
   hr(`RESULTADO — ${checks} asserções`);

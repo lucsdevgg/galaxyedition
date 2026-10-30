@@ -257,6 +257,97 @@ export function normalizeLoudness(
 }
 
 /* ------------------------------------------------------------------ */
+/* [r16/C4] LUFS no EXPORT — o estágio integrado (spec r16 §4)        */
+/* ------------------------------------------------------------------ */
+
+/** Relatório honesto do estágio de loudness do export (d9: SEM claim de
+ * true-peak oversampleado — o teto é aplicado ao SAMPLE-peak com margem). */
+export interface ExportLoudnessReport {
+  measuredLufs: number | null;
+  targetLufs: number;
+  appliedGainDb: number;
+  ceilingDbTp: number;
+  /** true = o clamp de pico atuou (o integrated final pode ficar abaixo do alvo). */
+  limited: boolean;
+  note: string;
+}
+
+export interface ExportLoudnessResult {
+  channels: Float32Array[];
+  report: ExportLoudnessReport;
+}
+
+/**
+ * O estágio de loudness do export (spec r16 §4, irmã da normalizeLoudness —
+ * a MESMA física BS.1770-4, reuso direto, zero dependência nova):
+ *
+ * 1. mede o integrated (measureIntegratedLufs — K-weighting + portões);
+ * 2. ganho LINEAR pro alvo (cópia, nunca muta a entrada — molde da casa);
+ * 3. clamp de pico no teto: APROXIMAÇÃO HONESTA de dBTP por sample-peak com
+ *    margem de segurança de 0,5 dB (sem oversampling 4× — d9 da spec: nunca
+ *    teatro de precisão; o relatório diz exatamente o que foi aplicado);
+ * 4. silêncio total (medida null) → SEM estágio, com nota honesta — nada de
+ *    ganho fantasma em mix vazio.
+ *
+ * Fluxo idêntico ao da tool audio_normalize_loudness por clipe — o export
+ * inteiro é que vira o "clipe" agora.
+ */
+export function applyExportLoudness(
+  channels: Float32Array[],
+  sampleRate: number,
+  opts: { targetLufs: number; ceilingDbTp?: number },
+): ExportLoudnessResult {
+  const targetLufs = Number.isFinite(opts.targetLufs) ? opts.targetLufs : -14;
+  const ceilingDbTp = Number.isFinite(opts.ceilingDbTp) ? (opts.ceilingDbTp as number) : -1;
+  const measured = measureIntegratedLufs(channels, sampleRate);
+  if (measured == null) {
+    return {
+      channels,
+      report: {
+        measuredLufs: null,
+        targetLufs,
+        appliedGainDb: 0,
+        ceilingDbTp,
+        limited: false,
+        note: 'Loudness do export: mix sem loudness mensurável (silêncio/portão) — estágio não aplicado, nada escalado.',
+      },
+    };
+  }
+  const gain = dbToGain(targetLufs - measured);
+  const scaled = channels.map((ch) => {
+    const out = new Float32Array(ch.length);
+    for (let i = 0; i < ch.length; i++) out[i] = ch[i] * gain;
+    return out;
+  });
+  // clamp de pico — sample-peak com margem (aproximação honesta do dBTP, d9)
+  const SAMPLE_MARGIN_DB = 0.5;
+  const ceilingLin = dbToGain(ceilingDbTp - SAMPLE_MARGIN_DB);
+  let peak = 0;
+  for (const ch of scaled) peak = Math.max(peak, peakOf(ch));
+  let finalChannels = scaled;
+  let limited = false;
+  if (peak > ceilingLin && peak > 0) {
+    limited = true;
+    const factor = ceilingLin / peak;
+    finalChannels = scaled.map((ch) => {
+      const out = new Float32Array(ch.length);
+      for (let i = 0; i < ch.length; i++) out[i] = ch[i] * factor;
+      return out;
+    });
+  }
+  const appliedGainDb = gainToDb(gain) - (limited ? gainToDb(peak / ceilingLin) : 0);
+  const note =
+    `${measured.toFixed(1)} LUFS medidos → alvo ${targetLufs.toFixed(1)} LUFS (ganho ${gainToDb(gain).toFixed(1)} dB)` +
+    (limited
+      ? ` · pico limitado ao teto ${ceilingDbTp.toFixed(1)} dBTP (sample-peak com margem 0,5 dB, sem oversampling — o integrated final pode ficar abaixo do alvo)`
+      : ' · pico dentro do teto (sample-peak com margem 0,5 dB)');
+  return {
+    channels: finalChannels,
+    report: { measuredLufs: measured, targetLufs, appliedGainDb, ceilingDbTp, limited, note },
+  };
+}
+
+/* ------------------------------------------------------------------ */
 /* VAD — segmentos de fala por janelas RMS (janela 30 ms)               */
 /* ------------------------------------------------------------------ */
 
