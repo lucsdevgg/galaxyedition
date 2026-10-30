@@ -268,6 +268,11 @@ try {
       'scripts/verify-t60-pasta-agente.mjs',
       'scripts/verify-t64-olhos-agente.mjs',
       'scripts/verify-local-models.mjs',
+      // as 4 da errata C5 (re-ancoragens de contagem/forma com causa t66/d3+d2):
+      'scripts/verify-acc-turn-handlers.mjs',
+      'scripts/verify-plan-mode.mjs',
+      'scripts/verify-t39-honest-fails.mjs',
+      'scripts/verify-t59-broll-transcript.mjs',
     ]);
     const fora = changed.filter((f) => !esperados.has(f));
     ok(fora.length === 0, `E1 fronteira: só o território declarado (fora da lista: ${fora.join(', ') || 'nenhum'})`);
