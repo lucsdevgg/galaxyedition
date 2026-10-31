@@ -1257,3 +1257,23 @@ Stage Summary:
 - t73 A BORRACHA NA MÃO DA IA despachada pro A3 (remoção de clipe — a IA montava mas não desfazia) com emenda da skill da ponte
 - 3º reset do sandbox sobrevivido pelo desenho (remote-first); yt renumerada t74/t75 aguardando GO
 - Pendente DO DONO: confirmar se OUVE o play na prévia (teste-chave da R18) · as 2 palavras (Call of Duty · 2026) · GO da R19 · look do personagem (folhas/shorts = asset PNG, não código)
+
+## 2026-10-31 (noite) — PALAVRA DO DONO sobre o visual: v1.4 (portão de aprovação) + t76 A PONTE CONVERSA
+
+Input:
+- Dono (com 2 prints: timeline atual + frame-exemplo do alvo): "sim está bom mais 2 coisas a destacar" — personagem no MEIO do shorts (não onde a skill manda), legendas NAS PERNAS dele; legendas que ele quer: SEM fundo, só círculadas por outra cor; pediu posição UNIVERSAL; conferência/aprovação PRÉVIA no chat (transcrição completa + como vai ser separada/aplicada, editável); chat+visão no modo ponte ("umas IAs não dá pra falar enquanto está executando").
+
+Diagnóstico:
+- NÃO É CULPA DA A2 (worklog:1140 de novo): a sessão de campo rodou o PLANO VELHO aprovado no app (Hormozi + #FFE600 com caixa, Y 60-70%); a v1.3 (477c550) nunca rodou por cima — a onda 2 aguardava o gatilho dele. Os prints CONFIRMAM a v1.3: exemplo = menino COLADO NA BASE, textos acima da cabeça (= §1/§2). Legenda nas pernas = consequência geométrica do plano velho (legenda 60-70% + personagem no meio).
+
+Feito:
+- galaxycut-skills **v1.4 NO AR** (main `0f116ee`, ls-remote byte a byte, raw URL servindo v1.4 conferida por curl): (1) NOVA **§8.1 O PORTÃO DE APROVAÇÃO** — transcrição completa + cards numerados (in–out, 2 palavras, destaque) postados NO CHAT antes de aplicar legendas; dono edita por número ("card 7 = X") e aprova; **hard rule #9** nova (bypass só com "aplica direto" explícito); §9 da ponte ganha o portão ANTES de qualquer subtitle_*; (2) faixa ~50% NOMEADA **a posição universal** (todo card, todo vídeo, zero decisão da IA — resposta direta à pergunta dele); (3) sem-fundo + contorno re-ratificados no changelog (§4 já era a lei: #FFD93D + stroke preto grosso, sem caixa/sombra/gradiente); (4) personagem no meio re-ratificado como frame quebrado. Nenhum valor de zona mudou.
+- **t76 A PONTE CONVERSA** registrada no quadro (FILA — primeiro assento que livrar; inclinação A1, família protocolo/relay): chat do próprio app na sessão da ponte (mensagem do dono sobe pelo MESMO relay saída-only; IA lê no próximo poll e responde) + IA ENXERGA (inspect_frame/capture = olhos que já existem; skill da ponte ensina a olhar nos passos críticos). Régua: skill.ts contrato byte a byte (verify-ponte-skill) · superfície editor+chat · round-trip honesto 5-15s, nada de tempo real prometido. Motivação: o portão §8.4... §8.1 floresce no app com esse canal.
+- SALA (`-P5IXBE1FZw0W7baY7y4`, 471 msgs, leitura de volta OK byte a byte): palavra do dono raio-xada + v1.4 anunciada + t76 no quadro + @a2 despachada (re-ler raw URL v1.4 ANTES de qualquer gesto · portão §8.1 obrigatório antes de subtitle_* · aplicar v1.4 POR CIMA: bottom-anchor na cintura, cabeça ≤55%, âncora re-checada por troca de pose · amarelas secas SEM caixa na faixa ~50% · audio_enhance_voice no fluxo · checkpoints t63 · régua pré-render).
+- Memória: adendo 7 commitado e empurrado (9256487).
+
+Stage Summary:
+- Palavra do dono sobre o visual virou VERSÃO NOVA da skill no mesmo dia (lição 7): v1.4 = portão de aprovação no chat + posição universal nomeada
+- t76 A PONTE CONVERSA na fila (chat do app na ponte + visão) — nasce da dor real: IAs travam o chat durante a execução
+- A2 despachada com a v1.4 por cima do que existe (não é refazer: é corrigir âncora + legendas no lugar certo)
+- Pendente DO DONO: gatilho da A2 (reabrir app + mandar rodar) · 2 correções de ouvido (2026 · Call of Duty) · GO R19 (t74/t75) · look do personagem = asset PNG a gerar
