@@ -45,7 +45,7 @@ const BASE_REF = 'fc1fcfae2d52a5a18aad2fff33acc033dea50824'; // agZ/fase-1 na ab
 // [t70] refs fixas dos DOIS lados (a lição que o líder pagou no veredito da
 // t68: 'HEAD' móvel quebra pós-merge — a fronteira é a ENTREGA, imutável).
 // A âncora final do ramo troca 'HEAD' pelo SHA da entrega ANTES do push.
-const ENTREGA_REF = 'HEAD';
+const ENTREGA_REF = '1c1dce5591bb760d7216dda5445dec5d22069da4';
 
 let exitCode = 0;
 let pass = 0;
