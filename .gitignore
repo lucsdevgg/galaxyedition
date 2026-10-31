@@ -161,3 +161,7 @@ android/captures/
 # [t68] UX DA CONCESSÃO: o verify novo entra na allowlist + tmp da prova
 !/scripts/verify-t68-ux-concessao.mjs
 .t68verify-
+
+# [t71] MELHORADOR DE ÁUDIO: o verify novo entra na allowlist + tmps da prova
+!/scripts/verify-t71-melhorador-audio.mjs
+.t71verify-*
