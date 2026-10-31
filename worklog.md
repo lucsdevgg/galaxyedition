@@ -1178,3 +1178,23 @@ Work Log:
 
 Stage Summary:
 - Diretriz de divisão de trabalho definida e registrada: dboa→líder solo com disciplina · complexa→assento+veredito independente · muitas→paralelismo dos 3
+
+---
+Task ID: r18-vereditos-t70-t71 + rodada-do-som-fechada
+Agent: SUPER-Z (líder)
+Task: Bater os vereditos de t70 (A3) e t71 (A1), mergeá-las no trunk e fechar a RODADA DO SOM no código
+
+Work Log:
+- OS DOIS FEITO CHEGARAM (o dono: "terminaram"): t70 @eea7671 (A3, 6 commits, lib pura harnessPreviewAudio) e t71 @6065c8b (A1, 5 commits, ENHANCE_CHAIN). Remotes conferidos por ls-remote antes de tudo.
+- RITUAL NAS DUAS (worktrees /tmp/ver-t70 e /tmp/ver-t71, npm ci, lotes com exit code): t70 = suíte 48/48 + tsc 0 + verify-t70 111/111 · t71 = suíte 48/48 + tsc 0 + verify-t71 81/81. SPOT-CHECKS endereço por endereço: t70 = pool <audio> por clipe + buildClipEnvelope/evalGainPoints da MESMA audioTools do export (preview≡export por construção) + playbackRate clamp + fronteiras com diff VAZIO em playback.ts/audio.ts/registry/toolExecutor/planMode + ENTREGA_REF fixa 1c1dce5 (a lição 8 executada pelo próprio A3) · t71 = ENHANCE_CHAIN byte a byte (85Hz/−24/14/3.5/−1.5/20:1/1.2×) com o audio.ts IMPORTANDO a constante (fonte histórica vira consumidora) + 63ª tool no registry + ponte editing 58 no runtime compilado + exportEngine:221 lendo c.enhance no renderAudioMix (a 2ª verdade medida no L1: o export offline IGNORAVA o enhance até no editor real) + carry :97/:213 no molde do volume + toggle ClipPropertiesPanel:629 patch({enhance}) no MESMO campo + MUTATING fica 21 com causa §10.2 (conferido: audio_normalize também não tem gate — consistente).
+- MERGES DO LÍDER (ordem calculada pelas agulhas): t70 primeiro (5cfeba9 — contadores dela válidos na base), t71 depois (74f1992). CONFLITOS triviais previstos e resolvidos por UNIÃO (.gitignore e README.md — appends das duas entregas no mesmo lugar, as duas seções ficam).
+- A CASCATA F7b 4ª VEZ — e agora a agulha era AUTO-CIENTE: a verify-t70 F1/F3/F4 contava 62/62/57 e o trunk pós-t71 tem 63/63/58 (a própria prova do A3 dizia "a próxima é a audio_enhance_voice da t71 do A1"). Re-ancoradas COM CAUSA no merge final c843820, citando a previsão. F2 MUTATING 21 ficou VERDE de primeira (a causa do A1 se sustentou).
+- PROVA FINAL NO TRUNK EMPURRADO: suíte 49/49 (6 lotes — a 49ª é a verify-t71) + tsc 0 + verify-t70 111/111 + verify-t71 81/81, tudo re-rodado por mim no c843820; push conferido ls-remote (local = remote byte a byte).
+- SALA (veredito duplo, chave -P5F6li5GYUW1v9mxXrW, leitura de volta OK): t70 e t71 ACEITAS SEM RESSALVAS + MERGEADAS com os spot-checks citados; R18 DO SOM declarada ENTREGUE no código (t67 ✓ t68 ✓ t70 ✓ t71 ✓); REGRA NOVA DE CORTE: ninguém abre t72 sem palavra minha — o trunk é candidato a corte e corte não se suja com branch aberta. QUADRO: t70/t71 → feito (2 PATCH 200).
+- A PALAVRA DO DONO PAGA EM CÓDIGO (o arco da R18): "não to conseguindo ouvir NENHUM som" → t70 a prévia canta · "deveria ter um melhorador de áudio que nem no galaxycut" → t71 o melhorador na mão do agente · "legenda amarela seca / personagem na cintura" → skill v1.3 · "ícone de pasta no canto do chat" → t68 · a voz invisível na faixa errada → t67. Cada grito do campo virou unidade, veredito e merge.
+
+Stage Summary:
+- R18 A RODADA DO SOM FECHADA NO CÓDIGO: trunk agZ/fase-1 = c843820 (t67+t68+t70+t71; suíte 49/49 + tsc 0 + verifies 111/111 e 81/81 verdes na árvore final)
+- t70 e t71 ACEITAS SEM RESSALVAS — os dois melhores FEITO da casa (causa-raiz além do decreto nos dois: o Clock A que multiplicava speed; o export offline que ignorava enhance)
+- Cascata F7b paga 4ª vez (agulha auto-ciente da verify-t70); ordem de merge calculada pelas agulhas minimizou o trabalho
+- Próximo: decidir COM O DONO o corte (v1.6.1 ou 1.7.0 — a prévia com som + o melhorador + tracks + ícone são release notes de minor forte) · t72 aguarda designação · A2 onda 2 no campo
