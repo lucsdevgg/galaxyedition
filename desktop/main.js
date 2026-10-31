@@ -425,6 +425,93 @@ async function startupAutoUpdate() {
   }
 }
 
+
+// ---------- [t77] TELA CINZA PÓS-UPDATE: cold start + auto-cura ----------
+// A palavra do dono (01/11): "quando ocorre atualização, o app reinicia de
+// novo neh? mais ainda fica com tela cinza. o app meio que tem que abrir como
+// se tivesse abrindo na nova versão mesmo". Causa-raiz: a origem é
+// determinística (porta 39871 — mesmo localStorage entre versões), então os
+// caches de RENDERIZAÇÃO do Chromium (GPU/Code Cache) da versão VELHA
+// sobrevivem ao update e podem envenenar o renderer novo — e nenhum handler
+// de renderer-morto existia: janela cinza pra sempre. A cura tem DOIS lados:
+// (1) COLD START quando a versão muda (caches de renderização morrem ANTES
+// da primeira janela — dados do usuário NUNCA são tocados: localStorage e
+// IndexedDB vivem em outras pastas); (2) AUTO-CURA contínua (crash -> reload;
+// persistindo -> resgate com relaunch limpo, com guarda anti-loop de 10 min).
+const RENDER_CACHE_DIRS = [
+  "GPUCache",
+  "Code Cache",
+  "ShaderCache",
+  "GrShaderCache",
+  "DawnGraphiteCache",
+  "DawnWebGPUCache",
+];
+
+function readLastRunVersion() {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(getUserDataDir(), "last-run.json"), "utf8")).version || null;
+  } catch {
+    return null; // primeira execução ou arquivo corrompido: sem cold start
+  }
+}
+
+function writeLastRunVersion(v) {
+  try {
+    fs.mkdirSync(getUserDataDir(), { recursive: true });
+    fs.writeFileSync(path.join(getUserDataDir(), "last-run.json"), JSON.stringify({ version: v, at: new Date().toISOString() }));
+  } catch (e) {
+    log("[t77] last-run write:", String(e));
+  }
+}
+
+function coldStartIfVersionChanged() {
+  const prev = readLastRunVersion();
+  writeLastRunVersion(APP_VERSION); // sempre grava: o cold start é UMA vez por versão
+  if (!prev || prev === APP_VERSION) return;
+  let cleared = 0;
+  for (const dir of RENDER_CACHE_DIRS) {
+    fsp.rm(path.join(getUserDataDir(), dir), { recursive: true, force: true }).catch(() => {});
+    cleared++;
+  }
+  log("[t77] cold start pós-update " + prev + " -> " + APP_VERSION + ": " + cleared + " caches de renderização limpos (dados do usuário intactos)");
+}
+
+/** Guarda anti-loop do resgate: no máximo 1 resgate a cada 10 minutos. */
+function rescueAllowed() {
+  const marker = path.join(getUserDataDir(), "last-rescue.json");
+  try {
+    const st = fs.statSync(marker);
+    if (Date.now() - st.mtimeMs < 10 * 60 * 1000) return false;
+  } catch {
+    /* sem marker: resgate liberado */
+  }
+  try {
+    fs.writeFileSync(marker, JSON.stringify({ at: Date.now() }));
+  } catch {
+    /* melhor tentar o resgate mesmo sem marker gravado */
+  }
+  return true;
+}
+
+/** O resgate: caches de renderização mortos + relaunch limpo (1x/10min). */
+function doRescueRelaunch(cause) {
+  log("[t77] resgate: limpando caches de renderização + relaunch (" + cause + ")");
+  for (const dir of RENDER_CACHE_DIRS) {
+    try {
+      fs.rmSync(path.join(getUserDataDir(), dir), { recursive: true, force: true });
+    } catch {
+      /* cache que não morre não bloqueia o relaunch */
+    }
+  }
+  let ok = false;
+  try {
+    ok = app.relaunch();
+  } catch {
+    /* relaunch falhou: saí com código de erro */
+  }
+  app.exit(ok ? 0 : 1);
+}
+
 // ---------- janela ----------
 let win = null;
 let APP_URL = "about:blank";
@@ -448,6 +535,46 @@ function createWindow() {
   });
   win.loadURL(APP_URL);
   win.on("closed", () => (win = null));
+  // [t77] AUTO-CURA DO RENDERER — antes da t77, renderer morto = janela
+  // cinza pra sempre (zero handler). Agora: crash -> reload (até 3);
+  // persistindo -> resgate com guarda de 10 min; carga principal que falha
+  // -> retry; e watchdog: nada carregou em 20s -> reload.
+  let rendererCrashes = 0;
+  win.webContents.on("render-process-gone", (_e, details) => {
+    if (details.reason === "clean-exit") return;
+    rendererCrashes++;
+    log("[t77] renderer morto (" + details.reason + ") — tentativa " + rendererCrashes + "/3");
+    if (rendererCrashes <= 3) {
+      setTimeout(() => {
+        if (win && !win.isDestroyed()) win.webContents.reload();
+      }, 600);
+    } else if (rescueAllowed()) {
+      doRescueRelaunch("renderer-morto-3x");
+    }
+  });
+  let loadFails = 0;
+  win.webContents.on("did-fail-load", (_e, errorCode, desc, _url, isMain) => {
+    if (!isMain || errorCode === -3) return; // -3 = ABORTED (carga trocada no meio)
+    loadFails++;
+    log("[t77] falha de carga principal (" + errorCode + " " + desc + ") — tentativa " + loadFails + "/3");
+    if (loadFails <= 3) {
+      setTimeout(() => {
+        if (win && !win.isDestroyed()) win.loadURL(APP_URL);
+      }, 600);
+    }
+  });
+  let mainFrameLoaded = false;
+  const loadWatchdog = setTimeout(() => {
+    if (!mainFrameLoaded && win && !win.isDestroyed()) {
+      log("[t77] watchdog: did-finish-load não veio em 20s — reload");
+      win.webContents.reload();
+    }
+  }, 20000);
+  win.webContents.once("did-finish-load", () => {
+    mainFrameLoaded = true;
+    clearTimeout(loadWatchdog);
+  });
+
 
   // [t51] MENU DE CONTEXTO (botão direito) — pedido de campo: "deixar as
   // coisas do app copiáveis: passar o mouse, clicar com o direito e copiar".
@@ -566,6 +693,11 @@ if (!gotLock) {
     const vjson = await fetchJson(`${APP_URL}version.json`);
     if (vjson?.version) APP_VERSION = vjson.version;
     log(`GalaxyCut v${APP_VERSION} iniciado (http://127.0.0.1:${port})`);
+    // [t77] ANTES da primeira janela: se a versão mudou desde a última
+    // execução, os caches de renderização da versão velha morrem aqui — o
+    // app abre como se fosse a primeira vez NA versão nova.
+    coldStartIfVersionChanged();
+
 
     // microfone do gravador de voz + permissões mínimas
     try {

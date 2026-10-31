@@ -169,3 +169,4 @@ android/captures/
 # [t71] MELHORADOR DE ÁUDIO: o verify novo entra na allowlist + tmps da prova
 !/scripts/verify-t71-melhorador-audio.mjs
 .t71verify-*
+!/scripts/verify-t77-tela-cinza.mjs
