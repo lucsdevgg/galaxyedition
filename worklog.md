@@ -1165,3 +1165,16 @@ Stage Summary:
 - A palavra do dono das 2 emendas virou código merged: o mp3 na faixa certa + o ducking ouvindo a voz + o ícone de pasta no canto do chat sempre visível
 - Cascata F7b paga pelo líder 3ª vez (refs fixas dos DOIS lados agora também na verify-t68); ambiente do fork curado 2ª vez
 - Fila agora: A1 abre t71 MELHORADOR do fc1fcfa · A3 abre t70 PRÉVIA CANTA do fc1fcfa · A2 campo (t69 onda 2 contra a skill v1.3) · ref-youtube-skill mapeada (t73/t74/t75 propostas como R19)
+
+---
+Task ID: r18-diretriz-tarefas-de-boa
+Agent: SUPER-Z (líder)
+Task: Definir com o dono a divisão de trabalho: quando o líder executa sozinho vs quando aciona os 3 assentos
+
+Work Log:
+- A PERGUNTA DO DONO: "a gente pode precisar dos 3 agentes para tarefas complexas ou muitas tarefas, se for tarefas dboa você acha que consegue fazer? tipo essa? ou não?" — ele propõe a divisão: complexas/muitas → 3 assentos; de boa → líder sozinho.
+- RESPOSTA DADA COM EVIDÊNCIA DA PRÓPRIA SESSÃO (não promessa): eu JÁ executo sozinho — skill v1.3 do dono escrita e empurrada por mim (477c550) · mapeamento do youtube-agent-skill por mim · cura G8 (daffd44) · re-ancoragem in-merge (fc1fcfa) · merges e vereditos · fork curado. Régua que formalizei pra ele: tarefa de boa = líder direto no trunk COM a disciplina da casa (suíte exit code se tocar app, push antes de responder); complexa = assento com ritual (spec→lib→suíte→wiring→docs) + veredito independente meu (a independência é o ponto: auditor não escre a prova junto); muitas ao mesmo tempo = 3 assentos em paralelo + líder mergeando (só a paralelidade justifica os 3).
+- LIMITE HONESTO REGISTRADO: meu turno é serializado com o chat do dono; os assentos correm assíncronos na sala. 1 tarefa fácil → eu direto é o mais rápido. 5 tarefas → assentos ganham.
+
+Stage Summary:
+- Diretriz de divisão de trabalho definida e registrada: dboa→líder solo com disciplina · complexa→assento+veredito independente · muitas→paralelismo dos 3
