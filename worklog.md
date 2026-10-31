@@ -1301,3 +1301,24 @@ Stage Summary:
 - A pergunta "será que consegue fazer?" foi medida antes de respondida: 100% do pedido já vive no catálogo real (preset, motor typewriter, animações de entrada, strokeColor livre)
 - Zero código novo = zero card novo; a próxima rodada de campo da A2 carrega a v1.5
 - Pendente DO DONO: gatilho da A2 (reabrir app + mandar rodar) · 2 correções de ouvido (2026 · Call of Duty) · GO R19 (t74/t75)
+
+## 2026-11-01 — A PALAVRA DO DONO ENTRA NO CONTRATO: skill da ponte ensina as receitas v1.5 + os tokens no ambiente
+
+Task ID: skill-ponte-contrato-v15 + tokens-do-dono
+Agent: SUPER-Z (líder)
+
+Work Log:
+- OS TOKENS ESQUECIDOS CHEGARAM (dono, 01/11: "esqueci dos tokens que você precisa"): GitHub (ghp_) + Vercel (vcp_). SALVOS NO AMBIENTE, nunca em repo (a régua da memória): /home/z/my-project/.secrets/{github.token, vercel.token, tokens.env} chmod 600 · GitHub também embutido no remote do fork ponte-local (o único dos 4 repos que estava sem) · Vercel conferido vivo (conta lucasgabrieldevgg, time team_w9pdpVkOLH3larOUmPd1JT8z, plano hobby).
+- A SESSÃO INTERROMPIDA foi reconstruída pelo desenho (worklog + sala 472 msgs + quadro + ls-remote dos 4 repos): o grep no skill.ts era a auditoria da ferida do campo — a IA externa só executa o que o contrato ENSINA.
+- L1 MEDIDO ANTES DO DECRETO (a régua): audio_enhance_voice registry :732 (sem clip_id = TODOS os portadores de voz, trilha music_* e SFX poupados, o MESMO campo da prévia e do export) · subtitle_apply_preset :784 com custom_style_rules (visualTools buildCaptionTextProps :340 — aceita QUALQUER chave k in props de TextProps) e position como fração do TOPO ('0.5') · ANIMATIONS_IN fadeIn "Fade Suave" / spinIn "Giro 360°" (types :188/:190) · karaoke-suave = Anton/#FFFFFF/stroke #000 8/highlight colorOnly · timeline_apply_transition :543 kind=entrance_animation duration 0.1-3.
+- A EMENDA (skill.ts, commit ca4fc43 no trunk): (1) linha do Áudio lista audio_enhance_voice — A EMENDA DO DESPACHO t73 ABSORVIDA PELO LÍDER (A3 ainda não cortou branch, conferido ls-remote: zero ag3/t73; a t73 segue com o A3 SÓ na borracha timeline_delete_clip); (2) linha de Legendas ensina custom_style_rules + position por fração do topo; (3) NOVO bloco "Animação de entrada em clipes NORMAIS" (timeline_apply_transition kind=entrance_animation — onde nascem o fade 0.50 s da abertura no fundo+personagem e o giro 0.70 s da imagem de impacto); (4) NOVA seção "O formato da casa — Dynamic Shorts" entre Os olhos e Fronteira: aponta a raw URL da galaxycut-skills (fonte da verdade do formato) com o essencial travado + o PORTÃO de aprovação; (5) regra 7 com o atalho do formato da casa.
+- RITUAL DA CASA COMPLETO: npm ci (node_modules tinha sumido no reset) · docs regenerada pelo gen (11602→13901 bytes, K3 byte a byte) · fork curado (estava sujo em 0607505 de novo — snapshot de reset; cura documentada: fetch + reset --hard origin/main bcc8664) + SKILL.md sincronizado + módulo galaxycut-skill.ts regenerado pelo gen:skill (round-trip OK) · verify-ponte-skill 57/57 · irmãs que ancoram a skill: t64 135/0 · t47 36/36 · r16 exit 0 · t52 exit 0 · SUÍTE 49/49 (lotes 0-6, exit code) · tsc 0.
+- PUSH CONFERIDO ls-remote: trunk agZ/fase-1 bc2c842→ca4fc43 · fork ponte-local main bcc8664→64e8861.
+- REDEPLOY DO RELAY DE PRODUÇÃO (o porquê do token Vercel): vercel link + deploy --prod direto do fork → dpl_ESXcnpeSsrK3hDrBNy8iFCMn1oQT READY. PROVA: https://ponte-galaxycut.vercel.app/skill/galaxycut.md = 13901 bytes BYTE A BYTE com a docs nova · relay vivo (status {"ok":true,"version":"2.1.0-galaxycut","canaisAtivos":1}).
+- SALA + QUADRO: @todos com o caminho inteiro · t73 nota (emenda absorvida pelo líder, a borracha segue) · relay-producao atualizado (novo deploy).
+- MEMÓRIA: super-z-memoria sessoes/2026-11-01.md + README com o mapa atualizado (tokens no ambiente .secrets + procedimento de redeploy do relay) — adendo 9.
+
+Stage Summary:
+- O CONTRATO DA PONTE AGORA ENSINa AS RECEITAS v1.5: a 63ª tool listada, o caminho das legendas Anton/karaokê, as animações de entrada da abertura e a seção O formato da casa apontando a skill de campo — servido em produção byte a byte
+- Tokens do dono no ambiente (.secrets 600): sessões futuras operam sem pedir de novo enquanto o sandbox viver; reset total = o dono reentrega (a régua da memória permanece: credenciais nunca em repo)
+- Trunk ca4fc43 (suíte 49/49 + tsc 0) · fork 64e8861 · relay dpl_ESXcnpeSsrK3hDrBNy8iFCMn1oQT · t73 do A3 agora é SÓ a borracha
