@@ -289,7 +289,7 @@ export function resolveFolderInGrant(folderPath: string, grantedPath: string | n
     return {
       ok: false,
       reason: 'no-grant',
-      note: 'Nenhuma pasta concedida nesta sessão — peça ao dono o /pasta (a concessão é sempre gesto dele). Alternativa explícita: use_dialog:true abre o diálogo nativo.',
+      note: 'Nenhuma pasta concedida nesta sessão — peça ao dono o ÍCONE DE PASTA no canto do chat (ou o atalho /pasta; a concessão é sempre gesto dele). Alternativa explícita: use_dialog:true abre o diálogo nativo.',
     };
   }
   const candidate = String(folderPath || '').trim();

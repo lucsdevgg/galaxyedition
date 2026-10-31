@@ -297,6 +297,9 @@ export function buildProjectContext(opts: {
         truncated: pastaSnap.truncated,
         audience: opts.audience,
         forbiddenTools: opts.forbiddenTools,
+        // [t68/d2] o NÍVEL atravessa: a linha de permissão da concessão
+        // (OPT-IN na lib — sem o campo a seção fica byte a byte a de hoje)
+        searchOutside: pastaSnap.searchOutside ?? [],
       })
     : '';
 

@@ -866,7 +866,7 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
     name: 'media_import_local_folder',
     category: 'Mídia & Stock',
     description:
-      'Importa mídia local pelo CAMINHO (dentro da pasta concedida pelo dono) com medição real de duração/dimensões — o tipo vem da extensão (mp3=áudio, png=imagem). O caminho pode ser um arquivo OU a pasta concessa inteira. Sem pasta concedida: recusa ensinando o /pasta. O diálogo nativo SÓ abre com use_dialog:true (nunca surpresa).',
+      'Importa mídia local pelo CAMINHO com medição real de duração/dimensões — o tipo vem da extensão (mp3=áudio, png=imagem). O caminho pode ser um arquivo OU a pasta concessa inteira. Com a BUSCA-FORA ligada pelo dono, aceita também caminho ABSOLUTO de ARQUIVO de dentro das pastas autorizadas. Sem pasta concedida: recusa ensinando o ícone de pasta do chat. O diálogo nativo SÓ abre com use_dialog:true (nunca surpresa).',
     parameters: {
       type: 'object',
       properties: {
@@ -906,10 +906,20 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
   {
     name: 'pasta_list_media',
     category: 'Mídia & Stock',
-    description: 'Lista a mídia da pasta concedida pelo dono (banco de poses, gameplay, take de voz): nome do arquivo = contrato, com subpasta, tipo e tamanho — ler ANTES de importar',
+    description:
+      'Lista a mídia da pasta concedida pelo dono (banco de poses, gameplay, take de voz): nome do arquivo = contrato, com subpasta, tipo e tamanho — ler ANTES de importar. Com search_outside (trecho do nome): procura mídia por nome NAS PASTAS DE BUSCA-FORA que o dono autorizou (somente leitura; sem a concessão acesa, recusa ensinando o gesto)',
     parameters: {
       type: 'object',
-      properties: {},
+      properties: {
+        // [t68/d2] a rota de busca-fora — a tool cresce PARAM, não nasce nova
+        // (registry segue 59; o molde d12 da casa: enum cresce, contagem é
+        // prova). Sem o param = a listagem de SEMPRE na pasta concedida.
+        search_outside: {
+          type: 'string',
+          description:
+            'Trecho do nome de arquivo a PROCURAR nas pastas de busca-fora autorizadas pelo dono (case-insensitive, cobre extensão — ex.: "mp4", "gameplay", "voz"). Requer a concessão de busca-fora ATIVA (o dono liga no ícone de pasta do chat); sem ela eu só leio a pasta concedida',
+        },
+      },
       required: [],
     },
   },
