@@ -61,6 +61,15 @@ import {
   defaultHarnessTracks,
   type HarnessTrackDef,
 } from '@/lib/agent/autonomiaGuard';
+// [t70] A PRÉVIA CANTA — o motor de áudio da prévia (física do playback.ts
+// espelhada: pool <audio> por clipe + ganho t48 + leaderTime pro relógio
+// mestre). O dono OUVIR o que a IA montou SEM exportar — a prévia é o
+// ouvido dele, como a UI é a janela dele (regra de ouro da R18).
+import {
+  HarnessPreviewEngine,
+  type HarnessPreviewState,
+  type PreviewMediaKind,
+} from '@/lib/editor/harnessPreviewAudio';
 import { subAgentRouter } from '@/lib/agent/subAgentRouter';
 import { runSubAgentOnce } from '@/lib/agent/agentRuntime';
 import { ToolExecutionContext } from '@/lib/agent/toolExecutor';
@@ -503,7 +512,7 @@ export function AgentHarnessWorkspace({
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}:${String(f).padStart(2, '0')}`;
   };
 
-  /* ---------------- Playback REAL do vídeo ---------------- */
+  /* ------------- [t70] A PRÉVIA CANTA — relógio mestre + motor ------------- */
 
   // clipe de vídeo que cobre o currentTime (para o <video> do preview)
   const activeVideoClip = useMemo(
@@ -514,85 +523,153 @@ export function AgentHarnessWorkspace({
     [timelineClips, currentTimeSec]
   );
 
-  // loop de animação: enquanto toca, atualiza o playhead via rAF (suave)
+  // [t70] a VERDADE do kind (objectUrl → kind) — o MESMO critério da ponte
+  // t32 (buildEditorState): a prévia canta exatamente o que o export mistura
+  // (item.kind 'image'→image · 'audio'→audio · resto→video, legado incluso).
+  const mediaKinds = useMemo(() => {
+    const m = new Map<string, PreviewMediaKind>();
+    for (const item of mediaItems) {
+      if (!item.objectUrl || m.has(item.objectUrl)) continue;
+      m.set(item.objectUrl, item.kind === 'image' ? 'image' : item.kind === 'audio' ? 'audio' : 'video');
+    }
+    return m;
+  }, [mediaItems]);
+
+  // [t70] o motor da prévia: pool <audio> por clipe + física do playback.ts
+  // (syncMedia/updateAudio) + ganho t48. Um por workspace, morto no unmount.
+  const previewEngineRef = useRef<HarnessPreviewEngine | null>(null);
+  if (!previewEngineRef.current && typeof window !== 'undefined') {
+    previewEngineRef.current = new HarnessPreviewEngine();
+  }
+
+  // [t70] espelho de estado pro relógio mestre (molde mediaItemsRef da casa:
+  // o rAF nunca lê closure velha). O <video> é lido FRESCO no tick — o ref
+  // do React só aponta pro elemento novo DEPOIS do commit; compor no tick
+  // elimina a janela de um frame com par elemento/clipe dessincronizado.
+  const previewStateRef = useRef<{
+    clips: TimelineClipItem[];
+    tracks: HarnessTrackDef[];
+    mediaKinds: Map<string, PreviewMediaKind>;
+    masterMuted: boolean;
+    videoClipId: string | null;
+  }>({ clips: [], tracks: [], mediaKinds, masterMuted: false, videoClipId: null });
+  previewStateRef.current = {
+    clips: timelineClips,
+    tracks: harnessTracks,
+    mediaKinds,
+    masterMuted: muted,
+    videoClipId: activeVideoClip?.id ?? null,
+  };
+
+  // [t70] espelhos de tempo/playing/duração — o tick lê e escreve sem
+  // esperar o render (o setState do tick re-renderiza e re-sincroniza).
+  const timeRef = useRef(currentTimeSec);
+  timeRef.current = currentTimeSec;
+  const playingRef = useRef(isPlaying);
+  playingRef.current = isPlaying;
+  const totalDurationRef = useRef(totalDurationSec);
+  totalDurationRef.current = totalDurationSec;
+
+  // [t70] RELÓGIO MESTRE ÚNICO — espelho do startLoop do playback.ts: o
+  // líder é o primeiro elemento tocando não-seekando (o relógio trava no
+  // hardware de som; playhead aceito se |elT − t| < 0.5); drift > 0.25
+  // salta, > 0.015 corrige suave (×0.12); sem líder avança por dt (teto
+  // 0.1s). O fim PARA no fim (molde editor — morre o wrap-a-zero do walker
+  // estrutural). O motor sync SEMPRE: a prévia canta o tempo inteiro — a
+  // morte da "timeline estrutural muda" (o E2E Dynamic Shorts do dono é
+  // voz + música + legendas SEM vídeo V1, e agora tem som).
   useEffect(() => {
-    const tick = () => {
-      const v = videoRef.current;
-      if (v && !v.paused && !v.ended) {
-        const clip = activeVideoClip;
-        if (clip) {
-          // tempo na timeline = início do clipe + (tempo no arquivo * velocidade)
-          setCurrentTimeSec(clip.startSec + v.currentTime * (clip.speed || 1));
+    let last = performance.now();
+    const tick = (now: number) => {
+      const eng = previewEngineRef.current;
+      if (eng) {
+        const st = previewStateRef.current;
+        const state: HarnessPreviewState = { ...st, videoEl: videoRef.current };
+        const dt = Math.min(0.1, (now - last) / 1000);
+        if (playingRef.current) {
+          const dur = totalDurationRef.current;
+          if (dur <= 0) {
+            // honesto: esvaziou a timeline no meio do play — sem conteúdo não
+            // há o que tocar (nada de relógio avançando no vazio)
+            playingRef.current = false;
+            setIsPlaying(false);
+            eng.pauseAll(state);
+          } else {
+            const leaderT = eng.leaderTime(timeRef.current, state);
+            let finalT = timeRef.current + dt;
+            if (leaderT !== null) {
+              const drift = finalT - leaderT;
+              if (Math.abs(drift) > 0.25) {
+                finalT = leaderT;
+              } else if (Math.abs(drift) > 0.015) {
+                finalT = finalT - drift * 0.12;
+              }
+            }
+            if (finalT >= dur) {
+              timeRef.current = dur;
+              setCurrentTimeSec(dur);
+              playingRef.current = false;
+              setIsPlaying(false);
+              eng.pauseAll(state);
+            } else {
+              timeRef.current = finalT;
+              setCurrentTimeSec(finalT);
+              eng.sync(timeRef.current, true, state);
+            }
+          }
         } else {
-          setCurrentTimeSec(v.currentTime);
+          eng.sync(timeRef.current, false, state);
         }
       }
+      last = now;
       rafRef.current = requestAnimationFrame(tick);
     };
     rafRef.current = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafRef.current);
-  }, [activeVideoClip]);
+  }, []);
+
+  // [t70] o motor morre com o workspace (molde dispose do editor)
+  useEffect(() => () => previewEngineRef.current?.dispose(), []);
 
   const seekTo = useCallback(
     (t: number) => {
       const clamped = Math.max(0, Math.min(t, totalDurationSec));
+      timeRef.current = clamped;
       setCurrentTimeSec(clamped);
-      const v = videoRef.current;
-      if (v) {
-        const clip = timelineClips.find(
-          (c) => c.trackIndex === 0 && c.mediaUrl && clamped >= c.startSec && clamped < c.startSec + c.durationSec
-        );
-        if (clip) {
-          // tempo dentro do arquivo original correspondente ao ponto da timeline
-          const inClip = (clamped - clip.startSec) * (clip.speed || 1);
-          try { v.currentTime = inClip; } catch { /* seek pode falhar antes do metadata */ }
-        }
-      }
+      // [t70] reposiciona TODO clipe portador de som (molde seek do editor —
+      // não só o <video> do V1: a prévia inteira obedece à seta)
+      previewEngineRef.current?.seek(clamped, {
+        ...previewStateRef.current,
+        videoEl: videoRef.current,
+      });
     },
-    [timelineClips, totalDurationSec]
+    [totalDurationSec]
   );
 
+  // [t70] togglePlay espelha play()/pause() do playback.ts: o estado é a
+  // verdade e o sync enforce (morrem os handlers de elemento — o motor não
+  // escuta eventos, ele manda); o unlock do WebAudio acontece NO GESTO
+  // (ensureContext antes de qualquer som); replay do início quando está no
+  // fim; sem conteúdo não há o que tocar.
   const togglePlay = useCallback(() => {
-    const v = videoRef.current;
-    if (!v) {
-      // sem mídia carregada no preview: playhead anda sozinho sobre a timeline estrutural
-      setIsPlaying((p) => !p);
+    const eng = previewEngineRef.current;
+    if (playingRef.current) {
+      playingRef.current = false;
+      setIsPlaying(false);
+      eng?.pauseAll({ ...previewStateRef.current, videoEl: videoRef.current });
       return;
     }
-    if (v.paused) {
-      v.play().then(() => setIsPlaying(true)).catch(() => setIsPlaying(false));
-    } else {
-      v.pause();
-      setIsPlaying(false);
+    const dur = totalDurationRef.current;
+    if (dur <= 0) return;
+    const from = timeRef.current >= dur - 0.01 ? 0 : timeRef.current;
+    if (from !== timeRef.current) {
+      timeRef.current = from;
+      setCurrentTimeSec(from);
     }
+    playingRef.current = true;
+    setIsPlaying(true);
+    eng?.play(from, { ...previewStateRef.current, videoEl: videoRef.current });
   }, []);
-
-  // quando não há <video> (timeline estrutural), o playhead anda sozinho
-  useEffect(() => {
-    if (!videoRef.current && isPlaying) {
-      let last = performance.now();
-      let cancel = false;
-      const step = (now: number) => {
-        if (cancel) return;
-        const dt = (now - last) / 1000;
-        last = now;
-        setCurrentTimeSec((t) => {
-          const nt = t + dt;
-          if (nt >= totalDurationSec) {
-            setIsPlaying(false);
-            return 0;
-          }
-          return nt;
-        });
-        requestAnimationFrame(step);
-      };
-      const id = requestAnimationFrame(step);
-      return () => {
-        cancel = true;
-        cancelAnimationFrame(id);
-      };
-    }
-  }, [isPlaying, totalDurationSec]);
 
   // espaço = play/pause (atalho universal de editor)
   useEffect(() => {
@@ -792,9 +869,6 @@ export function AgentHarnessWorkspace({
                         playsInline
                         controls={false}
                         className="w-full h-full object-contain bg-black"
-                        onEnded={() => setIsPlaying(false)}
-                        onPause={() => setIsPlaying(false)}
-                        onPlay={() => setIsPlaying(true)}
                         onClick={togglePlay}
                         style={{ display: 'block' }}
                       />

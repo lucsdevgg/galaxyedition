@@ -161,3 +161,8 @@ android/captures/
 # [t68] UX DA CONCESSÃO: o verify novo entra na allowlist + tmp da prova
 !/scripts/verify-t68-ux-concessao.mjs
 .t68verify-
+
+# [t70] A PRÉVIA CANTA: o verify novo entra na allowlist + tmp das provas
+# (a lib compilada + a ponte da F4 — molde .t67verify)
+!/scripts/verify-t70-previa-canta.mjs
+.t70verify-

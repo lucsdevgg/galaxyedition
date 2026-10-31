@@ -275,6 +275,45 @@ fila organizada, não surpresa de campo).
 
 ---
 
+## 🔊 A Prévia Canta — o dono OUVE o que a IA montou, sem exportar (t70)
+
+O campo da v1.6.0 gritou (o dono: *"não to conseguindo ouvir NENHUM som do
+app"") e a A2 provou com endereço: o Bridge Mode tinha **um único `.play()`**
+— o `<video>` do clipe V1. Voz, música e SFX **nunca tocaram** na prévia; o
+E2E Dynamic Shorts (voz + música + legendas, sem vídeo V1) era uma timeline
+estrutural **muda**. A régua de ouro da R18: **a prévia é o ouvido do dono**,
+como a UI é a janela dele.
+
+- **A física do editor real, espelhada** (`harnessPreviewAudio.ts`): pool de
+  `<audio>` **por clipe** (nasce e morre com o clipe), `expected =
+  (t − start) × speed`, `playbackRate` por velocidade, drift `0.6` salto
+  duro / `0.08` micro-ajuste / `0.03` nominal — as MESMAS constantes do
+  `playback.ts`. Uma verdade só.
+- **O ganho é o t48 de verdade**: `(volume ?? 1) × envelope de ducking`
+  (`buildClipEnvelope`/`evalGainPoints` — a MESMA lib do export,
+  *preview ≡ export por construção*), aplicado pela MESMA cadeia WebAudio do
+  editor. `track.muted` e o mute da UI (agora **mute mestre** da prévia)
+  zeram. O `<video>` do V1 é **adotado** pelo motor — o volume REAL do clipe
+  de vídeo manda nele também.
+- **O relógio mestre único** substituiu as duas engrenagens desconectadas
+  (a que derivava do `v.currentTime` multiplicando onde o editor divide, e o
+  walker que só nascia com o `<video>` desmontado — clipe de vídeo que
+  terminava **congelava** a prévia com `isPlaying=true`): o líder é o
+  elemento tocando (o relógio trava no hardware de som), sem líder avança
+  por dt, o fim **para** no fim, e a prévia canta o tempo inteiro — com ou
+  sem vídeo.
+- **Fronteiras honestas espelhando a ponte**: clipe sem mídia na biblioteca
+  não canta (o export avisa, a prévia cala), código/legenda são mudos por
+  natureza, faixa desconhecida cala, e a guarda `el.ended` (com causa: no
+  harness `speed > 1` consome o arquivo antes do fim do clipe) impede o
+  replay em loop do arquivo morto. Zero tools novas — o registry segue 62.
+
+Especificação: [`docs/spec-t70-previa-canta.md`](docs/spec-t70-previa-canta.md)
+— com o espelho ponto a ponto da física e as diferenças do editor declaradas
+por causa.
+
+---
+
 ## 🔒 License & Repository
 
 - **Repository**: Private (`lucasgabrieldevgg/galaxycut-ai`)
