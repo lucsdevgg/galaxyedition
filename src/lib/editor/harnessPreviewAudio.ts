@@ -324,11 +324,15 @@ export class HarnessPreviewEngine {
     this.sync(t, true, s);
   }
 
-  /** pause(): pausa TUDO que está tocando (molde pause do playback.ts). */
-  pauseAll(): void {
+  /** pause(): pausa TUDO que está tocando (molde pause do playback.ts) — o
+   * <video> adotado incluso quando o estado vem (ele é um elemento do motor
+   * como qualquer outro do pool). */
+  pauseAll(s?: HarnessPreviewState): void {
     for (const el of this.pool.values()) {
       if (!el.paused) el.pause();
     }
+    const v = s?.videoEl;
+    if (v && !v.paused) v.pause();
   }
 
   /** seek(): reposiciona os ativos (molde seek do playback.ts — depois o
