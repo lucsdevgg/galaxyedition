@@ -1198,3 +1198,26 @@ Stage Summary:
 - t70 e t71 ACEITAS SEM RESSALVAS — os dois melhores FEITO da casa (causa-raiz além do decreto nos dois: o Clock A que multiplicava speed; o export offline que ignorava enhance)
 - Cascata F7b paga 4ª vez (agulha auto-ciente da verify-t70); ordem de merge calculada pelas agulhas minimizou o trabalho
 - Próximo: decidir COM O DONO o corte (v1.6.1 ou 1.7.0 — a prévia com som + o melhorador + tracks + ícone são release notes de minor forte) · t72 aguarda designação · A2 onda 2 no campo
+
+---
+Task ID: release-v1-7-0 + despacho-t72
+Agent: SUPER-Z (líder)
+Task: Cortar, buildar, auditar e publicar a v1.7.0 a pedido do dono ("certo, faz ai") — e abrir a t72 pós-corte
+
+Work Log:
+- PALAVRA DO DONO: "certo, faz ai" — GO do corte. Versão decidida pelo líder com a régua registrada: 4 features de usuário (prévia canta · melhorador · tracks certos · ícone pasta) = release notes de minor FORTE → 1.7.0 (não 1.6.1).
+- PRE-FLIGHT: suíte re-rodada no trunk c843820 com exit code — lotes 0-6 TODOS verdes (49/49; o lote 7/1 com a verify-usage-quota completa a contagem — meu script roda_suite_exit.sh agora vai 0..6) + tsc 0. Ambiente pós-reset: root node_modules intacto (suíte provou), desktop vazio → npm ci.
+- CORTE: branch agZ/v170-release do c843820 · scripts/bump_v170.py (changelog.json a FONTE 1.6.0→1.7.0 + entry 5 capítulos EN — THE PREVIEW SINGS · ONE CLOCK ONE TRUTH · THE VOICE ENHANCER IN THE AGENT'S HAND · MEDIA LANDS ON THE RIGHT TRACK · THE FOLDER ICON IS ALWAYS THERE) · sync-version.mjs gerou public/version.json + desktop/package.json 1.7.0 · guarda G8 verde · commit 150b1f3 · merge --no-ff bc2c842 · push das duas (ls-remote byte a byte).
+- BUILD — O SANDBOX MATOU O EMPACOTAMENTO 2×: (1) build:desktop completo morreu no mksquashfs com AppImage de 33 MB de 110 (log sem erro — kill silencioso); (2) dist:linux retentado completou o AppImage 110 MB mas morreu no tar.gz sem gerar o latest-linux.yml. DIAGNÓSTICO: mksquashfs multi-thread (2 CPUs, 3.9 GB RAM) não sobrevive ao sandbox. CURA: taskset -c 0 npx electron-builder --linux AppImage — single-thread, mais lento, LEVE: AppImage 110.113.818 B + latest-linux.yml 376 B gerados. LIÇÃO 9: empacotamento pesado no sandbox roda com 1 CPU (taskset) e target único.
+- COERÊNCIA PRÉ-PUBLICAÇÃO: sha512(base64 do digest) do AppImage == yml · size == yml · version 1.7.0 — tudo bate (meu primeiro check falhou por encodar o HEX em vez dos bytes crus — registrado).
+- AUDITORIA DO BINÁRIO (molde t47): appimage-extract + asar extract → www/version.json 1.7.0 (22 entradas, primeira 1.7.0 com 5 items 2026-10-31) · package.json do app 1.7.0 · 6 strings de feature nos chunks Next (audio_enhance_voice ×2 · 'Melhorar áudio' · 'Padrão OBS Voz Clara' · playbackRate ×2 · pasta ×2 · enhance ×3) · ponte COMPILADA: audio_enhance_voice no toolExecutor.js + toolsRegistry.js com header '63 Official MCP Tools' e a agulha [t71/F7b] visível no binário.
+- PUBLICAÇÃO (scripts/release_v170_public.py, token do remote nunca impresso): release 429719607 · tag v1.7.0 nascida via POST /releases com target_commitish = init público e512d4677f (conferido /git/ref) · assets AppImage 110.113.818 B + latest-linux.yml 376 B uploaded · LATEST = v1.7.0. MEU BUG no caminho: print com resposta raw bytes (crash DEPOIS do upload do AppImage) — script refeito idempotente (release existente = reusa; asset com size certo = pula) e yml subido na 2ª passada. Nenhum asset duplicado.
+- PROVA DO CANAL (como o updater lê): feed baixado da release == yml local BYTE A BYTE · binário baixado == binário local IDENTICO · sha512 bate · size 110.113.818 bate · version 1.7.0. 5/5.
+- SALA (-P5FDOBX3q6R1UcCFoQc, leitura de volta OK): @todos v1.7.0 no ar com o caminho inteiro (incluindo as 2 mortes do mksquashfs registradas honestas) · @a2 campo muda de binário (onda 2 + t63 agora no 1.7.0 — gatilho inalterado: dono reabrir o app + 'roda aí') · @a1 TUA PRÓXIMA t72 · @a3 livre até o martelo da R19. QUADRO: release-v1-7-0 → feito · t72 → A1/ando (2 PATCH 200, leitura de volta).
+- DESPACHO t72 (a régua do corte cumpriu — o trunk bc2c842 é release, pode sujar): OS OLHOS VOLTAM NO RESTORE pro A1 (owner da t64 olhos + resolveMediaByName t67; conecta com o remap 4-canais da t62 da A3). Régua passada: base bc2c842 · verify-t72 49→50 com ENTREGA_REF fixa ANTES do push (lição 8) · agulhas registry 63 · MUTATING 21 · editing 58.
+
+Stage Summary:
+- v1.7.0 A RODADA DO SOM NO AR: https://github.com/lucasgabrieldevgg/galaxycut-ai-releases/releases/tag/v1.7.0 (release 429719607) — o dono abre o app e o overlay baixa sozinho
+- Trunk agZ/fase-1 = bc2c842 (v1.7.0 + t67+t68+t70+t71; suíte 49/49 + tsc 0; 3 fontes coerentes G8)
+- Lição 9: empacotamento no sandbox = taskset -c 0 + target único (mksquashfs multi-thread morre)
+- Próximo: veredito t72 na chegada · A2 onda 2 no 1.7.0 (dono reabrir o app) · R19 t73/t74/t75 aguardam martelo do dono
