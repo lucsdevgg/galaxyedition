@@ -47,9 +47,14 @@ import {
   resolveInitialHarnessClips,
   remapHarnessClips,
   saveHarnessTimeline,
+  loadHarnessTimelineMedia,
   HARNESS_TIMELINE_PERSIST_DEBOUNCE_MS,
   type HarnessTimelineInit,
 } from '@/lib/editor/harnessTimelineStore';
+// [t78] MÍDIA DURÁVEL — a lib pura do índice + o registro de Files (os bytes
+// do blob puro vivem lá: probeMediaFile registra por objectUrl).
+import { deriveDurableId, DURABLE_MAX_BYTES } from '@/lib/agent/mediaDurability';
+import { getRegisteredFile, registerMediaFile } from '@/lib/agent/mediaFile';
 // [t67] TRACKS CERTOS — a régua da lib PURA (autonomiaGuard): routing por
 // tipo pro insert da UI, construtora de clipe com mediaKind SEMPRE, e o
 // MODELO DE FAIXAS VIVO (espinha + extras do timeline_add_track).
@@ -180,6 +185,93 @@ export function AgentHarnessWorkspace({
   const mediaItemsRef = useRef<MediaItem[]>(mediaItems);
   mediaItemsRef.current = mediaItems;
 
+  // [t78] MÍDIA DURÁVEL — a biblioteca que RENASCE. O dir do media/ do
+  // projeto só o main conhece: projectPrepare no mount resolve (ref), o
+  // predicado IS_DURABLE injeta na store/lib (que são puras). Sem bridge
+  // (web) a durabilidade fica OFF honesta — o localStorage t62 segue.
+  const durableMediaDirRef = useRef<string | null>(null);
+  const isDurablePath = useCallback((p: string) => {
+    const dir = durableMediaDirRef.current;
+    if (!dir) return false;
+    const norm = (s: string) => s.replace(/\\/g, '/').replace(/\/+$/, '');
+    return norm(p).startsWith(`${norm(dir)}/media/`);
+  }, []);
+
+  // [t78] CURA um item da biblioteca POR OBJECTURL (a chave precisa —
+  // homônimos não colidem; molde addMedia, o irmão de biblioteca): o ganho
+  // do localPath durável depois da cópia E o healing do fold t72 (a cascata
+  // dos olhos descobrindo pela âncora do save um caminho que o item não
+  // sabia). O MESMO molde do ref síncrono: quem lê no mesmo turno vê curado.
+  const patchMedia = useCallback((objectUrl: string, patch: Partial<MediaItem>) => {
+    if (!objectUrl) return;
+    mediaItemsRef.current = mediaItemsRef.current.map((it) =>
+      it.objectUrl === objectUrl ? { ...it, ...patch } : it,
+    );
+    setMediaItems((prev) => prev.map((it) => (it.objectUrl === objectUrl ? { ...it, ...patch } : it)));
+  }, []);
+
+  // [t78] A CÓPIA DURÁVEL — fire-and-forget honesto (spec §2/C4.1): o addMedia
+  // agenda e NUNCA bloqueia a edição; falha = nota no worklog, o item segue
+  // vivo na sessão. durableId DETERMINÍSTICO (deriveDurableId da lib): a
+  // re-entrada do mesmo arquivo após remount/restart é um no-op idempotente
+  // no media/ do projeto (o main confere existsSync antes de copiar).
+  const ensureDurableMedia = useCallback(
+    async (items: readonly MediaItem[]) => {
+      const pid = projectData.projectId;
+      if (!pid || !items.length) return;
+      const bridge = (window as Window & { galaxyDesktop?: import('@/lib/editor/desktop').DesktopApi }).galaxyDesktop;
+      if (!bridge?.ensureMedia) {
+        worklogManager.logDecision(
+          'media_durability_off',
+          'sem bridge de desktop (web) — a cópia durável fica OFF: a timeline t62 segue salva, a biblioteca renasce só com o app desktop (degradação honesta, nunca erro)',
+        );
+        return;
+      }
+      for (const it of items) {
+        if (it.localPath && isDurablePath(it.localPath)) continue; // já durável — no-op
+        const durableId = it.durableId ?? deriveDurableId(it);
+        const ext = (it.name.split('.').pop() ?? 'bin').toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin';
+        try {
+          let res: { ok: boolean; localPath?: string; error?: string } | undefined;
+          if (it.localPath) {
+            // cópia BARATA por sourcePath (fsp.copyFile no main — o renderer
+            // apadrinha o caminho, o precedente vivo do capture-frame t64)
+            res = await bridge.ensureMedia({
+              projectId: pid, projectName: projectData.projectName,
+              durableId, name: it.name, ext, sourcePath: it.localPath,
+            });
+          } else {
+            // blob puro: os bytes do File REGISTRADO (probeMediaFile) — com o
+            // TETO honesto da lib (A1.2: gameplay de horas não atravessa a ponte)
+            const file = getRegisteredFile(it.objectUrl);
+            if (!file) {
+              worklogManager.logDecision('media_durable_skip', `"${it.name}" sem bytes nem caminho — a cópia durável pulou (o item segue vivo na sessão)`);
+              continue;
+            }
+            if (file.size > DURABLE_MAX_BYTES) {
+              worklogManager.logDecision('media_durable_skip', `"${it.name}" (${Math.round(file.size / 1048576)} MB) acima do teto honesto de ${Math.round(DURABLE_MAX_BYTES / 1048576)} MB da cópia por bytes — não atravessa a ponte (spec t78 A1.2; o item segue vivo na sessão)`);
+              continue;
+            }
+            res = await bridge.ensureMedia({
+              projectId: pid, projectName: projectData.projectName,
+              durableId, name: it.name, ext, bytes: await file.arrayBuffer(),
+            });
+          }
+          if (res?.ok && res.localPath) {
+            // o item ganha o disco UMA vez: o save seguinte ancora fresco, o
+            // remap futuro ganha o byPath vivo, o índice v3 carrega ele
+            patchMedia(it.objectUrl ?? '', { localPath: res.localPath, durableId, originalPath: it.localPath });
+          } else {
+            worklogManager.logDecision('media_durable_fail', `a cópia durável de "${it.name}" falhou: ${res?.error ?? 'erro não especificado do main'} — o item segue vivo na sessão`);
+          }
+        } catch (e) {
+          worklogManager.logDecision('media_durable_fail', `a cópia durável de "${it.name}" falhou: ${String(e)} — o item segue vivo na sessão`);
+        }
+      }
+    },
+    [projectData.projectId, projectData.projectName, isDurablePath, patchMedia],
+  );
+
   // Real Project Media & Timeline Clips State — duração REAL do arquivo
   // [t62/C2] RESTAURA PRIMEIRO: clips salvos do projeto (lista completa
   // determinística, zero merge — MESMO contrato do handleSnapshotRestore
@@ -224,18 +316,42 @@ export function AgentHarnessWorkspace({
   // [t67/d3] o save da timeline carrega as FAIXAS junto (v2): as extras e o
   // estado da barra (muted/hidden/label) são parte do projeto — gravam SÓ
   // quando difere da espinha default (a store decide; o registro não polui).
+  // [t78/v3] e o ÍNDICE DE MÍDIA DURÁVEL junto (clips + tracks + media NO
+  // MESMO registro, a MESMA janela): o isDurablePath injetado resolve o
+  // media/ do projeto — a store chama a lib, o autosave segue SILENTE (zero
+  // indicador de sucesso, a palavra literal do dono); o BADGE acende SÓ em
+  // falha de gravação (honestidade > silêncio, spec §2/C4.3).
+  const [persistFailedAt, setPersistFailedAt] = useState<number | null>(null);
+  useEffect(() => {
+    if (persistFailedAt === null) return;
+    const t = window.setTimeout(() => setPersistFailedAt(null), 8000); // discreto e temporário
+    return () => window.clearTimeout(t);
+  }, [persistFailedAt]);
   useEffect(() => {
     const pid = projectData.projectId;
     if (!pid) return; // sem identidade não há âncora (o launcher sempre fornece)
     let pending = true; // a mutação que disparou este efeito é pendente até o timer gravar
+    const persist = () => {
+      const ok = saveHarnessTimeline(pid, timelineClips, mediaItems, {
+        tracks: harnessTracks,
+        isDurablePath, // [t78] o predicado do media/ do projeto (ref → lib → registro v3)
+      });
+      if (!ok) {
+        setPersistFailedAt(Date.now()); // [t78] o badge SÓ-EM-FALHA (a sessão segue viva em memória)
+        worklogManager.logDecision(
+          'timeline_persist_failed',
+          'o autosave da timeline FALHOU (storage travado/quota cheia) — a sessão segue viva em memória; exporte o projeto pra não perder a edição',
+        );
+      }
+    };
     const timer = window.setTimeout(() => {
       pending = false;
-      saveHarnessTimeline(pid, timelineClips, mediaItems, { tracks: harnessTracks });
+      persist();
     }, HARNESS_TIMELINE_PERSIST_DEBOUNCE_MS);
     const flush = () => {
       if (!pending) return;
       pending = false;
-      saveHarnessTimeline(pid, timelineClips, mediaItems, { tracks: harnessTracks });
+      persist();
     };
     window.addEventListener('pagehide', flush);
     window.addEventListener('beforeunload', flush);
@@ -244,7 +360,7 @@ export function AgentHarnessWorkspace({
       window.removeEventListener('pagehide', flush);
       window.removeEventListener('beforeunload', flush);
     };
-  }, [timelineClips, mediaItems, harnessTracks, projectData.projectId]);
+  }, [timelineClips, mediaItems, harnessTracks, projectData.projectId, isDurablePath]);
 
   // [t62/C2] o confessionário do restore: o mount NÃO mente sobre o que
   // voltou — contagem no terminal (visível pro dono) + decisão no worklog
@@ -267,6 +383,94 @@ export function AgentHarnessWorkspace({
       'timeline_restored_from_project',
       `restore no mount: ${init.savedCount} clipes do projeto ${projectData.projectId ?? 'sem-id'} — ${init.remapped} re-Atado(s), ${init.orphans} órfão(s) honesto(s) — a âncora t62 de volta ao estado salvo`
     );
+  }, []);
+
+  // [t78] O RESTORE DA BIBLIOTECA QUE RENASCE (spec §2/C4.4/C4.5 — a cura da
+  // palavra do dono: "voltei no outro dia e não tinha mais NENHUMA mídia").
+  // O initializer t62 segue SÍNCRONO (localStorage); AQUI o assíncrono:
+  // (1) projectResolve devolve o dir do media/ do projeto (o predicado ganha
+  // vida e o índice passa a gravar); (2) a mídia da CRIAÇÃO ganha cópia
+  // durável no primeiro mount (mesma porta ensure); (3) o ÍNDICE v3 é lido e
+  // os objectURLs são RE-CRIADOS dos arquivos duráveis (readMediaFile — a
+  // guarda vive no main). A biblioteca alimentada dispara o efeito reativo
+  // t62/C3 que JÁ existe: os órfãos re-Atam sozinhos, zero máquina nova.
+  // Arquivo sumiu do media/ => órfão honesto COM CAUSA no worklog.
+  useEffect(() => {
+    const pid = projectData.projectId;
+    if (!pid) return;
+    let alive = true;
+    (async () => {
+      const bridge = (window as Window & { galaxyDesktop?: import('@/lib/editor/desktop').DesktopApi }).galaxyDesktop;
+      // (1) o dir durável — sem bridge (web) a durabilidade fica OFF honesta
+      try {
+        if (bridge?.projectPrepare) {
+          const r = await bridge.projectPrepare(pid, projectData.projectName || 'Edição');
+          if (alive && r?.dir) durableMediaDirRef.current = r.dir;
+        }
+      } catch {
+        /* desktop sem pasta ainda: o media/ nasce na primeira cópia */
+      }
+      // (2) mídia da criação: cópia durável no PRIMEIRO mount (C4.5)
+      if (projectData.mediaFiles?.length) {
+        void ensureDurableMedia(projectData.mediaFiles);
+      }
+      // (3) o restore do índice: a biblioteca renasce dos arquivos duráveis
+      const idx = loadHarnessTimelineMedia(pid);
+      if (!idx?.length || !bridge?.readMediaFile) return;
+      const reborn: MediaItem[] = [];
+      const gone: string[] = [];
+      for (const it of idx) {
+        try {
+          const r = await bridge.readMediaFile({ localPath: it.localPath });
+          if (r?.ok && r.bytes) {
+            const blob = new Blob([r.bytes]);
+            const objectUrl = URL.createObjectURL(blob);
+            // o File renasce REGISTRADO (a análise de áudio do executor lê
+            // por objectUrl — o registro do mediaFile é o dono dos bytes)
+            registerMediaFile(objectUrl, new File([blob], it.name));
+            reborn.push({
+              name: it.name,
+              size: r.size ?? blob.size,
+              type: '',
+              kind: it.kind,
+              objectUrl,
+              durationSec: it.duration,
+              localPath: it.localPath,
+              durableId: it.id,
+            });
+          } else {
+            gone.push(it.name);
+          }
+        } catch {
+          gone.push(it.name);
+        }
+      }
+      if (!alive) return;
+      if (reborn.length) {
+        mediaItemsRef.current = [...mediaItemsRef.current, ...reborn];
+        setMediaItems((prev) => [...prev, ...reborn]);
+        // o remap reativo t62/C3 re-ata os órfãos NA HORA (o terminal conta)
+        appendTerminal(
+          `emória] biblioteca do projeto RENASCEU do disco: ${reborn.length} mídia(s) durável(is) — o "não tinha mais nenhuma mídia" morre aqui`
+        );
+      }
+      if (gone.length) {
+        worklogManager.logDecision(
+          'media_reborn_missing',
+          `restore t78: ${gone.length} arquivo(s) sumiram do media/ do projeto (${gone.slice(0, 4).join(', ')}${gone.length > 4 ? '…' : ''}) — órfão honesto com causa: reimporte pela aba Mídia`,
+        );
+      }
+      if (reborn.length) {
+        worklogManager.logDecision(
+          'media_library_reborn',
+          `restore t78: ${reborn.length} mídia(s) renasceram do media/ do projeto (objectURLs recriados; os órfãos re-Atam pelo remap t62/C3)`,
+        );
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-once: o pid/name não mudam dentro do mesmo projeto (o launcher re-renderiza com projeto NOVO = componente novo)
   }, []);
 
   // [t62/C3] RE-ATAR AO VIVO: quando a biblioteca ganha mídia (o dono
@@ -727,7 +931,17 @@ export function AgentHarnessWorkspace({
       addMedia: (items) => {
         mediaItemsRef.current = [...mediaItemsRef.current, ...items];
         setMediaItems((prev) => [...prev, ...items]);
+        // [t78] a cópia durável AGENDADA (fire-and-forget honesto — o item
+        // entra na biblioteca AGORA, o disco chega depois; falha nunca
+        // bloqueia a edição, só nota no worklog)
+        void ensureDurableMedia(items);
       },
+      // [t72→t78] O HEALING DOS OLHOS (a régua vale NA SESSÃO INTEIRA): quando
+      // a cascata do fonte resolve pela ÂNCORA do save um caminho que o item
+      // da biblioteca não sabia (mídia re-aberta nasce blob sem localPath), a
+      // descoberta é compartilhada — o item ganha o localPath UMA vez. A
+      // MESMA porta patchMedia da cópia durável: uma função, dois médicos.
+      patchMedia,
       // [t67/d3-d4] a LISTA DE FAIXAS VIVA pro executor: as tools de faixa e
       // o param track do update_clip resolvem contra ELA (fonte única).
       getTracks: () => harnessTracks,
@@ -746,7 +960,7 @@ export function AgentHarnessWorkspace({
       // única (aspectToProjectSize) pro canvas do QA visual pré-export.
       getProjectAspect: () => aspectRatio,
     }),
-    [timelineClips, appendTerminal, mediaItems, harnessTracks, seekTo, currentTimeSec, isPlaying, activeVideoClip, aspectRatio]
+    [timelineClips, appendTerminal, mediaItems, harnessTracks, seekTo, currentTimeSec, isPlaying, activeVideoClip, aspectRatio, ensureDurableMedia, patchMedia]
   );
 
   // [t54/C5] ponte painel→agente: o AgentCommandCenter registra o runPrompt
@@ -956,7 +1170,12 @@ export function AgentHarnessWorkspace({
             <MediaLibraryPanel
               media={mediaItems}
               onAddMedia={(items) => {
+                // [t78] o MESMO molde addMedia do toolContext: ref síncrono +
+                // estado + cópia durável agendada (o re-import manual do dono
+                // também ganha disco — a porta é uma só)
+                mediaItemsRef.current = [...mediaItemsRef.current, ...items];
                 setMediaItems((prev) => [...prev, ...items]);
+                void ensureDurableMedia(items);
                 appendTerminal(`${items.length} mídia(s) adicionada(s) à biblioteca`);
               }}
               onInsertToTimeline={insertMediaToTimeline}
@@ -1097,6 +1316,20 @@ export function AgentHarnessWorkspace({
         </div>
 
         <div className={activeView === 'terminal' ? 'h-full bg-[var(--s0)]' : 'hidden'}>
+            {/* [t78] O BADGE SÓ-EM-FALHA do autosave (spec §2/C4.3 — a palavra
+                do dono: NADA de "salvando… salvo" piscando; só o ERRO pode
+                aparecer, discreto e temporário — 8s e sai). PT hardcoded como
+                a superfície do harness (registro no apêndice A1.3 da spec). */}
+            {persistFailedAt !== null && (
+              <div className="flex items-center gap-1.5 text-xs px-3 pt-3 pb-1 shrink-0">
+                <span
+                  className="inline-flex items-center gap-1.5 rounded-md border border-red-500/40 bg-red-500/10 px-2 py-0.5 text-red-400"
+                  role="status"
+                >
+                  ⚠ auto-save falhou — a sessão segue viva em memória
+                </span>
+              </div>
+            )}
             <TerminalConsole externalLines={terminalLines} sessionKey={projectData.projectName} />
         </div>
 

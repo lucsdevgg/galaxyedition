@@ -908,6 +908,102 @@ ipcMain.handle("open-projects-folder", () => {
   shell.openPath(projectsRoot());
 });
 
+// ---------- [t78] MÍDIA DURÁVEL DO HARNESS — ensure-media / read-media ----------
+// A palavra do dono (01/11): "fechei o app, voltei no outro dia e não tinha
+// mais nenhuma mídia no app... na timeline ainda tava tudo mais ficou sem
+// mídia". A biblioteca do harness vivia em estado React; agora ela ganha
+// CÓPIA DURÁVEL no media/ do projeto (o MESMO lugar da mídia do editor
+// clássico — a infra que já existia) e o restore recria os objectURLs a
+// partir dos arquivos. O ensure é IDEMPOTENTE por arquivo (mesma durableId
+// => stat antes de copiar); o read é GUARDADO (só lê dentro do media/ de um
+// projeto — path.relative canônico, molde pastaGuard — com peneira de
+// extensão de mídia, molde d5). Editor clássico intocado: estes handlers
+// são porta NOVA, o fluxo projeto.json/autosave.json segue byte a byte.
+
+// peneira do read-media: só extensão de MÍDIA atravessa (gêmeo do CAPTURE_* +
+// áudio — nada executável/texto vira bytes de biblioteca)
+const READ_MEDIA_EXTS = new Set([
+  "mp4", "mkv", "webm", "mov", "avi", "m4v", "mpg", "mpeg", "3gp", "ogv",
+  "png", "jpg", "jpeg", "webp", "gif", "avif", "bmp",
+  "mp3", "wav", "aac", "ogg", "flac", "m4a",
+]);
+
+// [t78/A1.2] ensure-media: copia o CONTEÚDO pro media/ do projeto e devolve
+// o localPath durável. Dois caminhos com causa: sourcePath (cópia barata por
+// fsp.copyFile — confiança idêntica ao timeline:capture-frame t64, o renderer
+// apadrinha caminhos absolutos pro main LER) OU bytes (blob puro — o teto
+// honesto de 512MB vive NO RENDERNER, que é quem conhece o File original).
+ipcMain.handle("project:ensure-media", async (_ev, opts) => {
+  try {
+    const o = opts && typeof opts === "object" ? opts : {};
+    const pid = safeProjectId(o.projectId);
+    if (!pid) return { ok: false, error: "projectId obrigatório (a identidade do projeto do harness)" };
+    const durableId = safeProjectId(o.durableId);
+    if (!durableId) return { ok: false, error: "durableId obrigatório (a identidade estável da cópia — deriveDurableId no renderer)" };
+    const dir = projectDir(pid, String(o.projectName || "edicao"));
+    const mediaDir = path.join(dir, "media");
+    fs.mkdirSync(mediaDir, { recursive: true });
+    const ext = String(o.ext || path.extname(String(o.name || "")).slice(1) || "bin")
+      .replace(/[^a-z0-9]/gi, "").slice(0, 5) || "bin";
+    const file = path.join(mediaDir, `${durableId}.${ext}`);
+    // IDEMPOTENTE: a cópia já existe => devolve o caminho SEM re-copiar (a
+    // re-entrada do mesmo item após remount/restart é um no-op barato)
+    if (fs.existsSync(file)) return { ok: true, localPath: file, cached: true };
+    const hasBytes = o.bytes instanceof ArrayBuffer || ArrayBuffer.isView(o.bytes);
+    if (hasBytes) {
+      await fsp.writeFile(file, Buffer.from(o.bytes));
+    } else if (typeof o.sourcePath === "string" && o.sourcePath.trim()) {
+      const src = path.resolve(o.sourcePath);
+      await fsp.copyFile(src, file); // o original fica NO LUGAR (intocado)
+    } else {
+      return { ok: false, error: "sem bytes nem sourcePath — não há o que copiar (o item segue vivo na sessão)" };
+    }
+    log("mídia durável gravada:", path.basename(file));
+    return { ok: true, localPath: file, cached: false };
+  } catch (e) {
+    log("project:ensure-media:", String(e));
+    return { ok: false, error: String(e) };
+  }
+});
+
+// [t78/A1.3] read-media: lê UM arquivo do media/ de um projeto pro restore
+// recriar objectURLs. A GUARDA é canônica: resolve, path.relative contra
+// projectsRoot, prefixo ".." e isAbsolute matam fuga; o rel tem de cair em
+// <projeto>/media/<arquivo> (um nível de projeto, um de mídia); a peneira de
+// extensão fecha a fronteira (molde d5). O capture-frame t64 segue SEM
+// guarda nova — comportamento preservado byte a byte (a fronteira da spec).
+ipcMain.handle("project:read-media", async (_ev, opts) => {
+  try {
+    const o = opts && typeof opts === "object" ? opts : {};
+    if (typeof o.localPath !== "string" || !o.localPath.trim()) {
+      return { ok: false, error: "localPath obrigatório (o caminho durável do índice)" };
+    }
+    const resolved = path.resolve(o.localPath);
+    const rel = path.relative(projectsRoot(), resolved);
+    if (rel.startsWith("..") || path.isAbsolute(rel)) {
+      return { ok: false, error: "caminho fora da pasta de projetos — o read-media só lê o media/ de um projeto" };
+    }
+    if (!/^[^/\\]+[/\\]media[/\\][^/\\]+$/.test(rel)) {
+      return { ok: false, error: "o alvo tem de ser um arquivo no media/ de um projeto (o índice durável)" };
+    }
+    const ext = path.extname(resolved).slice(1).toLowerCase();
+    if (!READ_MEDIA_EXTS.has(ext)) {
+      return { ok: false, error: `extensão .${ext || "?"} não é mídia (a peneira do read-media — molde d5)` };
+    }
+    const buf = await fsp.readFile(resolved);
+    return {
+      ok: true,
+      name: path.basename(resolved),
+      ext,
+      size: buf.length,
+      bytes: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength),
+    };
+  } catch (e) {
+    // arquivo sumiu do media/ (o dono limpou a pasta?) => órfão honesto com causa
+    return { ok: false, error: `arquivo não pôde ser lido: ${String(e)}` };
+  }
+});
+
 ipcMain.handle("app-info", () => ({
   isDesktop: true,
   appVersion: APP_VERSION,

@@ -61,6 +61,28 @@ export interface DesktopApi {
   projectLoad(id: string): Promise<{ snapshot: Record<string, unknown>; media: DesktopSavedMedia[] } | null>;
   projectDelete(id: string): Promise<boolean>;
   openProjectsFolder(): void;
+  // ---- [t78] MÍDIA DURÁVEL DO HARNESS (a biblioteca que renasce) ----
+  /** copia a mídia pro media/ do projeto (sourcePath OU bytes; idempotente
+   *  por durableId) → {ok, localPath, cached} | {ok:false, error} */
+  ensureMedia?(opts: {
+    projectId: string;
+    projectName?: string;
+    durableId: string;
+    name?: string;
+    ext?: string;
+    sourcePath?: string;
+    bytes?: ArrayBuffer;
+  }): Promise<{ ok: boolean; localPath?: string; cached?: boolean; error?: string }>;
+  /** lê UM arquivo durável do media/ do projeto (guardado no main: só media/
+   *  de projeto + peneira de extensão) → {ok, name, ext, size, bytes} | {ok:false, error} */
+  readMediaFile?(opts: { localPath: string }): Promise<{
+    ok: boolean;
+    name?: string;
+    ext?: string;
+    size?: number;
+    bytes?: ArrayBuffer;
+    error?: string;
+  }>;
   // ---- configurações em disco ----
   settingsLoad?(): Promise<Record<string, unknown> | null>;
   settingsSave?(data: unknown): Promise<boolean>;

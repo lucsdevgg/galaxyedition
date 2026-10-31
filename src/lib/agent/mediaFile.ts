@@ -38,6 +38,14 @@ export interface LauncherMediaItem {
   creator?: string;
   /** [t36] fonte do stock (Openverse, Wikimedia, Internet Archive, Pexels...). */
   stockProvider?: string;
+  /** [t78] identidade ESTÁVEL da cópia durável (determinística por deriveDurableId
+   *  — a re-cópia do mesmo arquivo é um no-op idempotente no media/ do projeto;
+   *  renasce do índice no restore e VIAJA no registro v3 da timeline). */
+  durableId?: string;
+  /** [t78] onde o arquivo vivia ANTES da cópia durável (proveniência honesta:
+   *  o caminho externo original — concessão, disco do dono — preservado no
+   *  índice pro registro contar de onde veio). */
+  originalPath?: string;
 }
 
 /* ------------------------------------------------------------------ */

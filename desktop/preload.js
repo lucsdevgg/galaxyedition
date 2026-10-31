@@ -64,6 +64,15 @@ contextBridge.exposeInMainWorld("galaxyDesktop", {
   projectDelete: (id) => ipcRenderer.invoke("project:delete", id),
   /** abre a pasta dos projetos no gerenciador de arquivos */
   openProjectsFolder: () => ipcRenderer.invoke("open-projects-folder"),
+  // ---- [t78] MÍDIA DURÁVEL DO HARNESS (a biblioteca que renasce) ----
+  // O ensure copia pro media/ do projeto (sourcePath barato OU bytes do blob
+  // — o renderer decide; o teto honesto de 512MB vive na lib do renderer) e é
+  // IDEMPOTENTE por durableId. O read é GUARDADO no main (só media/ de
+  // projeto, peneira de extensão) — é a porta do restore recriar objectURLs.
+  /** copia a mídia pro media/ do projeto → {ok, localPath, cached} | {ok:false, error} */
+  ensureMedia: (opts) => ipcRenderer.invoke("project:ensure-media", opts || {}),
+  /** lê UM arquivo durável do media/ do projeto → {ok, name, ext, size, bytes} | {ok:false, error} */
+  readMediaFile: (opts) => ipcRenderer.invoke("project:read-media", opts || {}),
   // ---- configurações em disco (persistência garantida) ----
   settingsLoad: () => ipcRenderer.invoke("settings:load"),
   settingsSave: (data) => ipcRenderer.invoke("settings:save", data),

@@ -74,16 +74,17 @@ try {
   const isDurable = (p) => p.startsWith(PROJ);
   const lib = [
     { name: 'gameplay.mp4', objectUrl: 'blob:1', localPath: PROJ + 'dur-abc.mp4', durableId: 'dur-abc', kind: 'video', durationSec: 61.2, size: 900 },
+    { name: 'trilha.mp3', objectUrl: 'blob:4', localPath: PROJ + 'dur-def.mp3', durableId: 'dur-def', kind: 'audio', durationSec: 60.1, size: 700 },
     { name: 'logo.png', objectUrl: 'blob:2', kind: 'image', size: 50 }, // blob puro — precisa de bytes
     { name: 'voz.mp3', objectUrl: 'blob:3', localPath: '/home/dono/Musicas/voz.mp3', kind: 'audio', durationSec: 19.2, size: 300 }, // externo — precisa de cópia
     { name: 'fantasma.txt', kind: 'other' }, // sem path E sem objectUrl — unplannable
   ];
 
   const plan = MD.planDurableMedia(lib, { isDurablePath: isDurable });
-  ok(plan.durable === 1, 'A4 plan: o item JÁ durável conta como durable (re-cópia = no-op idempotente)');
+  ok(plan.durable === 2, 'A4 plan: os itens JÁ duráveis contam como durable (re-cópia = no-op idempotente)');
   ok(plan.toEnsure.length === 2, 'A5 plan: blob puro e externo vão pra toEnsure');
-  ok(plan.toEnsure[0].reason === 'fora-do-projeto' && plan.toEnsure[1].reason === 'sem-local-path',
-    'A6 plan: a RAZÃO certa pra cada um (fora-do-projeto = cópia por sourcePath · sem-local-path = bytes do blob)');
+  ok(plan.toEnsure[0].reason === 'sem-local-path' && plan.toEnsure[1].reason === 'fora-do-projeto',
+    'A6 plan: a RAZÃO certa pra cada um (sem-local-path = bytes do blob · fora-do-projeto = cópia por sourcePath)');
   ok(plan.unplannable.length === 1 && /não há de onde copiar/.test(plan.unplannable[0].cause),
     'A7 plan: sem path E sem objectUrl => unplannable honesto (nunca bloqueia a edição)');
 
@@ -129,7 +130,7 @@ try {
       '--skipLibCheck', '--outDir', STMP,
       'src/lib/editor/harnessTimelineStore.ts', 'src/lib/agent/mediaDurability.ts'],
       { cwd: ROOT, stdio: 'pipe', timeout: 180000 });
-    const STORE = require(join(STMP, 'lib', 'editor', 'harnessTimelineStore.js'));
+    const STORE = require(join(STMP, 'editor', 'harnessTimelineStore.js'));
 
     // o localStorage de brinquedo (a store guarda por typeof — molde worklogManager)
     const mem = new Map();
@@ -150,9 +151,8 @@ try {
       { name: 'gameplay.mp4', objectUrl: 'blob:1', localPath: PROJ + 'dur-abc.mp4', durableId: 'dur-abc', kind: 'video', durationSec: 61.2 },
       { name: 'logo.png', objectUrl: 'blob:2', kind: 'image' },
     ];
-    const mediaIdx = MD.serializeMediaIndex(lib, { isDurablePath: isDurable, nowMs: 1000 });
 
-    const s1 = STORE.saveHarnessTimeline('p1', clips, lib, { nowMs: 1000, media: mediaIdx.items });
+    const s1 = STORE.saveHarnessTimeline('p1', clips, lib, { nowMs: 1000, isDurablePath: isDurable });
     ok(s1 === true, 'B1 save v3 devolve true');
     const raw1 = JSON.parse(mem.get(STORE.harnessTimelineKey('p1')));
     ok(raw1.version === 3, 'B2 o registro é v3 (v1/v2 seguem LEGÍVEIS — compat nas duas direções, molde t67)');
@@ -162,16 +162,16 @@ try {
       'B4 o enriquecimento de âncora do t62 segue VIVO (a cascata do fold bebe ele)');
 
     // o diff mata o churn: mesmo conteúdo, nowMs diferente => NÃO regrava
-    STORE.saveHarnessTimeline('p1', clips, lib, { nowMs: 9999, media: mediaIdx.items });
+    STORE.saveHarnessTimeline('p1', clips, lib, { nowMs: 9999, isDurablePath: isDurable });
     const raw2 = JSON.parse(mem.get(STORE.harnessTimelineKey('p1')));
     ok(raw2.savedAt === 1000, 'B5 o savedAt NÃO re-aniversa em salvamento-sem-mudança (diffMediaIndex + comparação de clips — o churn morre)');
     // mudança REAL => grava
-    STORE.saveHarnessTimeline('p1', [clips[0], { ...clips[1], durationSec: 3 }], lib, { nowMs: 9999, media: mediaIdx.items });
+    STORE.saveHarnessTimeline('p1', [clips[0], { ...clips[1], durationSec: 3 }], lib, { nowMs: 9999, isDurablePath: isDurable });
     const raw3 = JSON.parse(mem.get(STORE.harnessTimelineKey('p1')));
     ok(raw3.savedAt === 9999 && raw3.clips[1].durationSec === 3, 'B6 mudança real => grava (o autosave segue vivo)');
 
     // SEM duráveis: o campo media NÃO nasce
-    STORE.saveHarnessTimeline('p2', clips, [lib[1]], { nowMs: 1000, media: MD.serializeMediaIndex([lib[1]], { isDurablePath: isDurable, nowMs: 1000 }).items });
+    STORE.saveHarnessTimeline('p2', clips, [lib[1]], { nowMs: 1000, isDurablePath: isDurable });
     const rawP2 = JSON.parse(mem.get(STORE.harnessTimelineKey('p2')));
     ok(rawP2.media === undefined, 'B7 sem mídia durável o campo NÃO nasce (o registro não polui — molde tracks da v2)');
 
@@ -214,7 +214,7 @@ try {
   ok(main.includes('ipcMain.handle("project:read-media"'), 'C4 main: handler project:read-media existe');
   const rdStart = main.indexOf('ipcMain.handle("project:read-media"');
   const rdSlice = main.slice(rdStart, rdStart + 2600);
-  ok(rdSlice.includes('path.relative(projectsRoot()') && rdSlice.includes("rel.startsWith('..')") && rdSlice.includes('path.isAbsolute'),
+  ok(rdSlice.includes('path.relative(projectsRoot()') && rdSlice.includes('rel.startsWith("..")') && rdSlice.includes('path.isAbsolute'),
     'C5 read-media COM GUARDA: path.relative canônico contra projectsRoot + prefixo .. + isAbsolute (só lê dentro de <Projetos>/<proj>/media/ — molde pastaGuard)');
   ok(rdSlice.includes('media'), 'C6 read-media: o alvo tem de cair no segmento media/ do projeto (rel guardado, nada fora dele)');
   ok(main.includes('READ_MEDIA_EXTS') && rdSlice.includes('READ_MEDIA_EXTS'),
@@ -312,8 +312,8 @@ try {
       'src/lib/editor/harnessTimelineStore.ts', 'src/lib/agent/mediaDurability.ts',
       'src/lib/agent/eyes/frameCapture.ts'],
       { cwd: ROOT, stdio: 'pipe', timeout: 180000 });
-    const STORE = require(join(ETMP, 'lib', 'editor', 'harnessTimelineStore.js'));
-    const EYES = require(join(ETMP, 'lib', 'agent', 'eyes', 'frameCapture.js'));
+    const STORE = require(join(ETMP, 'editor', 'harnessTimelineStore.js'));
+    const EYES = require(join(ETMP, 'agent', 'eyes', 'frameCapture.js'));
 
     const mem = new Map();
     globalThis.window = globalThis.window ?? {};
@@ -342,7 +342,7 @@ try {
     ];
     const idx1 = MD.serializeMediaIndex(libS1, { isDurablePath: isDurable, nowMs: 1000 });
     ok(idx1.items.length === 2, 'E1 o índice da sessão 1 carrega gameplay+voz (a logo blob fica de fora — órfã honesta no restore, como sempre)');
-    STORE.saveHarnessTimeline('ed1', clipsS1, libS1, { nowMs: 1000, media: idx1.items });
+    STORE.saveHarnessTimeline('ed1', clipsS1, libS1, { nowMs: 1000, isDurablePath: isDurable });
 
     // ---- RESTART: localStorage sobreviveu, os blob: morreram, a biblioteca nasce VAZIA
     const saved = STORE.loadHarnessTimeline('ed1');
