@@ -1277,3 +1277,27 @@ Stage Summary:
 - t76 A PONTE CONVERSA na fila (chat do app na ponte + visão) — nasce da dor real: IAs travam o chat durante a execução
 - A2 despachada com a v1.4 por cima do que existe (não é refazer: é corrigir âncora + legendas no lugar certo)
 - Pendente DO DONO: gatilho da A2 (reabrir app + mandar rodar) · 2 correções de ouvido (2026 · Call of Duty) · GO R19 (t74/t75) · look do personagem = asset PNG a gerar
+
+## 2026-10-31 (noite, 2ª entrada) — SPEC NOVO DO DONO: v1.5 (Anton · branco+amarelo · a abertura travada) — zero código novo
+
+Input:
+- Dono (2ª msg do dia): fonte = Anton · legendas BRANCAS circuladas por preto · palavra falada fica AMARELA em cima da que está passando, volta pro branco quando passa pra outra · fade suave 0.50s de personagem+fundo no início · texto de impacto (o MIOLA do hook: "O GTA 6 VAI ATRASAR DE NOVO?" → "VAI ATRASAR DE NOVO?", 2 linhas) circulado por VERMELHO com animação de escrever 0.80s · imagem de impacto GIRANDO 0.70s · "será que consegue fazer?"
+
+L1 medido (tudo JÁ no catálogo real do 1.7.0):
+- Anton: layout.tsx:77 (Google Fonts) + FONTS types.ts:547; fonte dos presets.
+- karaoke-suave (types.ts CAPTION_PRESETS): Anton · #FFFFFF · stroke #000 8 · highlight colorOnly · scale 1.0 — É a letra do dono; overrides: highlightColor #FACC15→#FFD93D, shadow→false.
+- custom_style_rules passa QUALQUER chave de TextProps: visualTools.ts:340-354 (k in props).
+- Typewriter no MOTOR: render.ts:1086-1100, cursor "▌" piscante, inDuration = max(0.8s, len×0.07) — 0.80s é o piso default.
+- fadeIn ("Fade Suave") + spinIn ("Giro 360°"): ANIMATIONS_IN types.ts:133/:135/:188; via timeline_apply_transition kind=entrance_animation (registry:545-558, 0.1..3s).
+- Contorno vermelho: strokeColor LIVRE no clipe de TEXTO; code_* tem stroke #000 hardcoded (9 chamadas drawOutlinedText) — o caminho do texto de impacto é clipe de texto, NÃO code_*.
+
+Feito:
+- galaxycut-skills **v1.5 NO AR** (main `c1ca2b9`, ls-remote byte a byte, raw URL servindo v1.5): fonte Anton travada · legendas base BRANCA + stroke preto sem caixa/sombra, palavra falada AMARELA #FFD93D colorOnly voltando ao branco (v1.3 all-yellow MORREU — hard rule #6 reescrita) · NOVA §6 A ABERTURA TRAVADA (fade 0.50s → texto de impacto Anton ALL CAPS fill branco contorno #EF4444 typewriter 0.80s máx 2 linhas + imagem girando 0.70s; texto segura o hook e substitui os cards da 1ª linha; hard rule #10) · §9 com a receita real (karaoke-suave + overrides · fadeIn 0.5 · spinIn 0.7 · typewriter:true + strokeColor livre) · portão §8.1 intocado, linha 0 (abertura) entra no card de aprovação.
+- SALA (`-P5IaXljTnFSpU7VDqic`, leitura de volta OK): L1 completo + v1.5 + @a2 avisada que a v1.4 da memória de sessão já está superada (receita de legenda MUDOU + abertura é parte do formato).
+- Resposta ao dono: SIM — tudo já está no binário 1.7.0 de hoje; nenhum card novo de código; a A2 aplica com a v1.5 quando ele der o gatilho.
+
+Stage Summary:
+- O spec visual virou código da skill no mesmo dia (lição 7, 2ª vez no dia): v1.5 = Anton + branco/amarelo + abertura travada
+- A pergunta "será que consegue fazer?" foi medida antes de respondida: 100% do pedido já vive no catálogo real (preset, motor typewriter, animações de entrada, strokeColor livre)
+- Zero código novo = zero card novo; a próxima rodada de campo da A2 carrega a v1.5
+- Pendente DO DONO: gatilho da A2 (reabrir app + mandar rodar) · 2 correções de ouvido (2026 · Call of Duty) · GO R19 (t74/t75)
