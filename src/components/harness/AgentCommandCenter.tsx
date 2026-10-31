@@ -15,7 +15,7 @@ import { t as i18nT } from '@/lib/editor/i18n';
 // Aprovar/Editar/Rejeitar nasce dentro do turno que propôs o plano.
 import { planMode, PlanView, MUTATING_TOOLS } from '@/lib/agent/planMode';
 import { PlanCard } from '@/components/agent/PlanCard';
-import { PastaCard } from '@/components/agent/PastaCard'; // [rodada14] grantPastaFlow migrou pro hook com o caso grant_pasta
+import { PastaCard, PastaTrigger } from '@/components/agent/PastaCard'; // [rodada14] grantPastaFlow migrou pro hook com o caso grant_pasta · [t68] PastaTrigger: a PORTA da concessão no composer
 // [onda2/F7a] sub-componentes movidos MECANICAMENTE para ./acc-cards/
 // (MOVER COMO ESTÁ, zero reescrita — needle: mesmas funções, nova casa).
 import { EmptyState } from './acc-cards/EmptyState';
@@ -782,6 +782,11 @@ export function AgentCommandCenter({ toolContext, project, onStatusChange, onReg
 
             <div className="px-3 pb-2.5 flex items-center justify-between">
               <div className="flex items-center gap-2 text-xs text-[var(--t2)]">
+                {/* [t68/d1-EMENDA] A PORTA da concessão: ícone de pasta no
+                    CANTO da barra, SEMPRE visível no desktop — sem concessão
+                    abre o diálogo nativo; com concessão abre as configurações.
+                    O dono não precisa mais descobrir o /pasta (segue atalho). */}
+                <PastaTrigger />
                 <span className="px-2 py-0.5 rounded-md bg-[var(--s2)] border border-[var(--b1)] text-[var(--t2)] flex items-center gap-1">
                   <Command className="w-3 h-3" /> comandos
                 </span>
