@@ -263,7 +263,7 @@ try {
     // o chip de nível na barrinha (os rótulos vivem no levelLabel — arquivo todo)
     const card = cardSrc.slice(cardSrc.indexOf('export function PastaCard'), cardSrc.indexOf('export function PastaCard') + 2200);
     ok(/data-testid="pasta-level"/.test(card), 'D4 a barrinha ganha o chip do NÍVEL (d1 original)');
-    ok(cardSrc.includes("t('t68.levelSearch')") && cardSrc.includes("t('t68.levelRead')"), 'D4 o chip distingue Leitura × Leitura + busca-fora (levelLabel)');
+    ok(/t\(['"]t68\.levelSearch['"]\)/.test(cardSrc) && /t\(['"]t68\.levelRead['"]\)/.test(cardSrc), 'D4 o chip distingue Leitura × Leitura + busca-fora (levelLabel)');
     ok(/function levelLabel/.test(cardSrc) && /levelLabel\(t, snap\)/.test(card), 'D4 o rótulo é UMA função compartilhada (card e popover, uma verdade)');
     // os gestos compartilhados
     ok(/usePastaActions/.test(cardSrc), 'D4 gestos extraídos (card e popover, uma verdade só)');
