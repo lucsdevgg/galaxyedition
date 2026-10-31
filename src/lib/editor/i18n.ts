@@ -889,6 +889,19 @@ const PT: Dict = {
   "psta.revokedToast": "Pasta do agente revogada",
   "psta.webHint": "A pasta do agente existe só no app desktop",
 
+  // ---- [t68] UX DA CONCESSÃO — a PORTA no composer + o nível de busca-fora ----
+  "t68.triggerLabel": "Pasta",
+  "t68.triggerTip": "Selecionar a pasta do projeto (a pasta que o agente pode ver)",
+  "t68.triggerTipOn": "Pasta: {name} — clique para as configurações",
+  "t68.levelRead": "Leitura",
+  "t68.levelSearch": "Leitura + busca-fora",
+  "t68.levelTipRead": "O agente lê a mídia da pasta concedida — nada além disso",
+  "t68.levelTipSearch": "Busca-fora ativa (somente leitura) nas pastas: {roots}",
+  "t68.searchToggle": "Busca fora da pasta",
+  "t68.searchDesc": "O agente procura mídia por nome nas pastas que você escolher — somente leitura, revogável aqui mesmo, e ele nunca escreve fora da pasta do projeto",
+  "t68.searchGranted": "Busca-fora: {n} pasta(s) autorizada(s)",
+  "t68.searchRevoked": "Busca-fora desligada",
+
   // ---- [t62] Persistência da timeline — o órfão honesto é VISÍVEL ----
   "t62.missing": "mídia ausente",
   "t62.missingTip": "mídia ausente — reimporte “{name}” para re-atar o clipe",
@@ -1737,6 +1750,19 @@ const EN: Dict = {
   "psta.revokedToast": "Agent folder revoked",
   "psta.webHint": "The agent folder only exists in the desktop app",
 
+  // ---- [t68] UX DA CONCESSÃO — the composer DOOR + the search-outside level ----
+  "t68.triggerLabel": "Folder",
+  "t68.triggerTip": "Select the project folder (the folder the agent can see)",
+  "t68.triggerTipOn": "Folder: {name} — click for settings",
+  "t68.levelRead": "Read",
+  "t68.levelSearch": "Read + search-outside",
+  "t68.levelTipRead": "The agent reads media from the granted folder — nothing beyond",
+  "t68.levelTipSearch": "Search-outside active (read-only) in: {roots}",
+  "t68.searchToggle": "Search outside the folder",
+  "t68.searchDesc": "The agent looks up media by name in folders you choose — read-only, revocable right here, and it never writes outside the project folder",
+  "t68.searchGranted": "Search-outside: {n} folder(s) authorized",
+  "t68.searchRevoked": "Search-outside turned off",
+
   // ---- [t62] Timeline persistence — the honest orphan is VISIBLE ----
   "t62.missing": "media missing",
   "t62.missingTip": "media missing — re-import “{name}” to re-attach the clip",
@@ -2584,6 +2610,19 @@ const ES: Dict = {
   "psta.grantedToast": "Carpeta concedida: {name}",
   "psta.revokedToast": "Carpeta del agente revocada",
   "psta.webHint": "La carpeta del agente solo existe en la app de escritorio",
+
+  // ---- [t68] UX DA CONCESSIÓN — la PUERTA del composer + el nivel de búsqueda-externa ----
+  "t68.triggerLabel": "Carpeta",
+  "t68.triggerTip": "Elegir la carpeta del proyecto (la carpeta que el agente puede ver)",
+  "t68.triggerTipOn": "Carpeta: {name} — clic para la configuración",
+  "t68.levelRead": "Lectura",
+  "t68.levelSearch": "Lectura + búsqueda-externa",
+  "t68.levelTipRead": "El agente lee los medios de la carpeta concedida — nada más",
+  "t68.levelTipSearch": "Búsqueda-externa activa (solo lectura) en: {roots}",
+  "t68.searchToggle": "Buscar fuera de la carpeta",
+  "t68.searchDesc": "El agente busca medios por nombre en las carpetas que elijas — solo lectura, revocable aquí mismo, y nunca escribe fuera de la carpeta del proyecto",
+  "t68.searchGranted": "Búsqueda-externa: {n} carpeta(s) autorizada(s)",
+  "t68.searchRevoked": "Búsqueda-externa desactivada",
 
   // ---- [t62] Persistencia de la línea de tiempo — el huérfano honesto es VISIBLE ----
   "t62.missing": "medio ausente",

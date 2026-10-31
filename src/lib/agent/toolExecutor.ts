@@ -51,7 +51,7 @@ import {
   findHarnessSlot,
   buildHarnessClip,
   clipDurationFor,
-  resolveFolderInGrant,
+  resolveFolderInConcession,
   HARNESS_TRACK_INDEX,
   // [t67] TRACKS CERTOS — o modelo de faixas VIVO (espinha + extras):
   defaultHarnessTracks,
@@ -345,14 +345,32 @@ interface DesktopBridge {
   // [t60] PASTA DO AGENTE — os 6 irmãos IPC (preload). O membro morto
   // readFileAsBase64 FOI REMOVIDO (d9): nunca existiu no preload nem no
   // main — interface honesta, sem promessa fantasma.
-  pastaStatus?: () => Promise<{ granted: boolean; path: string | null }>;
+  pastaStatus?: () => Promise<{ granted: boolean; path: string | null; searchOutside?: string[] }>;
   listPasta?: () => Promise<{ error?: string; path?: string; entries?: PastaListEntry[]; ignoredCount?: number; truncated?: boolean }>;
   readPastaMedia?: (relPath: string) => Promise<{ error?: string; buffer?: ArrayBuffer; name?: string; size?: number }>;
   writePasta?: (opts: { name: string; text?: string; arrayBuffer?: ArrayBuffer; subfolder?: string; confirm?: boolean }) => Promise<{ error?: string; written?: string; needsConfirm?: boolean; path?: string; suggestion?: string }>;
+  // [t68/d2] BUSCA-FORA — o nível a mais da concessão (UX da concessão):
+  // raízes escolhidas pelo dono, leitura de mídia por nome SOMENTE.
+  grantPastaSearchOutside?: () => Promise<{ granted: boolean; roots: string[] }>;
+  revokePastaSearchOutside?: () => Promise<{ granted: boolean; roots: string[] }>;
+  searchPastaOutside?: (query: string) => Promise<{ error?: string; query?: string; roots?: string[]; results?: PastaSearchResult[]; truncated?: boolean }>;
+  readOutsideMedia?: (absPath: string) => Promise<{ error?: string; buffer?: ArrayBuffer; name?: string; size?: number; root?: string }>;
 }
 
 /** Entrada de mídia da listagem da pasta (o que o main devolve do scan). */
 interface PastaListEntry {
+  relPath: string;
+  name: string;
+  ext: string;
+  kind: 'video' | 'audio' | 'image';
+  size: number;
+  mtime: number;
+}
+
+/** [t68/d2] Resultado da busca-fora: mídia por nome nas raízes autorizadas. */
+interface PastaSearchResult {
+  root: string;
+  rootName: string;
   relPath: string;
   name: string;
   ext: string;
@@ -601,7 +619,8 @@ async function dispatchTool(ctx: ToolExecutionContext, toolName: string, params:
         case 'pasta_status':
           return pastaStatusTool(ctx);
         case 'pasta_list_media':
-          return pastaListTool(ctx);
+          // [t68/d2] params atravessam: search_outside é a rota de busca-fora
+          return pastaListTool(ctx, params);
         case 'pasta_import_media':
           return pastaImportTool(ctx, params);
         case 'pasta_export_file':
@@ -2320,9 +2339,54 @@ async function importLocalMedia(ctx: ToolExecutionContext, params: Record<string
 
   const st = await bridge.pastaStatus();
   const grant = st.granted ? st.path : null;
-  const resolution = resolveFolderInGrant(folderPath, grant);
+  // [t68/d2] a concessão INTEIRA decide: a pasta (t65) OU as raízes de
+  // busca-fora — nada fora sem a concessão acesa (pasta_status é a fonte)
+  const searchRoots = st.granted ? (st.searchOutside ?? []) : [];
+  pastaStore.setGranted(grant, searchRoots);
+  const resolution = resolveFolderInConcession(folderPath, grant, searchRoots);
   if (resolution.ok !== true) {
     return { ok: false, summary: resolution.note };
+  }
+
+  // [t68/d2] ROTA DE BUSCA-FORA — arquivo específico dentro de uma raiz
+  // autorizada pelo dono: leitura guardada pelo main + probe REAL (a mesma
+  // física da rota 2) + AUDIT no worklog com a raiz declarada.
+  if (resolution.scope === 'outside') {
+    if (!bridge?.readOutsideMedia) {
+      return { ok: false, summary: 'A leitura fora da pasta concedida não está disponível nesta versão do app desktop — atualize o app.' };
+    }
+    const read = await bridge.readOutsideMedia(resolution.absPath);
+    if (read.error || !read.buffer) {
+      return { ok: false, summary: `Falha ao ler o arquivo da raiz de busca: ${read.error || 'arquivo vazio'}` };
+    }
+    try {
+      const file = new File([read.buffer], read.name || resolution.relPath.split('/').pop() || 'arquivo', {
+        type: kindMimeFor((resolution.relPath.split('.').pop() || '').toLowerCase()),
+      });
+      const probed = await probeMediaFile(file);
+      const item: LauncherMediaItem = { ...probed, localPath: resolution.absPath };
+      ctx.addMedia([item]);
+      // AUDITÁVEL: o import de fora entra no worklog com a raiz declarada
+      worklogManager.logDecision(
+        'media_import_local_folder',
+        `BUSCA-FORA: 1 mídia da raiz ${resolution.root} (${resolution.relPath}) com probe real e kind derivado (${item.kind})`,
+      );
+      return {
+        ok: true,
+        summary:
+          `1 mídia importada DA RAIZ DE BUSCA ${resolution.root} com medição real — tipo derivado da extensão (${item.kind}${item.durationSec ? `, ${item.durationSec.toFixed(1)}s` : ''}). ` +
+          'Já está na aba Mídia e no meu contexto do próximo turno — monte com timeline_add_clip (media_name exato).',
+        data: {
+          imported: [{ name: item.name, kind: item.kind, durationSec: item.durationSec, width: item.width, height: item.height }],
+          failed: [],
+          path: folderPath,
+          scope: 'outside',
+          root: resolution.root,
+        },
+      };
+    } catch (e: any) {
+      return { ok: false, summary: `O arquivo existe mas falhou na medição real: ${String(e?.message || e).slice(0, 120)}` };
+    }
   }
 
   // §3.2 — os relPaths a importar: UM arquivo, ou todos de mídia da pasta pedida
@@ -2441,16 +2505,17 @@ function pastaNoGrantFail(): ToolExecutionResult {
   return {
     ok: false,
     summary:
-      'Nenhuma pasta concedida nesta sessão. Peça ao dono para usar /pasta no chat (ou o botão "Pasta" do composer) e escolher a pasta no diálogo nativo — a concessão é sempre gesto dele, nunca meu.',
+      'Nenhuma pasta concedida nesta sessão. Peça ao dono para apertar o ÍCONE DE PASTA no canto do chat (ou o atalho /pasta) e escolher a pasta no diálogo nativo — a concessão é sempre gesto dele, nunca meu.',
   };
 }
 
-/** pasta_status — leitura livre: o retrato vivo da concessão. */
+/** pasta_status — leitura livre: o retrato vivo da concessão (com o nível). */
 async function pastaStatusTool(ctx: ToolExecutionContext): Promise<ToolExecutionResult> {
   const bridge = desktopBridge();
   if (!bridge?.pastaStatus) return pastaWebFail();
   const st = await bridge.pastaStatus();
-  pastaStore.setGranted(st.granted ? st.path : null);
+  // [t68/d2] o NÍVEL atravessa: uma verdade só (main → store → contexto/UI)
+  pastaStore.setGranted(st.granted ? st.path : null, st.searchOutside ?? []);
   if (!st.granted) return pastaNoGrantFail();
   const snap = pastaStore.get();
   ctx.log(`[pasta] concessão ativa: ${snap.folderName}`);
@@ -2460,14 +2525,56 @@ async function pastaStatusTool(ctx: ToolExecutionContext): Promise<ToolExecution
       `Pasta concedida: ${st.path} · ${snap.entries.length} mídia(s) na última listagem` +
       (snap.ignoredCount ? ` · ${snap.ignoredCount} arquivo(s) não-mídia invisível(is)` : '') +
       (snap.truncated ? ' · listagem truncada (pasta grande — use subpastas)' : '') +
+      ` · Permissão: leitura de mídia${snap.searchOutside.length ? ` + BUSCA-FORA (${snap.searchOutside.length} pasta(s): ${snap.searchOutside.map((r) => r.split(/[\\/]/).pop() ?? r).join(', ')})` : ' · busca-fora DESLIGADA'}` +
       `. O export deste projeto gravará em ${GALAXYCUT_SUBDIR}/ dentro dela.`,
-    data: { path: st.path, listed: snap.entries.length, ignored: snap.ignoredCount, truncated: snap.truncated },
+    data: { path: st.path, listed: snap.entries.length, ignored: snap.ignoredCount, truncated: snap.truncated, searchOutside: snap.searchOutside },
   };
 }
 
-/** pasta_list_media — leitura livre: NOME é contrato (Dynamic Shorts §2). */
-async function pastaListTool(ctx: ToolExecutionContext): Promise<ToolExecutionResult> {
+/** pasta_list_media — leitura livre: NOME é contrato (Dynamic Shorts §2).
+ *  [t68/d2] com search_outside (query): procura mídia por NOME nas raízes
+ *  de busca-fora ESCOLHIDAS pelo dono — somente leitura, cada resultado
+ *  DECLARA a raiz. Sem a concessão acesa → recusa que ensina o gesto. */
+async function pastaListTool(ctx: ToolExecutionContext, params: Record<string, any> = {}): Promise<ToolExecutionResult> {
   const bridge = desktopBridge();
+
+  // [t68/d2] ROTA DE BUSCA-FORA — o "achar um vídeo em outro lugar" do dono
+  const searchQuery = typeof params.search_outside === 'string' ? params.search_outside.trim() : '';
+  if (searchQuery) {
+    if (!bridge?.searchPastaOutside || !bridge?.pastaStatus) return pastaWebFail();
+    const st = await bridge.pastaStatus();
+    if (!st.granted) return pastaNoGrantFail();
+    pastaStore.setGranted(st.path, st.searchOutside ?? []);
+    const roots = st.searchOutside ?? [];
+    if (!roots.length) {
+      return {
+        ok: false,
+        summary:
+          `A busca-fora está DESLIGADA — eu só leio a pasta concedida. O dono ativa no ícone de pasta do chat (ou /pasta) escolhendo as pastas onde eu posso procurar; a concessão é sempre gesto dele.`,
+      };
+    }
+    const res = await bridge.searchPastaOutside(searchQuery);
+    if (res.error === 'off') {
+      return { ok: false, summary: 'A busca-fora foi desligada pelo dono — a fronteira é o gesto dele (ícone de pasta do chat).' };
+    }
+    if (res.error) return { ok: false, summary: `Falha na busca-fora: ${res.error}` };
+    const results = res.results ?? [];
+    // AUDITÁVEL: cada busca fora fica no worklog com a query e as raízes
+    worklogManager.logDecision('pasta_list_media', `BUSCA-FORA "${searchQuery}" em ${roots.length} raiz(es) autorizada(s) — ${results.length} resultado(s)${res.truncated ? ' (truncada no teto de 50)' : ''}`);
+    ctx.log(`[pasta] busca-fora "${searchQuery}": ${results.length} resultado(s)`);
+    const lines = results.map((r) => `${r.rootName}/${r.relPath} · ${r.kind} · ${(r.size / 1048576).toFixed(1)}MB`);
+    return {
+      ok: true,
+      summary:
+        `BUSCA-FORA "${searchQuery}": ${results.length} mídia(s) por nome nas pastas autorizadas (${roots.map((r) => r.split(/[\\/]/).pop() ?? r).join(', ')}). ` +
+        (res.truncated ? 'ATENÇÃO: truncada no teto de 50 — refine o termo. ' : '') +
+        (results.length
+          ? 'Importe com media_import_local_folder (folder_path = caminho ABSOLUTO do arquivo listado).'
+          : 'Nada encontrado — outro termo ou outra raiz com o dono.'),
+      data: { query: searchQuery, roots, results, truncated: !!res.truncated, listing: lines.join('\n') },
+    };
+  }
+
   if (!bridge?.listPasta) return pastaWebFail();
   const res = await bridge.listPasta();
   if (res.error === 'no-grant') return pastaNoGrantFail();

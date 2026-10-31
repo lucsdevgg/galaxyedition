@@ -20,6 +20,9 @@
  *   (a lição da ferida `AgentHarnessWorkspace.ts:388` aplicada no nascimento);
  * - `resolveFolderInGrant` — folder_path DENTRO da concessão ativa (d2/§3.1,
  *   reexport vivo da régua pastaGuard — defesa em profundidade idem);
+ * - `resolveFolderInConcession` — [t68/d2] a concessão ESTENDIDA: dentro
+ *   da pasta OU de uma raiz de busca-fora autorizada pelo dono (nada fora
+ *   sem a concessão acesa — a recusa ensina o gesto);
  * - `quantize10` — o progresso na régua do dono (d6/§7.1): 10 em 10,
  *   100 SÓ quando concluiu de verdade;
  * - `revalidatePlanTargets` — o plano-fantasma morre (d4/§5): nenhum alvo
@@ -30,6 +33,7 @@
 
 import {
   canonicalize,
+  containingRoot,
   isInsideGrant,
   safeRelPath,
 } from './pastaGuard';
@@ -285,7 +289,7 @@ export function resolveFolderInGrant(folderPath: string, grantedPath: string | n
     return {
       ok: false,
       reason: 'no-grant',
-      note: 'Nenhuma pasta concedida nesta sessão — peça ao dono o /pasta (a concessão é sempre gesto dele). Alternativa explícita: use_dialog:true abre o diálogo nativo.',
+      note: 'Nenhuma pasta concedida nesta sessão — peça ao dono o ÍCONE DE PASTA no canto do chat (ou o atalho /pasta; a concessão é sempre gesto dele). Alternativa explícita: use_dialog:true abre o diálogo nativo.',
     };
   }
   const candidate = String(folderPath || '').trim();
@@ -306,6 +310,82 @@ export function resolveFolderInGrant(folderPath: string, grantedPath: string | n
   const rel = safeRelPath(c.slice(g.length + 1));
   if (!rel) return { ok: false, reason: 'invalid', note: `Caminho inválido dentro da concessão: "${candidate}".` };
   return { ok: true, relPath: rel, isGrantRoot: false };
+}
+
+/* ------------------------------------------------------------------ */
+/* [t68/d2] a concessão ESTENDIDA — concessão OU raízes de busca-fora   */
+/* ------------------------------------------------------------------ */
+
+export type FolderInConcessionResult =
+  | { ok: true; scope: 'grant'; relPath: string | null; isGrantRoot: boolean }
+  | { ok: true; scope: 'outside'; root: string; relPath: string; absPath: string }
+  | { ok: false; reason: 'no-grant' | 'outside' | 'invalid' | 'folder-outside'; note: string };
+
+/**
+ * [t68/d2] Resolve um folder_path contra a concessão INTEIRA: a pasta
+ * concedida (a rota 2 da t65, intocada) OU, se — e SÓ se — a busca-fora
+ * estiver ACESA (raízes não vazias), um ARQUIVO específico dentro de uma
+ * raiz autorizada pelo dono. Fora de ambos → recusa que ensina o gesto
+ * (ativar a busca-fora no ícone de pasta) — NADA de leitura fora sem a
+ * concessão acesa. Pasta (diretório) fora da concessão → recusa
+ * `folder-outside`: a busca-fora é de ARQUIVO por nome/caminho, nunca
+ * varredura de pasta estranha (a fronteira honesta da spec t68 §d2).
+ */
+export function resolveFolderInConcession(
+  folderPath: string,
+  grantedPath: string | null,
+  searchRoots: readonly string[]
+): FolderInConcessionResult {
+  // 1) a concessão de SEMPRE primeiro (byte a byte a régua da t65)
+  const inGrant = resolveFolderInGrant(folderPath, grantedPath);
+  if (inGrant.ok === true) {
+    return { ok: true, scope: 'grant', relPath: inGrant.relPath, isGrantRoot: inGrant.isGrantRoot };
+  }
+  if (inGrant.reason !== 'outside') {
+    // no-grant/invalid: a concessão-base não existe ou o caminho é inválido —
+    // a busca-fora é NÍVEL da concessão, não substituto dela
+    return inGrant;
+  }
+
+  // 2) busca-fora: SÓ com raízes autorizadas (concessão acesa)
+  const candidate = String(folderPath || '').trim();
+  const roots = (searchRoots ?? []).filter(Boolean);
+  if (!roots.length) {
+    return {
+      ok: false,
+      reason: 'outside',
+      note:
+        `"${candidate}" está fora da concessão ativa${grantedPath ? ` (${grantedPath})` : ''}. ` +
+        'A busca-fora está DESLIGADA — o dono ativa no ícone de pasta do chat (ou /pasta) escolhendo as pastas onde eu posso procurar.',
+    };
+  }
+  const root = containingRoot(roots, candidate);
+  if (!root) {
+    return {
+      ok: false,
+      reason: 'outside',
+      note:
+        `"${candidate}" está fora da concessão ativa e das raízes de busca-fora autorizadas (${roots.join(', ')}). ` +
+        'A fronteira é sempre o gesto do dono — peça a pasta certa ou uma nova raiz.',
+    };
+  }
+
+  // 3) dentro de uma raiz: ARQUIVO de mídia por caminho (a busca-fora é
+  // descoberta+import de arquivo, não varredura de pasta estranha)
+  const c = canonicalize(candidate);
+  const r = canonicalize(root);
+  if (c === r) {
+    return {
+      ok: false,
+      reason: 'folder-outside',
+      note: `A própria raiz "${candidate}" não se importa (pasta). Nas raízes de busca-fora eu importo ARQUIVO específico por caminho — use pasta_list_media com search_outside para achar mídia por nome nelas.`,
+    };
+  }
+  const rel = safeRelPath(c.slice(r.length + 1));
+  if (!rel) {
+    return { ok: false, reason: 'invalid', note: `Caminho inválido dentro da raiz de busca: "${candidate}".` };
+  }
+  return { ok: true, scope: 'outside', root: r, relPath: rel, absPath: c };
 }
 
 /* ------------------------------------------------------------------ */

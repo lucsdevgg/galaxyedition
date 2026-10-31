@@ -208,7 +208,13 @@ if (PG) {
   // [t64/F7b] 39→40: captureFrame (os olhos do agente) exposto no preload —
   // o membro NOVO é leitura de frame (timeline:capture-frame), a fronteira da
   // pasta segue intocada (renderer nunca manda caminho de concessão por ele).
-  ok(members.length === 40, `F16 preload com 40 membros (33 + 6 da pasta + captureFrame t64 — re-ancoragem F7b com causa); achou ${members.length}`);
+  // [t68/F7b] 40→44: os 4 irmãos da BUSCA-FORA (grantPastaSearchOutside ·
+  // revokePastaSearchOutside · searchPastaOutside · readOutsideMedia) — o
+  // NÍVEL a mais da concessão (UX da concessão, d2): leitura de mídia por
+  // nome nas raízes ESCOLHIDAS pelo dono, guardada no main; a fronteira da
+  // concessão-base segue intocada (o renderer continua sem mandar caminho
+  // de concessão — as raízes nascem do diálogo nativo do main).
+  ok(members.length === 44, `F16 preload com 44 membros (33 + 6 da pasta + captureFrame t64 + os 4 da busca-fora t68 — re-ancoragens F7b com causa); achou ${members.length}`);
 }
 
 /* ------------------------------------------------------------------ */
@@ -255,7 +261,12 @@ if (PG) {
   // t60 não tocava a tool) foi SUPERSEDIDA pelo decreto — a nova régua prova a
   // cura: kind derivado de kindOfMedia + folder_path resolvido na concessão.
   ok(ex.includes("kind: kindOfMedia('', f.name)"), 'G11 [invertida pelo decreto t65/d2] a tool media_import_local_folder CURADA: kind DERIVADO do nome do arquivo (o hardcoded morreu)');
-  ok(/resolveFolderInGrant\(folderPath, grant\)/.test(ex), 'G11b folder_path LIDO contra a concessão ativa (a rota autônoma da spec t65 §3)');
+  // [t68/F7b] a agulha segue a INTENÇÃO (folder_path resolvido contra a
+  // concessão ativa — spec t65 §3); a função cresceu de `resolveFolderInGrant`
+  // pra `resolveFolderInConcession` (a concessão INTEIRA da t68/d2: a pasta
+  // da t65 OU as raízes de busca-fora — a régua-base é a MESMA, chamada
+  // lá dentro byte a byte).
+  ok(/resolveFolderInConcession\(folderPath, grant/.test(ex), 'G11b folder_path LIDO contra a concessão ativa (a rota autônoma da spec t65 §3 — agora pela concessão INTEIRA t68/d2, régua-base intocada)');
   ok(/use_dialog/.test(ex), 'G11c diálogo nativo SÓ como use_dialog explícito (nunca mais surpresa)');
 
   // planMode + protocolo

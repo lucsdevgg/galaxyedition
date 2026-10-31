@@ -157,3 +157,7 @@ android/captures/
 !/scripts/verify-r16-pacote-cinema.mjs
 !/scripts/run-suite-batch.mjs
 .r16verify-.t66verify-
+
+# [t68] UX DA CONCESSÃO: o verify novo entra na allowlist + tmp da prova
+!/scripts/verify-t68-ux-concessao.mjs
+.t68verify-
