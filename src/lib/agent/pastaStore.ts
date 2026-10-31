@@ -29,6 +29,10 @@ export interface PastaGrantSnapshot {
   ignoredCount: number;
   /** a listagem bateu no teto de 2000? (honestidade na seção) */
   truncated: boolean;
+  /** [t68/d2] raízes de BUSCA-FORA ativas (vazio = concessão
+   *  desligada — o default honesto). A verdade mora no main; aqui é o
+   *  reflexo (o gesto é do dono, o agente só enxerga o reflexo — molde t60). */
+  searchOutside: string[];
 }
 
 const initial: PastaGrantSnapshot = {
@@ -38,6 +42,7 @@ const initial: PastaGrantSnapshot = {
   entries: [],
   ignoredCount: 0,
   truncated: false,
+  searchOutside: [],
 };
 
 let state: PastaGrantSnapshot = initial;
@@ -61,14 +66,28 @@ export const pastaStore = {
     listeners.add(fn);
     return () => listeners.delete(fn);
   },
-  /** concessão concedida/revogada (reflexo do que o main respondeu) */
-  setGranted(path: string | null): void {
+  /** concessão concedida/revogada (reflexo do que o main respondeu).
+   * [t68/d2] revogar a pasta MATA a concessão inteira (busca-fora é
+   *  NÍVEL da concessão, não concessão paralela); nova concessão pode
+   *  chegar já com as raízes frescas do main (uma verdade só). */
+  setGranted(path: string | null, searchOutside?: readonly string[]): void {
     if (path === null) {
       state = { ...initial };
     } else {
       const base = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
-      state = { ...state, granted: true, path, folderName: base };
+      state = {
+        ...state,
+        granted: true,
+        path,
+        folderName: base,
+        searchOutside: searchOutside ? [...searchOutside] : state.searchOutside,
+      };
     }
+    emit();
+  },
+  /** [t68/d2] o nível de busca-fora mudou (toggle da UI / status do main) */
+  setSearchOutside(roots: readonly string[]): void {
+    state = { ...state, searchOutside: [...roots] };
     emit();
   },
   /** listagem fresca do main (pasta_list_media / /pasta Atualizar) */

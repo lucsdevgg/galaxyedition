@@ -212,6 +212,27 @@ export function uniqueChildName(existing: ReadonlySet<string>, base: string, ext
 }
 
 /* ------------------------------------------------------------------ */
+/* [t68/d2] A concessão estendida: concessão + raízes de busca-fora    */
+/* ------------------------------------------------------------------ */
+
+/**
+ * O candidato está dentro de ALGUMA raiz autorizada de busca-fora?
+ * Devolve a raiz CANÔNICA que contém (ou null). A régua é a MESMA do
+ * `isInsideGrant` (prefixo exige `/` — ataque de pasta-irmã morre aqui).
+ * Raiz vazia/nula no array é ignorada; array vazio = concessão de
+ * busca-fora DESLIGADA (o default honesto do dono).
+ */
+export function containingRoot(searchRoots: readonly string[], candidate: string): string | null {
+  const c = canonicalize(String(candidate || ''));
+  if (!c) return null;
+  for (const r of searchRoots) {
+    if (!r) continue;
+    if (isInsideGrant(String(r), c)) return canonicalize(String(r));
+  }
+  return null;
+}
+
+/* ------------------------------------------------------------------ */
 /* A seção de contexto: o agente VÊ a pasta sem gastar tool call       */
 /* ------------------------------------------------------------------ */
 
@@ -235,6 +256,35 @@ export interface GrantSectionOpts {
    *  — quem a tem, o protocol, passa; a dica da ponte se FILTRA por ela:
    *  derivação viva, o que entrar na lista sai da dica sozinho). */
   forbiddenTools?: readonly string[];
+  /** [t68/d2] as raízes de busca-fora da concessão. `undefined` = opt
+   *  ausente → saída BYTE A BYTE a de hoje (não-regressão verify-t65 H2);
+   *  `[]` = concessão de busca-fora DESLIGADA (linha de nível honesta);
+   *  `[...pastas]` = LIGADA (a linha declara as raízes e a receita). */
+  searchOutside?: readonly string[];
+}
+
+/**
+ * [t68/d2] A linha de NÍVEL da concessão (d1 original: o dono vê o nível
+ * de permissão — e o agente também). PURA e OPT-IN: sem o opt
+ * `searchOutside` devolve '' e a seção fica byte a byte a de hoje
+ * (não-regressão verify-t65 H2). O PÚBLICO decide a receita: interno
+ * aprende a buscar (pasta_list_media + search_outside); ponte NUNCA
+ * recomenda INTERNAL-ONLY (H4) — só o import por caminho que a ponte
+ * liberta.
+ */
+export function searchOutsideLine(opts: { audience?: 'interno' | 'ponte'; searchOutside?: readonly string[] }): string {
+  if (opts.searchOutside === undefined) return '';
+  const roots = (opts.searchOutside ?? []).filter(Boolean);
+  const isPonte = opts.audience === 'ponte';
+  if (!roots.length) {
+    return isPonte
+      ? 'Permissão: leitura de mídia · busca-fora: DESLIGADA.'
+      : 'Permissão: leitura de mídia · busca-fora: DESLIGADA (o dono ativa no ícone de pasta do chat).';
+  }
+  const names = roots.map((r) => String(r).split(/[\\/]/).filter(Boolean).pop() ?? String(r)).join(', ');
+  return isPonte
+    ? `Permissão: leitura de mídia + BUSCA-FORA (${names}) — media_import_local_folder aceita caminho ABSOLUTO de ARQUIVO de dentro delas (somente leitura; a escrita segue só em ${GALAXYCUT_SUBDIR}/ da pasta concedida).`
+    : `Permissão: leitura de mídia + BUSCA-FORA (${names}) — pasta_list_media com search_outside procura mídia por NOME nelas (somente leitura); media_import_local_folder aceita caminho de ARQUIVO de dentro delas. Nunca escreve fora de ${GALAXYCUT_SUBDIR}/.`;
 }
 
 /**
@@ -245,6 +295,8 @@ export interface GrantSectionOpts {
  * aperta, as linhas que sobraram declaram quanto ficou de fora —
  * nunca some informação sem confessar. SEM concessão → string VAZIA
  * (o contexto fica byte a byte o de hoje — não-regressão d-ratificada).
+ * [t68/d2] com o opt `searchOutside` a seção ganha a linha de NÍVEL
+ * (OPT-IN — sem o opt, byte a byte).
  */
 export function grantSectionForPrompt(
   entries: ReadonlyArray<PastaMediaEntry>,
@@ -271,10 +323,14 @@ export function grantSectionForPrompt(
     ? `peça media_import_local_folder com o caminho da subpasta para ver mais`
     : `peça pasta_list_media com subpasta para ver mais`;
 
-  // o ORÇAMENTO reserva hint + aviso de truncagem ANTES do loop — a
+  // [t68/d2] a linha de nível é OPT-IN e entra no ORÇAMENTO antes do loop
+  // (sem o opt = '' e o orçamento fica o de hoje — byte a byte).
+  const levelLine = searchOutsideLine(opts);
+
+  // o ORÇAMENTO reserva hint + nível + aviso de truncagem ANTES do loop — a
   // seção final (linhas + aviso + dica) cabe no cap de verdade, não
   // só as linhas (a prova E5 pega o cap furado no fim).
-  const budget = cap - hint.length - 120;
+  const budget = cap - hint.length - levelLine.length - 120;
   let out = lines;
   let truncated = false;
   while (header.length + out.join('\n').length + 1 > budget && out.length > 1) {
@@ -285,7 +341,7 @@ export function grantSectionForPrompt(
     truncated || opts.truncated
       ? `\n…(+${entries.length - out.length} mídia(s) não listadas — ${moreLine})\n`
       : '\n';
-  return header + out.join('\n') + truncLine + hint;
+  return header + (levelLine ? levelLine + '\n' : '') + out.join('\n') + truncLine + hint;
 }
 
 /**
