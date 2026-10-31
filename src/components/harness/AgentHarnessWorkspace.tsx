@@ -50,6 +50,17 @@ import {
   HARNESS_TIMELINE_PERSIST_DEBOUNCE_MS,
   type HarnessTimelineInit,
 } from '@/lib/editor/harnessTimelineStore';
+// [t67] TRACKS CERTOS — a régua da lib PURA (autonomiaGuard): routing por
+// tipo pro insert da UI, construtora de clipe com mediaKind SEMPRE, e o
+// MODELO DE FAIXAS VIVO (espinha + extras do timeline_add_track).
+import {
+  trackForKind,
+  findHarnessSlot,
+  buildHarnessClip,
+  clipDurationFor,
+  defaultHarnessTracks,
+  type HarnessTrackDef,
+} from '@/lib/agent/autonomiaGuard';
 import { subAgentRouter } from '@/lib/agent/subAgentRouter';
 import { runSubAgentOnce } from '@/lib/agent/agentRuntime';
 import { ToolExecutionContext } from '@/lib/agent/toolExecutor';
@@ -150,6 +161,15 @@ export function AgentHarnessWorkspace({
 
   // Biblioteca de mídia do projeto (aba Mídia) — não some mais após a criação
   const [mediaItems, setMediaItems] = useState<MediaItem[]>(projectData.mediaFiles || []);
+  // [t67/d6a] O ESPELHO SÍNCRONO DA BIBLIOTECA — a CAUSA RAIZ medida no
+  // campo: `getMediaLibrary: () => mediaItems` lia o CLOSURE do render e
+  // `addMedia` (setMediaItems) é assíncrono — na MESMA execução de tool
+  // (download → lookup, insertBroll — repros 204/212/213 do campo) a leitura devolvia o
+  // array VELHO. O ref é atualizado SÍNCRONO no addMedia e re-sincronizado
+  // a cada render: o estado segue sendo a verdade das RENDERS, o ref é a
+  // leitura fresca do MESMO turno (molde toolContextRef da casa).
+  const mediaItemsRef = useRef<MediaItem[]>(mediaItems);
+  mediaItemsRef.current = mediaItems;
 
   // Real Project Media & Timeline Clips State — duração REAL do arquivo
   // [t62/C2] RESTAURA PRIMEIRO: clips salvos do projeto (lista completa
@@ -163,6 +183,15 @@ export function AgentHarnessWorkspace({
     harnessInitRef.current = init;
     return init.clips as TimelineClipItem[];
   });
+
+  // [t67/d3] A LISTA DE FAIXAS VIVA — a espinha de 5 (contrato de
+  // trackIndex 0..4) + as EXTRAS que o agente cria com timeline_add_track
+  // (V3/A3/T2… — a faixa SFX da skill do dono). Restaurada da persistência
+  // v2 quando o registro gravou (a barra do agente sobrevive ao restart
+  // como os clipes sobrevivem); senão a espinha default monta sozinha.
+  const [harnessTracks, setHarnessTracks] = useState<HarnessTrackDef[]>(() =>
+    harnessInitRef.current?.tracks ?? defaultHarnessTracks(),
+  );
 
   const totalDurationSec = useMemo(
     () => timelineClips.reduce((acc, c) => Math.max(acc, c.startSec + c.durationSec), 0),
@@ -183,18 +212,21 @@ export function AgentHarnessWorkspace({
   // passa por setTimelineClips e desagua AQUI. Debounced 800ms; o
   // pagehide/beforeunload FLUSHA a pendência síncrono (localStorage é
   // síncrono) — fechar o app no meio do debounce não perde a última mutação.
+  // [t67/d3] o save da timeline carrega as FAIXAS junto (v2): as extras e o
+  // estado da barra (muted/hidden/label) são parte do projeto — gravam SÓ
+  // quando difere da espinha default (a store decide; o registro não polui).
   useEffect(() => {
     const pid = projectData.projectId;
     if (!pid) return; // sem identidade não há âncora (o launcher sempre fornece)
     let pending = true; // a mutação que disparou este efeito é pendente até o timer gravar
     const timer = window.setTimeout(() => {
       pending = false;
-      saveHarnessTimeline(pid, timelineClips, mediaItems);
+      saveHarnessTimeline(pid, timelineClips, mediaItems, { tracks: harnessTracks });
     }, HARNESS_TIMELINE_PERSIST_DEBOUNCE_MS);
     const flush = () => {
       if (!pending) return;
       pending = false;
-      saveHarnessTimeline(pid, timelineClips, mediaItems);
+      saveHarnessTimeline(pid, timelineClips, mediaItems, { tracks: harnessTracks });
     };
     window.addEventListener('pagehide', flush);
     window.addEventListener('beforeunload', flush);
@@ -203,7 +235,7 @@ export function AgentHarnessWorkspace({
       window.removeEventListener('pagehide', flush);
       window.removeEventListener('beforeunload', flush);
     };
-  }, [timelineClips, mediaItems, projectData.projectId]);
+  }, [timelineClips, mediaItems, harnessTracks, projectData.projectId]);
 
   // [t62/C2] o confessionário do restore: o mount NÃO mente sobre o que
   // voltou — contagem no terminal (visível pro dono) + decisão no worklog
@@ -368,32 +400,54 @@ export function AgentHarnessWorkspace({
   // porta só. IDs determinísticos: exportar 2× não duplica nada. Avisos
   // (clips TSX, mídia sem arquivo) ficam VISIBLES no banner, nunca mudos.
   const openExportWithBridge = useCallback(() => {
-    const r = syncHarnessToEditorState(mediaItems, timelineClips, aspectRatio, { projectName });
+    // [t67] a LISTA DE FAIXAS VIVA viaja pro motor: as extras (V3/A3…) e o
+    // estado da barra (muted/hidden) entram no snapshot — o export vê o
+    // MESMO projeto que a UI mostra (uma verdade só).
+    const r = syncHarnessToEditorState(mediaItems, timelineClips, aspectRatio, { projectName, tracks: harnessTracks });
     setBridgeResult(r);
     setIsExportOpen(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- estados locais da sessão, leitura por design
-  }, [mediaItems, timelineClips, aspectRatio, projectName]);
+  }, [mediaItems, timelineClips, aspectRatio, projectName, harnessTracks]);
 
-  // insere uma mídia da biblioteca como novo clipe no fim da timeline V1 (duração real)
+  // [t67/d1] TRACKS CERTOS — o insert da UI roteia POR TIPO pela MESMA
+  // régua da tool do agente (lib autonomiaGuard — uma verdade só): mp3 → A1,
+  // png → V2, mp4 → V1. A ferida de campo (o dono arrastou o mp3 e ele
+  // aterrissou na V1, anexado APÓS o vídeo, 60.1→79.3s) morre no nascedouro:
+  // o lastEnd GLOBAL virou o fim da FAIXA ALVO, o posicionamento NUNCA
+  // empilha (findHarnessSlot) e o clipe nasce com mediaKind SEMPRE
+  // (buildHarnessClip — a lição da linha :388 hardcoded).
   const insertMediaToTimeline = useCallback(
     (item: MediaItem) => {
+      const kind = (item.kind === 'audio' || item.kind === 'image' || item.kind === 'video'
+        ? item.kind
+        : 'video') as 'audio' | 'image' | 'video';
+      const trackId = trackForKind(kind);
+      const trackIndex = trackId === 'V1' ? 0 : trackId === 'V2' ? 1 : trackId === 'A1' ? 3 : 4;
+      const durInfo = clipDurationFor(item);
+      let slotNote = '';
       setTimelineClips((prev) => {
-        const lastEnd = prev.reduce((acc, c) => Math.max(acc, c.startSec + c.durationSec), 0);
-        const idx = prev.length;
-        return [
-          ...prev,
-          {
-            id: `clip_${Date.now()}_${idx}`,
-            name: item.name,
-            trackIndex: 0,
-            startSec: lastEnd,
-            durationSec: item.durationSec && item.durationSec > 0 ? item.durationSec : 30,
-            mediaUrl: (item as any).objectUrl,
-            color: 'clip-v1',
-          },
-        ];
+        const slot = findHarnessSlot(prev, trackIndex, 0, durInfo.durationSec);
+        slotNote = slot.note;
+        const built = buildHarnessClip({
+          id: `clip_${Date.now()}_${prev.length}`,
+          name: item.name,
+          mediaKind: kind,
+          trackIndex,
+          startSec: slot.start,
+          durationSec: durInfo.durationSec,
+          mediaUrl: (item as any).objectUrl,
+        });
+        return [...prev, built as unknown as TimelineClipItem];
       });
-      appendTerminal(`mídia "${item.name}" inserida na timeline`);
+      appendTerminal(
+        `mídia "${item.name}" inserida na faixa ${trackId} (${kind})${
+          item.kind !== kind ? ' — kind não declarado, assumi vídeo (legado)' : ''
+        } · ${slotNote || durInfo.note}`
+      );
+      worklogManager.logDecision(
+        'media_insert_to_timeline',
+        `"${item.name}" (${kind}) → ${trackId} @ novo clipe · ${durInfo.note}`,
+      );
     },
     [appendTerminal]
   );
@@ -588,8 +642,19 @@ export function AgentHarnessWorkspace({
           { id: `prod_${Date.now().toString(36)}_${prev.length}`, code, origin: 'agent-tool', at: Date.now() },
         ]);
       },
-      getMediaLibrary: () => mediaItems,
-      addMedia: (items) => setMediaItems((prev) => [...prev, ...items]),
+      getMediaLibrary: () => mediaItemsRef.current,
+      // [t67/d6a] o ref é atualizado SÍNCRONO aqui — a leitura no MESMO turno
+      // (download → lookup do insertBroll) vê o item NOVO, não o closure
+      // velho. O estado segue sendo a verdade das renders (o ref re-sincroniza
+      // a cada render — a mesma família do toolContextRef).
+      addMedia: (items) => {
+        mediaItemsRef.current = [...mediaItemsRef.current, ...items];
+        setMediaItems((prev) => [...prev, ...items]);
+      },
+      // [t67/d3-d4] a LISTA DE FAIXAS VIVA pro executor: as tools de faixa e
+      // o param track do update_clip resolvem contra ELA (fonte única).
+      getTracks: () => harnessTracks,
+      setTracks: (tracks) => setHarnessTracks(tracks),
       // [t60] o retrato vivo da Pasta do Agente alimenta a seção
       // sempre-presente do contexto (sem concessão = granted:false → seção
       // some, bloco byte a byte o de hoje)
@@ -604,7 +669,7 @@ export function AgentHarnessWorkspace({
       // única (aspectToProjectSize) pro canvas do QA visual pré-export.
       getProjectAspect: () => aspectRatio,
     }),
-    [timelineClips, appendTerminal, mediaItems, seekTo, currentTimeSec, isPlaying, activeVideoClip, aspectRatio]
+    [timelineClips, appendTerminal, mediaItems, harnessTracks, seekTo, currentTimeSec, isPlaying, activeVideoClip, aspectRatio]
   );
 
   // [t54/C5] ponte painel→agente: o AgentCommandCenter registra o runPrompt
@@ -837,6 +902,7 @@ export function AgentHarnessWorkspace({
           <div className="flex-1 min-w-0">
             <TimelineCodeView
               clips={timelineClips}
+              tracks={harnessTracks}
               currentTime={currentTimeSec}
               onSeek={seekTo}
               isPlaying={isPlaying}

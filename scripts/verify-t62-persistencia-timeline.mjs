@@ -134,9 +134,9 @@ try {
   assert(
     !!HTS.saveHarnessTimeline && !!HTS.loadHarnessTimeline && !!HTS.clearHarnessTimeline &&
     !!HTS.flattenMediaLibraryToClips && !!HTS.resolveInitialHarnessClips && !!HTS.remapHarnessClips &&
-    HTS.HARNESS_TIMELINE_STORE_VERSION === 1 && HTS.HARNESS_TIMELINE_PERSIST_DEBOUNCE_MS === 800 &&
+    HTS.HARNESS_TIMELINE_STORE_VERSION === 2 && HTS.HARNESS_TIMELINE_PERSIST_DEBOUNCE_MS === 800 &&
     HTS.harnessTimelineKey('p1') === 'galaxycut_harness_timeline_p1',
-    'A: harnessTimelineStore require() vivo — 6 funções + constantes exportam (version 1, debounce 800, chave por projectId)',
+    'A: harnessTimelineStore require() vivo — 7 funções (loadHarnessTimelineTracks nasceu) + constantes exportam (version 2 com tracks opcionais [t67], debounce 800, chave por projectId)',
   );
 
   execFileSync(
@@ -158,7 +158,7 @@ try {
   assert(back[0].mediaName === 'take.mp4' && back[0].mediaLocalPath === '/banco/take.mp4', 'B: save ENRIQUECEU a âncora de re-atação (mediaName + mediaLocalPath derivados da biblioteca)');
   assert(back[0].animation && back[0].animation.type === 'pulse', 'B: campo vivo NÃO-declarado atravessa o round-trip (o JSON não apaga nada)');
   const rawRec = JSON.parse(mem.get('galaxycut_harness_timeline_p1'));
-  assert(rawRec.version === 1 && rawRec.savedAt === 1757000000000, 'B: campo VERSIONADO gravado {version: 1, savedAt} — relógio INJETÁVEL (prova determinística)');
+  assert(rawRec.version === 2 && rawRec.savedAt === 1757000000000, 'B: campo VERSIONADO gravado {version: 2, savedAt} — [t67] v2 soma tracks opcionais; relógio INJETÁVEL (prova determinística)');
 
   // corrompidos → null honesto (nada restaurado vazio/pela metade)
   mem.set('galaxycut_harness_timeline_bad1', '{não é json');
@@ -266,7 +266,7 @@ try {
   const awh = read('src/components/harness/AgentHarnessWorkspace.tsx');
   assert(awh.includes('resolveInitialHarnessClips(projectData)') && awh.includes('harnessInitRef.current = init'), 'G: initializer do timelineClips RESTAURA pela lib (diagnóstico no ref pro efeito de mount)');
   assert(!awh.includes('cursor += dur'), 'G: o flatten INLINE morreu no harness (migrado pra lib — a timeline fantasma não volta)');
-  assert(awh.includes('saveHarnessTimeline(pid, timelineClips, mediaItems)') && awh.includes('HARNESS_TIMELINE_PERSIST_DEBOUNCE_MS'), 'G: efeito de persistência: 1 porta de saída para as 7 de mutação (setTimelineClips)');
+  assert(awh.includes('saveHarnessTimeline(pid, timelineClips, mediaItems, { tracks: harnessTracks })') && awh.includes('HARNESS_TIMELINE_PERSIST_DEBOUNCE_MS'), 'G: efeito de persistência: 1 porta de saída para as 7 de mutação (setTimelineClips) — [t67] o save carrega as faixas (opts.tracks)');
   assert(awh.includes("'pagehide'") && awh.includes("'beforeunload'"), 'G: flush síncrono no pagehide/beforeunload — fechar o app no meio do debounce não perde a última mutação');
   assert(awh.includes('if (!pid) return;'), 'G: sem projectId → sem persistência (sem identidade não há âncora)');
   assert(awh.includes('remapHarnessClips(timelineClips, mediaItems)') && awh.includes('c.mediaMissing'), 'G: efeito REATIVO de re-atar — a biblioteca ganhou mídia, os órfãos casam, re-Atam NA HORA');

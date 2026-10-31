@@ -134,6 +134,15 @@ function harnessTrackKind(trackIndex: number): Track["kind"] {
 
 const TRACK_NAMES = ["V1 · Principal", "V2 · Sobreposição", "T1 · Legendas", "A1 · Trilha", "A2 · Efeitos"];
 
+// [t67] A LISTA DE FAIXAS VIVA chega por opts.tracks (espinha default quando
+// ausente — byte a byte o comportamento pré-t67): kind/nome/estado da LISTA,
+// SEM clamp silente — clip em faixa desconhecida vira warning honesto.
+import type { HarnessTrackDef } from "../agent/autonomiaGuard";
+
+function trackDefFor(trackIndex: number, tracks: readonly HarnessTrackDef[]): HarnessTrackDef | null {
+  return Number.isInteger(trackIndex) && trackIndex >= 0 && trackIndex < tracks.length ? tracks[trackIndex] : null;
+}
+
 function editorTrackId(trackIndex: number): string {
   return `htrack_${trackIndex}`;
 }
@@ -173,7 +182,10 @@ function toEditorClip(c: HarnessClip, mediaId: string): Clip {
     // [t34] carry visual — os campos que o render lê (emenda: sem isso a
     // preview não desenha e a tool mente estruturalmente):
     // zoomPct do punch-in vira scale (fix adjacente: punch-in morria na ponte)
-    ...(c.zoomPct && c.zoomPct >= 100 ? { scale: c.zoomPct / 100 } : {}),
+    // [t67/d6b] o piso 40 chega AQUI: zoom <100 (imagem menor que o
+    // contain-fit — logo paisagem na zona de topo) também vira scale, senão
+    // a tool diria 40% e o export desenharia 100% (segunda verdade).
+    ...(c.zoomPct && c.zoomPct >= 40 ? { scale: c.zoomPct / 100 } : {}),
     ...(c.effects && c.effects.length ? { effects: c.effects } : {}),
     ...(c.transitionIn ? { transitionIn: c.transitionIn } : {}),
     ...(c.animation ? { animation: c.animation } : {}),
@@ -199,16 +211,16 @@ function toEditorClip(c: HarnessClip, mediaId: string): Clip {
 /**
  * [t43] Clipe de CÓDIGO (motion graphic) do harness → Clip "code" do editor.
  * Sem mídia/blob (como legendas) — o drawFrame desenha pela codeLayer.
- * Track: SEMPRE faixa de vídeo (clamp 0..1) — código é camada visual; a
- * faixa T1 (2) é de texto e A1/A2 (3/4) são de áudio, não faz sentido lá.
+ * Track: faixa de VÍDEO — o índice é resolvido pelo CALLER contra a lista
+ * viva ([t67]: faixa de vídeo atual quando já é vídeo; senão o clamp do
+ * molde t43 → V2 da espinha, byte a byte o comportamento que a casa provou).
  */
-function toEditorCodeClip(c: HarnessClip): Clip {
+function toEditorCodeClip(c: HarnessClip, trackIndex: number): Clip {
   const spec = c.code ?? parseCodeLayerSpec(undefined, c.tsxCode);
-  const trackIdx = Math.max(0, Math.min(1, c.trackIndex));
   return {
     id: `hclip_${fnv1a(c.id + ":code")}`,
     kind: "code",
-    trackId: editorTrackId(trackIdx),
+    trackId: editorTrackId(trackIndex),
     start: Math.max(0, c.startSec),
     duration: Math.max(0.1, c.durationSec),
     inPoint: 0,
@@ -300,10 +312,17 @@ export function buildEditorState(
   mediaItems: LauncherMediaItem[],
   clips: HarnessClip[],
   aspect: string,
-  opts?: { fps?: number; projectName?: string },
+  opts?: { fps?: number; projectName?: string; tracks?: readonly HarnessTrackDef[] },
 ): BridgeResult {
   const { w, h } = aspectToProjectSize(aspect);
   const warnings: string[] = [];
+  // [t67] a espinha default quando a lista não veio (callers antigos e
+  // provas Node) — os índices 0..4 são contrato, nada muda para eles.
+  const tracks = opts?.tracks && opts.tracks.length ? [...opts.tracks] : TRACK_NAMES.map((label, i) => ({
+    id: label.split(' ')[0],
+    kind: harnessTrackKind(i) as HarnessTrackDef["kind"],
+    label,
+  }));
 
   // ---- mídia: metadados com id determinístico do objectUrl ----
   const mediaByUrl = new Map<string, MediaMeta>();
@@ -333,6 +352,7 @@ export function buildEditorState(
   const bridged: { c: HarnessClip; meta: MediaMeta }[] = [];
   const captions: HarnessClip[] = [];
   const codeClips: HarnessClip[] = [];
+  const unknownTrack: HarnessClip[] = [];
   for (const c of clips) {
     if (isCodeClip(c)) {
       codeClips.push(c); // [t43] motion graphic ponteado de verdade (codeLayer)
@@ -346,10 +366,31 @@ export function buildEditorState(
     const meta = mediaByUrl.get(c.mediaUrl);
     if (meta) bridged.push({ c, meta });
   }
+  // [t67] SEM CLAMP SILENTE: clip em trackIndex SEM faixa na lista é
+  // WARNING honesto (nunca aterrissa calado na A2 — a segunda verdade que
+  // a t67 matou). A régua dos olhos vale no export também: declara, não
+  // disfarça.
   const usedTracks = new Set<number>();
-  for (const { c } of bridged) usedTracks.add(Math.max(0, Math.min(4, c.trackIndex)));
-  for (const c of captions) usedTracks.add(Math.max(0, Math.min(4, c.trackIndex)));
-  for (const c of codeClips) usedTracks.add(Math.max(0, Math.min(1, c.trackIndex))); // código mora em V1/V2;
+  for (const { c } of bridged) {
+    if (trackDefFor(c.trackIndex, tracks)) usedTracks.add(c.trackIndex);
+    else unknownTrack.push(c);
+  }
+  for (const c of captions) {
+    if (trackDefFor(c.trackIndex, tracks)) usedTracks.add(c.trackIndex);
+    else unknownTrack.push(c);
+  }
+  for (const c of codeClips) {
+    // código é camada VISUAL: faixa de vídeo da lista quando a atual é de
+    // vídeo; senão o clamp do molde t43 (V2 da espinha — byte a byte).
+    const def = trackDefFor(c.trackIndex, tracks);
+    const codeIdx =
+      def && def.kind === "video"
+        ? c.trackIndex
+        : tracks[1]?.kind === "video"
+          ? 1
+          : Math.max(0, tracks.findIndex((t) => t.kind === "video"));
+    usedTracks.add(codeIdx);
+  }
   // [t46] Z-ORDER FIX — a convenção do store do editor (store.ts:207-215) é
   // TEXTO primeiro, vídeo DESCENDENTE (V3→V1) e áudio DESCENDENTE (A3→A1);
   // o drawFrame faz `.reverse()` contando com ela pra desenhar V1 no fundo e
@@ -358,16 +399,23 @@ export function buildEditorState(
   // b-roll de V2 ficavam INVISÍVEIS no vídeo exportado (apareciam só na
   // prévia, que desenha por cima — a mesma dor do 1º teste real, por outra
   // causa). Agora a ponte fala a MESMA ordem do editor: uma verdade só.
-  const kindRank = (i: number): number => (i === 2 ? 0 : i <= 1 ? 1 : 2); // texto < vídeo < áudio
-  const tracks: Track[] = [...usedTracks]
+  const kindRank = (i: number): number => {
+    const def = trackDefFor(i, tracks);
+    const kind = def ? def.kind : harnessTrackKind(i);
+    return kind === "text" ? 0 : kind === "video" ? 1 : 2; // texto < vídeo < áudio
+  };
+  const tracksOut: Track[] = [...usedTracks]
     .sort((a, b) => kindRank(a) - kindRank(b) || b - a)
-    .map((i) => ({
-      id: editorTrackId(i),
-      kind: harnessTrackKind(i),
-      name: TRACK_NAMES[i] ?? `Trilha ${i}`,
-      muted: false,
-      hidden: false,
-    }));
+    .map((i) => {
+      const def = trackDefFor(i, tracks);
+      return {
+        id: editorTrackId(i),
+        kind: def ? (def.kind as Track["kind"]) : harnessTrackKind(i),
+        name: def ? def.label : TRACK_NAMES[i] ?? `Trilha ${i}`,
+        muted: def?.muted === true,
+        hidden: def?.hidden === true,
+      };
+    });
 
   // ---- clipes: mídia real ponteada + legendas text; o resto vira warning honesto ----
   const editorClips: Clip[] = [];
@@ -382,6 +430,13 @@ export function buildEditorState(
       `“${c.name}” não entrou no export: a mídia “${String(c.mediaUrl || "?").slice(0, 24)}…” não está mais na biblioteca do harness.`,
     );
   }
+  // [t67] os clipes de faixa DESCONHECIDA: warning honesto com o índice —
+  // nunca clamp silencioso (a segunda verdade morre com a declaração).
+  for (const c of unknownTrack) {
+    warnings.push(
+      `“${c.name}” não entrou no export: trackIndex ${c.trackIndex} não existe na lista de faixas (as faixas: ${tracks.map((t) => t.id).join(", ")}).`,
+    );
+  }
   for (const { c, meta } of bridged) {
     const clip = toEditorClip(c, meta.id);
     clip.kind = meta.kind; // video/image/audio conforme a mídia REAL
@@ -391,7 +446,14 @@ export function buildEditorState(
     editorClips.push(toEditorCaptionClip(c));
   }
   for (const c of codeClips) {
-    editorClips.push(toEditorCodeClip(c));
+    const def = trackDefFor(c.trackIndex, tracks);
+    const codeIdx =
+      def && def.kind === "video"
+        ? c.trackIndex
+        : tracks[1]?.kind === "video"
+          ? 1
+          : Math.max(0, tracks.findIndex((t) => t.kind === "video"));
+    editorClips.push(toEditorCodeClip(c, codeIdx));
   }
 
   if (editorClips.length === 0 && clips.length > 0) {
@@ -405,7 +467,7 @@ export function buildEditorState(
       height: h,
       fps: opts?.fps ?? 30,
     },
-    tracks,
+    tracks: tracksOut,
     clips: editorClips,
     media,
     warnings,
@@ -435,7 +497,7 @@ export function syncHarnessToEditorState(
   mediaItems: LauncherMediaItem[],
   clips: HarnessClip[],
   aspect: string,
-  opts?: { fps?: number; projectName?: string },
+  opts?: { fps?: number; projectName?: string; tracks?: readonly HarnessTrackDef[] },
 ): SyncResult {
   const state = buildEditorState(mediaItems, clips, aspect, opts);
 

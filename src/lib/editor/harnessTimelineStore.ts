@@ -35,6 +35,11 @@
 /* Tipos (duck-typed — régua da casa: nunca importar o dono de volta)  */
 /* ------------------------------------------------------------------ */
 
+// [t67] a definição de faixa é da LIB PURA (autonomiaGuard) — import de
+// TIPO apenas: zero runtime, o duck-typing da casa segue intacto pros
+// consumers; a lib é a fonte única do modelo (espinha + extras).
+import type { HarnessTrackDef } from '../agent/autonomiaGuard';
+
 /** Clip de timeline do harness — estruturalmente TimelineClipItem.
  * Campos vivos não declarados aqui (effects/animation/... de casts do
  * executor) atravessam o round-trip ilesos EM RUNTIME: gravamos o clip
@@ -82,11 +87,16 @@ export interface HarnessMediaLike {
   kind?: 'video' | 'image' | 'audio' | 'other';
 }
 
-/** O registro GRAVADO — campo versionado (decreto C1). */
+/** O registro GRAVADO — campo versionado (decreto C1). [t67/v2] `tracks`
+ * opcionais: as faixas EXTRAS do agente (timeline_add_track) e o estado
+ * da barra (muted/hidden/label) sobrevivem ao restart. A espinha DEFAULT
+ * não se grava (o registro não polui); v1 lido intacto (compat). */
 export interface StoredHarnessTimeline {
   version: number;
   savedAt: number;
   clips: HarnessTimelineClip[];
+  /** [t67] presente SÓ quando a lista difere da espinha default. */
+  tracks?: HarnessTrackDef[];
 }
 
 /** Diagnóstico do restore no mount (molde do handleSnapshotRestore t25/F:
@@ -103,9 +113,12 @@ export interface HarnessTimelineInit {
   /** [t62/C3] órfãos honestos: a mídia morreu e o arquivo não está na
    *  biblioteca fresca — ficam VISÍVEIS (badge + contexto + terminal). */
   orphans: number;
+  /** [t67/v2] faixas restauradas (extras + estado da barra) — presentes SÓ
+   *  quando o registro gravou tracks; sem elas a espinha default monta. */
+  tracks?: HarnessTrackDef[];
 }
 
-export const HARNESS_TIMELINE_STORE_VERSION = 1;
+export const HARNESS_TIMELINE_STORE_VERSION = 2;
 
 /** [t62/C1] o debounce do save no harness (decreto: "a cada mutação,
  *  debounced"). 800ms absorve rajadas de mutação do agente (b-roll N
@@ -121,8 +134,32 @@ export function harnessTimelineKey(projectId: string): string {
 }
 
 /* ------------------------------------------------------------------ */
-/* Storage (guard por typeof — molde worklogManager)                    */
+/* [t67] A ESPINHA DEFAULT — a régua de “gravar tracks só quando mudam”:  */
+/* o registro v1 segue lido intacto; a espinha de 5 é contrato, não dado. */
 /* ------------------------------------------------------------------ */
+
+function spineDefaultJson(): string {
+  return JSON.stringify([
+    { id: 'V1', kind: 'video', label: 'V1 · Principal' },
+    { id: 'V2', kind: 'video', label: 'V2 · Sobreposição' },
+    { id: 'T1', kind: 'text', label: 'T1 · Legendas' },
+    { id: 'A1', kind: 'audio', label: 'A1 · Trilha' },
+    { id: 'A2', kind: 'audio', label: 'A2 · Efeitos' },
+  ]);
+}
+
+/** Valida a FORMA de uma lista de faixas gravada (id/kind/label presentes). */
+function isValidTrackList(t: unknown): t is HarnessTrackDef[] {
+  if (!Array.isArray(t) || t.length === 0) return false;
+  return t.every(
+    (x) =>
+      x && typeof x === 'object' &&
+      typeof (x as HarnessTrackDef).id === 'string' && (x as HarnessTrackDef).id.length > 0 &&
+      typeof (x as HarnessTrackDef).kind === 'string' &&
+      ['video', 'audio', 'text'].includes((x as HarnessTrackDef).kind) &&
+      typeof (x as HarnessTrackDef).label === 'string',
+  );
+}
 
 function storage(): Storage | null {
   try {
@@ -162,7 +199,7 @@ export function saveHarnessTimeline(
   projectId: string,
   clips: HarnessTimelineClip[],
   mediaLibrary?: readonly HarnessMediaLike[],
-  opts?: { nowMs?: number },
+  opts?: { nowMs?: number; tracks?: readonly HarnessTrackDef[] },
 ): boolean {
   const st = storage();
   if (!st || !projectId) return false;
@@ -176,10 +213,16 @@ export function saveHarnessTimeline(
       if (!m) return c; // legenda/código (sem mídia) ou mídia fora da biblioteca: clip segue como está
       return { ...c, mediaName: m.name, mediaLocalPath: m.localPath };
     });
+    // [t67/v2] tracks gravadas SÓ quando a lista difere da espinha default
+    // (extras existem OU o estado da barra mudou — muted/hidden/label): o
+    // registro v1 não polui e o restore default monta a espinha sozinho.
+    const tracksChanged =
+      opts?.tracks && JSON.stringify(opts.tracks) !== spineDefaultJson() ? opts.tracks : undefined;
     const record: StoredHarnessTimeline = {
       version: HARNESS_TIMELINE_STORE_VERSION,
       savedAt: opts?.nowMs ?? Date.now(),
       clips: enriched,
+      ...(tracksChanged ? { tracks: tracksChanged.map((t) => ({ ...t })) } : {}),
     };
     st.setItem(harnessTimelineKey(projectId), JSON.stringify(record));
     return true;
@@ -190,7 +233,10 @@ export function saveHarnessTimeline(
 
 /** Lê os clips salvos do projeto — null em: ausência, JSON corrompido,
  *  versão desconhecida (futura), lista fora da forma. NADA é restaurado
- *  pela metade: null => o mount segue o flatten de projeto novo. */
+ *  pela metade: null => o mount segue o flatten de projeto novo.
+ *  [t67/v2] registros v1 continuam LIDOS (a forma do clip é a mesma — v2
+ *  só SOMA o campo opcional tracks): compat de leitura, honestidade nas
+ *  duas direções. */
 export function loadHarnessTimeline(projectId: string): HarnessTimelineClip[] | null {
   const st = storage();
   if (!st || !projectId) return null;
@@ -199,10 +245,30 @@ export function loadHarnessTimeline(projectId: string): HarnessTimelineClip[] | 
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<StoredHarnessTimeline> | null;
     if (!parsed || typeof parsed !== 'object') return null;
-    if (parsed.version !== HARNESS_TIMELINE_STORE_VERSION) return null;
+    if (parsed.version !== 1 && parsed.version !== HARNESS_TIMELINE_STORE_VERSION) return null;
     const clips = parsed.clips;
     if (!Array.isArray(clips) || !clips.every(isValidClip)) return null;
     return clips;
+  } catch {
+    return null;
+  }
+}
+
+/** [t67/v2] Lê as FAIXAS salvas do projeto (extras + estado da barra) —
+ *  null em: ausência, registro v1 (sem tracks — o caller monta a espinha
+ *  default), forma inválida. Nunca lança; nunca devolve pela metade. */
+export function loadHarnessTimelineTracks(projectId: string): HarnessTrackDef[] | null {
+  const st = storage();
+  if (!st || !projectId) return null;
+  try {
+    const raw = st.getItem(harnessTimelineKey(projectId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<StoredHarnessTimeline> | null;
+    if (!parsed || typeof parsed !== 'object') return null;
+    if (parsed.version !== HARNESS_TIMELINE_STORE_VERSION) return null; // v1: sem tracks
+    if (parsed.tracks === undefined) return null; // v2 da espinha default: nada gravado
+    if (!isValidTrackList(parsed.tracks)) return null; // corrompido = espinha default, nunca meia-lista
+    return parsed.tracks.map((t) => ({ ...t }));
   } catch {
     return null;
   }
@@ -330,7 +396,10 @@ export function resolveInitialHarnessClips(projectData: {
       // name/localPath) — o diagnóstico conta re-Atados E órfãos pro
       // confessionário do mount (terminal + worklog).
       const { clips, remapped, orphans } = remapHarnessClips(saved, projectData.mediaFiles ?? []);
-      return { clips, restored: true, savedCount: saved.length, remapped, orphans };
+      // [t67/v2] as faixas extras/estado vêm JUNTO (quando gravadas) — a
+      // barra do agente sobrevive ao restart como os clipes sobrevivem.
+      const tracks = loadHarnessTimelineTracks(projectData.projectId) ?? undefined;
+      return { clips, restored: true, savedCount: saved.length, remapped, orphans, tracks };
     }
   }
   return { clips: flattenMediaLibraryToClips(projectData.mediaFiles ?? []), restored: false, savedCount: 0, remapped: 0, orphans: 0 };

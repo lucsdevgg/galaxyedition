@@ -48,14 +48,21 @@ import { pastaStore, type PastaGrantSnapshot } from './pastaStore';
 import {
   resolveMediaByName,
   trackForKind,
-  compatibleTrack,
-  trackMismatchNote,
   findHarnessSlot,
   buildHarnessClip,
   clipDurationFor,
   resolveFolderInGrant,
   HARNESS_TRACK_INDEX,
-  type HarnessTrackId,
+  // [t67] TRACKS CERTOS — o modelo de faixas VIVO (espinha + extras):
+  defaultHarnessTracks,
+  addHarnessTrack,
+  removeHarnessTrack,
+  updateHarnessTrack,
+  resolveTrackId,
+  looksLikeTrackId,
+  allowedTrackIdsForClipCategory,
+  removedClipsNote,
+  type HarnessTrackDef,
 } from './autonomiaGuard';
 // [t64] OS OLHOS DO AGENTE — a régua de decisão em lib PURA (endereço do
 // relatório t56, chave de cache, budget, escada, envelope); o decode/cache/
@@ -211,6 +218,13 @@ export interface ToolExecutionContext {
   getMediaLibrary?: () => LauncherMediaItem[];
   /** Adiciona mídias à biblioteca do projeto (v1.4.3). */
   addMedia?: (items: LauncherMediaItem[]) => void;
+  /** [t67] A LISTA DE FAIXAS VIVA (espinha de 5 + extras do add_track):
+   *  a fonte única de resolução de track — update_clip.track, add_clip e as
+   *  tools de faixa bebem daqui. Sem ela → a espinha default (byte a byte
+   *  o comportamento pré-t67 para clipes nas 5 faixas). */
+  getTracks?: () => HarnessTrackDef[];
+  /** [t67] Aplica uma nova lista completa de faixas (add/update/remove). */
+  setTracks?: (tracks: HarnessTrackDef[]) => void;
   /** [t60] retrato vivo da Pasta do Agente (concessão + listagem em cache) —
    *  alimenta a seção sempre-presente do contexto; sem concessão = null. */
   getPastaGrant?: () => PastaGrantSnapshot | null;
@@ -418,6 +432,14 @@ async function dispatchTool(ctx: ToolExecutionContext, toolName: string, params:
         // empilha (régua autonomiaGuard). MUTANTE: gate t24 no molde das irmãs.
         case 'timeline_add_clip':
           return timelineAddClipTool(ctx, params);
+        // [t67/d3-d4] TRACKS CERTOS — a autoridade completa da barra:
+        // cria/silencia-renomeia/apaga (guardas na lib, notas que ensinam).
+        case 'timeline_add_track':
+          return timelineAddTrackTool(ctx, params);
+        case 'timeline_update_track':
+          return timelineUpdateTrackTool(ctx, params);
+        case 'timeline_remove_track':
+          return timelineRemoveTrackTool(ctx, params);
         case 'timeline_remove_silences':
           return removeSilences(ctx, params);
         case 'timeline_remove_fillers':
@@ -763,16 +785,46 @@ function timelineAddClipTool(ctx: ToolExecutionContext, params: Record<string, a
   const kind = (media.kind === 'audio' || media.kind === 'image' || media.kind === 'video'
     ? media.kind
     : 'video') as 'audio' | 'image' | 'video';
+  // [t67/§4.3] a resolução contra a LISTA VIVA (a fonte única — ctx.getTracks,
+  // default a espinha): id existente usa; id RECONHECÍVEL inexistente →
+  // RECUSA QUE ENSINA apontando o timeline_add_track (criação de faixa é
+  // mutação estrutural VISÍVEL — nada nasce às costas do dono); texto livre
+  // → routing default por tipo (comportamento t65 intacto, declarado).
   const trackParam = typeof params.track === 'string' ? params.track.trim().toUpperCase() : '';
-  const track: HarnessTrackId = (
-    ['V1', 'V2', 'T1', 'A1', 'A2'] as const
-  ).includes(trackParam as HarnessTrackId)
-    ? (trackParam as HarnessTrackId)
-    : trackForKind(kind);
-  if (!compatibleTrack(kind, track)) {
-    return { ok: false, summary: trackMismatchNote(kind, track) };
+  const tracks = ctx.getTracks?.() ?? defaultHarnessTracks();
+  let trackIndex: number;
+  let targetId: string;
+  if (trackParam) {
+    const resolved = resolveTrackId(trackParam, tracks);
+    if (resolved) {
+      trackIndex = resolved.index;
+      targetId = resolved.def.id;
+    } else if (looksLikeTrackId(trackParam)) {
+      return {
+        ok: false,
+        summary:
+          `track "${trackParam}" ainda não existe — crie primeiro com timeline_add_track(kind='${kind === 'audio' ? 'audio' : 'video'}') ` +
+          `e repita com o id que ela devolver. As faixas reais agora: ${tracks.map((t) => t.id).join(', ')}.`,
+      };
+    } else {
+      targetId = trackForKind(kind);
+      trackIndex = HARNESS_TRACK_INDEX[targetId];
+    }
+  } else {
+    targetId = trackForKind(kind);
+    trackIndex = HARNESS_TRACK_INDEX[targetId];
   }
-  const trackIndex = HARNESS_TRACK_INDEX[track];
+  // [t67/§3.2] compatibilidade por CATEGORIA contra a lista (a régua
+  // unificada — o mesmo allowedTrackIdsForClipCategory do drag humano).
+  const allowed = allowedTrackIdsForClipCategory({ mediaKind: kind }, tracks);
+  if (!allowed.includes(targetId)) {
+    return {
+      ok: false,
+      summary:
+        `track "${targetId}" não recebe ${kind} (legenda→texto · código/mídia→vídeo · áudio→áudio). ` +
+        `Peça uma de: ${allowed.join(', ')} — ou omita o track e eu derivo pelo tipo.`,
+    };
+  }
 
   // §2.3 — posicionamento: start pedida (default: fim da track alvo) + nunca empilha
   const clips = ctx.getClips();
@@ -802,13 +854,13 @@ function timelineAddClipTool(ctx: ToolExecutionContext, params: Record<string, a
   } as TimelineClipLite;
 
   ctx.setClips([...clips, newClip]);
-  ctx.log(`[t65] ${media.name} montado em ${track} @ ${slot.start.toFixed(2)}s (${durationSec.toFixed(2)}s · ${kind})`);
+  ctx.log(`[t65] ${media.name} montado em ${targetId} @ ${slot.start.toFixed(2)}s (${durationSec.toFixed(2)}s · ${kind})`);
   worklogManager.logDecision(
     'timeline_add_clip',
-    `"${media.name}" (${kind}) montado em ${track} @ ${slot.start.toFixed(1)}s — ${slot.moved ? 'reposicionado (nunca empilha)' : 'posição pedida'} · ${durInfo.note}`,
+    `"${media.name}" (${kind}) montado em ${targetId} @ ${slot.start.toFixed(1)}s — ${slot.moved ? 'reposicionado (nunca empilha)' : 'posição pedida'} · ${durInfo.note}`,
   );
 
-  const trackLabel = track === 'V1' ? 'V1 (principal)' : track === 'V2' ? 'V2 (sobreposição)' : track === 'A1' ? 'A1 (trilha)' : track === 'A2' ? 'A2 (efeitos)' : 'T1';
+  const trackLabel = tracks[trackIndex]?.label ?? targetId;
   return {
     ok: true,
     summary:
@@ -819,12 +871,115 @@ function timelineAddClipTool(ctx: ToolExecutionContext, params: Record<string, a
       clip_id: newClip.id,
       media_name: media.name,
       kind,
-      track,
+      track: targetId,
       track_index: trackIndex,
       start_sec: Number(slot.start.toFixed(3)),
       duration_sec: Number(durationSec.toFixed(3)),
       moved: slot.moved,
       duration_measured: durInfo.measured,
+    },
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* [t67/d3-d4] TRACKS CERTOS — as 3 tools de faixa (guardas na lib,      */
+/* notas que ensinam; MUTATING no molde das irmãs — planMode).           */
+/* ------------------------------------------------------------------ */
+
+function timelineAddTrackTool(ctx: ToolExecutionContext, params: Record<string, any>): ToolExecutionResult {
+  const tracks = ctx.getTracks?.() ?? defaultHarnessTracks();
+  const res = addHarnessTrack(
+    tracks,
+    String(params.kind ?? ''),
+    params.label !== undefined ? String(params.label) : undefined,
+  );
+  if (!res.ok || !res.tracks || !res.track) {
+    return { ok: false, summary: res.note };
+  }
+  ctx.setTracks?.(res.tracks);
+  ctx.log(`[t67] ${res.note}`);
+  worklogManager.logDecision('timeline_add_track', `${res.note} · faixas agora: ${res.tracks.map((t) => t.id).join(', ')}`);
+  return {
+    ok: true,
+    summary:
+      `${res.note}. Monte clipes nela com timeline_add_clip(track='${res.track.id}') ` +
+      `ou mova os existentes com timeline_update_clip(track='${res.track.id}').`,
+    data: {
+      track_id: res.track.id,
+      track_index: res.tracks.length - 1,
+      kind: res.track.kind,
+      label: res.track.label,
+      tracks: res.tracks.map((t) => ({ id: t.id, kind: t.kind, label: t.label })),
+    },
+  };
+}
+
+function timelineUpdateTrackTool(ctx: ToolExecutionContext, params: Record<string, any>): ToolExecutionResult {
+  const tracks = ctx.getTracks?.() ?? defaultHarnessTracks();
+  const patch: { muted?: boolean; hidden?: boolean; label?: string } = {};
+  if (params.muted !== undefined) patch.muted = params.muted === true;
+  if (params.hidden !== undefined) patch.hidden = params.hidden === true;
+  if (params.label !== undefined && String(params.label).trim()) patch.label = String(params.label);
+  if (!Object.keys(patch).length) {
+    return { ok: false, summary: 'Nada a mudar — informe muted, hidden ou label (o estado da faixa, declarado).' };
+  }
+  const res = updateHarnessTrack(tracks, String(params.track ?? ''), patch);
+  if (!res.ok || !res.tracks) {
+    return { ok: false, summary: res.note };
+  }
+  ctx.setTracks?.(res.tracks);
+  ctx.log(`[t67] ${res.note}`);
+  worklogManager.logDecision('timeline_update_track', res.note);
+  const idx = res.tracks.findIndex((t) => t.id.toUpperCase() === String(params.track ?? '').trim().toUpperCase());
+  const def = idx >= 0 ? res.tracks[idx] : null;
+  return {
+    ok: true,
+    summary: `${res.note}. ${def ? `A faixa agora: ${def.label}${def.muted === true ? ' · muda' : ''}${def.hidden === true ? ' · oculta' : ''}.` : ''}`.trim(),
+    data: {
+      track: def?.id,
+      track_index: idx >= 0 ? idx : undefined,
+      muted: def?.muted === true,
+      hidden: def?.hidden === true,
+      label: def?.label,
+      tracks: res.tracks.map((t) => ({ id: t.id, kind: t.kind, label: t.label, muted: t.muted === true, hidden: t.hidden === true })),
+    },
+  };
+}
+
+function timelineRemoveTrackTool(ctx: ToolExecutionContext, params: Record<string, any>): ToolExecutionResult {
+  const tracks = ctx.getTracks?.() ?? defaultHarnessTracks();
+  const clips = ctx.getClips();
+  const res = removeHarnessTrack(tracks, String(params.track ?? ''), {
+    clips: clips.map((c) => ({ id: String(c.id), trackIndex: Number(c.trackIndex) || 0 })),
+    removeClips: params.remove_clips === true,
+  });
+  if (!res.ok || !res.tracks || !res.clips) {
+    return { ok: false, summary: res.note };
+  }
+  // o REMAP honesto: o clipe removido sai E os das faixas seguintes sobem
+  const removedIds = new Set(res.removedClipIds ?? []);
+  const names = clips.filter((c) => removedIds.has(String(c.id))).map((c) => String(c.name ?? c.id));
+  const nextClips = clips
+    .filter((c) => !removedIds.has(String(c.id)))
+    .map((c) => {
+      const remapped = res.clips!.find((rc) => rc.id === String(c.id));
+      return remapped ? { ...c, trackIndex: remapped.trackIndex } : c;
+    });
+  ctx.setTracks?.(res.tracks);
+  ctx.setClips(nextClips);
+  ctx.log(`[t67] ${res.note}`);
+  worklogManager.logDecision(
+    'timeline_remove_track',
+    `${res.note}${names.length ? ` — ${removedClipsNote(names)}` : ''}`,
+  );
+  return {
+    ok: true,
+    summary: `${res.note}.${names.length ? ` ${removedClipsNote(names)}.` : ''} Faixas agora: ${res.tracks.map((t) => t.id).join(', ')}.`,
+    data: {
+      removed_track: String(params.track ?? '').trim().toUpperCase(),
+      removed_clip_ids: res.removedClipIds ?? [],
+      clips_remaining: nextClips.length,
+      tracks: res.tracks.map((t) => ({ id: t.id, kind: t.kind, label: t.label })),
     },
   };
 }
@@ -1082,7 +1237,9 @@ function applyPunchIn(ctx: ToolExecutionContext, params: Record<string, any>): T
   const idx = clips.findIndex((c) => c.id === params.clip_id);
   if (idx < 0) return { ok: false, summary: `Clipe ${params.clip_id} não encontrado.` };
 
-  const zoom = Number(params.zoom_pct || 108);
+  // [t67/d6b] régua única do campo: o punch-in respeita o MESMO teto/piso
+  // do update_clip (40..200) — um só instrumento de zoom no app.
+  const zoom = Math.min(200, Math.max(40, Number(params.zoom_pct) || 108));
   clips[idx] = { ...clips[idx], zoomPct: zoom, notes: params.reason || `punch-in ${zoom}%` };
   ctx.setClips([...clips]);
   worklogManager.logDecision('visual_apply_punch_in', params.reason || `Punch-in ${zoom}%`);
@@ -1294,6 +1451,38 @@ function updateClip(ctx: ToolExecutionContext, params: Record<string, any>): Too
     return Math.max(lo, Math.min(hi, n));
   };
 
+  /* ---- [t67/d2] FAIXA: o clipe MUDA de camada (o "arrumar" do dono) ----
+   * Resolução contra a LISTA VIVA (a fonte única) + compatibilidade por
+   * CATEGORIA (a régua unificada — o mesmo guard do drag humano). */
+  if (params.track !== undefined && params.track !== null && String(params.track).trim() !== '') {
+    const tracks = ctx.getTracks?.() ?? defaultHarnessTracks();
+    const trackParam = String(params.track).trim().toUpperCase();
+    const resolved = resolveTrackId(trackParam, tracks);
+    if (!resolved) {
+      const hint = looksLikeTrackId(trackParam)
+        ? ` — crie primeiro com timeline_add_track(kind='${(cur as TimelineClipLite).mediaKind === 'audio' ? 'audio' : 'video'}')`
+        : '';
+      return {
+        ok: false,
+        summary: `Faixa "${String(params.track)}" não existe${hint}. As faixas reais: ${tracks.map((t) => t.id).join(', ')}.`,
+      };
+    }
+    const allowed = allowedTrackIdsForClipCategory(cur, tracks);
+    if (!allowed.includes(resolved.def.id)) {
+      return {
+        ok: false,
+        summary:
+          `Faixa "${resolved.def.id}" não recebe este clipe (${kind === 'caption' ? 'legenda → faixa de texto' : kind === 'motion' ? 'código → faixa de vídeo' : (cur as TimelineClipLite).mediaKind === 'audio' ? 'áudio → faixa de áudio' : 'mídia → faixa de vídeo'}). ` +
+          `Peça uma de: ${allowed.join(', ') || '(nenhuma — crie com timeline_add_track)'}.`,
+      };
+    }
+    if (resolved.index !== cur.trackIndex) {
+      const from = tracks[cur.trackIndex]?.id ?? String(cur.trackIndex);
+      next.trackIndex = resolved.index;
+      changes.push(`faixa ${from}→${resolved.def.id}`);
+    }
+  }
+
   /* ---- tempo & identidade (todo clipe) ---- */
   if (typeof params.name === 'string' && params.name.trim()) {
     next.name = params.name.trim().slice(0, 60);
@@ -1318,7 +1507,11 @@ function updateClip(ctx: ToolExecutionContext, params: Record<string, any>): Too
     next.speed = speed;
     changes.push(`velocidade ${speed}x`);
   }
-  const zoom = num(params.zoom_pct, 100, 200);
+  // [t67/d6b] o piso estica pra 40: imagem MENOR que o contain-fit é
+  // legítima (logo paisagem na zona de topo da skill — campo: 2730×2178
+  // desenhava 1080×862 e não cabia). O export acompanha (zoomPct >= 40 →
+  // scale no bridge) — régua única, sem segunda verdade.
+  const zoom = num(params.zoom_pct, 40, 200);
   if (zoom != null) {
     next.zoomPct = zoom;
     changes.push(`zoom ${zoom}%`);
@@ -2812,14 +3005,22 @@ async function insertBroll(ctx: ToolExecutionContext, params: Record<string, any
     };
   }
   const name = String((dl.data as any)?.name ?? '');
+  // [t67/d6a] A RESOLUÇÃO UNIFICADA — a MESMA fonte do timeline_add_clip
+  // (a segunda verdade morreu): o lookup exato-reverse "último vence"
+  // falhava 3× no campo (#204/#212/#213 — "insira pelo botão da aba Mídia")
+  // porque a biblioteca era lida com o closure do render ainda VELHO (a
+  // causa raiz foi curada NA FONTE: mediaItemsRef no workspace). Aqui:
+  // exato único → usa; homônimos → ambiguidade que ENSINA; ausente →
+  // candidatos (a IA corrige na hora).
   const lib = ctx.getMediaLibrary ? ctx.getMediaLibrary() : [];
-  const media = [...lib].reverse().find((m) => m.name === name) ?? null;
-  if (!media) {
+  const mediaRes = resolveMediaByName(name, lib);
+  if (mediaRes.ok !== true) {
     return {
       ok: false,
-      summary: `O asset baixou e entrou na biblioteca ("${name}"), mas não achei o item pra criar o clipe — insira pelo botão da aba Mídia.`,
+      summary: `O asset baixou e entrou na biblioteca ("${name}"), mas a resolução falhou: ${mediaRes.note}`,
     };
   }
+  const media = mediaRes.media as LauncherMediaItem;
 
   // [t59] clipe REAL na V2 pra CADA tempo resolvido — 1 download, N
   // inserções (o mesmo asset cobre cada ocorrência da keyword).
@@ -3948,9 +4149,25 @@ async function addBackgroundMusicTool(ctx: ToolExecutionContext, params: Record<
  * a prévia também (playback avalia o mesmo polígono por tick). */
 async function applyAutoDuckingTool(ctx: ToolExecutionContext, params: Record<string, any>): Promise<ToolExecutionResult> {
   const clips = ctx.getClips();
-  const music = clips.filter(
-    (c) => c.mediaUrl && c.mediaKind === 'audio' && (c.trackIndex === 3 || String(c.name || '').startsWith('music_')),
-  );
+  // [t67/d5] O DUCKING ACERTA A VOZ — a ORDEM cura a causa raiz medida no
+  // campo (3 repros #176/#208/#211): o filtro de música definia music =
+  // audio && trackIndex 3 e engolia a VOZ mp3 do dono; o !music.includes(c)
+  // de baixo a excluía dos voiceClips ANTES do isVoiceCarrierClip (t61)
+  // avaliar — "nenhum trecho de fala detectado" com a voz a −11.3 LUFS.
+  // Agora: um clipe PORTADOR DE VOZ NUNCA é música pro ducking (o veto
+  // roda DENTRO do filtro), com nota honesta dizendo quem foi defendido.
+  const defendedVoice: string[] = [];
+  const music = clips.filter((c) => {
+    if (!(c.mediaUrl && c.mediaKind === 'audio' && (c.trackIndex === 3 || String(c.name || '').startsWith('music_')))) return false;
+    if (isVoiceCarrierClip(c)) {
+      defendedVoice.push(`"${String(c.name || '').slice(0, 32)}" (portador de voz — t61, excluído do filtro de música)`);
+      return false;
+    }
+    return true;
+  });
+  if (defendedVoice.length) {
+    ctx.log(`[t67] ducking defendeu a voz: ${defendedVoice.join(' · ')}`);
+  }
   if (!music.length) {
     return {
       ok: false,
@@ -4039,9 +4256,17 @@ async function applyAutoDuckingTool(ctx: ToolExecutionContext, params: Record<st
       `Ducking aplicado em ${duckedTotal} clipe(s) de música: ${intervals.length} trecho(s) de fala ` +
       `(${source === 'captions' ? 'word-sync das legendas' : 'VAD RMS −34 dBFS no PCM'}), ${duckedSec.toFixed(1)}s de fala ` +
       `protegidos, curva de ${gainDb} dB com ataque ${attackMs} ms / release ${releaseMs} ms. ` +
+      (defendedVoice.length ? `Voz defendida do filtro de música: ${defendedVoice.join(' · ')}. ` : '') +
       'A curva é UM polígono de ganho (lib pura) que o renderAudioMix agenda no export e o playback avalia na prévia — ' +
       `${vadNotes.length ? `Notas: ${vadNotes.join('; ')}. ` : ''}a música se curva sob a fala, nunca some.`,
-    data: { music_clips: duckedTotal, speech_intervals: intervals.length, source, gain_db: gainDb, ducked_sec: duckedSec },
+    data: {
+      music_clips: duckedTotal,
+      speech_intervals: intervals.length,
+      source,
+      gain_db: gainDb,
+      ducked_sec: duckedSec,
+      voice_defended: defendedVoice,
+    },
   };
 }
 

@@ -6,6 +6,9 @@ import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip
 // [t62/C3] o órfão honesto fala todos os idiomas da casa (régua t58/t60:
 // string nova de UI nasce com chave nos 3 idiomas, zero PT hard-coded).
 import { useT } from '@/lib/editor/i18n';
+// [t67] TRACKS CERTOS — a régua por categoria em lib PURA (autonomiaGuard):
+// o drag humano e o param track da IA bebem da MESMA regra (uma verdade só).
+import { allowedTrackIdsForClipCategory, type HarnessTrackDef } from '@/lib/agent/autonomiaGuard';
 
 export interface TimelineClipItem {
   id: string;
@@ -52,6 +55,9 @@ interface TimelineCodeViewProps {
   onDeleteClip?: (clipId: string) => void;
   aspectRatio?: string;
   fps?: number;
+  /** [t67/d3] a LISTA DE FAIXAS VIVA (espinha + extras do timeline_add_track
+   *  — default: a espinha de 5 de sempre, byte a byte). */
+  tracks?: readonly HarnessTrackDef[];
   /** [t51] seleção CONTROLÁVEL: o painel de propriedades (aba Timeline)
    * assina o clipe selecionado. Sem estas props o estado é interno. */
   selectedId?: string | null;
@@ -67,6 +73,31 @@ const TRACKS = [
   { index: 3, name: 'A1 · Trilha (BGM)', color: 'clip-a1', bar: 'bg-[var(--clip-a1-border)]' },
   { index: 4, name: 'A2 · Efeitos (SFX)', color: 'clip-a2', bar: 'bg-[var(--clip-a2-border)]' },
 ];
+
+// [t67/d3] A LISTA VIVA — as faixas EXTRAS do timeline_add_track viram
+// lanes de verdade (a barra que o agente criou aparece pro dono). Sem a
+// prop → a espinha de sempre (byte a byte — callers atuais não mudam).
+const KIND_STYLE: Record<string, { color: string; bar: string }> = {
+  video: { color: 'clip-v2', bar: 'bg-[var(--gc-blue)]' },
+  text: { color: 'clip-cap', bar: 'bg-[var(--clip-cap-border)]' },
+  audio: { color: 'clip-a1', bar: 'bg-[var(--clip-a1-border)]' },
+};
+
+function lanesFor(tracks?: readonly HarnessTrackDef[]) {
+  if (!tracks || !tracks.length) return TRACKS;
+  return tracks.map((t, index) => {
+    const base = TRACKS[index];
+    const style = base ?? KIND_STYLE[t.kind] ?? KIND_STYLE.video;
+    return {
+      index,
+      name: base ? base.name : t.label,
+      color: style.color,
+      bar: style.bar,
+      muted: t.muted === true,
+      hidden: t.hidden === true,
+    };
+  });
+}
 
 function formatRulerLabel(sec: number): string {
   if (sec < 60) return `${Math.round(sec * 10) / 10}s`;
@@ -96,9 +127,13 @@ export function TimelineCodeView({
   onDeleteClip,
   aspectRatio = '16:9',
   fps = 60,
+  tracks: tracksProp,
   selectedId: selectedIdProp,
   onSelectClip,
 }: TimelineCodeViewProps) {
+  // [t67] as LANES da lista viva (extras incluídas) — a régua visual bebe
+  // da MESMA fonte que as tools de faixa do agente.
+  const LANES = useMemo(() => lanesFor(tracksProp), [tracksProp]);
   // [t62/C3] i18n no nascadouro — o badge do órfão honesto segue o idioma do app
   const t = useT();
   const [activeTab, setActiveTab] = useState<'visual' | 'json'>('visual');
@@ -139,15 +174,29 @@ export function TimelineCodeView({
     origDur: number;
   } | null>(null);
 
-  /** Faixas permitidas por categoria (mover legenda pra faixa de vídeo
-   * esconderia o texto no render — o clamp impede o tiro no pé). */
-  const allowedTracks = useCallback((c: TimelineClipItem): number[] => {
-    const isCap = c.isCaption === true || (!!c.text && !c.mediaUrl && !c.tsxCode);
-    if (isCap) return [2];
-    if (c.tsxCode || c.code) return [0, 1];
-    if (c.mediaKind === 'audio') return [3, 4];
-    return [0, 1]; // mídia de vídeo/imagem (padrão da criação)
-  }, []);
+  /** Faixas permitidas por categoria — [t67] a régua UNIFICADA da lib
+   * pura (allowedTrackIdsForClipCategory): o drag humano e o param track
+   * da IA seguem a MESMA regra, uma verdade só (legenda→texto · código→
+   * vídeo · áudio→áudio · mídia→vídeo — as EXTRAS incluídas). */
+  const allowedTracks = useCallback(
+    (c: TimelineClipItem): number[] => {
+      const list = tracksProp && tracksProp.length ? tracksProp : undefined;
+      if (!list) {
+        // espinha de sempre (a régua da lib aplicada na lista default)
+        const ids = allowedTrackIdsForClipCategory(c, [
+          { id: 'V1', kind: 'video', label: 'V1' },
+          { id: 'V2', kind: 'video', label: 'V2' },
+          { id: 'T1', kind: 'text', label: 'T1' },
+          { id: 'A1', kind: 'audio', label: 'A1' },
+          { id: 'A2', kind: 'audio', label: 'A2' },
+        ]);
+        const indexOf = { V1: 0, V2: 1, T1: 2, A1: 3, A2: 4 } as Record<string, number>;
+        return ids.map((id) => indexOf[id] ?? 0);
+      }
+      return allowedTrackIdsForClipCategory(c, list).map((id) => list.findIndex((t) => t.id === id));
+    },
+    [tracksProp]
+  );
 
   const SNAP = 0.05; // grade de 50ms — fluido sem ficar escorregadio
   const snap = (v: number) => Math.max(0, Math.round(v / SNAP) * SNAP);
@@ -232,7 +281,7 @@ export function TimelineCodeView({
       fps,
       aspectRatio,
       durationSec: totalDurationSec,
-      tracks: TRACKS.map((t) => ({
+      tracks: LANES.map((t) => ({
         index: t.index,
         label: t.name,
         clips: clips.filter((c) => c.trackIndex === t.index),
@@ -506,7 +555,7 @@ export function TimelineCodeView({
 
                   {/* Lanes */}
                   <div className="relative cursor-ew-resize">
-                    {TRACKS.map((track) => {
+                    {LANES.map((track) => {
                       const trackClips = clips.filter((c) => c.trackIndex === track.index);
                       return (
                         <div key={track.index} className="flex items-stretch h-11 border-b border-[var(--b1)] last:border-b-0">
@@ -611,7 +660,7 @@ export function TimelineCodeView({
 
               {/* Track headers (fixos à esquerda, fora do scroll horizontal) */}
               <div className="border-t border-[var(--b1)]">
-                {TRACKS.map((track) => {
+                {LANES.map((track) => {
                   const trackClips = clips.filter((c) => c.trackIndex === track.index);
                   return (
                     <div key={track.index} className="flex items-center gap-2.5 px-2.5 h-8 border-b border-[var(--b1)] last:border-b-0 bg-[var(--s2)]/60">

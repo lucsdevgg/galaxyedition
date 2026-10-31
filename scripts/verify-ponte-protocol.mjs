@@ -132,7 +132,7 @@ function main() {
   // [t64/F7b] 57→58 registry: timeline_capture_frame (OS OLHOS, read-only) —
   // entra na ponte SOZINHA pela derivação viva (edição 52→53): a IA externa
   // VÊ o frame; FORA do MUTATING_TOOLS (decreto t64 C4).
-  assert(Array.isArray(R.GALAXYCUT_AI_TOOLS) && R.GALAXYCUT_AI_TOOLS.length === 59, 'M4 registry de partida: 59 tools (52 + as 4 da Pasta do Agente t60 INTERNAL-ONLY + timeline_audit_visual t56 + timeline_capture_frame t64 + timeline_add_clip t65 — a ponte vê só 54 delas)');
+  assert(Array.isArray(R.GALAXYCUT_AI_TOOLS) && R.GALAXYCUT_AI_TOOLS.length === 62, 'M4 registry de partida: 62 tools (52 + as 4 da Pasta do Agente t60 INTERNAL-ONLY + timeline_audit_visual t56 + timeline_capture_frame t64 + timeline_add_clip t65 + as 3 de faixa da t67 — a ponte vê só 57 delas)');
   assert(typeof req(bldPath).buildProjectContext === 'function', 'M5 builder real carregado: buildProjectContext é função (worklogManager import-safe em Node)');
 
   /* ---------------- A — LISTA FIXA (camada 1, derivação viva) -------------- */
@@ -149,9 +149,9 @@ function main() {
   const forbiddenNow = ['system_run_command', 'pasta_status', 'pasta_list_media', 'pasta_import_media', 'pasta_export_file'];
   const derived = registryNames.filter((n) => forbiddenNow.includes(n) !== true);
   eq(P.PONTE_EDITING_ACTIONS, derived, 'A1 PONTE_EDITING_ACTIONS === registry MENOS as 5 INTERNAL-ONLY (system_run_command + as 4 da pasta t60 — Emenda A; timeline_audit_visual da t56 derivou pra dentro)');
-  assert(P.PONTE_EDITING_ACTIONS.length === 54, `A2 54 tools de edição na lista (registry 59 − 5 INTERNAL-ONLY; a capture_frame t64 e a timeline_add_clip t65 derivaram sozinhas; recebi ${P.PONTE_EDITING_ACTIONS.length})`);
+  assert(P.PONTE_EDITING_ACTIONS.length === 57, `A2 57 tools de edição na lista (registry 62 − 5 INTERNAL-ONLY; a capture_frame t64, a timeline_add_clip t65 e as 3 de faixa da t67 derivaram sozinhas; recebi ${P.PONTE_EDITING_ACTIONS.length})`);
   assert(P.PONTE_META_ACTIONS.length === 3, 'A3 3 meta-ações ponte_* (ping/get_context/status)');
-  assert(P.PONTE_FIXED_ACTIONS.length === 57, `A4 lista fixa completa = 57 (54 + 3; [t64/F7b]: +1 edição derivada; [t65/F7b]: +1 a timeline_add_clip do agente montador; recebi ${P.PONTE_FIXED_ACTIONS.length})`);
+  assert(P.PONTE_FIXED_ACTIONS.length === 60, `A4 lista fixa completa = 60 (57 + 3; [t64/F7b]: +1 edição derivada; [t65/F7b]: +1 a timeline_add_clip; [t67/F7b]: +3 as tools de faixa; recebi ${P.PONTE_FIXED_ACTIONS.length})`);
   assert(P.PONTE_EDITING_ACTIONS.includes('system_run_command') !== true, 'A5 system_run_command EXCLUÍDA — exclusiva do cérebro interno');
   assert(P.PONTE_FIXED_ACTIONS.includes('plan_propose') === true, 'A6 plan_propose ESTÁ na lista (47ª tool, P7 — o turno externo planeja)');
   assert(new Set(P.PONTE_FIXED_ACTIONS).size === P.PONTE_FIXED_ACTIONS.length, 'A7 zero nomes duplicados na lista fixa');
@@ -296,7 +296,7 @@ function main() {
 
   const ping = P.pontePingData('editar');
   assert(ping.ok === true && ping.data.version === P.PONTE_PROTOCOL_VERSION, 'G1 ping carrega a versão do protocolo');
-  assert(ping.data.tools === 54 && ping.data.meta === 3, 'G2 ping reporta a contagem VIVA da lista (54+3 pós-t65, deriva junto)');
+  assert(ping.data.tools === 57 && ping.data.meta === 3, 'G2 ping reporta a contagem VIVA da lista (57+3 pós-t67, deriva junto)');
   assert(ping.data.modeLabel === 'Editar' && ping.data.mode === 'editar', 'G3 ping reporta o modo atual com rótulo humano');
   assert(ping.data.boundary.includes('arquivo') && ping.data.boundary.includes('não existem'), 'G4 ping declara a fronteira por extenso (a skill externa lê isto)');
   const st5 = P.ponteStatusData({ mode: 'observar', lastSeenMs: 10_000, nowMs: 20_000, unconfirmedResults: 2 });

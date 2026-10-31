@@ -190,9 +190,9 @@ if (AG) {
   // (soVideo não é a espinha completa — o índice 1 É espinha, então a guarda estrutural dispara antes; prova a PRECEDÊNCIA das guardas)
   ok(ultimaVideo.ok === false && /ESTRUTURAL/.test(ultimaVideo.note), 'D11 precedência das guardas: espinha antes de última-do-kind');
 
-  const extrasAudio = [spine[3], { id: 'A9', kind: 'audio', label: 'A9' }];
+  const extrasAudio = [spine[0], spine[1], spine[2], { id: 'V9', kind: 'video', label: 'V9' }, { id: 'V8', kind: 'video', label: 'V8' }, { id: 'A9', kind: 'audio', label: 'A9' }];
   const ultimaAudio = AG.removeHarnessTrack(extrasAudio, 'A9', { clips: [] });
-  ok(ultimaAudio.ok === false && /última faixa/.test(ultimaAudio.note), 'D12 última do kind → recusa (o agrupamento nunca fica órfão — molde engine store.ts:986)');
+  ok(ultimaAudio.ok === false && /última faixa/.test(ultimaAudio.note), 'D12 última do kind → recusa (defesa em profundidade: registro v2 SEM a espinha de áudio — o agrupamento nunca fica órfão, molde engine store.ts:986)');
 }
 
 /* ------------------------------------------------------------------ */
@@ -280,9 +280,9 @@ if (AG) {
   ok(/harnessTracks/.test(ws), 'F29 o workspace ganha o estado harnessTracks (a lista viva)');
   ok(/getTracks:/.test(ws) && /setTracks:/.test(ws), 'F30 o toolContext expõe getTracks/setTracks');
   ok(/mediaItemsRef/.test(ws), 'F31 o espelho síncrono da biblioteca (a causa raiz do d6a: closure-stale)');
-  const ctxBlock = ws.slice(ws.indexOf('getMediaLibrary:'), ws.indexOf('getMediaLibrary:') + 400);
+  const ctxBlock = ws.slice(ws.indexOf('getMediaLibrary:'), ws.indexOf('addMedia:') + 600);
   ok(/mediaItemsRef\.current/.test(ctxBlock), 'F32 getMediaLibrary lê o REF (frescor no MESMO turno)');
-  ok(/saveHarnessTimeline\(\s*pid,\s*timelineClips,\s*mediaItems,\s*harnessTracks/.test(ws), 'F33 o save t62 leva as tracks (persistência v2)');
+  ok(/saveHarnessTimeline\(\s*pid,\s*timelineClips,\s*mediaItems,\s*\{ tracks: harnessTracks \}/.test(ws), 'F33 o save t62 leva as tracks (persistência v2 — opts.tracks)');
 
   const store = readFileSync(join(ROOT, 'src/lib/editor/harnessTimelineStore.ts'), 'utf8');
   ok(/HARNESS_TIMELINE_STORE_VERSION = 2/.test(store), 'F34 a store versiona pra 2 (tracks opcionais)');
@@ -406,12 +406,12 @@ if (AG) {
     const v1 = HTS.loadHarnessTimeline('p1');
     ok(Array.isArray(v1) && v1.length === 1 && v1[0].id === 'lc1', 'G14 registro v1 lido intacto (round-trip t62 preservado)');
 
-    // v2 grava tracks SÓ quando extras existem
-    const saved2 = HTS.saveHarnessTimeline('p2', [legacyClip], [], AG.defaultHarnessTracks());
+    // v2 grava tracks SÓ quando extras existem (opts.tracks — o contrato do save)
+    const saved2 = HTS.saveHarnessTimeline('p2', [legacyClip], [], { tracks: AG.defaultHarnessTracks() });
     const raw2 = JSON.parse(mem.get('galaxycut_harness_timeline_p2'));
     ok(saved2 === true && raw2.version === 2 && raw2.tracks === undefined, 'G15 espinha default → tracks NÃO gravadas (o registro não polui)');
     const extras = [...AG.defaultHarnessTracks(), { id: 'A3', kind: 'audio', label: 'A3 · SFX' }];
-    HTS.saveHarnessTimeline('p3', [legacyClip], [], extras);
+    HTS.saveHarnessTimeline('p3', [legacyClip], [], { tracks: extras });
     const raw3 = JSON.parse(mem.get('galaxycut_harness_timeline_p3'));
     ok(raw3.tracks && raw3.tracks.length === 6 && raw3.tracks[5].id === 'A3', 'G16 extras → gravadas (a faixa do agente sobrevive ao restart)');
     const back = HTS.loadHarnessTimelineTracks('p3');

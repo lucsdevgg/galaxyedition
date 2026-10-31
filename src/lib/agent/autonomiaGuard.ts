@@ -676,11 +676,16 @@ export function updateHarnessTrack(
   const cur = tracks[idx];
   const changed: string[] = [];
   let def: HarnessTrackDef = { ...cur };
-  if (typeof patch.muted === 'boolean' && patch.muted !== cur.muted) {
+  // [t67] normalização: ausente (undefined) e false são o MESMO estado
+  // ("não mudado") — pedir muted:false numa faixa nunca mutada é no-op
+  // honesto, não uma mudança fantasma.
+  const curMuted = cur.muted === true;
+  const curHidden = cur.hidden === true;
+  if (typeof patch.muted === 'boolean' && patch.muted !== curMuted) {
     def = { ...def, muted: patch.muted };
     changed.push(`muted=${patch.muted}`);
   }
-  if (typeof patch.hidden === 'boolean' && patch.hidden !== cur.hidden) {
+  if (typeof patch.hidden === 'boolean' && patch.hidden !== curHidden) {
     def = { ...def, hidden: patch.hidden };
     changed.push(`hidden=${patch.hidden}`);
   }
