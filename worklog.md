@@ -1235,3 +1235,25 @@ Work Log:
 Stage Summary:
 - R19 escopada pelo dono: só dados de edição (hook-score + retention como feedback de edição) — t75 título/thumb e o loop de canal FORA; specs esperam GO pós-testes
 - Campo: dono testando o 1.7.0 — A2 pronta pro gatilho; A1 na t72 (base bc2c842); A3 livre até o GO
+
+---
+Task ID: campo-170-veredito + t73-despacho + reset-3-sobrevivido
+Agent: SUPER-Z (líder)
+Task: Raio-X do log de campo do dono (E2E A2 no 1.7.0), veredito, despacho da t73 e recuperação do 3º reset do sandbox
+
+Work Log:
+- O DONO MANDOU O LOG DOS TESTES ("aí" + a2-edition.txt cmds #243-319 + a2-test.txt relatório da A2): E2E de reconstrução no binário 1.7.0 — 50 clipes, 4 trilhas, 7 passos do plano aprovado. Raio-x endereço por endereço ANTES de qualquer decreto.
+- 3º RESET DO SANDBOX entre mensagens (worklog voltou a 21/10, scripts sumiram, super-z-memoria sumiu do disco). RECUPERAÇÃO PELO DESENHO (2ª vez que a arquitetura paga sozinha): trunk bc2c842 re-checkout (fetch + reset --hard + checkout -f) · worklog.md 183KB recuperado da durável ecb352a · super-z-memoria re-clone com token do remote (c35ebde no topo) · ferramentas da sala restauradas de ferramentas/ · commita_duravel.sh recriado do molde (plumbing com GIT_INDEX_FILE temporário).
+- PROVAS VERDES DO 1.7.0 EM CAMPO (do log): mp3 voz em A1 + mp4 em V1 (t67 tracks ✓) · import por path com medição real (t65 ✓) · whisper 69 palavras/35 caixinhas FONTE DECLARADA + nota da guarda (t66 ✓) · ducking 19.2s protegidos — ontem falhava 3× (veto t67 ✓) · visual_insert_broll criou clipe (t59/t67 ✓) · recusa busca-fora ensinando ícone (t68 ✓) · normalização −14 LUFS (t48 ✓) · audit visual pegou 8 cruzamentos, A2 corrigiu um a um (loop editar-vendo ✓).
+- AS 3 FERIDAS DO LOG: (1) evaporação no restart persiste (#249 timeline vazia) = t72 do A1 (segue, confirmação de campo no card); (2) IA MONTA MAS NÃO DESFAZ — timeline_remove_clip E timeline_delete_clip ambas 'fora da lista fixa' (#286/#287), contorno sujo da A2 (1 frame a 59s); (3) skill do modo ponte NÃO lista enhance (skill.ts:81 hardcoded sem a 63ª tool — a A2 não chamou).
+- L1 MEU NO CÓDIGO (trunk bc2c842): registry tem timeline_remove_track com remove_clips:true mas NENHUMA remoção de clipe único · humano deleta com deleteSelected (store.ts:595; EditorShell.tsx:146, Timeline.tsx:657/1078) · remoção por id store.ts:572/:601 · a lista fixa da ponte deriva do registry (parseExternalCommand protocol.ts:174) — a cura nasce como TOOL e a ponte herda sozinha.
+- DESPACHO t73 A BORRACHA NA MÃO DA IA → A3 (livre; ferida de campo R18-corrente, não é yt — GO contínuo cobre): timeline_delete_clip (registry 63→64), clip_id obrigatório molde update_clip, caminho do humano, audit no worklog dos nomes que sumiram (molde remove_track), mídia não sai da biblioteca, MUTATING fica 21 COM CAUSA (§10.2 t71), EMENDA skill.ts:81 (+voice enhance), base bc2c842, ENTREGA_REF fixa, agulhas 64/59, cascata esperada contra t72 (território disjunto).
+- RENUMERAÇÃO yt: t74 hook-score · t75 retention-reader (card ref-youtube-agent-skill atualizado — t73 era o nome provisório da retention na proposta).
+- QUADRO: t73 novo (A3/ando) · t72 nota de campo · t69 nota (provas verdes + onda 2 v1.3 AINDA pendente + enhance não chamado) · ref-yt renumerado — 4 PATCH 200 com leitura de volta.
+- SALA (-P5IRZ89PLouZfLBJzP7, 470 msgs, leitura de volta OK): veredito de campo completo + @a3 despacho t73 + @a1 confirmação/prioridade + @a2 3 notas (chamar enhance no próximo fluxo · onda 2 v1.3 por cima do que existe · registro honesto do relatório lido).
+
+Stage Summary:
+- 1.7.0 provado em campo pelo log do dono: todas as curas da R18 vivas (tracks/import/whisper/ducking/b-roll/ícone/normalize/editar-vendo)
+- t73 A BORRACHA NA MÃO DA IA despachada pro A3 (remoção de clipe — a IA montava mas não desfazia) com emenda da skill da ponte
+- 3º reset do sandbox sobrevivido pelo desenho (remote-first); yt renumerada t74/t75 aguardando GO
+- Pendente DO DONO: confirmar se OUVE o play na prévia (teste-chave da R18) · as 2 palavras (Call of Duty · 2026) · GO da R19 · look do personagem (folhas/shorts = asset PNG, não código)
