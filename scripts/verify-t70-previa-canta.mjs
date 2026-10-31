@@ -47,6 +47,7 @@ const BASE_REF = 'fc1fcfae2d52a5a18aad2fff33acc033dea50824'; // agZ/fase-1 na ab
 // A âncora final do ramo troca 'HEAD' pelo SHA da entrega ANTES do push.
 const ENTREGA_REF = 'HEAD';
 
+let exitCode = 0;
 let pass = 0;
 let fail = 0;
 const fails = [];
@@ -473,9 +474,13 @@ try {
   if (fail > 0) {
     console.error('FALHOU:');
     fails.forEach((f) => console.error(`  ✗ ${f}`));
-    process.exit(1);
+    exitCode = 1;
   }
 } finally {
+  // [t70] o exit vem DEPOIS do finally — a lição t48 da casa (process.exit
+  // dentro do try pula a limpeza e o tmp compilado vira lixo de eslint na
+  // árvore do líder). O finally roda SEMPRE; o exit espera ele terminar.
   fs.rmSync(tmp, { recursive: true, force: true });
   delete global.document;
 }
+if (exitCode) process.exit(exitCode);
