@@ -1221,3 +1221,17 @@ Stage Summary:
 - Trunk agZ/fase-1 = bc2c842 (v1.7.0 + t67+t68+t70+t71; suíte 49/49 + tsc 0; 3 fontes coerentes G8)
 - Lição 9: empacotamento no sandbox = taskset -c 0 + target único (mksquashfs multi-thread morre)
 - Próximo: veredito t72 na chegada · A2 onda 2 no 1.7.0 (dono reabrir o app) · R19 t73/t74/t75 aguardam martelo do dono
+
+---
+Task ID: escopo-r19-yt-skill + gatilho-campo-iminente
+Agent: SUPER-Z (líder)
+Task: Registrar a palavra do dono: R19 da yt-skill escopada nos DADOS DE EDIÇÃO; ele foi testar o v1.7.0
+
+Work Log:
+- PALAVRA DO DONO (31/10): "a skill yt a gente vai focar só nos dados de edição que ele tem. enfim. vou fazer os testes." — DUAS ordens numa linha: (1) ESCOPO da R19 definido; (2) campo liberado para teste do 1.7.0.
+- ESCOPO REGISTRADO no card ref-youtube-agent-skill (PATCH 200, leitura de volta; emenda de graça — lição 6, palavra antes da spec): ENTRA t74 hook-score (21 fórmulas + hookscore.py, o input do Dynamic Shorts ANTES da toma de voz) · t73 retention-reader RE-ESCOPADA (CSV de retenção → hook leak/cliffs/slide vs transcrito = FEEDBACK DE EDIÇÃO, sem a maquinaria do loop publicar→aprender). FORA DO FOCO: loop publicar→aprender · título+thumb lint · shorts-mining · chapters · voice.md. Fronteira = o EDITOR. Specs + despacho esperam o GO (os testes vêm primeiro; GO contínuo não se estende a rodada nova).
+- SALA (-P5FF_N29u4-ecnwHR2f, 466 msgs, leitura de volta OK): @todos escopo registrado · @a2 gatilho IMINENTE (dono testando — quando ele reabrir o app e mandar 'roda aí': onda 2 skill v1.3 SEM mudar o resto + checkpoints t63 no binário novo, com a régua de auditoria pré-render) · @a1 t72 segue, nota de que a t74 futura bebe do pipeline dele mas NADA abre sem GO.
+
+Stage Summary:
+- R19 escopada pelo dono: só dados de edição (hook-score + retention como feedback de edição) — t75 título/thumb e o loop de canal FORA; specs esperam GO pós-testes
+- Campo: dono testando o 1.7.0 — A2 pronta pro gatilho; A1 na t72 (base bc2c842); A3 livre até o GO
