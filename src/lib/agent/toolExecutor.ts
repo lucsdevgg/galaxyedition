@@ -127,8 +127,13 @@ import {
   dbToGain,
   mergeIntervals,
   rmsOf,
+  // [t71] o melhorador: a cadeia travada + a frase honesta + o plano PURO
+  ENHANCE_CHAIN,
+  describeEnhanceChain,
+  planEnhanceVoice,
   type StemMode,
   type SpeechSegment,
+  type EnhancePlanClip,
 } from './audioTools';
 // [t54/C3] STYLE DNA REAL: as tools de leitura medem DE VERDADE com a lib
 // pura C2 (PCM decodificado + frames amostrados em canvas); o apply (C4)
@@ -190,6 +195,11 @@ export interface TimelineClipLite {
   mediaMissing?: boolean;
   /** [t62] nome do ARQUIVO original do clipe (âncora de re-atação). */
   mediaName?: string;
+  /** [t71] o MELHORADOR de áudio do editor orig (a cadeia highpass→comp→
+   *  limiter→makeup): a tool audio_enhance_voice escreve AQUI e a ponte
+   *  carrega pro Clip REAL — a prévia (playback lê c.enhance) e o export
+   *  (renderAudioMix lê c.enhance) bebem do MESMO campo (molde t48). */
+  enhance?: boolean;
   [k: string]: any;
 }
 
@@ -565,6 +575,10 @@ async function dispatchTool(ctx: ToolExecutionContext, toolName: string, params:
           return separateStemsTool(ctx, params);
         case 'audio_normalize_loudness':
           return normalizeLoudnessTool(ctx, params);
+        // [t71] o MELHORADOR na mão da IA — o caminho PRIMÁRIO da
+        // ratificação do dono ("o agente mesmo possa executar").
+        case 'audio_enhance_voice':
+          return enhanceVoiceTool(ctx, params);
 
         /* ---------------- Legendas ---------------- */
         case 'subtitle_generate_word_sync':
@@ -4556,6 +4570,72 @@ async function normalizeLoudnessTool(ctx: ToolExecutionContext, params: Record<s
       '. Medida por BS.1770-4 no PCM decodificado; o ganho vive no volume REAL do clipe — prévia e export leem o mesmo campo. ' +
       `${notes.length ? `Notas: ${notes.join('; ')}.` : ''}`,
     data: { normalized: touched.length, target_lufs: target, clips: touched },
+  };
+}
+
+/** [t71] audio_enhance_voice — O MELHORADOR DE ÁUDIO na mão da IA (a
+ * ratificação do dono: "o agente mesmo possa executar, copie somente a
+ * arquitetura do que esse melhorador faz"). Molde t48 do normalize: a
+ * decisão vem do PLANO PURO (planEnhanceVoice — audioTools), a escrita é
+ * no campo REAL do clipe (enhance), e a prévia (playback lê c.enhance) e
+ * o export (renderAudioMix lê c.enhance) bebem do MESMO campo — nunca
+ * duas verdades. A cadeia é a constante ENHANCE_CHAIN (a arquitetura
+ * EXATA do audio.ts, travada): um comando, um resultado, nota honesta. */
+async function enhanceVoiceTool(ctx: ToolExecutionContext, params: Record<string, any>): Promise<ToolExecutionResult> {
+  const enabled = params.enabled !== false; // default true — o estado do campo
+  const clipId = typeof params.clip_id === 'string' && params.clip_id.trim() !== '' ? params.clip_id.trim() : undefined;
+  const clips = ctx.getClips();
+  // o PLANO PURO decide (a régua isVoiceCarrierClip t61 INJETADA — a mesma
+  // fonte de PCM do ducking/normalize; trilha music_* e SFX sfx_* poupados)
+  const plan = planEnhanceVoice(clips as EnhancePlanClip[], {
+    clipId,
+    enabled,
+    isVoiceCarrier: (c) => isVoiceCarrierClip(c as Parameters<typeof isVoiceCarrierClip>[0]),
+  });
+  if (!plan.ok) {
+    return { ok: false, summary: plan.reason ?? 'Nenhum clipe com voz pra melhorar.' };
+  }
+  // aplica no campo REAL (idempotente por construção: o plano só narra)
+  const byId = new Map(clips.map((c) => [c.id, c]));
+  for (const ch of plan.changes) {
+    const cur = byId.get(ch.id);
+    if (cur) byId.set(ch.id, { ...cur, enhance: enabled });
+  }
+  ctx.setClips([...byId.values()]);
+  const changed = plan.changes.filter((c) => !c.already);
+  worklogManager.logDecision(
+    'audio_enhance_voice',
+    changed.length
+      ? `${changed.length} clipe(s) de voz com o melhorador ${enabled ? 'LIGADO' : 'DESLIGADO'} (cadeia do editor orig: ${describeEnhanceChain()})`
+      : `nenhuma mudança (todos já estavam ${enabled ? 'ligados' : 'desligados'})`,
+  );
+  const chainNote = describeEnhanceChain();
+  if (!changed.length) {
+    return {
+      ok: true,
+      summary:
+        `Nenhuma mudança — ${plan.notes.join('; ') || 'todos os alvos já estavam no estado pedido.'} ` +
+        `A cadeia segue pronta nos clipes: ${chainNote}. O campo vive no clipe REAL — a prévia e o export leem o mesmo.`,
+      data: { enhanced: 0, disabled: 0, already: plan.changes.length, chain: chainNote, clips: plan.changes },
+    };
+  }
+  const lista = changed.map((c) => `"${c.name}"`).join(' · ');
+  return {
+    ok: true,
+    summary:
+      `${changed.length} clipe(s) ${enabled ? 'melhorado(s)' : 'com o melhorador desligado'}: ${lista}. ` +
+      `A cadeia aplicada é a do editor original "Melhorar áudio (limpa o ruído)": ${chainNote} — arquitetura FIXA (a do audio.ts do galaxycut: nada além, nada a menos). ` +
+      `O campo vive no clipe REAL (enhance) — a prévia e o export leem o MESMO campo; o toggle humano do painel de propriedades lê o mesmo. ` +
+      (plan.notes.length ? `Notas: ${plan.notes.join('; ')}. ` : '') +
+      `Trilha music_* e SFX sfx_* seguem poupados (a mesma régua de voz do ducking/normalize).`,
+    data: {
+      enhanced: enabled ? changed.length : 0,
+      disabled: enabled ? 0 : changed.length,
+      already: plan.changes.filter((c) => c.already).length,
+      chain: chainNote,
+      chain_params: ENHANCE_CHAIN,
+      clips: plan.changes,
+    },
   };
 }
 

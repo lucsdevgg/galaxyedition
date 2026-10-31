@@ -620,6 +620,16 @@ export function ClipPropertiesPanel({ clip, onUpdate, onDelete, onSeek }: ClipPr
               format={(v) => `${v | 0}%`}
             />
           </Row>
+          {/* [t71] O MELHORADOR na mão do dono — a conveniência humana de 1
+           * clique lendo o MESMO campo que a tool audio_enhance_voice
+           * escreve (nunca duas verdades). O rótulo é o NOME do editor
+           * orig ("ins.enhance" = "Melhorar áudio (limpa o ruído)"). Só
+           * para mídia com PCM — imagem não tem voz. */}
+          {clip.mediaKind !== 'image' && (
+            <Row label="Melhorar áudio" hint="limpa o ruído — a mesma cadeia da prévia e do export (highpass 85Hz + compressor + limitador)">
+              <Toggle label="on" value={clip.enhance === true} onChange={(v) => patch({ enhance: v })} />
+            </Row>
+          )}
           <div className="flex items-center gap-1.5 text-[9px] text-[var(--t3)] pt-0.5">
             <Gauge className="w-3 h-3" /> speed e zoom entram no render do export
             <Focus className="w-3 h-3 ml-1" />

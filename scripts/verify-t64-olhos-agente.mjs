@@ -579,13 +579,13 @@ hr('E — WIRING: registry 58ª · executor · bulk na ponte · capture_address 
   const planSrc = fs.readFileSync(path.join(repoRoot, 'src', 'lib', 'agent', 'planMode.ts'), 'utf8');
 
   // E1 — a 58ª no registry, irmã de categoria da audit
-  assert((regSrc.match(/^    name: '/gm) || []).length === 62, `E1 registry com EXATAMENTE 62 defs (57 + timeline_capture_frame t64 + timeline_add_clip t65 + as 3 de faixa da t67); achou ${(regSrc.match(/^    name: '/gm) || []).length}`);
+  assert((regSrc.match(/^    name: '/gm) || []).length === 63, `E1 registry com EXATAMENTE 63 defs (57 + timeline_capture_frame t64 + timeline_add_clip t65 + as 3 de faixa da t67 + audio_enhance_voice t71); achou ${(regSrc.match(/^    name: '/gm) || []).length}`);
   assert(regSrc.includes("name: 'timeline_capture_frame'") && regSrc.includes("category: 'Qualidade & Export'"), 'E1b a 58ª é timeline_capture_frame na categoria da audit (irmãs do QA)');
   for (const p of ['address', 'clip_id', 'track_index', 'at_sec', 'width']) {
     assert(new RegExp(`timeline_capture_frame[\\s\\S]{0,2600}${p}: \\{ type: '`).test(regSrc), `E1c schema com ${p} (sem required — validação semântica na tool, a recusa ensina)`);
   }
   assert(/timeline_capture_frame[\s\S]{0,1400}parameters: \{\s*type: 'object',\s*properties: \{[\s\S]*?\},\s*(\/\/ required vazio[\s\S]{0,200})?\s*\},\s*\},/m.test(regSrc), 'E1d required AUSENTE de propósito (address OU clip_id+at_sec — documentado na própria def)');
-  assert(regSrc.includes('62 Official'), 'E1e header do registry honesto: 62 Official ([t65] 58 + timeline_add_clip; [t67] +as 3 de faixa)');
+  assert(regSrc.includes('63 Official'), 'E1e header do registry honesto: 63 Official ([t65] 58 + timeline_add_clip; [t67] +as 3 de faixa; [t71/F7b] +audio_enhance_voice)');
 
   // E2 — o executor: dispatch + resolução com a régua da library + bulk
   assert(exSrc.includes("case 'timeline_capture_frame':\n          return captureFrameTool(ctx, params);"), 'E2 dispatch no executor → captureFrameTool');
@@ -628,9 +628,9 @@ hr('E — WIRING: registry 58ª · executor · bulk na ponte · capture_address 
     // A capture_frame segue FORA (read-only — o decreto C4 do t64 intacto).
     assert(PM.MUTATING_TOOLS.size === 21 && PM.MUTATING_TOOLS.has('timeline_capture_frame') === false, `E6b MUTATING_TOOLS VIVO com 21 mutantes (17 + o add_clip da t65/d1 + as 3 de faixa da t67/d3-d4) e a capture_frame FORA (read-only provado no runtime compilado); size=${PM.MUTATING_TOOLS.size}`);
     const R = req(path.join(tmpE, 'agent', 'toolsRegistry.js'));
-    assert(R.GALAXYCUT_AI_TOOLS.length === 62, `E7a registry VIVO com 62 (a 59ª é a timeline_add_clip da t65; as 60ª-62ª são as de faixa da t67); achou ${R.GALAXYCUT_AI_TOOLS.length}`);
+    assert(R.GALAXYCUT_AI_TOOLS.length === 63, `E7a registry VIVO com 63 (a 63ª é a audio_enhance_voice da t71 — [t71/F7b]); achou ${R.GALAXYCUT_AI_TOOLS.length}`);
     assert(P.PONTE_EDITING_ACTIONS.includes('timeline_capture_frame') === true, 'E7b DECRETO PROVADO: a capture_frame DERIVOU pra ponte pela lista viva (a IA externa ganhou os olhos SOZINHA — registry 57→58 na era t64; [t65/F7b] a edição segue VIVA em 54 com a timeline_add_clip)');
-    assert(P.PONTE_EDITING_ACTIONS.length === 57 && P.PONTE_FIXED_ACTIONS.length === 60, `E7c editing 57 / fixa 60 (62 − 5 INTERNAL-ONLY + 3 meta — [t65] +timeline_add_clip; [t67] +as 3 de faixa); achou ${P.PONTE_EDITING_ACTIONS.length}/${P.PONTE_FIXED_ACTIONS.length}`);
+    assert(P.PONTE_EDITING_ACTIONS.length === 58 && P.PONTE_FIXED_ACTIONS.length === 61, `E7c editing 58 / fixa 61 (63 − 5 INTERNAL-ONLY + 3 meta — [t65] +timeline_add_clip; [t67] +as 3 de faixa; [t71/F7b] +audio_enhance_voice); achou ${P.PONTE_EDITING_ACTIONS.length}/${P.PONTE_FIXED_ACTIONS.length}`);
     assert(P.PONTE_FORBIDDEN_TOOLS.includes('timeline_capture_frame') === false && P.PONTE_FORBIDDEN_TOOLS.length === 5, 'E7d "não vira INTERNAL-ONLY" (decreto C4): FORBIDDEN segue com as 5 de sempre — a capture_frame NÃO está nela');
   } finally {
     fs.rmSync(tmpE, { recursive: true, force: true });
@@ -638,15 +638,15 @@ hr('E — WIRING: registry 58ª · executor · bulk na ponte · capture_address 
 
   // E8 — F7b landed: os irmãos re-ancorados com causa (o mapa do verify-t56 C)
   const v56 = fs.readFileSync(path.join(repoRoot, 'scripts', 'verify-t56-qa-visual.mjs'), 'utf8');
-  assert(v56.includes('=== 62, \'M4 registry de partida: 62 tools') && v56.includes("includes('62 Official')"), 'E8 a cascata F7b landed: t56/ponte-protocol/t60 re-ancorados 59→62 COM CAUSA ([t67/F7b] +as 3 de faixa — o mapa conferido pelo bloco C do verify-t56)');
+  assert(v56.includes('=== 63, \'M4 registry de partida: 63 tools') && v56.includes("includes('63 Official')"), 'E8 a cascata F7b landed: t56/ponte-protocol/t60 re-ancorados 59→63 COM CAUSA ([t67/F7b] +as 3 de faixa; [t71/F7b] +audio_enhance_voice — o mapa conferido pelo bloco C do verify-t56)');
   const seedSrc = fs.readFileSync(path.join(repoRoot, 'scripts', 'verify-ponte-seed.mjs'), 'utf8');
-  assert(seedSrc.includes('data.tools === 57'), 'E8b ponte-seed T7 re-ancorado 54→57 ([t67/F7b] a ponta da rede vê 57 — +as 3 de faixa)');
+  assert(seedSrc.includes('data.tools === 58'), 'E8b ponte-seed T7 re-ancorado 54→58 ([t67/F7b] +as 3 de faixa; [t71/F7b] +audio_enhance_voice — a ponta da rede vê 58)');
   for (const f of ['verify-t36-stock-ia.mjs', 'verify-t39-honest-fails.mjs', 'verify-local-models.mjs', 'verify-plan-mode.mjs', 'verify-t59-broll-transcript.mjs']) {
     const s = fs.readFileSync(path.join(repoRoot, 'scripts', f), 'utf8');
-    assert(s.includes('GALAXYCUT_AI_TOOLS.length === 62'), `E8c ${f} re-ancorado 59→62 ([t67/F7b] +as 3 de faixa)`);
+    assert(s.includes('GALAXYCUT_AI_TOOLS.length === 63'), `E8c ${f} re-ancorado 59→63 ([t67/F7b] +as 3 de faixa; [t71/F7b] +audio_enhance_voice)`);
   }
   const vae = fs.readFileSync(path.join(repoRoot, 'scripts', 'verify-agente-editor.mjs'), 'utf8');
-  assert(vae.includes("includes('62 Official')"), 'E8d agente-editor: header honesto 62 Official ([t67/F7b] +as 3 de faixa)');
+  assert(vae.includes("includes('63 Official')"), 'E8d agente-editor: header honesto 63 Official ([t67/F7b] +as 3 de faixa; [t71/F7b] +audio_enhance_voice)');
 }
 
 /* ---------------- resumo (molde verify-t56) ------------------------------ */

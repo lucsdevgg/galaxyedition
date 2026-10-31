@@ -268,7 +268,7 @@ async function main() {
   // [líder/rodada14] MERGE t60×t56: contagem unificada 52 + 4 pasta + 1 audit
   // = 57 — ambas as causas em camadas, o header segue honesto pela medida.
   // [t64/F7b] 57→58: timeline_capture_frame (OS OLHOS, read-only) — header re-medido.
-  assert(regSrc.includes('62 Official'), 'header do registry honesto: 62 tools pela medida (52 reais + as 4 da pasta t60 + timeline_audit_visual da t56 + timeline_capture_frame da t64 + timeline_add_clip da t65 + as 3 de faixa da t67 — o drift 50→52 consertado no caminho)');
+  assert(regSrc.includes('63 Official'), 'header do registry honesto: 63 tools pela medida (52 reais + as 4 da pasta t60 + timeline_audit_visual da t56 + timeline_capture_frame da t64 + timeline_add_clip da t65 + as 3 de faixa da t67 + audio_enhance_voice da t71 ([t71/F7b]) — o drift 50→52 consertado no caminho)');
 
   await partTwo({ V, PM, B, SP, SK });
 }

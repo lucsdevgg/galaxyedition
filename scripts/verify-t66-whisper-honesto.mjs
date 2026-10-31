@@ -307,7 +307,7 @@ try {
     ok(caps.length === 4, `F2 4 capabilities (a whisper_local_server nova); achou ${caps.length}`);
     const R = require(path.join(tmp, 'agent', 'toolsRegistry.js'));
     // [merge do líder t65+t66] registry 58→59: timeline_add_clip da t65 (a t66 segue sem somar tool).
-    ok(R.GALAXYCUT_AI_TOOLS.length === 62, `F3 registry 62 no merge t65+t66+t67 (a t66 não soma tool; a t65 somou timeline_add_clip; a t67 somou as 3 de faixa); achou ${R.GALAXYCUT_AI_TOOLS.length}`);
+    ok(R.GALAXYCUT_AI_TOOLS.length === 63, `F3 registry 63 no merge t65+t66+t67+t71 (a t66 não soma tool; a t65 somou timeline_add_clip; a t67 somou as 3 de faixa; a t71 somou audio_enhance_voice [t71/F7b]); achou ${R.GALAXYCUT_AI_TOOLS.length}`);
     const tool = R.GALAXYCUT_AI_TOOLS.find((t) => t.name === 'subtitle_generate_word_sync');
     ok(tool && tool.parameters.properties.target && tool.parameters.properties.clip_id, 'F3 a tool existente ganhou params (não nasceu nova)');
   }

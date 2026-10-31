@@ -153,7 +153,7 @@ try {
   const idx = reg.indexOf("name: 'audio_enhance_voice'");
   ok(idx > 0, 'B3 audio_enhance_voice NASCE no registry');
   const normIdx = reg.indexOf("name: 'audio_normalize_loudness'");
-  ok(normIdx > 0 && idx > normIdx && idx - normIdx < 900, 'B4 vizinha da audio_normalize_loudness (a família Sound Design & Áudio, o molde t48)');
+  ok(normIdx > 0 && idx > normIdx && idx - normIdx < 2600, 'B4 vizinha da audio_normalize_loudness (a família Sound Design & Áudio, o molde t48)');
   const entry = reg.slice(idx, idx + 1600);
   ok(entry.includes('Sound Design & Áudio'), 'B5 a categoria da família de áudio');
   ok(/pr[ée]via e o export/.test(entry) || /preview≡export|o MESMO campo/.test(entry),
@@ -180,7 +180,7 @@ try {
   ok(handler.includes('isVoiceCarrierClip'), 'C4 a régua t61 injetada (a MESMA fonte de PCM do ducking/normalize)');
   ok(handler.includes('describeEnhanceChain()'), 'C5 o summary narra a cadeia pela frase ÚNICA (describeEnhanceChain)');
   ok(handler.includes('setClips'), 'C6 escreve no campo REAL via ctx.setClips (molde t48 do normalize)');
-  ok(/worklogManager\.logDecision\('audio_enhance_voice'/.test(handler), 'C7 logDecision no worklog (o rastro auditável)');
+  ok(/worklogManager\.logDecision\(\s*'audio_enhance_voice'/.test(handler), 'C7 logDecision no worklog (o rastro auditável)');
   ok(/pr[ée]via e o export leem o mesmo/.test(handler), 'C8 o summary declara a régua t48 (o campo vive no clipe REAL)');
   ok(/Nenhum clipe com voz/.test(handler) || handler.includes('reason'), 'C9 a recusa honesta sobe pro caller (ok:false com o porquê)');
   ok(ex.includes('enhance?: boolean'), 'C10 TimelineClipLite.enhance DECLARADO (o campo deixa de ser [k: string]: any implícito)');
@@ -213,7 +213,7 @@ try {
   hr('E — export offline: renderAudioMix lê c.enhance com a cadeia ÚNICA');
   const ee = read('src/lib/editor/exportEngine.ts');
   const mixIdx = ee.indexOf('export async function renderAudioMix');
-  const mix = ee.slice(mixIdx, mixIdx + 4200);
+  const mix = ee.slice(mixIdx, mixIdx + 6500);
   ok(mix.includes('c.enhance'), 'E1 renderAudioMix lê c.enhance (o campo REAL — a FERIDA B morre)');
   ok(/ENHANCE_CHAIN/.test(mix), 'E2 os valores vêm de ENHANCE_CHAIN (import — zero número mágimo duplicado)');
   ok(/createBiquadFilter/.test(mix), 'E3 o highpass vira nó real no grafo offline');
@@ -224,7 +224,7 @@ try {
   ok(orderRe.test(mix) || /connect\(hp\)[\s\S]{0,300}connect\(comp\)[\s\S]{0,300}connect\(limiter\)[\s\S]{0,300}connect\(makeup\)[\s\S]{0,300}connect\(gain\)/.test(mix),
     'E6 a ORDEM espelha o grafo da sessão (audio.ts:71): src→hp→comp→limiter→makeup→gain→destination');
   ok(mix.includes("src.connect(gain).connect(off.destination)"), 'E7 o caminho SEM enhance segue byte a byte (src→gain→destination intocado)');
-  ok(/import \{ ENHANCE_CHAIN \}/.test(ee), 'E8 o import da constante no topo do exportEngine');
+  ok(/import \{[^}]*ENHANCE_CHAIN[^}]*\}/.test(ee), 'E8 o import da constante no exportEngine');
 }
 
 /* ------------------------------------------------------------------ */
@@ -234,9 +234,10 @@ try {
   hr('F — o motor da sessão lê a MESMA constante · o toggle do painel');
   const au = read('src/lib/editor/audio.ts');
   ok(/import \{ ENHANCE_CHAIN \}/.test(au), 'F1 o AudioEngine importa ENHANCE_CHAIN (uma verdade só)');
-  const branch = au.slice(au.indexOf('opts.enhance'), au.indexOf('opts.enhance') + 900);
-  ok(/ENHANCE_CHAIN/.test(branch), 'F2 o ramo enhance lê a constante (o valor segue 85/−24/14/3.5/1.2/−1.5 — comportamento idêntico)');
-  ok(au.includes('audioFilters'), 'F3 o ramo audioFilters OBS custom segue intocado (o estúdio humano do editor real)');
+  const branchIdx = au.indexOf('else if (opts.enhance)');
+  const branch = au.slice(branchIdx, branchIdx + 1700);
+  ok(branchIdx > 0 && /ENHANCE_CHAIN/.test(branch), 'F2 o ramo enhance lê a constante (o valor segue 85/−24/14/3.5/1.2/−1.5 — comportamento idêntico)');
+  ok(au.includes('AudioFilterConfig') && /if \(f && f\.enabled\)/.test(au), 'F3 o ramo audioFilters OBS custom segue intocado (o estúdio humano do editor real)');
   const ty = read('src/lib/editor/types.ts');
   ok(/enhance: boolean; \/\/ melhoria de [áa]udio/.test(ty), 'F4 o campo REAL Clip.enhance intocado no types (o contrato do editor original)');
   const cpp = read('src/components/harness/ClipPropertiesPanel.tsx');

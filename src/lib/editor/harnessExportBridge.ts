@@ -90,6 +90,11 @@ export interface HarnessClip {
    *  o renderAudioMix agenda e a prévia avalia). */
   volume?: number;
   ducking?: import("./types").ClipDucking;
+  /** [t71] o MELHORADOR de áudio (a cadeia do editor orig): a tool
+   *  audio_enhance_voice escreve AQUI e o toEditorClip carrega pro Clip
+   *  REAL — a prévia (playback lê c.enhance) e o export (renderAudioMix
+   *  lê c.enhance) bebem do MESMO campo (o MESMO molde do volume [t48]). */
+  enhance?: boolean;
 }
 
 /* ------------------------------------------------------------------ */
@@ -205,6 +210,9 @@ function toEditorClip(c: HarnessClip, mediaId: string): Clip {
     // (polígono que o renderAudioMix agenda).
     ...(typeof c.volume === 'number' && c.volume > 0 ? { volume: c.volume } : {}),
     ...(c.ducking ? { ducking: c.ducking } : {}),
+    // [t71] carry do MELHORADOR: o enhance da tool viaja pro Clip REAL no
+    // MESMO molde do volume — a prévia e o export leem o mesmo campo.
+    ...(c.enhance === true ? { enhance: true } : {}),
   };
 }
 

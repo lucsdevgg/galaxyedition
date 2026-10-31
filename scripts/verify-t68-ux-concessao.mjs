@@ -211,7 +211,7 @@ try {
     // [merge-líder/t68] re-ancoragem COM CAUSA: 59→62 porque a t67 (A1) mergeou
     // ANTES (+timeline_add_track/update_track/remove_track). A t68 em si cresce
     // PARAM, não tool — a próxima é a audio_enhance_voice da t71 (62→63).
-    ok(names.length === 62, `C1 registry com EXATAMENTE 62 tools (59 + 3 da t67 mergeada antes; a t68 cresce PARAM, não tool — a próxima é a audio_enhance_voice da t71 do A1); achou ${names.length}`);
+    ok(names.length === 63, `C1 registry com EXATAMENTE 63 tools (59 + 3 da t67 + 1 da audio_enhance_voice t71 do A1 — a profecia da própria needle, cumprida; a t68 cresceu PARAM, não tool); achou ${names.length}`);
     const plm = registrySrc.slice(registrySrc.indexOf("name: 'pasta_list_media'"), registrySrc.indexOf("name: 'pasta_list_media'") + 1300);
     ok(/search_outside/.test(plm), 'C1 pasta_list_media ganha o param search_outside');
     ok(/busca-fora/.test(plm), 'C1 a description declara a busca-fora com a fronteira');
@@ -346,13 +346,13 @@ try {
     ok(PM.GATED_TOOLS.size === 3, `F1 GATED_TOOLS 3; achou ${PM.GATED_TOOLS.size}`);
     ok(PM.MUTATING_TOOLS.has('media_import_local_folder'), 'F1 o import já era mutante (a rota nova não muda o conjunto)');
     const R = require(path.join(tmp, 'agent', 'toolsRegistry.js'));
-    ok(R.GALAXYCUT_AI_TOOLS.length === 62, `F2 registry 62 no runtime (59 + 3 da t67 mergeada antes — a t68 cresce PARAM, não tool); achou ${R.GALAXYCUT_AI_TOOLS.length}`);
+    ok(R.GALAXYCUT_AI_TOOLS.length === 63, `F2 registry 63 no runtime (59 + 3 da t67 + audio_enhance_voice t71 — [t71/F7b]; a t68 cresce PARAM, não tool); achou ${R.GALAXYCUT_AI_TOOLS.length}`);
     const tool = R.GALAXYCUT_AI_TOOLS.find((t) => t.name === 'pasta_list_media');
     ok(tool && tool.parameters.properties.search_outside, 'F2 a tool existente ganhou param (não nasceu nova)');
     ok(tool.parameters.required.length === 0, 'F2 search_outside é OPCIONAL (sem ele = a listagem de sempre)');
     const P = require(path.join(tmp, 'agent', 'ponte', 'protocol.js'));
     ok(P.PONTE_FORBIDDEN_TOOLS.length === 5, `F3 as 5 INTERNAL-ONLY seguem; achou ${P.PONTE_FORBIDDEN_TOOLS.length}`);
-    ok(P.PONTE_EDITING_ACTIONS.length === 57, `F3 editing 57 (62 − 5 — a derivação viva seguiu a t67 mergeada antes); achou ${P.PONTE_EDITING_ACTIONS.length}`);
+    ok(P.PONTE_EDITING_ACTIONS.length === 58, `F3 editing 58 (63 − 5 — a derivação viva seguiu a t67+t71; [t71/F7b] +audio_enhance_voice); achou ${P.PONTE_EDITING_ACTIONS.length}`);
     ok(!P.PONTE_EDITING_ACTIONS.includes('pasta_list_media'), 'F3 a busca-fora NÃO vaza pra ponte (a descoberta é do cérebro interno; a ponte importa por caminho)');
   }
 } catch (e) {

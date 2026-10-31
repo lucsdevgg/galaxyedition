@@ -1,5 +1,5 @@
 /**
- * GalaxyCut AI — Tools & Skills Registry (62 Official MCP Tools with General Subagents & System Execution) — [t67/F7b] 59→62: timeline_add_track · timeline_update_track · timeline_remove_track (TRACKS CERTOS — a autoridade completa da barra)
+ * GalaxyCut AI — Tools & Skills Registry (63 Official MCP Tools with General Subagents & System Execution) — [t71/F7b] 62→63: audio_enhance_voice (MELHORADOR DE ÁUDIO — a cadeia do editor orig na mão da IA, a agulha declarada na spec t67 §8.3)
  * [t38] local_models_status é a 50ª (read-only).
  * [t56] timeline_audit_visual é a 53ª: QA visual pré-export (read-only) — a
  * contagem acima acompanha a realidade medida na árvore (header honesto).
@@ -715,6 +715,29 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
       type: 'object',
       properties: {
         target_lufs: { type: 'number', default: -14 },
+      },
+    },
+  },
+  {
+    // [t71] O MELHORADOR DE ÁUDIO na mão da IA — a palavra do dono ratificada
+    // ("o agente mesmo possa executar, copie somente a arquitetura do que
+    // esse melhorador faz"): a cadeia EXATA do "Melhorar áudio" do editor
+    // orig (audio.ts — highpass 85Hz corta ruído grave → compressor −24dB
+    // suave → limitador −1.5dB → +20% de ganho), TRAVADA na constante
+    // ENHANCE_CHAIN (audioTools) que o motor da sessão e o export offline
+    // consomem. Molde t48 do normalize: escreve no campo REAL do clipe
+    // (enhance) — a prévia e o export leem o MESMO campo, nunca duas
+    // verdades. O toggle humano do ClipPropertiesPanel é conveniência que
+    // lê o mesmo campo.
+    name: 'audio_enhance_voice',
+    category: 'Sound Design & Áudio',
+    description:
+      'Melhora o áudio da voz com a cadeia do editor original (Melhorar áudio — limpa o ruído): highpass 85Hz corta o ruído grave · compressor −24dB suaviza a dinâmica · limitador −1.5dB não deixa estourar · +20% de ganho. A arquitetura é FIXA (a do audio.ts do galaxycut — nada além, nada a menos): um comando, um resultado. Sem clip_id melhora TODOS os clipes de voz da timeline (trilha music_* e SFX sfx_* poupados); escreve no campo REAL do clipe — a prévia e o export leem o mesmo campo.',
+    parameters: {
+      type: 'object',
+      properties: {
+        clip_id: { type: 'string', description: 'ID do clipe específico a melhorar (default: todos os portadores de voz — os ids vêm do timeline_get_clips / ponte_get_context)' },
+        enabled: { type: 'boolean', default: true, description: 'O estado do melhorador no clipe (default true = ligar; false = desligar — o mesmo gesto do toggle humano no painel de propriedades)' },
       },
     },
   },

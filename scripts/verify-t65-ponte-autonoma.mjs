@@ -256,7 +256,7 @@ if (AG) {
   ok(/name: 'timeline_add_clip'[\s\S]{0,2000}media_name/.test(reg), 'G2 schema com media_name (o contrato)');
   ok(/use_dialog/.test(reg), 'G3 media_import_local_folder ganha use_dialog explícito (d2)');
   const total = (reg.match(/name: '/g) || []).length;
-  ok(total === 62, `G4 registry 59→62 exato ([t67/F7b] +as 3 de faixa; contado ${total})`);
+  ok(total === 63, `G4 registry 59→63 exato ([t67/F7b] +as 3 de faixa; [t71/F7b] +audio_enhance_voice; contado ${total})`);
 
   // ponte: derivação viva +1 exato (compila protocolo + registry — molde
   // verify-ponte-protocol: cadeia SEM --strict, com esModuleInterop, pois o
@@ -277,9 +277,9 @@ if (AG) {
     // (a falha pontual conta como falha pontual, não de compilação)
     const editing = PROTO.PONTE_EDITING_ACTIONS;
     ok(Array.isArray(editing) && editing.includes('timeline_add_clip'), 'G5 a tool entra na PONTE SOZINHA (derivação viva)');
-    ok(Array.isArray(editing) && editing.length === 57, `G6 editing 54→57 exato ([t67/F7b] +as 3 de faixa; contado ${editing ? editing.length : 'n/a'})`);
+    ok(Array.isArray(editing) && editing.length === 58, `G6 editing 54→58 exato ([t67/F7b] +as 3 de faixa; [t71/F7b] +audio_enhance_voice; contado ${editing ? editing.length : 'n/a'})`);
     ok(PROTO.PONTE_FORBIDDEN_TOOLS.length === 5, 'G7 FORBIDDEN segue 5 (pasta_* + system_run_command — fronteira intacta)');
-    ok(PROTO.PONTE_FIXED_ACTIONS.length === 60, `G8 fixed = 57+3 meta ([t67/F7b] +as 3 de faixa; contado ${PROTO.PONTE_FIXED_ACTIONS.length})`);
+    ok(PROTO.PONTE_FIXED_ACTIONS.length === 61, `G8 fixed = 58+3 meta ([t67/F7b] +as 3 de faixa; [t71/F7b] +audio_enhance_voice; contado ${PROTO.PONTE_FIXED_ACTIONS.length})`);
     // d6: jobs[] no ponte_status
     const st = PROTO.ponteStatusData({ mode: 'editar', lastSeenMs: 1000, nowMs: 2000, unconfirmedResults: 0, jobs: [
       { id: 158, action: 'audio_transcribe', state: 'late', progressPct: 100, lateResult: { summary: '3 palavras' } },
