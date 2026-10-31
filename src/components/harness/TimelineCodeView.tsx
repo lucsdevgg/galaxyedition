@@ -34,6 +34,10 @@ export interface TimelineClipItem {
   posLock?: boolean;
   /** [t46] kind REAL da mídia — preview decide o que desenha no overlay. */
   mediaKind?: 'video' | 'image' | 'audio';
+  /** [t71] o MELHORADOR de áudio (cadeia do editor orig): a tool
+   *  audio_enhance_voice e o toggle do ClipPropertiesPanel escrevem AQUI
+   *  (o MESMO campo — nunca duas verdades); a ponte carrega pro Clip REAL. */
+  enhance?: boolean;
   /** [t62/C3] órfão honesto: a mídia morreu no religamento e o arquivo não
    *  foi re-importado — o clipe mantém a estrutura, o badge conta a verdade. */
   mediaMissing?: boolean;

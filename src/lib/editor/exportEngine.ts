@@ -18,7 +18,7 @@ import { useProject, usePlayback, computeEffectiveDuration } from "./store";
 import { registry } from "./media";
 import { drawFrame } from "./render";
 import { Clip, clipEnd, fadeEnvelope } from "./types";
-import { buildClipEnvelope, applyExportLoudness } from "../agent/audioTools";
+import { buildClipEnvelope, applyExportLoudness, ENHANCE_CHAIN } from "../agent/audioTools";
 
 export interface OfflineProgressInfo {
   stage: "prepare" | "render" | "finish";
@@ -211,7 +211,36 @@ export async function renderAudioMix(duration: number, onProgress?: (p: number) 
         gain.gain.linearRampToValueAtTime(0.0001, end);
       }
     }
-    src.connect(gain).connect(off.destination);
+    // [t71] O MELHORADOR lê o MESMO campo no export offline: clipe com
+    // enhance:true ganha a cadeia EXATA do editor orig (ENHANCE_CHAIN — a
+    // constante ÚNICA que o AudioEngine da sessão também lê) na MESMA
+    // ORDEM do grafo da sessão (audio.ts:71: source→hp→comp→limiter→
+    // makeup→gain). A FERIDA B morre aqui: antes o export offline
+    // DOMINANTE misturava cru e só a prévia/fallback realtime aplicavam —
+    // preview≢export. Clipe sem enhance: o caminho de sempre, byte a byte.
+    if (c.enhance === true) {
+      const hp = off.createBiquadFilter();
+      hp.type = "highpass";
+      hp.frequency.value = ENHANCE_CHAIN.highpassHz;
+      const comp = off.createDynamicsCompressor();
+      comp.threshold.value = ENHANCE_CHAIN.compressor.thresholdDb;
+      comp.knee.value = ENHANCE_CHAIN.compressor.kneeDb;
+      comp.ratio.value = ENHANCE_CHAIN.compressor.ratio;
+      comp.attack.value = ENHANCE_CHAIN.compressor.attackSec;
+      comp.release.value = ENHANCE_CHAIN.compressor.releaseSec;
+      const limiter = off.createDynamicsCompressor();
+      limiter.threshold.value = ENHANCE_CHAIN.limiter.thresholdDb;
+      limiter.knee.value = 0;
+      limiter.ratio.value = ENHANCE_CHAIN.limiter.ratio;
+      limiter.attack.value = ENHANCE_CHAIN.limiter.attackSec;
+      limiter.release.value = ENHANCE_CHAIN.limiter.releaseSec;
+      const makeup = off.createGain();
+      makeup.gain.value = ENHANCE_CHAIN.makeupGain;
+      src.connect(hp).connect(comp).connect(limiter).connect(makeup).connect(gain);
+      gain.connect(off.destination);
+    } else {
+      src.connect(gain).connect(off.destination);
+    }
     const offsetInBuf = Math.max(0, Math.min(buf.duration - 0.01, c.inPoint || 0));
     const durInBuf = Math.max(0.01, Math.min(buf.duration - offsetInBuf, c.duration * speed));
     src.start(start, offsetInBuf, durInBuf);

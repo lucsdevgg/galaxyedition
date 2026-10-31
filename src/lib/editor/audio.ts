@@ -4,6 +4,11 @@
 "use client";
 
 import type { AudioFilterConfig } from "./types";
+// [t71] a cadeia do melhorador virou CONSTANTE ÚNICA na lib pura
+// (audioTools.ENHANCE_CHAIN): o motor da sessão (AQUI) e o renderAudioMix
+// do export offline consomem os MESMOS valores — nunca duas verdades
+// (a régua t48 estendida à cadeia inteira). Comportamento idêntico.
+import { ENHANCE_CHAIN } from "../agent/audioTools";
 
 interface Chain {
   source: MediaElementAudioSourceNode;
@@ -154,25 +159,27 @@ export class AudioEngine {
           c.limiter.threshold.setValueAtTime(0, t);
         }
       } else if (opts.enhance) {
-        // Padrão OBS Voz Clara
+        // Padrão OBS Voz Clara — [t71] os valores agora vivem na constante
+        // ÚNICA ENHANCE_CHAIN (audioTools): byte a byte os mesmos números
+        // que este ramo sempre teve; o export offline lê a mesma fonte.
         c.hp.frequency.cancelScheduledValues(t);
-        c.hp.frequency.setValueAtTime(85, t);
+        c.hp.frequency.setValueAtTime(ENHANCE_CHAIN.highpassHz, t);
         c.comp.threshold.cancelScheduledValues(t);
-        c.comp.threshold.setValueAtTime(-24, t);
+        c.comp.threshold.setValueAtTime(ENHANCE_CHAIN.compressor.thresholdDb, t);
         c.comp.knee.cancelScheduledValues(t);
-        c.comp.knee.setValueAtTime(14, t);
+        c.comp.knee.setValueAtTime(ENHANCE_CHAIN.compressor.kneeDb, t);
         c.comp.ratio.cancelScheduledValues(t);
-        c.comp.ratio.setValueAtTime(3.5, t);
+        c.comp.ratio.setValueAtTime(ENHANCE_CHAIN.compressor.ratio, t);
         c.comp.attack.cancelScheduledValues(t);
-        c.comp.attack.setValueAtTime(0.006, t);
+        c.comp.attack.setValueAtTime(ENHANCE_CHAIN.compressor.attackSec, t);
         c.comp.release.cancelScheduledValues(t);
-        c.comp.release.setValueAtTime(0.25, t);
+        c.comp.release.setValueAtTime(ENHANCE_CHAIN.compressor.releaseSec, t);
         c.makeup.gain.cancelScheduledValues(t);
-        c.makeup.gain.setValueAtTime(1.2, t);
+        c.makeup.gain.setValueAtTime(ENHANCE_CHAIN.makeupGain, t);
         c.limiter.threshold.cancelScheduledValues(t);
-        c.limiter.threshold.setValueAtTime(-1.5, t);
+        c.limiter.threshold.setValueAtTime(ENHANCE_CHAIN.limiter.thresholdDb, t);
         c.limiter.release.cancelScheduledValues(t);
-        c.limiter.release.setValueAtTime(0.1, t);
+        c.limiter.release.setValueAtTime(ENHANCE_CHAIN.limiter.releaseSec, t);
       } else {
         // Bypass neutro
         c.hp.frequency.cancelScheduledValues(t);

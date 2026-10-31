@@ -238,13 +238,13 @@ if (PG) {
   const names = reg.match(/name: '([a-z_0-9]+)'/g) || [];
   // [t64/F7b] 57→58: timeline_capture_frame (OS OLHOS — read-only, ponte viva).
   // [t65/F7b] 58 → 59: timeline_add_clip (a ponte autônoma — spec t65).
-  ok(names.length === 62, `G1 registry com EXATAMENTE 62 tools (52 + as 4 da pasta + timeline_audit_visual t56 + timeline_capture_frame t64 + timeline_add_clip t65 + as 3 de faixa da t67); achou ${names.length}`);
+  ok(names.length === 63, `G1 registry com EXATAMENTE 63 tools (52 + as 4 da pasta + timeline_audit_visual t56 + timeline_capture_frame t64 + timeline_add_clip t65 + as 3 de faixa da t67 + audio_enhance_voice t71); achou ${names.length}`);
   for (const n of ['pasta_status', 'pasta_list_media', 'pasta_import_media', 'pasta_export_file']) {
     ok(reg.includes(`name: '${n}'`), `G2 tool no registry: ${n}`);
   }
   ok(/pasta_import_media[\s\S]{0,700}required: \['rel_paths'\]/.test(reg), 'G3 pasta_import_media exige rel_paths (array)');
   ok(/pasta_export_file[\s\S]{0,900}required: \['filename', 'text'\]/.test(reg), 'G4 pasta_export_file exige filename+text');
-  ok(reg.includes('62 Official'), 'G5 header do registry honesto: 62 Official ([t64] 57 + capture_frame; [t65] + timeline_add_clip; [t67] +as 3 de faixa — header re-medido)');
+  ok(reg.includes('63 Official'), 'G5 header do registry honesto: 63 Official ([t64] 57 + capture_frame; [t65] + timeline_add_clip; [t67] +as 3 de faixa; [t71/F7b] +audio_enhance_voice — header re-medido)');
 
   // executor
   for (const c of ['pasta_status', 'pasta_list_media', 'pasta_import_media', 'pasta_export_file']) {
@@ -321,11 +321,11 @@ if (PG) {
     const P = require(join(TMP, 'agent/ponte/protocol.js'));
     const PM = require(join(TMP, 'agent/planMode.js'));
     const R = require(join(TMP, 'agent/toolsRegistry.js'));
-    ok(R.GALAXYCUT_AI_TOOLS.length === 62, `H1 registry vivo com 62 ([t65] + timeline_add_clip; [t67] +as 3 de faixa); achou ${R.GALAXYCUT_AI_TOOLS.length}`);
+    ok(R.GALAXYCUT_AI_TOOLS.length === 63, `H1 registry vivo com 63 ([t65] + timeline_add_clip; [t67] +as 3 de faixa; [t71/F7b] +audio_enhance_voice); achou ${R.GALAXYCUT_AI_TOOLS.length}`);
     // [t64/F7b] edição 52→53: a capture_frame derivou pra dentro pela lista
     // viva (decreto t64: a IA externa é quem VÊ o frame — INTERNAL-ONLY não).
-    ok(P.PONTE_EDITING_ACTIONS.length === 57, `H2 Emenda A REGRESSION: as 4 da pasta SEGUEM retidas (a edição andou 54→57 porque as 3 de faixa da t67 derivaram pra dentro pela lista viva); achou ${P.PONTE_EDITING_ACTIONS.length}`);
-    ok(P.PONTE_FIXED_ACTIONS.length === 60, `H3 lista fixa 60 (57+3 — editing +3 pelas tools de faixa t67 derivadas, as 4 da pasta retidas); achou ${P.PONTE_FIXED_ACTIONS.length}`);
+    ok(P.PONTE_EDITING_ACTIONS.length === 58, `H2 Emenda A REGRESSION: as 4 da pasta SEGUEM retidas (a edição andou 54→58 porque as 3 de faixa da t67 + a audio_enhance_voice t71 derivaram pra dentro pela lista viva); achou ${P.PONTE_EDITING_ACTIONS.length}`);
+    ok(P.PONTE_FIXED_ACTIONS.length === 61, `H3 lista fixa 61 (58+3 — editing +3 faixa t67 +1 audio_enhance_voice t71 derivadas, as 4 da pasta retidas); achou ${P.PONTE_FIXED_ACTIONS.length}`);
     ok(P.PONTE_EDITING_ACTIONS.includes('pasta_import_media') === false, 'H4 pasta_import_media FORA da ponte');
     ok(P.PONTE_EDITING_ACTIONS.includes('pasta_status') === false, 'H5 pasta_status FORA da ponte');
     ok(P.PONTE_EDITING_ACTIONS.includes('media_import_local_folder') === true, 'H6 a tool VELHA segue NA ponte (não-regressão d6)');

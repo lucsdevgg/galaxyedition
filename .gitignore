@@ -166,3 +166,6 @@ android/captures/
 # (a lib compilada + a ponte da F4 — molde .t67verify)
 !/scripts/verify-t70-previa-canta.mjs
 .t70verify-
+# [t71] MELHORADOR DE ÁUDIO: o verify novo entra na allowlist + tmps da prova
+!/scripts/verify-t71-melhorador-audio.mjs
+.t71verify-*
