@@ -1322,3 +1322,22 @@ Stage Summary:
 - O CONTRATO DA PONTE AGORA ENSINa AS RECEITAS v1.5: a 63ª tool listada, o caminho das legendas Anton/karaokê, as animações de entrada da abertura e a seção O formato da casa apontando a skill de campo — servido em produção byte a byte
 - Tokens do dono no ambiente (.secrets 600): sessões futuras operam sem pedir de novo enquanto o sandbox viver; reset total = o dono reentrega (a régua da memória permanece: credenciais nunca em repo)
 - Trunk ca4fc43 (suíte 49/49 + tsc 0) · fork 64e8861 · relay dpl_ESXcnpeSsrK3hDrBNy8iFCMn1oQT · t73 do A3 agora é SÓ a borracha
+
+## 2026-11-01 (2) — v1.7.1 NO AR: O CONTRATO QUE A IA LÊ EMBUTIDO NO BINÁRIO
+
+Task ID: release-v1-7-1
+Agent: SUPER-Z (líder)
+
+Work Log:
+- A PERGUNTA DO DONO ("mais vai precisar de algum commit não? o meu ainda está na 1.7.0") VIROU DIAGNÓSTICO COM EVIDÊNCIA: o 1.7.0 dele já tem as 63 tools (t70+t71, release 31/10 04:26 UTC) e o relay já servia a skill nova (20:48 UTC, 13901 B provada byte a byte ao vivo) — MAS o pareamento usa buildFullPairingBlock (skill.ts:256) = 3 linhas com a URL do relay + PONTE_SKILL_MD EMBUTIDA no binário colada embaixo, e a embutida no bc2c842 era a VELHA de 11602 B (zero marcadores de audio_enhance_voice/entrance_animation/Dynamic Shorts/custom_style_rules, conferido por grep no git show) — pareamento novo ainda ensinaria o contrato velho: duas verdades no mesmo paste, a classe de ferida que a casa mata. O corte v1.7.1 fecha o lado do binário.
+- CORTE: bump db34fee no trunk (changelog 1.7.0→1.7.1, 1 capítulo THE CONTRACT THE AI READS · 3 fontes coerentes · G8 verde) + 4935113 (timestamp do version.json do build — trunk == binário servido). Pacote mínimo honesto: diff bc2c842..ca4fc43 = skill.ts + docs, 85 inserções, zero código de runtime além do contrato.
+- RITUAL: npm ci (reset matou node_modules de novo — a lição continua viva) · tsc 0 · verify-ponte-skill 57/57 · SUÍTE 49/49 (lotes 0-6, exit 0).
+- BUILD: npm run build (export estático) + sync-www (54 arquivos 3.0 MB → desktop/www, versão confere) + build-ponte-main (cadeia de transporte OK) + LIÇÃO 9: taskset -c 0 npx electron-builder --linux AppImage — single-thread sobreviveu, AppImage 110.117.945 B + latest-linux.yml 376 B.
+- AUDITORIA DO BINÁRIO (asar extract-file): version.json = 1.7.1 dentro do pacote · marcadores da skill NOVA nos chunks (audio_enhance_voice ×2 arquivos, entrance_animation, Dynamic Shorts ×2, custom_style_rules ×2, FFD93D) — o contrato novo VIAJA no binário.
+- RELEASE: POST /releases no repo público galaxycut-ai-releases, tag v1.7.1, target e512d4677f8 (molde da casa), id 430202820 · AppImage + latest-linux.yml upados (script idempotente scripts/release_v171.py — reusa release/asset, sha512 = base64 dos BYTES CRUS, a lição 30/10).
+- PROVA DO CANAL 5/5: (1) /releases/latest = v1.7.1 · (2) feed baixado BYTE A BYTE com o build local · (3) AppImage baixado do canal: sha512 confere com o feed · (4) size 110.117.945 confere · (5) versão 1.7.1. O updater do dono vai oferecer o 1.7.1 no próximo startup (autoDownload controlado, instala no quit).
+
+Stage Summary:
+- v1.7.1 NO AR: https://github.com/lucasgabrieldevgg/galaxycut-ai-releases/releases/tag/v1.7.1 — o pareamento do app novo cola o MESMO contrato que o relay serve (uma verdade em cada paste)
+- Trunk 4935113 (suíte 49/49 + tsc 0 + G8) · release 430202820 · canal provado 5/5
+- O dono atualiza reabrindo o app (o updater oferece) e re-pareia a IA com o bloco NOVO do painel
