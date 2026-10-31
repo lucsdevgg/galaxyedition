@@ -673,7 +673,7 @@ async function main() {
   assert(/OpenMontage short-form\.md/.test(wfSrc) && /insumo/.test(wfSrc) && /código zero/.test(wfSrc), 'régua cita a FONTE como insumo do líder (OM = leitura dele, código zero — AGPL)');
 
   // soberania da Dynamic Shorts (d6): a régua conversa por referência, NUNCA edita
-  assert(/SOBERANA/.test(wfSrc) && /nunca o edita/.test(wfSrc), 'Dynamic Shorts v1.2 do dono declarada SOBERANA (a régua conversa por referência)');
+  assert(/SOBERANA/.test(wfSrc) && /nunca (o|a|as) edita/.test(wfSrc), '[skill-fora-do-app, palavra do dono 01/11] soberania GENÉRICA: skills de formato do usuário são SOBERANAS (a régua conversa por referência)');
   assert(!/skillStore|importada|tier/.test(wfSrc.split("id: 'shorts-regua-de-mercado'")[1]?.slice(0, 2500) ?? ''), 'a régua NÃO toca o artefato importado do dono (zero menção a skillStore/tier no corpo dela)');
 
   // os apêndices nas 2 roteiro t57 apontam pra régua (d7)

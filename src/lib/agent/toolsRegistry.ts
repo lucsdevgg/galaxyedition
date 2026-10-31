@@ -199,7 +199,7 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
     parameters: {
       type: 'object',
       properties: {
-        kind: { type: 'string', enum: ['video', 'audio', 'text'], description: 'Tipo da faixa: video (V3…) · audio (A3… — a faixa de SFX da skill Dynamic Shorts) · text (T2…)' },
+        kind: { type: 'string', enum: ['video', 'audio', 'text'], description: 'Tipo da faixa: video (V3…) · audio (A3… — faixa de SFX dedicada) · text (T2…)' },
         label: { type: 'string', description: 'Rótulo da barra na timeline (default: "A3 · Áudio" — o id · o tipo)' },
       },
       required: ['kind'],

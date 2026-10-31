@@ -212,14 +212,10 @@ a resposta fica até o final; a retenção nasce do desenho do script, não da e
 - Martelar = 2-3 reformulações ao longo do vídeo, nunca a mesma frase repetida.
 - A re-martelada do meio traz um dado NOVO — eco sem informação é enrolação.
 
-## No formato Dynamic Shorts do dono (skill v1.2)
-- HOOK: pose de veredito (braços cruzados, olhos fechados), SFX de impacto na
-  palavra-chave da pergunta, b-roll do OBJETO da pergunta na zona do topo.
-- ELIMINAÇÃO: uma pose por hipótese (preocupado/confuso conforme a linha); b-roll
-  só quando mostra o que a palavra sozinha não mostra.
-- CLÍMAX: pose confiante, legenda de 1-2 palavras com a resposta, SFX no momento exato.
-- Mapa de edição (seção 8 da skill): uma linha por chunk — a pose é escolhida pelo
-  NOME do arquivo do banco de poses, trocada no fim da frase, nunca no meio.
+## Se o usuário tem formato próprio (skill importada)
+- Se uma skill de FORMATO pessoal estiver importada no app, ELA é soberana na
+  direção: siga o mapa de edição dela e as regras de pose/SFX/b-roll que ela
+  travar — este modelo nunca sobrepõe o formato do usuário.
 
 ## Exemplo (modelo aplicado)
 Pergunta: "Quanto o YouTube pagou por UMA hora de vídeo?"
@@ -231,7 +227,7 @@ Pergunta: "Quanto o YouTube pagou por UMA hora de vídeo?"
 - CLÍMAX: "1,2 milhão de dólares. Por UMA hora."
 - RESOLUÇÃO: "E é por isso que o formato vale mais que o canal."
 
-[régua de mercado, r16] Ao DIRIGIR este roteiro (duração, posição de legenda, pacing dos cortes), aplique a régua de mercado da skill shorts-regua-de-mercado — escolha a duração pela taxa de conclusão que o dono quer (15s=92% · 30s=84% · 60s=68%), posicione a legenda FORA do rodapé morto da plataforma e corte no pacing 1-3s. A Dynamic Shorts v1.2 do dono segue SOBERANA — esta régua conversa com o formato dele por referência, nunca o edita.`,
+[régua de mercado, r16] Ao DIRIGIR este roteiro (duração, posição de legenda, pacing dos cortes), aplique a régua de mercado da skill shorts-regua-de-mercado — escolha a duração pela taxa de conclusão que o dono quer (15s=92% · 30s=84% · 60s=68%), posicione a legenda FORA do rodapé morto da plataforma e corte no pacing 1-3s. Skill de formato própria do usuário (importada) segue SOBERANA — esta régua conversa com ela por referência, nunca a edita.`,
   },
   {
     id: 'short-pipeline-30s',
@@ -265,8 +261,8 @@ ${BUILT_IN_SHORT_PIPELINE_YAML}
 
 - Tools são as REAIS do registry (o export é FLUXO do harness — compose é disparado
   pelo ExportHub, não por tool, d7/molde t29).
-- A skill Dynamic Shorts do dono é SOBERANA (artefato dele) — a régua de mercado
-  conversa com o scene_plan por DADOS, não por sobreposição (d6).
+- Skills de formato próprias do usuário são SOBERANAS (artefatos dele) — a régua
+  de mercado conversa com o scene_plan por DADOS, não por sobreposição (d6).
 - Pipeline v1 é LINEAR (d4 — paralelo só no v2, quando houver caso real).`,
   },
   {
@@ -312,16 +308,12 @@ curto que puxa a seguinte; a última guarda a virada.
 - A premissa carrega um NÚMERO, LUGAR ou DATA — concreto é o que faz "e se" virar real.
 - Nenhuma etapa termina em ponto morto: sempre o gancho de 1 frase para a próxima.
 
-## No formato Dynamic Shorts do dono (skill v1.2)
-- PREMISSA: pose de impacto (veredito/confuso conforme a linha), SFX pesado na
-  queda da premissa, b-roll do cenário (época/lugar) na zona do topo.
-- ETAPAS: uma pose por etapa, trocada no fim da frase (o NOME do arquivo do
-  banco de poses é o contrato — seção 2 da skill); o número da etapa ("segunda,") é um
-  chunk natural de legenda de 1-2 palavras.
-- DESENLACE: pose neutra/feliz e a música resolve junto (ducking alivia na última frase).
-- Mapa de edição (seção 8): uma linha por chunk do roteiro.
+## Se o usuário tem formato próprio (skill importada)
+- Se uma skill de FORMATO pessoal estiver importada no app, ELA é soberana na
+  direção: siga o mapa de edição dela e as regras de pose/SFX/b-roll que ela
+  travar — este modelo nunca sobrepõe o formato do usuário.
 
-## Exemplo (premissa real do dono, aplicada)
+## Exemplo (modelo aplicado)
 "Você voltou 500.000 anos."
 - PREMISSA: "Você voltou 500.000 anos. Sem mapa, sem faca, sem sinal."
 - REGRA DO JOGO: "Você tem uma coisa que nenhum humano daqui tem: um isqueiro cheio."
@@ -333,7 +325,7 @@ curto que puxa a seguinte; a última guarda a virada.
 
 [trilho da casa, r16] Numa corrida END-TO-END, este script é o ESTÁGIO 1 do trilho declarado short-de-reels-30s (skill short-pipeline-30s): rode plan_propose com este estágio e siga os artefatos pousados (script.md → scene_plan.json → assets → timeline.json → export.mp4 — o que pousa é âncora de retomada).
 
-[régua de mercado, r16] Ao DIRIGIR este roteiro (duração, posição de legenda, pacing dos cortes), aplique a régua de mercado da skill shorts-regua-de-mercado — escolha a duração pela taxa de conclusão que o dono quer (15s=92% · 30s=84% · 60s=68%), posicione a legenda FORA do rodapé morto da plataforma e corte no pacing 1-3s. A Dynamic Shorts v1.2 do dono segue SOBERANA — esta régua conversa com o formato dele por referência, nunca o edita.`,
+[régua de mercado, r16] Ao DIRIGIR este roteiro (duração, posição de legenda, pacing dos cortes), aplique a régua de mercado da skill shorts-regua-de-mercado — escolha a duração pela taxa de conclusão que o dono quer (15s=92% · 30s=84% · 60s=68%), posicione a legenda FORA do rodapé morto da plataforma e corte no pacing 1-3s. Skill de formato própria do usuário (importada) segue SOBERANA — esta régua conversa com ela por referência, nunca a edita.`,
   },
   {
     id: 'shorts-regua-de-mercado',
@@ -385,7 +377,7 @@ Retenção 3s ≥ 70% = multiplicador 2,2× no alcance. O primeiro segundo é o 
 
 ## Soberania e vizinhas
 
-- A Dynamic Shorts v1.2 do dono é artefato IMPORTADO soberano — esta régua conversa com o formato dele por referência, nunca o edita.
+- Skills de formato próprias do usuário são artefatos IMPORTADOS soberanos — esta régua conversa com elas por referência, nunca as edita.
 - Os roteiros da casa (pergunta-clímax, premissa-etapas) apontam pra cá no apêndice "régua de mercado aplicada".
 - O cinema da casa (skill cinema-arsenal) segura o lado visual; esta régua segura o lado de MERCADO.`,
   },

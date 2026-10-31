@@ -124,7 +124,7 @@ try {
   hr('C — MODELO 1: pergunta-impactante-respondida-no-final (batidas)');
   if (s1) {
     const t = s1.instructions.toLowerCase();
-    const secoes = ['## o modelo', '## quando usar', '## estrutura de cena sugerida', '## regras', '## no formato dynamic shorts', '## exemplo'];
+    const secoes = ['## o modelo', '## quando usar', '## estrutura de cena sugerida', '## regras', '## se o usuário tem formato próprio', '## exemplo'];
     for (const sec of secoes) assert(t.includes(sec), `C: seção '${sec}'`);
     const batidas = ['hook (0-3 s)', 'stakes', 'eliminação', 're-martelada', 'clímax', 'resolução', 'uma única vez', '12 palavras', 'martel', 'laço'];
     for (const b of batidas) assert(t.includes(b), `C: batida '${b}'`);
@@ -137,25 +137,29 @@ try {
   hr('D — MODELO 2: premissa-forte-progressão-por-etapas (batidas)');
   if (s2) {
     const t = s2.instructions.toLowerCase();
-    const secoes = ['## o modelo', '## quando usar', '## estrutura de cena sugerida', '## regras', '## no formato dynamic shorts', '## exemplo'];
+    const secoes = ['## o modelo', '## quando usar', '## estrutura de cena sugerida', '## regras', '## se o usuário tem formato próprio', '## exemplo'];
     for (const sec of secoes) assert(t.includes(sec), `D: seção '${sec}'`);
     const batidas = ['premissa (0-5 s)', 'regra do jogo', 'escalada obrigatória', 'desenlace', 'você voltou 500.000 anos', 'primeira etapa', 'segunda etapa', 'terceira etapa', '3-6 etapas', 'segunda pessoa'];
     for (const b of batidas) assert(t.includes(b), `D: batida '${b}'`);
     assert(t.includes('não usar'), 'D: fronteira honesta — quando NÃO usar');
     assert(t.includes('numeradas em áudio'), 'D: o número é gatilho de progressão EM ÁUDIO');
-    assert(t.includes('banco de poses'), 'D: exemplo usa o contrato de poses do dono');
+    assert(t.includes('é soberana na'), 'D: [skill-fora-do-app 01/11] formato próprio do usuário SOBERANO na direção');
   }
 
-  /* ---------------- E: integração Dynamic Shorts v1.2 ---------------- */
-  hr('E — INTEGRAÇÃO: casamento com o formato de saída do dono (skill v1.2)');
+  /* ---------------- E: soberania do formato do USUÁRIO ----------------
+   * [skill-fora-do-app, palavra do dono 01/11] "não quero minha skill de
+   * edição dentro do app, aquilo ali é meu, e eu vou integrar sozinho. mais
+   * pessoas vão usar esse app" — as seções "No formato Dynamic Shorts do
+   * dono" SAIRAM dos 2 modelos; entrou a cláusula GENÉRICA: skill de
+   * formato própria do usuário (importada) é SOBERANA na direção. */
+  hr('E — SOBERANIA: o formato é do USUÁRIO (skill importada), nunca embarcado');
   for (const [tag, s] of [['modelo-1', s1], ['modelo-2', s2]]) {
     if (!s) continue;
     const t = s.instructions.toLowerCase();
-    assert(t.includes('dynamic shorts'), `E: ${tag} referencia o formato Dynamic Shorts do dono`);
-    assert(t.includes('mapa de edição'), `E: ${tag} casa com o mapa de edição (seção 8 da skill v1.2)`);
-    assert(t.includes('banco de poses'), `E: ${tag} pose escolhida pelo nome do arquivo (seção 2 — contrato)`);
-    assert(t.includes('b-roll'), `E: ${tag} política de b-roll do formato`);
-    assert(t.includes('sfx'), `E: ${tag} SFX na palavra de impacto`);
+    assert(t.includes('é soberana na'), `E: ${tag} declara a skill de formato do usuário SOBERANA na direção`);
+    assert(t.includes('nunca sobrepõe o formato do usuário'), `E: ${tag} o modelo nunca sobrepõe o formato do usuário`);
+    assert(!t.includes('dynamic shorts'), `E: ${tag} SEM formato específico embarcado (palavra do dono 01/11: a skill dele sai do app)`);
+    assert(!t.includes('banco de poses'), `E: ${tag} SEM banco de poses travado no app (o mapa de edição vem da skill IMPORTADA)`);
   }
 
   /* ---------------- F: catálogo e seleção ---------------- */

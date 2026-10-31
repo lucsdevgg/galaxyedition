@@ -127,7 +127,7 @@ Com a pasta concedida o agente:
 
 - **Vê** a mídia de lá (banco de poses, gameplay, take de voz): nomes com
   subpasta e tipo, até 4 níveis e 2.000 arquivos — o **nome do arquivo é
-  contrato** (o banco de poses do fluxo Dynamic Shorts funciona assim);
+  contrato** (um banco de poses nomeado por frase funciona assim);
   arquivos que não são mídia ficam **invisíveis** (só a contagem, sem nomes);
 - **Importa** direto pra biblioteca do projeto **com medição real** de duração
   e dimensões (`pasta_import_media` com os `rel_paths` da listagem);
@@ -251,7 +251,7 @@ V1, V2… se precisar"*) e a rodada 17 fechou a autoridade completa da barra:
   clipe entre faixas, com guarda de compatibilidade por categoria e recusa
   que ensina).
 - **`timeline_add_track` (a 60ª tool)** — a barra que ainda não existe nasce:
-  `video → V3`, `audio → A3` (a faixa de SFX da skill Dynamic Shorts),
+  `video → V3`, `audio → A3` (faixa de SFX dedicada),
   `text → T2`. As faixas extras aparecem na UI, viajam pro export com
   kind/nome corretos e **sobrevivem ao restart** (persistência t62 v2 —
   registros v1 continuam lidos intactos).
