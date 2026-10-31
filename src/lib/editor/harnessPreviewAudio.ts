@@ -304,7 +304,7 @@ export class HarnessPreviewEngine {
       const { bears } = clipBearsSound(c, s);
       if (!bears) continue;
       const el = this.elementFor(c, s, false);
-      if (!el || !(el instanceof HTMLMediaElement)) continue;
+      if (!el) continue; // elementFor só devolve <audio>/<video> — imagem não porta som
       if (el.paused || el.seeking || el.ended) continue;
       if (!isActiveAt(c, t)) continue;
       const elT = c.startSec + el.currentTime / speedOf(c);
