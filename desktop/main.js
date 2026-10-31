@@ -1058,7 +1058,7 @@ ipcMain.handle("dialog:pick-media", async () => {
 // (contagem sem nomes) · d8 escrita SÓ em <pasta>/galaxycut/ · d3
 // sobrescrever JAMAIS silencioso (needsConfirm) · o renderer NUNCA manda
 // caminho absoluto — só relPath contra a concessão do diálogo.
-let pastaGrant = null; // { path } | null — UMA pasta por vez; nova concessão substitui
+let pastaGrant = null; // { path, searchOutside: string[] } | null — UMA pasta por vez; nova concessão substitui (e zera o nível de busca-fora)
 
 const PASTA_MEDIA_EXTS = new Set([
   "mp4", "mkv", "webm", "mov", "avi", "mp3", "wav", "aac", "ogg", "flac",
@@ -1125,16 +1125,140 @@ ipcMain.handle("pasta:grant", async (ev) => {
     title: "Pasta do agente — escolha a pasta que eu posso ver",
     properties: ["openDirectory"],
   });
-  if (res.canceled || !res.filePaths.length) return { granted: false, path: null };
-  pastaGrant = { path: res.filePaths[0] }; // UMA pasta; nova concessão SUBSTITUI
+  if (res.canceled || !res.filePaths.length) return { granted: false, path: null, searchOutside: [] };
+  pastaGrant = { path: res.filePaths[0], searchOutside: [] }; // UMA pasta; nova concessão SUBSTITUI e o nível de busca-fora RECOMEÇA desligado
   log("pasta do agente concedida:", pastaGrant.path);
-  return { granted: true, path: pastaGrant.path };
+  return { granted: true, path: pastaGrant.path, searchOutside: [] };
 });
 
 ipcMain.handle("pasta:status", () => ({
   granted: !!pastaGrant,
   path: pastaGrant ? pastaGrant.path : null,
+  // [t68/d2] o NÍVEL faz parte do retrato — uma verdade só pro renderer
+  searchOutside: pastaGrant && Array.isArray(pastaGrant.searchOutside) ? pastaGrant.searchOutside : [],
 }));
+
+// ---- [t68/d2] BUSCA-FORA — o NÍVEL a mais da concessão (UX da concessão) ----
+// A verdade mora AQUI (molde t60): raízes ESCOLHIDAS pelo dono no diálogo
+// nativo MULTI-seleção, em MEMÓRIA (morre com a sessão), SOMENTE LEITURA de
+// MÍDIA por nome — a peneira PASTA_MEDIA_EXTS é a MESMA (gêmeos citados),
+// a busca respeita profundidade/cap do pastaScan, revogar a pasta mata o
+// nível INTEIRO, e a ESCRITA segue SÓ em galaxycut/ da pasta concedida (d8
+// intocado: a busca-fora NÃO abre nenhuma rota de escrita).
+const PASTA_SEARCH_MAX_RESULTS = 50; // cap por busca (truncagem honesta no retorno)
+const PASTA_SEARCH_MAX_ROOTS = 5; // ≤5 raízes — o gesto é do dono, o teto é da casa
+
+ipcMain.handle("pasta:grant-search-outside", async (ev) => {
+  if (!pastaGrant) return { granted: false, roots: [] }; // nível DA concessão: sem pasta não há nível
+  const win = BrowserWindow.fromWebContents(ev.sender);
+  const res = await dialog.showOpenDialog(win, {
+    title: "Busca fora — pastas onde eu posso PROCURAR mídia (somente leitura)",
+    properties: ["openDirectory", "multiSelections"],
+  });
+  if (res.canceled || !res.filePaths.length) return { granted: false, roots: pastaGrant.searchOutside };
+  pastaGrant.searchOutside = res.filePaths.slice(0, PASTA_SEARCH_MAX_ROOTS);
+  log("busca-fora concedida:", pastaGrant.searchOutside.join(", "));
+  return { granted: true, roots: pastaGrant.searchOutside };
+});
+
+ipcMain.handle("pasta:revoke-search-outside", () => {
+  if (pastaGrant) pastaGrant.searchOutside = [];
+  log("busca-fora revogada");
+  return { granted: false, roots: [] };
+});
+
+/** O candidato está dentro de ALGUMA raiz de busca? (idioma canônico path.relative — imune a prefixo falso) */
+function pastaInsideSearchRoots(candidate) {
+  if (!pastaGrant || !Array.isArray(pastaGrant.searchOutside)) return null;
+  for (const root of pastaGrant.searchOutside) {
+    const absRoot = path.resolve(root);
+    const rel = path.relative(absRoot, path.resolve(candidate));
+    if (rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel))) return absRoot;
+  }
+  return null;
+}
+
+// busca por NOME (substring case-insensitive — cobre extensão) nas raízes
+// autorizadas. A régua é a MESMA do pastaScan: profundidade ≤4, só mídia
+// visível (não-mídia invisível), cap de resultados com flag honesta.
+async function pastaSearchOutsideScan(dir, depth, acc, query) {
+  if (depth > PASTA_MAX_DEPTH || acc.truncated) return;
+  let entries;
+  try {
+    entries = await fsp.readdir(dir, { withFileTypes: true });
+  } catch {
+    return; // subpasta ilegível: invisível, sem quebrar a busca
+  }
+  for (const e of entries) {
+    if (acc.truncated) return;
+    if (e.isFile()) {
+      if (pastaIsMediaName(e.name) && e.name.toLowerCase().includes(query)) {
+        acc.matches.push(path.join(dir, e.name));
+        if (acc.matches.length >= PASTA_SEARCH_MAX_RESULTS) acc.truncated = true;
+      }
+    } else if (e.isDirectory()) {
+      await pastaSearchOutsideScan(path.join(dir, e.name), depth + 1, acc, query);
+    }
+  }
+}
+
+ipcMain.handle("pasta:search-outside", async (_ev, query) => {
+  if (!pastaGrant) return { error: "no-grant" };
+  if (!Array.isArray(pastaGrant.searchOutside) || !pastaGrant.searchOutside.length) {
+    return { error: "off" }; // concessão desligada — a recusa que ensina mora no renderer
+  }
+  const q = String(query || "").trim().toLowerCase();
+  if (!q) return { error: "invalid-query" };
+  const acc = { matches: [], truncated: false };
+  for (const root of pastaGrant.searchOutside) {
+    await pastaSearchOutsideScan(path.resolve(root), 1, acc, q);
+    if (acc.truncated) break;
+  }
+  const results = [];
+  for (const abs of acc.matches) {
+    try {
+      const st = await fsp.stat(abs);
+      const name = path.basename(abs);
+      const ext = (name.split(".").pop() || "").toLowerCase();
+      const kind = ["mp4", "mkv", "webm", "mov", "avi"].includes(ext)
+        ? "video"
+        : ["mp3", "wav", "aac", "ogg", "flac", "m4a"].includes(ext)
+          ? "audio"
+          : "image";
+      const root = pastaInsideSearchRoots(abs);
+      results.push({
+        root,
+        rootName: root ? path.basename(root) : "",
+        relPath: root ? path.relative(root, abs).split(path.sep).join("/") : name,
+        name,
+        ext,
+        kind,
+        size: st.size,
+        mtime: Math.round(st.mtimeMs),
+      });
+    } catch {
+      // sumiu entre o scan e o stat: não lista (sem mentira)
+    }
+  }
+  return { query: q, roots: pastaGrant.searchOutside, results, truncated: acc.truncated };
+});
+
+// lê UM arquivo de mídia DENTRO das raízes de busca (a rota de import da
+// busca-fora): guardado por pastaInsideSearchRoots + a MESMA peneira d5.
+ipcMain.handle("pasta:read-outside-media", async (_ev, absPath) => {
+  if (!pastaGrant) return { error: "no-grant" };
+  if (!Array.isArray(pastaGrant.searchOutside) || !pastaGrant.searchOutside.length) return { error: "off" };
+  const abs = path.resolve(String(absPath || ""));
+  const root = pastaInsideSearchRoots(abs);
+  if (!root) return { error: "forbidden" }; // fora das raízes autorizadas
+  if (!pastaIsMediaName(path.basename(abs))) return { error: "not-media" }; // a MESMA peneira d5
+  try {
+    const buf = await fsp.readFile(abs);
+    return { buffer: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), name: path.basename(abs), size: buf.length, root };
+  } catch (e) {
+    return { error: String(e && e.message ? e.message : e) };
+  }
+});
 
 ipcMain.handle("pasta:revoke", () => {
   pastaGrant = null;

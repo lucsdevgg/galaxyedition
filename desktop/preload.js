@@ -94,6 +94,18 @@ contextBridge.exposeInMainWorld("galaxyDesktop", {
   /** revoga a concessão (idempotente) */
   revokePasta: () => ipcRenderer.invoke("pasta:revoke"),
 
+  // ---- [t68/d2] BUSCA-FORA — o NÍVEL a mais da concessão (UX da concessão) ----
+  // Raízes ESCOLHIDAS pelo dono no diálogo nativo multi-seleção; leitura de
+  // MÍDIA por nome SOMENTE (a peneira é a MESMA do t60); revogável no clique.
+  /** abre o diálogo nativo MULTI-pasta de raízes de busca → {granted, roots} */
+  grantPastaSearchOutside: () => ipcRenderer.invoke("pasta:grant-search-outside"),
+  /** desliga a busca-fora (as raízes morrem da memória do main) */
+  revokePastaSearchOutside: () => ipcRenderer.invoke("pasta:revoke-search-outside"),
+  /** procura mídia por NOME (substring case-insensitive) nas raízes autorizadas */
+  searchPastaOutside: (query) => ipcRenderer.invoke("pasta:search-outside", query),
+  /** lê UM arquivo de mídia DENTRO das raízes (guardado + peneira d5) → bytes pro probe real */
+  readOutsideMedia: (absPath) => ipcRenderer.invoke("pasta:read-outside-media", absPath),
+
   // ---- [t64] OS OLHOS DO AGENTE — captura de frame do FONTE (READ-ONLY) ----
   // O renderer resolve o alvo (lib eyes: address do relatório t56 | clip_id |
   // track_index) e manda SÓ o caminho em disco + t_fonte + width: o DECODE,
