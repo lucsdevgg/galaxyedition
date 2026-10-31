@@ -237,6 +237,44 @@ Especificação: [`docs/spec-t65-ponte-autonoma.md`](docs/spec-t65-ponte-autonom
 
 ---
 
+## 🎚️ Tracks Certos — a faixa certa, a barra que nasce, o ouvido que acha a voz (t67)
+
+O campo da v1.6.0 provou as 6 feridas de **faixas** (o dono: *"o áudio entrou
+na camada errada, ficou na V1"* / *"criar nova barra de timeline de alguns dos
+V1, V2… se precisar"*) e a rodada 17 fechou a autoridade completa da barra:
+
+- **O drop da UI roteia por tipo** — inserir mídia pela aba Mídia segue a
+  MESMA régua da tool (`mp3 → A1`, `png → V2`, `mp4 → V1`), posiciona sem
+  empilhar e o clipe nasce com `mediaKind` sempre. O "mp3 anexado após o
+  vídeo na V1" morreu no nascedouro.
+- **`timeline_update_clip` ganha `track`** — a IA **arruma a camada** (move o
+  clipe entre faixas, com guarda de compatibilidade por categoria e recusa
+  que ensina).
+- **`timeline_add_track` (a 60ª tool)** — a barra que ainda não existe nasce:
+  `video → V3`, `audio → A3` (a faixa de SFX da skill Dynamic Shorts),
+  `text → T2`. As faixas extras aparecem na UI, viajam pro export com
+  kind/nome corretos e **sobrevivem ao restart** (persistência t62 v2 —
+  registros v1 continuam lidos intactos).
+- **`timeline_update_track` / `timeline_remove_track` (61ª/62ª)** — mute,
+  hide e rename por atribuição declarada; remoção COM GUARDA (faixa com
+  clipes exige `remove_clips: true` explícito — destrutivo auditável; a
+  espinha de 5 não se apaga). Toda operação da barra da UI tem caminho por
+  ferramenta ou recusa honesta documentada (o princípio ratificado).
+- **O ducking acha a voz** — um clipe portador de voz (t61) NUNCA é música
+  pro algoritmo: o veto roda dentro do filtro e o resultado declara quem foi
+  defendido. O *"nenhum trecho de fala detectado"* com a voz a −11.3 LUFS
+  morreu.
+- **O insertBroll resolve o que baixou** — causa raiz curada na fonte (o
+  snapshot velho do closure) + resolução unificada por nome (a mesma do
+  `timeline_add_clip`); e o **zoom estica o piso pra 40** (logo paisagem
+  cabe na zona de topo da skill — régua única entre tool e export).
+
+Especificação: [`docs/spec-t67-tracks-certos.md`](docs/spec-t67-tracks-certos.md)
+— com o **apêndice de lacunas de autoridade** (o princípio ratificado virando
+fila organizada, não surpresa de campo).
+
+---
+
 ## 🔒 License & Repository
 
 - **Repository**: Private (`lucasgabrieldevgg/galaxycut-ai`)

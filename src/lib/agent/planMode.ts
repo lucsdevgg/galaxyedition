@@ -147,6 +147,13 @@ export const MUTATING_TOOLS: ReadonlySet<string> = new Set([
   // [merge do líder] 16→18: remove_fillers (t66) + add_clip (t65) somados.
   'timeline_remove_fillers',
   'timeline_add_clip',
+  // [r17/t67·d3-d4] TRACKS CERTOS — a autoridade completa da barra (18→21):
+  // criar faixa muda a ESTRUTURA do projeto; update muta o estado da barra
+  // (mudo/ocultar/renomear); remove é DESTRUTIVO com guarda (remove_clips
+  // explícito) — todas no molde das irmãs, gate t24 exige plano/passos.
+  'timeline_add_track',
+  'timeline_update_track',
+  'timeline_remove_track',
 ]);
 
 /** Tools com gate broad-mutation no executor — as únicas com ancoragem COND 2. */

@@ -1,5 +1,5 @@
 /**
- * GalaxyCut AI — Tools & Skills Registry (59 Official MCP Tools with General Subagents & System Execution) — [t65/F7b] 58→59: timeline_add_clip (a ponte autônoma)
+ * GalaxyCut AI — Tools & Skills Registry (62 Official MCP Tools with General Subagents & System Execution) — [t67/F7b] 59→62: timeline_add_track · timeline_update_track · timeline_remove_track (TRACKS CERTOS — a autoridade completa da barra)
  * [t38] local_models_status é a 50ª (read-only).
  * [t56] timeline_audit_visual é a 53ª: QA visual pré-export (read-only) — a
  * contagem acima acompanha a realidade medida na árvore (header honesto).
@@ -187,6 +187,64 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
     },
   },
   {
+    // [t67/d3] TRACKS CERTOS — a 60ª. O dono: "às vezes a trilha certa
+    // AINDA NÃO EXISTE — 2ª camada de narração, música e SFX separados,
+    // overlay próprio" (emenda mvv6dhcg0kvup). A faixa da skill dele pede
+    // A1 voz · A2 música · A3 SFX — o A3 é o PRIMEIRO cliente desta tool.
+    // MUTANTE no molde das irmãs; entra na PONTE sozinha (derivação viva).
+    name: 'timeline_add_track',
+    category: 'Decupagem & Ritmo',
+    description:
+      'Cria UMA faixa nova na timeline (a barra que ainda não existe): kind video → V3, V4… · audio → A3, A4… · text → T2… (a sequência continua por tipo). Use quando a trilha certa ainda não existe — 2ª narração, música e SFX separados, overlay próprio. Depois monte clipes nela com timeline_add_clip(track="A3") ou mova com timeline_update_clip(track="A3").',
+    parameters: {
+      type: 'object',
+      properties: {
+        kind: { type: 'string', enum: ['video', 'audio', 'text'], description: 'Tipo da faixa: video (V3…) · audio (A3… — a faixa de SFX da skill Dynamic Shorts) · text (T2…)' },
+        label: { type: 'string', description: 'Rótulo da barra na timeline (default: "A3 · Áudio" — o id · o tipo)' },
+      },
+      required: ['kind'],
+    },
+  },
+  {
+    // [t67/d4] TRACKS CERTOS — a 61ª. O `toggleTrack` da engine
+    // (store.ts:965 — muted|hidden) exposto com SEMÂNTICA DE ATRIBUIÇÃO:
+    // o agente DECLARA o estado que quer (muted: true), nunca um flip cego.
+    // O label renomeia a barra. Uma tool, os 3 campos da barra.
+    name: 'timeline_update_track',
+    category: 'Decupagem & Ritmo',
+    description:
+      'Edita UMA faixa (por id: V1…A2, V3/A3/T2… extras): silencia (muted — o áudio da faixa sai do mix no export), esconde (hidden — a camada não desenha) e renomeia (label — o rótulo da barra). Atribuição declarada: muted:true LIGA o mudo (não é toggle). Só o que vier muda.',
+    parameters: {
+      type: 'object',
+      properties: {
+        track: { type: 'string', description: 'ID da faixa: V1 | V2 | T1 | A1 | A2 | extras (V3, A3, T2… — as reais estão no timeline_get_clips)' },
+        muted: { type: 'boolean', description: 'true = a faixa sai do áudio do export (false = volta)' },
+        hidden: { type: 'boolean', description: 'true = a camada não desenha no render (false = volta)' },
+        label: { type: 'string', description: 'Novo rótulo da barra (ex.: "A1 · Narração do dono")' },
+      },
+      required: ['track'],
+    },
+  },
+  {
+    // [t67/d4] TRACKS CERTOS — a 62ª. A remoção COM GUARDA (o molde das
+    // irmãs destrutivas): faixa com clipes exige remove_clips EXPLÍCITO;
+    // espinha (as 5 estruturais) não se apaga; última do tipo fica. A
+    // recusa EM SILÊNCIO da engine (store.ts:984-986) NÃO é o contrato do
+    // agente — aqui toda recusa vem com o porquê e o caminho.
+    name: 'timeline_remove_track',
+    category: 'Decupagem & Ritmo',
+    description:
+      'Remove UMA faixa EXTRA (V3, A3, T2…). Guardas honestas: faixa estrutural (V1/V2/T1/A1/A2) não se apaga; faixa com clipes exige remove_clips:true (destrutivo auditável — os nomes vão pro worklog); a última faixa de um tipo fica. Faixas seguintes remapeiam sozinhas (os clipes nunca apontam pro nada).',
+    parameters: {
+      type: 'object',
+      properties: {
+        track: { type: 'string', description: 'ID da faixa extra a remover (V3, A3, T2… — espinha recusa com causa)' },
+        remove_clips: { type: 'boolean', description: 'true = confirma apagar a faixa E os clipes dela (intenção explícita; default false = recusa ensinando se houver clipes)' },
+      },
+      required: ['track'],
+    },
+  },
+  {
     // [t51] a outra metade do pedido: "e modificá-las? individualmente? colocar
     // no lugar certo na preview?" — edição cirúrgica de UM clipe por id:
     // texto da legenda, tempos, posição (x/y fração do frame), estilo.
@@ -198,6 +256,7 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
       type: 'object',
       properties: {
         clip_id: { type: 'string', description: 'ID do clipe a editar' },
+        track: { type: 'string', description: "[t67/d2] MOVE o clipe de faixa: 'V1'|'V2'|'T1'|'A1'|'A2'|extras (V3, A3, T2… — as reais estão no timeline_get_clips). Compatibilidade por categoria: áudio→faixa de áudio, legenda→texto, código/mídia→vídeo; incompatível = recusa que ensina" },
         text: { type: 'string', description: 'Novo TEXTO (conteúdo da legenda)' },
         name: { type: 'string', description: 'Novo rótulo do clipe na timeline' },
         start_sec: { type: 'number', description: 'Novo início em segundos' },
@@ -213,7 +272,7 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
         uppercase: { type: 'boolean', description: 'Legenda em MAIÚSCULAS' },
         stroke_w: { type: 'number', description: 'Espessura do contorno do texto (0 = sem contorno)' },
         speed: { type: 'number', description: 'Velocidade da mídia (0.25..4, 1 = normal)' },
-        zoom_pct: { type: 'number', description: 'Zoom/punch-in da mídia (100..200)' },
+        zoom_pct: { type: 'number', description: 'Zoom/punch-in da mídia (40..200 — abaixo de 100 ENCOLHE sob o contain-fit: logo paisagem na zona de topo da skill; régua única com o export)' },
         motion_template: { type: 'string', description: 'Template do motion graphic — 23 no catálogo: glitch_pop, spring_scale, neon_pulse, cinematic_title, word_pop, zoom_punch, badge_stamp, particle_burst, lower_third, counter_badge, impact_frame, chromatic_glitch, comic_wipe, kinetic_mask, counter_rich, logo_stinger, cinema_lower, comment_card, follow_cta, music_card, post_card, anamorphic_flare, liquid_glass' },
         motion_intensity: { type: 'number', description: '[t52] Amplitude do motion graphic: 0.25 suave · 1 padrão · 2 agressivo' },
         motion_easing: { type: 'string', enum: ['expo', 'back', 'spring', 'elastic', 'cubic'], description: '[t52] Curva da entrada/contagem (spring = física da mola)' },

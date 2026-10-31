@@ -165,6 +165,10 @@ export function usePonteExternalTurn({
       setRemotionCode: (c) => toolContextRef.current.setRemotionCode(c),
       getMediaLibrary: () => toolContextRef.current.getMediaLibrary?.() ?? [],
       addMedia: (items) => toolContextRef.current.addMedia?.(items),
+      // [t67] a LISTA DE FAIXAS VIVA atravessa a ponte (o cérebro externo
+      // ganha as tools de faixa da t67 — derivação viva do registry).
+      getTracks: () => toolContextRef.current.getTracks?.() ?? [],
+      setTracks: (tracks) => toolContextRef.current.setTracks?.(tracks),
       seekTo: (t) => toolContextRef.current.seekTo?.(t),
       getActiveMediaInfo: () =>
         toolContextRef.current.getActiveMediaInfo?.() ?? { currentTimeSec: 0, isPlaying: false, activeClipId: null },

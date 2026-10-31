@@ -61,9 +61,11 @@ next-env.d.ts
 !/scripts/verify-t56-qa-visual.mjs
 !/scripts/verify-t64-olhos-agente.mjs
 !/scripts/verify-t66-whisper-honesto.mjs
+!/scripts/verify-t67-tracks-certos.mjs
 !/scripts/whisper-local-server.py
 .t64verify-/
 .t64smoke-/
+.t67verify-*/
 
 # tmp das provas que compilam TS (o process.exit(1) pula o finally — lição t48)
 .t48verify-*/
