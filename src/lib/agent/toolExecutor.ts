@@ -69,8 +69,12 @@ import {
 // rate-limit vivem NO MAIN (handler timeline:capture-frame) e chegam aqui
 // pelo DesktopBridge.captureFrame — o executor só resolve o alvo e monta
 // o resultado (data LEVE + bulk com o base64 pra ponte externa).
+// [t72] OS OLHOS VOLTAM NO RESTORE: o FONTE em disco agora resolve pela
+// CASCATA DE 4 CANAIS (a ordem do remap t62) — a âncora do save reabre
+// os olhos quando a mídia re-aberta nasce blob sem caminho.
 import {
   resolveCaptureTarget,
+  resolveCaptureSource,
   captureOutcome,
   clampWidth,
   type CaptureToolParams,
@@ -228,6 +232,14 @@ export interface ToolExecutionContext {
   getMediaLibrary?: () => LauncherMediaItem[];
   /** Adiciona mídias à biblioteca do projeto (v1.4.3). */
   addMedia?: (items: LauncherMediaItem[]) => void;
+  /** [t72] CURA um item da biblioteca POR OBJECTURL (a chave precisa —
+   *  homônimos não colidem; molde addMedia, o irmão de biblioteca): o
+   *  healing dos olhos — quando a CASCATA do fonte resolve pela ÂNCORA do
+   *  save um caminho que o item não sabia, a descoberta é compartilhada
+   *  com a sessão INTEIRA (o próximo save ancora fresco, o remap futuro
+   *  ganha o byPath vivo, as capturas seguintes resolvem no canal 1).
+   *  OPCIONAL: sem o membro a cascata resolve per-call (degradação honesta). */
+  patchMedia?: (objectUrl: string, patch: Partial<LauncherMediaItem>) => void;
   /** [t67] A LISTA DE FAIXAS VIVA (espinha de 5 + extras do add_track):
    *  a fonte única de resolução de track — update_clip.track, add_clip e as
    *  tools de faixa bebem daqui. Sem ela → a espinha default (byte a byte
@@ -4749,7 +4761,12 @@ async function auditVisualTool(ctx: ToolExecutionContext, params: Record<string,
  * oculta + cache + rate-limit 8/180s + teto 64KB com escada). O resultado
  * leva data LEVE (metadados pro LLM interno e card t24) e bulk com o
  * base64 (SÓ o bridge da ponte embute — o resultText do runtime fica
- * longe do custo, §5/d7). READ-ONLY: zero setClips, fora do MUTATING. */
+ * longe do custo, §5/d7). READ-ONLY: zero setClips, fora do MUTATING.
+ * [t72] O FONTE pela CASCATA DE 4 CANAIS (a ordem do remap t62 — blob:
+ * > localPath/clip-path > mediaName > name): mídia re-aberta pelo seletor
+ * nasce blob SEM localPath, e a ÂNCORA do save (mediaLocalPath gravada no
+ * save t62:214, preservada pelo remap t62:346) aponta pro arquivo VIVO —
+ * os olhos NÃO cegam depois do restart (a régua vale na sessão inteira). */
 async function captureFrameTool(ctx: ToolExecutionContext, params: Record<string, any>): Promise<ToolExecutionResult> {
   const clips = ctx.getClips();
   const library = ctx.getMediaLibrary?.() ?? [];
@@ -4773,19 +4790,25 @@ async function captureFrameTool(ctx: ToolExecutionContext, params: Record<string
   }
   const target = resolveResult.target;
 
-  // o FONTE em disco: mediaLibrary por objectUrl === mediaUrl do clipe
-  const fonte = library.find((it) => it.objectUrl === target.mediaUrl);
-  if (!fonte) {
-    return {
-      ok: false,
-      summary: `a mídia "${target.clipName}" não está na biblioteca do projeto — reimporte ou capture um clipe de vídeo importado (o frame vem do FONTE em disco)`,
-    };
+  // [t72] o FONTE em disco pela CASCATA DE 4 CANAIS (a lib pura decide — a
+  // MESMA ordem do remap t62): blob: vivo com path · a ÂNCORA do save
+  // (clip-path — a cura do campo) · mediaName · name. A recusa velha
+  // "não tem caminho em disco" CEGAVA a t64 pós-restart: hoje ela só existe
+  // quando NENHUM canal tem disco — e ENSINA o gesto de voltar.
+  const sourceResult = resolveCaptureSource(target, library);
+  if (sourceResult.ok !== true) {
+    return { ok: false, summary: sourceResult.error };
   }
-  if (!fonte.localPath) {
-    return {
-      ok: false,
-      summary: `a mídia "${target.clipName}" (${fonte.name}) não tem caminho em disco (localPath) — só mídia local/arquivo é capturável; o decode lê o FONTE registrado, não o blob da sessão`,
-    };
+  const source = sourceResult.source;
+
+  // [t72] o HEALING honesto (a régua vale NA SESSÃO INTEIRA): quando a
+  // âncora sabia o caminho que a biblioteca NÃO sabia (healed), a descoberta
+  // é COMPARTILHADA — o item da sessão ganha o localPath UMA vez e o próximo
+  // save ancora fresco, o remap futuro ganha o byPath vivo e as capturas
+  // seguintes resolvem no canal 1. Membro OPCIONAL (molde addMedia): sem
+  // ele, a cascata resolve per-call e nada quebra (degradação honesta).
+  if (source.healed && source.libraryItem?.objectUrl) {
+    ctx.patchMedia?.(source.libraryItem.objectUrl, { localPath: source.localPath });
   }
 
   const bridge = desktopBridge();
@@ -4797,13 +4820,13 @@ async function captureFrameTool(ctx: ToolExecutionContext, params: Record<string
   }
 
   const width = clampWidth(params.width);
-  const res = await bridge.captureFrame({ localPath: fonte.localPath, tFonte: target.tFonte, width });
+  const res = await bridge.captureFrame({ localPath: source.localPath, tFonte: target.tFonte, width });
   if (res.ok !== true || !res.frame) {
     return { ok: false, summary: `captura falhou: ${res.error ?? 'erro não especificado do main'}` };
   }
   const outcome = captureOutcome(
     target,
-    { name: fonte.name, localPath: fonte.localPath },
+    { name: source.name, localPath: source.localPath, channel: source.channel, healed: source.healed },
     {
       mime: res.frame.mime,
       width: res.frame.width ?? width,

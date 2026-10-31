@@ -394,13 +394,30 @@ try {
     const oldRemap = STORE.remapHarnessClips(oldSaved, []);
     const oc1 = oldRemap.clips[0];
     ok(oc1.mediaMissing === true, 'E13 o clipe v2 vira órfão honesto (a biblioteca vazia é a verdade dele)');
-    const rt2 = EYES.resolveCaptureTarget([{ ...oc1, mediaUrl: 'blob:morto' }], { clip_id: 'oc1', at_sec: 2 }, { isVideo: () => true });
-    const src2 = EYES.resolveCaptureSource(rt2.target, []);
-    ok(src2.ok === true && src2.source.channel === 'clip-path' && src2.source.localPath === ORIG,
-      'E14 O FOLD t72: a cascata abre os olhos do save v2 pela ÂNCORA clip-path (o arquivo original segue em disco — a régua vale pra quem salvou antes de nós)');
-    const src3 = EYES.resolveCaptureSource(rt2.target, [{ name: 'take.mp4', objectUrl: 'blob:novo', localPath: ORIG }]);
+    // o órfão endereçado DIRETO recusa ensinando o re-import (spec t72 §4 — o
+    // design preservado: a mensagem genérica de isVideo esconderia a causa)
+    const rtOrfa = EYES.resolveCaptureTarget([oc1], { clip_id: 'oc1', at_sec: 2 }, { isVideo: () => true });
+    ok(rtOrfa.ok === false && /órfão honesto/.test(rtOrfa.error) && /reimporte/.test(rtOrfa.error),
+      'E14 o órfão direto RECUSA ensinando o re-import (o caminho honesto — o remap t62 re-ata sozinho quando o arquivo volta)');
+    // O DONO RE-IMPORTA pelo nome (seletor: nasce blob SEM caminho) — o efeito
+    // reativo t62/C3 re-ata E preserva a ÂNCORA do save (o remap só troca o blob)
+    const reimported = [{ name: 'take.mp4', objectUrl: 'blob:novo', kind: 'video', durationSec: 30 }];
+    const reAt = STORE.remapHarnessClips(oldRemap.clips, reimported);
+    const oc1b = reAt.clips[0];
+    ok(reAt.remapped === 1 && oc1b.mediaMissing === false && oc1b.mediaUrl === 'blob:novo' && oc1b.mediaLocalPath === ORIG,
+      'E15 o re-import re-Ata o órfão E preserva a ÂNCORA do save v2 (mediaLocalPath segue ORIG — é isso que o fold bebe)');
+    const rt2 = EYES.resolveCaptureTarget(reAt.clips, { clip_id: 'oc1', at_sec: 2 }, { isVideo: () => true });
+    ok(rt2.ok === true, 'E16 o alvo resolve no clipe re-Atado (o órfão reviveu sem máquina nova)');
+    const src2 = EYES.resolveCaptureSource(rt2.target, reimported);
+    ok(src2.ok === true && src2.source.channel === 'clip-path' && src2.source.localPath === ORIG && src2.source.healed === true,
+      'E17 O FOLD t72: a cascata abre os olhos pela ÂNCORA clip-path com healed=true (a biblioteca re-importada não sabia o caminho — a descoberta vira patchMedia e o save seguinte ancora fresco; a régua vale pra quem salvou antes de nós)');
+    // e quando a mídia re-importada TEM caminho, o canal blob resolve (a ordem do remap t62)
+    const reimported2 = [{ name: 'take.mp4', objectUrl: 'blob:novo2', localPath: ORIG, kind: 'video' }];
+    const reAt2 = STORE.remapHarnessClips(oldSaved, reimported2);
+    const rt3 = EYES.resolveCaptureTarget(reAt2.clips, { clip_id: 'oc1', at_sec: 2 }, { isVideo: () => true });
+    const src3 = EYES.resolveCaptureSource(rt3.target, reimported2);
     ok(src3.ok === true && src3.source.channel === 'blob',
-      'E15 e quando a mídia volta pra biblioteca (re-import), o canal blob resolve (a ordem do remap t62 respeitada)');
+      'E18 mídia re-importada COM caminho => canal blob resolve (a ordem do remap t62 respeitada — o disco sempre vence)');
 
     rmSync(ETMP, { recursive: true, force: true });
     delete globalThis.localStorage;
