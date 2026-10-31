@@ -1194,3 +1194,124 @@ export function separateStem(pcmL: Float32Array, pcmR: Float32Array | null, mode
   for (let i = 0; i < n; i++) L[i] = pcmL[i] - voiceBand[i] * 0.85;
   return { L, R: L.slice(), note: 'Arquivo MONO: instrumental = sinal fora da banda vocal (180–5200 Hz) a 85% de subtração — aproximação declarada.' };
 }
+
+/* ------------------------------------------------------------------ */
+/* [t71/C2] O MELHORADOR DE ÁUDIO — a cadeia como CONSTANTE ÚNICA     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * [t71] A CADEIA do "Melhorar áudio" — a arquitetura EXATA do original
+ * (o decreto do dono: "copie somente a arquitetura do que esse melhorador
+ * faz"). Valores byte a byte do ramo `opts.enhance` "Padrão OBS Voz Clara"
+ * do AudioEngine (audio.ts:156-175 — a fonte histórica): highpass 85Hz
+ * corta o ruído grave → compressor −24dB suave (knee 14, ratio 3.5) →
+ * limitador −1.5dB/20:1 (não deixa estourar) → makeup 1.2× (+20%).
+ *
+ * A partir daqui ESTA constante é a fonte ÚNICA: o AudioEngine (sessão/
+ * prévia) e o renderAudioMix (export offline) consomem os MESMOS valores —
+ * nunca duas verdades (a régua t48 aplicada à cadeia inteira). NADA além,
+ * NADA a menos: nenhum destes valores é exposto como parâmetro de tool.
+ */
+export const ENHANCE_CHAIN = {
+  highpassHz: 85,
+  compressor: { thresholdDb: -24, kneeDb: 14, ratio: 3.5, attackSec: 0.006, releaseSec: 0.25 },
+  limiter: { thresholdDb: -1.5, ratio: 20, attackSec: 0.002, releaseSec: 0.1 },
+  makeupGain: 1.2,
+} as const;
+
+/** [t71] A frase honesta da cadeia — a tool (summary), o hint do toggle e a
+ *  documentação bebem da MESMA descrição (uma verdade só). */
+export function describeEnhanceChain(): string {
+  const { highpassHz, compressor, limiter, makeupGain } = ENHANCE_CHAIN;
+  return (
+    `highpass ${highpassHz}Hz corta o ruído grave · compressor ${compressor.thresholdDb}dB suave (knee ${compressor.kneeDb}, ratio ${compressor.ratio}) · ` +
+    `limitador ${limiter.thresholdDb}dB/${limiter.ratio}:1 não deixa estourar · +${Math.round((makeupGain - 1) * 100)}% de ganho`
+  );
+}
+
+/** [t71] Clipe mínimo pro plano do melhorador — duck-typed: aceita
+ *  TimelineClipLite / TimelineClipItem / HarnessClip (o dono do tipo nunca
+ *  é importado de volta — a régua das libs puras da casa). */
+export interface EnhancePlanClip {
+  id: string;
+  name?: string | null;
+  enhance?: boolean;
+  [k: string]: unknown;
+}
+
+export interface EnhancePlanChange {
+  id: string;
+  name: string;
+  action: 'on' | 'off';
+  already: boolean;
+}
+
+export interface EnhancePlanResult {
+  ok: boolean;
+  /** ok=true: as mudanças a aplicar (id → novo valor de enhance). */
+  changes: EnhancePlanChange[];
+  /** Notas honestas dos poupados (idempotência, sem-voz, etc.). */
+  notes: string[];
+  /** ok=false: o motivo + candidatos, no molde da recusa-que-ensina. */
+  reason?: string;
+}
+
+/**
+ * [t71] O PLANO PURO do melhorador — a decisão sem I/O (testável em Node):
+ * quem liga/desliga, quem já estava, quem não é voz. O handler da tool
+ * (enhanceVoiceTool) APLICA este plano no campo REAL e narra o summary.
+ *
+ * `isVoiceCarrier` entra por PARÂMETRO (injeção — a régua t61 vive em
+ * voiceCarrier.ts e lê o registry de arquivos; esta lib segue zero-DOM/
+ * zero-import para a prova Node bater determinística). O executor passa
+ * `isVoiceCarrierClip` — a MESMA régua do ducking/normalize.
+ */
+export function planEnhanceVoice(
+  clips: EnhancePlanClip[],
+  opts: { clipId?: string; enabled: boolean; isVoiceCarrier: (c: EnhancePlanClip) => boolean },
+): EnhancePlanResult {
+  const enabled = opts.enabled !== false;
+
+  // clip_id específico: UM alvo, recusa-que-ensina se não existir.
+  if (opts.clipId != null && opts.clipId !== '') {
+    const target = clips.find((c) => c.id === opts.clipId);
+    if (!target) {
+      const candidates = clips.slice(0, 8).map((c) => `${c.id} (${String(c.name ?? '').slice(0, 20)})`).join(' · ');
+      return {
+        ok: false,
+        changes: [],
+        notes: [],
+        reason: `Clipe "${opts.clipId}" não existe na timeline. Candidatos: ${candidates || 'timeline vazia'}. Os ids vêm do timeline_get_clips / ponte_get_context.`,
+      };
+    }
+    const already = target.enhance === enabled;
+    return {
+      ok: true,
+      changes: [{ id: target.id, name: String(target.name ?? target.id).slice(0, 24), action: enabled ? 'on' : 'off', already }],
+      notes: already
+        ? [`"${String(target.name ?? target.id).slice(0, 24)}" já estava ${enabled ? 'ligado' : 'desligado'} (nada mudou)`]
+        : [],
+    };
+  }
+
+  // sem clip_id: TODOS os portadores de voz (a régua injetada — a mesma
+  // fonte de PCM do ducking/normalize; trilha music_* e SFX sfx_* poupados).
+  const targets = clips.filter((c) => opts.isVoiceCarrier(c));
+  if (!targets.length) {
+    return {
+      ok: false,
+      changes: [],
+      notes: [],
+      reason:
+        'Nenhum clipe com voz pra melhorar — a régua: clipes cujo ARQUIVO é vídeo ou áudio de voz (a mesma fonte de PCM que o ducking lê), poupando trilha/SFX (music_*/sfx_*). Se o clipe veio da aba Mídia, o arquivo dele precisa estar em memória.',
+    };
+  }
+  const changes: EnhancePlanChange[] = [];
+  const notes: string[] = [];
+  for (const c of targets) {
+    const already = c.enhance === enabled;
+    changes.push({ id: c.id, name: String(c.name ?? c.id).slice(0, 24), action: enabled ? 'on' : 'off', already });
+    if (already) notes.push(`"${String(c.name ?? c.id).slice(0, 24)}" já estava ${enabled ? 'ligado' : 'desligado'} (nada mudou)`);
+  }
+  return { ok: true, changes, notes };
+}
