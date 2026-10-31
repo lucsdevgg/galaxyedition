@@ -1,7 +1,14 @@
 {
   "name": "GalaxyCut AI",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "changelog": [
+    {
+      "version": "1.7.1",
+      "date": "2026-11-01",
+      "items": [
+        "THE CONTRACT THE AI READS: the pairing block your app copies into your AI chat now carries the updated bridge skill — same one the relay serves, byte for byte. Your 31/10 field log proved the wound: the AI never called the voice enhancer because the contract pasted next to the relay URL still listed the old audio line. That pasted copy is embedded in the app binary, so it ships with releases — this release ships it healed: audio_enhance_voice listed in the audio line (one call enhances every voice carrier), custom_style_rules taught for subtitles (any TextProps override on top of any preset, position as a fraction from the top of the frame), entrance animations on normal clips (fadeIn 0.50s and spinIn 0.70s through timeline_apply_transition), and the house format section — Dynamic Shorts — with its approval gate before any subtitle work. One truth in every paste: what the AI reads at the relay and what it reads in the block are now the same contract."
+      ]
+    },
     {
       "version": "1.7.0",
       "date": "2026-10-31",
@@ -548,5 +555,5 @@
       ]
     }
   ],
-  "date": "2026-10-31T04:15:02.072Z"
+  "date": "2026-10-31T21:34:58.098Z"
 }
