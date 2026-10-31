@@ -553,7 +553,10 @@ hr('D — WIRING main+preload: o decode, o cache e a régua no MAIN (agulhas + G
   assert(preSrc.includes('captureFrame: (opts) => ipcRenderer.invoke("timeline:capture-frame"'), 'D8 preload expõe captureFrame → invoke timeline:capture-frame');
   const bodySlice = preSrc.slice(preSrc.indexOf('exposeInMainWorld'), preSrc.lastIndexOf('});'));
   const members = bodySlice.match(/^\s{2}[a-zA-Z]+:/gm) || [];
-  assert(members.length === 40, `D8b preload com 40 membros (39 da t60 + captureFrame — agulha re-ancorada no verify-t60 com causa); achou ${members.length}`);
+  // [t68/F7b] 40→44: os 4 irmãos da BUSCA-FORA da concessão (t68/d2 — UX da
+  // concessão) somaram no preload; captureFrame (os olhos) segue um deles e
+  // a fronteira dos olhos NÃO mudou (localPath+tFonte+width, zero bytes).
+  assert(members.length === 44, `D8b preload com 44 membros (40 + os 4 da busca-fora t68 — re-ancoragem F7b com causa); achou ${members.length}`);
 
   // D9 — o renderer manda SÓ {localPath, tFonte, width} (nada de bytes/blobs)
   const captureInExec = fs.readFileSync(path.join(repoRoot, 'src', 'lib', 'agent', 'eyes', 'frameCapture.ts'), 'utf8');

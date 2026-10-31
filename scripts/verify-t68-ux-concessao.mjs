@@ -307,6 +307,10 @@ try {
       'src/components/harness/AgentCommandCenter.tsx',
       'src/lib/editor/i18n.ts',
       'scripts/verify-t68-ux-concessao.mjs',
+      // as 2 re-ancoragens F7b com causa (agulhas de contagem de preload 40→44
+      // + a G11b que segue a INTENÇÃO pela concessão INTEIRA — molde da casa):
+      'scripts/verify-t60-pasta-agente.mjs',
+      'scripts/verify-t64-olhos-agente.mjs',
     ]);
     const fora = changed.filter((f) => !esperados.has(f));
     ok(fora.length === 0, `E1 fronteira: só o território declarado (fora da lista: ${fora.join(', ') || 'nenhum'})`);
