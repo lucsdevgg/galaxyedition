@@ -275,6 +275,45 @@ fila organizada, não surpresa de campo).
 
 ---
 
+## 🔉 Melhorador de Áudio — a cadeia do dono na mão da IA (t71)
+
+O dono pediu (R18, ratificado): *"quero que o melhorador de áudio **o agente
+mesmo possa executar**, copie somente a arquitetura do que esse melhorador
+faz do galaxycut"*. A resposta é a **63ª tool** — e a morte de duas verdades
+que o campo mediu:
+
+- **`audio_enhance_voice` (a 63ª tool)** — o caminho PRIMÁRIO: a IA executa
+  por comando, no molde da `audio_normalize_loudness` (t48). Sem `clip_id`
+  melhora **todos os clipes de voz** da timeline (a régua t61 — a mesma
+  fonte de PCM do ducking; trilha `music_*` e SFX `sfx_*` poupados);
+  `enabled: false` desliga (o gesto completo na mão da IA — o estado do
+  campo, não um parâmetro de estúdio). Idempotente, com nota honesta do que
+  a cadeia fez em cada clipe.
+- **A arquitetura é EXATA e TRAVADA** — "nada além, nada a menos":
+  `highpass 85Hz` (corta o ruído grave) → `compressor −24dB/knee 14/ratio
+  3.5` (suave) → `limitador −1.5dB/20:1` (não deixa estourar) → `makeup
+  1.2×` (+20%). Os valores vivem na constante **`ENHANCE_CHAIN`** (lib pura
+  `audioTools`) — a fonte ÚNICA que o motor da sessão E o export offline
+  consomem.
+- **O export offline lê o MESMO campo** — a cura da segunda verdade: o
+  caminho DOMINANTE de export misturava áudio cru (só a prévia e o fallback
+  realtime aplicavam a cadeia). Agora o `renderAudioMix` monta os nós reais
+  (highpass → compressor → limitador → makeup) na MESMA ordem do grafo da
+  sessão para cada clipe com `enhance` — **o toggle do Inspector do editor
+  real também passa a valer no export**.
+- **O carry da ponte** — `HarnessClip.enhance` viaja pro `Clip` real no
+  MESMO molde do `volume`/`ducking` (t48); a ponte externa ganha a tool por
+  **derivação viva** (editing 57→58).
+- **O toggle humano é conveniência** — `ClipPropertiesPanel` → seção Mídia →
+  "Melhorar áudio" (o nome do editor original), 1 clique lendo/escrevendo o
+  MESMO campo da tool — nunca duas verdades.
+
+Especificação: [`docs/spec-t71-melhorador-audio.md`](docs/spec-t71-melhorador-audio.md)
+— com o apêndice de lacunas da frente de áudio e os defaults registrados com
+causa (inclusive o MUTATING que fica 21: a família de áudio nunca teve gate).
+
+---
+
 ## 🔒 License & Repository
 
 - **Repository**: Private (`lucasgabrieldevgg/galaxycut-ai`)
