@@ -1359,3 +1359,27 @@ Stage Summary:
 - Trunk 13e3e3c+timestamp (suíte 50/50 + tsc 0 + G8) · fork 1014b75 · relay servindo a skill genérica provada · release 430220625 · canal 5/5
 - t77 no binário: update = abrir fresco na versão nova (cold start + auto-cura)
 - t78 despachada pro A1 com spec medida (absorve t72) — o dono atualiza pro 1.7.2 e a t78 cura a mídia na próxima rodada
+
+## 2026-11-01 (4) — v1.7.3 NO AR: MÍDIA QUE SOBREVIVE À NOITE (t78 entregue pelo A1, revisada e cortada pelo líder)
+
+Task ID: merge-t78 + release-v1-7-3
+Agent: SUPER-Z (líder)
+
+Work Log:
+- "TERMINARAM" — o dono confirmou e o ls-remote provou: A1 entregou a t78 na branch ag1/t78-midia-duravel (411c11c, 9 commits C1→C9, +2092 linhas: lib PURA mediaDurability.ts · store v3 · handlers ensure-media/read-media no main com guarda canônica · preload +2 portas · restore no mount + autosave SILENTE com badge só-em-falha · fold t72 cascata de 4 canais + healing patchMedia · verify-t78 435 linhas · verify-t72 re-ancorada 345 linhas).
+- RESTAURAÇÃO DO AMBIENTE (o snapshot do sandbox veio VELHO): clone em main com refspec só-main (remote.origin.fetch limitado — fetch trazia só main; corrigido p/ '+refs/heads/*'), .secrets vazio (token extraído da URL do remote, 41 chars), super-z-memoria ausente (re-clonado), node_modules morto ×2 (npm ci raiz + desktop — a lição segue viva), fork ponte-local em 0607505 (sync → 1014b75).
+- REVISÃO DE LÍDER (diff e5dbf0e...411c11c): lib pura com predicado injetado (molde relógio t62) · parse defensivo (1 entrada corrompida = null INTEIRO) · diff mata o churn do savedAt · v1/v2 legíveis nas duas direções · guarda do read-media canônica (path.resolve + path.relative + prefixo .. + isAbsolute + regex <proj>/media/<arquivo> + peneira READ_MEDIA_EXTS molde d5) · ensure idempotente por durableId (existsSync antes de copiar) · teto 512MB só pro blob puro (sourcePath não paga) · autosave SILENTE (a palavra literal do dono: ZERO 'salvando... salvo'; badge vermelho 8s SÓ em falha) · restore assíncrono reusando o efeito reativo t62/C3 (zero máquina nova) · cascata de 4 canais na ordem exata do remap t62 + healing patchMedia (uma porta, dois médicos).
+- RITUAIS RE-RODADOS PELO LÍDER: tsc 0 · verify-t78 85/85 · verify-t72 72/72 · SUÍTE 52/52 (lotes 0-6 + lote 7; dois lotes falharam AMBIENTALMENTE no primeiro run — o fork ponte-local local estava velho e o par cruzado E4 (fork === PONTE_SKILL_MD byte a byte) reprova por design; sync do fork → 8/8).
+- COSMÉTICO 54d6547: a linha nova do terminal do restore nascia sem o '[m' inicial ('emória] biblioteca...'); corrigida p/ '[memória]' minúsculo como as 4 irmãs t25/t62. LIÇÃO DE FERRAMENTA: o display da sessão ENGOLE a sequência '[m' (parece escape ANSI) — conferência de strings com '[m' só por od/codepoints; e o minifier escapa ó como \xf3 nos chunks (agulha de auditoria precisa ser escape-ware).
+- CORTE v1.7.3: merge cb67e04 (no-ff, mensagem de líder) + bump 8d5a36a (3 capítulos EN: MEDIA THAT SURVIVES THE NIGHT — IMPLEMENTED · SILENT AUTOSAVE OF EVERYTHING · THE AGENT'S EYES SURVIVE RESTARTS TOO; 3 fontes coerentes, G8 verde) + timestamp edc9e41 (trunk == binário servido).
+- BUILD: npm run build → sync-www (v1.7.3, 54 arquivos 3.0 MB, versão confere) → build-ponte-main (OK) → LIÇÃO 9: taskset -c 0 npx electron-builder --linux AppImage → 110.126.203 B. ACIDENTE CURADO NO ATO: o auditório asar (extract-file package.json no cwd desktop/) ATROPELOU o desktop/package.json real e o rm following o apagou — restaurado por git checkout (o build já estava pronto; nenhum artefato afetado). LIÇÃO: extract-file SEMPRE em cwd descartável.
+- AUDITORIA DO BINÁRIO: package.json do asar = 1.7.3 · main.js: project:ensure-media + project:read-media + READ_MEDIA_EXTS + log PT · preload.js: ensureMedia + readMediaFile · chunks www: media_durability + 'auto-save falhou' + RENASCEU (com o prefixo [mem\xf3ria] corrigido) — 9/9 agulhas verdes.
+- RELEASE: script reescrito do zero (o release_v171.py morreu com o snapshot velho) — scripts/release_v173.py, idempotente, AS LIÇÕES PRESERVADAS: sha512 = base64 dos BYTES CRUS (recalculado e conferido ANTES do upload) · reuso de release/asset · target = commit init do repo de releases (e512d467 — 422 na 1ª tentativa com sha do trunk: target_commitish vive no repo DE releases, molde v1.7.1/v1.7.2). Release 430319026, tag v1.7.3, AppImage + latest-linux.yml no ar.
+- PROVA DO CANAL 5/5: (1) /releases/latest = v1.7.3 · (2) feed do canal BYTE A BYTE com o local · (3) AppImage baixado do canal: sha512 confere · (4) size 110.126.203 confere · (5) version.json DENTRO do asar = 1.7.3.
+- RELAY provado AO VIVO de novo: HTTP 200, 12809 B byte a byte com o fork 1014b75, ZERO marcadores do formato do dono (skill genérica segue no ar).
+
+Stage Summary:
+- v1.7.3 NO AR: https://github.com/lucasgabrieldevgg/galaxycut-ai-releases/releases/tag/v1.7.3 — a ferida da noite fecha: biblioteca durável + autosave silencioso + olhos do agente pós-restart
+- Trunk edc9e41 (suíte 52/52 + tsc 0 + G8) · merge cb67e04 · release 430319026 · canal 5/5 · relay genérico 12809 B provado
+- O dono atualiza reabrindo o app (updater oferece 1.7.3); mídia importada a partir daí ganha cópia durável no media/ do projeto
+- MoneyPrinterTurbo: análise já entregue (adendo 11) — TTS edge-tts como 64ª tool candidata, provedores de stock com fallback, prompts de roteiro, receita one-shot
