@@ -39,6 +39,16 @@
 // TIPO apenas: zero runtime, o duck-typing da casa segue intacto pros
 // consumers; a lib é a fonte única do modelo (espinha + extras).
 import type { HarnessTrackDef } from '../agent/autonomiaGuard';
+// [t78] MÍDIA DURÁVEL — a lib PURA do índice (serialize/diff: uma verdade,
+// zero reimplementação; o parse defensivo da lib valida o que volta do disco
+// local — corrompido = null inteiro, molde t62).
+import {
+  serializeMediaIndex,
+  diffMediaIndex,
+  parseMediaIndex,
+  MEDIA_INDEX_VERSION,
+  type MediaIndexItem,
+} from '../agent/mediaDurability';
 
 /** Clip de timeline do harness — estruturalmente TimelineClipItem.
  * Campos vivos não declarados aqui (effects/animation/... de casts do
@@ -90,13 +100,21 @@ export interface HarnessMediaLike {
 /** O registro GRAVADO — campo versionado (decreto C1). [t67/v2] `tracks`
  * opcionais: as faixas EXTRAS do agente (timeline_add_track) e o estado
  * da barra (muted/hidden/label) sobrevivem ao restart. A espinha DEFAULT
- * não se grava (o registro não polui); v1 lido intacto (compat). */
+ * não se grava (o registro não polui); v1 lido intacto (compat).
+ * [t78/v3] `media` opcional: o ÍNDICE DE MÍDIA DURÁVEL (a biblioteca que
+ * renasce — {id, name, kind, duration, localPath, originalPath?} por item,
+ * só quem TEM cópia no media/ do projeto). Sem duráveis o campo NÃO nasce;
+ * v1/v2 seguem LIDOS intactos (quem gravou v2 não perde nada — a fronteira). */
 export interface StoredHarnessTimeline {
   version: number;
   savedAt: number;
   clips: HarnessTimelineClip[];
   /** [t67] presente SÓ quando a lista difere da espinha default. */
   tracks?: HarnessTrackDef[];
+  /** [t78] presente SÓ quando existe mídia durável — o índice da
+   *  biblioteca (spec t78 §2/C4.2: clips + tracks + media NO MESMO
+   *  registro, a MESMA chave e janela de debounce do autosave). */
+  media?: MediaIndexItem[];
 }
 
 /** Diagnóstico do restore no mount (molde do handleSnapshotRestore t25/F:
@@ -118,7 +136,7 @@ export interface HarnessTimelineInit {
   tracks?: HarnessTrackDef[];
 }
 
-export const HARNESS_TIMELINE_STORE_VERSION = 2;
+export const HARNESS_TIMELINE_STORE_VERSION = 3;
 
 /** [t62/C1] o debounce do save no harness (decreto: "a cada mutação,
  *  debounced"). 800ms absorve rajadas de mutação do agente (b-roll N
@@ -193,13 +211,27 @@ function isValidClip(c: unknown): c is HarnessTimelineClip {
  * Grava os clips do projeto. Enriquece cada clip que tem mídia com a
  * âncora de re-atação (mediaName/mediaLocalPath) derivada da biblioteca —
  * é o que permite ao C3 re-atar DEPOIS da morte do blob:.
+ * [t78/v3] Quando o caller injeta `isDurablePath` (só quem fala com o main
+ * conhece o media/ do projeto), o ÍNDICE DE MÍDIA DURÁVEL viaja NO MESMO
+ * registro — clips + tracks + media, a mesma chave/janela do autosave
+ * (spec §2/C4.2/C4.3). O diff da lib MATA O CHURN: registro idêntico =>
+ * a escrita vira no-op (o savedAt não re-aniversa em salvamento-sem-
+ * mudança — o efeito reativo re-dispara em identidade de array nova com
+ * conteúdo igual e a escrita morta não gasta quota).
  * Devolve false honesto em: storage ausente, projectId vazio, quota cheia.
  */
 export function saveHarnessTimeline(
   projectId: string,
   clips: HarnessTimelineClip[],
   mediaLibrary?: readonly HarnessMediaLike[],
-  opts?: { nowMs?: number; tracks?: readonly HarnessTrackDef[] },
+  opts?: {
+    nowMs?: number;
+    tracks?: readonly HarnessTrackDef[];
+    /** [t78] o predicado do media/ do projeto (INJETADO — molde relógio do
+     *  t62): presente => o índice durável grava junto; ausente => o campo
+     *  NÃO nasce (a verdade do caller é "sem durabilidade agora"). */
+    isDurablePath?: (p: string) => boolean;
+  },
 ): boolean {
   const st = storage();
   if (!st || !projectId) return false;
@@ -218,12 +250,41 @@ export function saveHarnessTimeline(
     // registro v1 não polui e o restore default monta a espinha sozinho.
     const tracksChanged =
       opts?.tracks && JSON.stringify(opts.tracks) !== spineDefaultJson() ? opts.tracks : undefined;
+    // [t78/v3] o índice de mídia durável — a LIB decide quem entra (só quem
+    // TEM cópia no media/ do projeto; sem predicado o campo não nasce).
+    const media = opts?.isDurablePath
+      ? serializeMediaIndex(mediaLibrary ?? [], { isDurablePath: opts.isDurablePath, nowMs: opts?.nowMs ?? Date.now() })
+      : undefined;
+    const mediaItems = media && media.items.length > 0 ? media.items : undefined;
     const record: StoredHarnessTimeline = {
       version: HARNESS_TIMELINE_STORE_VERSION,
       savedAt: opts?.nowMs ?? Date.now(),
       clips: enriched,
       ...(tracksChanged ? { tracks: tracksChanged.map((t) => ({ ...t })) } : {}),
+      ...(mediaItems ? { media: mediaItems } : {}),
     };
+    // [t78] o DIFF MATA O CHURN (spec §2/C2): nada mudou (clips por JSON,
+    // tracks por JSON, mídia pelo diff da lib por id E conteúdo) => a
+    // escrita vira no-op e o savedAt NÃO re-aniversa. Só vale entre dois
+    // registros V3 (v1/v2 migram na primeira gravação que mudar algo).
+    try {
+      const prevRaw = st.getItem(harnessTimelineKey(projectId));
+      if (prevRaw) {
+        const prev = JSON.parse(prevRaw) as Partial<StoredHarnessTimeline> | null;
+        if (
+          prev &&
+          prev.version === HARNESS_TIMELINE_STORE_VERSION &&
+          Array.isArray(prev.clips) &&
+          JSON.stringify(prev.clips) === JSON.stringify(enriched) &&
+          JSON.stringify(prev.tracks ?? null) === JSON.stringify(tracksChanged ?? null) &&
+          diffMediaIndex(prev.media ?? [], mediaItems ?? []).changed === false
+        ) {
+          return true; // idêntico byte a byte — a escrita morre, a verdade vive
+        }
+      }
+    } catch {
+      /* registro velho corrompido: grava por cima (o caminho de sempre) */
+    }
     st.setItem(harnessTimelineKey(projectId), JSON.stringify(record));
     return true;
   } catch {
@@ -236,7 +297,8 @@ export function saveHarnessTimeline(
  *  pela metade: null => o mount segue o flatten de projeto novo.
  *  [t67/v2] registros v1 continuam LIDOS (a forma do clip é a mesma — v2
  *  só SOMA o campo opcional tracks): compat de leitura, honestidade nas
- *  duas direções. */
+ *  duas direções. [t78/v3] idem v2: a forma do clip segue a mesma — v3
+ *  SÓ SOMA o campo opcional media; quem gravou v1/v2 não perde nada. */
 export function loadHarnessTimeline(projectId: string): HarnessTimelineClip[] | null {
   const st = storage();
   if (!st || !projectId) return null;
@@ -245,10 +307,38 @@ export function loadHarnessTimeline(projectId: string): HarnessTimelineClip[] | 
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<StoredHarnessTimeline> | null;
     if (!parsed || typeof parsed !== 'object') return null;
-    if (parsed.version !== 1 && parsed.version !== HARNESS_TIMELINE_STORE_VERSION) return null;
+    if (
+      parsed.version !== 1 &&
+      parsed.version !== 2 &&
+      parsed.version !== HARNESS_TIMELINE_STORE_VERSION
+    ) return null;
     const clips = parsed.clips;
     if (!Array.isArray(clips) || !clips.every(isValidClip)) return null;
     return clips;
+  } catch {
+    return null;
+  }
+}
+
+/** [t78/v3] Lê o ÍNDICE DE MÍDIA DURÁVEL do projeto — null em: ausência,
+ *  registro v1/v2 (sem índice — o caminho de órfão honesto pré-t78), campo
+ *  ausente (v3 sem duráveis) ou índice CORROMPIDO. A validação é da LIB
+ * (parseMediaIndex — uma verdade): UMA entrada fora da forma reprova o
+ * índice INTEIRO (nada restaurado pela metade — molde t62). Nunca lança. */
+export function loadHarnessTimelineMedia(projectId: string): MediaIndexItem[] | null {
+  const st = storage();
+  if (!st || !projectId) return null;
+  try {
+    const raw = st.getItem(harnessTimelineKey(projectId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<StoredHarnessTimeline> | null;
+    if (!parsed || typeof parsed !== 'object') return null;
+    if (parsed.version !== HARNESS_TIMELINE_STORE_VERSION) return null; // v1/v2: sem índice
+    if (parsed.media === undefined) return null; // v3 sem duráveis: nada gravado
+    if (!Array.isArray(parsed.media)) return null; // corrompido = null, nunca meia-biblioteca
+    // o validador da lib decide (id/name/kind/localPath/duration/originalPath)
+    const idx = parseMediaIndex({ version: MEDIA_INDEX_VERSION, savedAt: 0, items: parsed.media });
+    return idx ? idx.items : null;
   } catch {
     return null;
   }
@@ -265,8 +355,8 @@ export function loadHarnessTimelineTracks(projectId: string): HarnessTrackDef[] 
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<StoredHarnessTimeline> | null;
     if (!parsed || typeof parsed !== 'object') return null;
-    if (parsed.version !== HARNESS_TIMELINE_STORE_VERSION) return null; // v1: sem tracks
-    if (parsed.tracks === undefined) return null; // v2 da espinha default: nada gravado
+    if (parsed.version !== HARNESS_TIMELINE_STORE_VERSION && parsed.version !== 2) return null; // v1: sem tracks
+    if (parsed.tracks === undefined) return null; // v2/v3 da espinha default: nada gravado
     if (!isValidTrackList(parsed.tracks)) return null; // corrompido = espinha default, nunca meia-lista
     return parsed.tracks.map((t) => ({ ...t }));
   } catch {

@@ -70,6 +70,15 @@ export interface CaptureClip {
   startSec?: number;
   durationSec?: number;
   mediaUrl?: string;
+  /** [t62] nome do ARQUIVO original (âncora de re-atação, gravada no save). */
+  mediaName?: string;
+  /** [t62/C1] caminho em disco do ARQUIVO original — a âncora MAIS forte
+   *  pós-restart (gravada no save, preservada pelo remap quando a mídia
+   *  fresca volta sem caminho). [t72] a cascata do fonte lê AQUI. */
+  mediaLocalPath?: string;
+  /** [t62/C3] órfão honesto: a mídia morreu no restart e não voltou —
+   *  [t72] a resolução do alvo RECUSA ensinando o gesto de re-importar. */
+  mediaMissing?: boolean;
   [k: string]: unknown;
 }
 
@@ -87,6 +96,11 @@ export interface ResolvedCaptureTarget {
   clipId: string;
   clipName: string;
   mediaUrl: string;
+  /** [t72] a âncora de nome do t62 (gravada no save) — canal 3 da cascata. */
+  mediaName?: string;
+  /** [t72] a âncora de caminho do t62 (gravada no save) — canal 2, o MAIS
+   *  forte pós-restart: o arquivo seguiu vivo em disco quando o blob morreu. */
+  mediaLocalPath?: string;
   /** Tempo de TIMELINE pedido (a régua do relatório t56 e da preview). */
   atSec: number;
   /** Tempo DENTRO do fonte do clipe (derivado + clamped, spec d12). */
@@ -247,6 +261,20 @@ export function resolveCaptureTarget(
     };
   }
 
+  // [t72] órfão endereçado direto: a mídia morreu no restart e não voltou —
+  // o clipe órfão NÃO tem mediaUrl (o remap t62 remove na hora de decretar a
+  // ausência), então ele MORRE no gate isVideo abaixo com a mensagem genérica
+  // de "não tem fonte de vídeo" que esconde a causa. O check vem ANTES: a
+  // recusa ENSINA o gesto (re-importar re-ata sozinho pelo remap t62).
+  if (refClip && refClip.mediaMissing === true) {
+    return {
+      ok: false,
+      error:
+        `o clipe "${refClip.name}" é órfão honesto — a mídia morreu no restart e o arquivo não voltou à biblioteca; ` +
+        `reimporte pela aba Mídia ou media_import_local_folder que o remap t62 re-ata sozinho e os olhos voltam`,
+    };
+  }
+
   // o alvo final precisa ter FONTE de vídeo: o clipe referido, ou o vídeo sob o tempo
   let target: CaptureClip | null = refClip;
   if (!isVideo(target)) {
@@ -272,10 +300,145 @@ export function resolveCaptureTarget(
       clipId: target.id,
       clipName: target.name ?? target.id,
       mediaUrl: target.mediaUrl!,
+      // [t72] as âncoras do t62 viajam com o alvo: quem resolveu o alvo
+      // resolveu as âncoras (uma verdade — nada de re-buscar no executor).
+      mediaName: target.mediaName,
+      mediaLocalPath: target.mediaLocalPath,
       atSec: round2(atSec!),
       tFonte: round2(tFonte),
       clamped,
     },
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* [t72] A CASCATA DE 4 CANAIS DO FONTE (a ordem do remap t62)          */
+/* ------------------------------------------------------------------ */
+
+/** O item de mídia como a cascata o vê (estrutural — LauncherMediaItem
+ * serve por duck-typing, molde AutonomousMediaLike). SEM índice
+ * estrutural: interfaces não carregam index signature implícita — a
+ * atribuição estrutural de LauncherMediaItem fica limpa. */
+export interface CaptureSourceMedia {
+  name: string;
+  objectUrl?: string;
+  localPath?: string;
+}
+
+/** Os canais, na ordem do remap t62 (blob: > localPath > mediaName > name). */
+export type CaptureSourceChannel = 'blob' | 'clip-path' | 'mediaName' | 'name';
+
+/** O fonte em disco resolvido — tudo que o executor precisa pro decode. */
+export interface ResolvedCaptureSource {
+  /** O nome honesto: do item casado, ou da âncora quando só ela sabe. */
+  name: string;
+  /** O caminho em disco que o main vai decodar (stat/decode no main). */
+  localPath: string;
+  /** Por ONDE os olhos abriram (a história vai pro outcome, §5 da spec). */
+  channel: CaptureSourceChannel;
+  /** true quando o caminho veio de um canal que a BIBLIOTECA não sabia —
+   *  a descoberta é compartilhada com a sessão (healing patchMedia, §3). */
+  healed: boolean;
+  /** O item casado (quando houver) — pra quem chama curar a sessão. */
+  libraryItem?: CaptureSourceMedia;
+}
+
+/** O que a lib devolve: o fonte ou a recusa que ensina. */
+export type CaptureSourceResult =
+  | { ok: true; source: ResolvedCaptureSource }
+  | CaptureRefusal;
+
+/**
+ * [t72] Resolve o FONTE EM DISCO do alvo pela CASCATA DE 4 CANAIS — a
+ * MESMA ordem do remap t62 (harnessTimelineStore: blob: vivo > localPath
+ * > mediaName > name). A ferida do campo: mídia re-aberta pelo seletor
+ * nasce blob SEM localPath e a capture recusava "não tem caminho em disco"
+ * — enquanto a âncora mediaLocalPath do clipe apontava pro arquivo VIVO.
+ * Pura e determinística (função de (target, library)): idempotente por
+ * construção; o único efeito colateral possível (o healing) é de quem chama.
+ *
+ * Canais (por ordem de força, spec §2):
+ * 1. `blob` — objectUrl exato na biblioteca com localPath (mesma sessão);
+ *    item SEM localPath NÃO recusa — a âncora pode saber o disco;
+ * 2. `clip-path` — target.mediaLocalPath (a âncora do save, o canal MAIS
+ *    forte pós-restart — exatamente o canal 2 do remap t62);
+ * 3. `mediaName` — match exato por nome com localPath (semântica do
+ *    resolveMediaByName t65/t67, molde citado: 1 = resolve, 2+ = recusa
+ *    de ambiguidade com os homônimos, 0 = cai pro canal 4);
+ * 4. `name` — idem com o nome do clipe (o fallback do t62).
+ *
+ * Nenhum canal tem disco → recusa que ENSINA os canais tentados e o gesto
+ * de voltar (media_import_local_folder / diálogo nativo) — o disco é o que
+ * sobrevive ao restart (a régua do t64 permanece: o decode lê o FONTE
+ * registrado, nunca o blob da sessão).
+ */
+export function resolveCaptureSource(
+  target: ResolvedCaptureTarget,
+  library: readonly CaptureSourceMedia[],
+): CaptureSourceResult {
+  // canal 1 — blob: (o caminho de hoje, byte a byte o comportamento t64)
+  const blobItem = library.find((it) => it.objectUrl === target.mediaUrl);
+  if (blobItem?.localPath) {
+    return {
+      ok: true,
+      source: { name: blobItem.name, localPath: blobItem.localPath, channel: 'blob', healed: false, libraryItem: blobItem },
+    };
+  }
+
+  // canal 2 — clip-path (a ÂNCORA do save; a cura do campo): presente →
+  // resolve AQUI. Se o arquivo morreu de verdade, o main recusa honesto
+  // no stat dele — que é a resposta certa (a âncora não mente, o disco é
+  // a verdade final).
+  if (target.mediaLocalPath) {
+    return {
+      ok: true,
+      source: {
+        name: blobItem?.name ?? target.mediaName ?? target.clipName,
+        localPath: target.mediaLocalPath,
+        channel: 'clip-path',
+        healed: !!blobItem,
+        libraryItem: blobItem,
+      },
+    };
+  }
+
+  // canais 3/4 — por NOME (a semântica do resolveMediaByName da t65/t67:
+  // match exato; 2+ com caminho = ambiguidade DECLARADA — o canal mais
+  // forte não é desempatado pelo mais fraco em silêncio; 0 = próximo)
+  const byKey: Array<{ key: string | undefined; channel: CaptureSourceChannel }> = [
+    { key: target.mediaName, channel: 'mediaName' },
+    { key: target.clipName, channel: 'name' },
+  ];
+  for (const { key, channel } of byKey) {
+    if (!key) continue;
+    const withPath = library.filter((it) => it.name === key && typeof it.localPath === 'string' && it.localPath.length > 0);
+    if (withPath.length === 1) {
+      const it = withPath[0]!;
+      return {
+        ok: true,
+        source: { name: it.name, localPath: it.localPath!, channel, healed: !!blobItem, libraryItem: blobItem ?? it },
+      };
+    }
+    if (withPath.length > 1) {
+      return {
+        ok: false,
+        error:
+          `2+ itens "${key}" com caminho em disco na biblioteca (arquivos homônimos: ` +
+          `${withPath.slice(0, 4).map((it) => it.name).join(', ')}) — remova a duplicata ou importe com nome único; ` +
+          `a capture não adivinha qual "${key}" é o fonte do clipe`,
+      };
+    }
+  }
+
+  // nenhum canal tem disco — a recusa que ensina (família t39): nomeia os
+  // canais tentados e o gesto de voltar pro disco.
+  const honestName = blobItem?.name ?? target.mediaName ?? target.clipName;
+  return {
+    ok: false,
+    error:
+      `a mídia "${honestName}" não tem caminho em disco em nenhum canal (blob de sessão sem localPath · âncora do clipe sem mediaLocalPath · ` +
+      `biblioteca por mediaName/name sem localPath) — mídia de seletor de arquivos nasce blob; reimporte com media_import_local_folder ` +
+      `(folder_path na pasta concedida ou use_dialog) pro fonte ficar registrado em disco — o disco é o que sobrevive ao restart`,
   };
 }
 
@@ -392,11 +555,21 @@ export interface CaptureFrameInfo {
 /** Monta o outcome da tool: summary pro card/LLM, data leve, bulk pra ponte. */
 export function captureOutcome(
   target: ResolvedCaptureTarget,
-  fonte: { name: string; localPath: string },
+  fonte: { name: string; localPath: string; channel?: CaptureSourceChannel; healed?: boolean },
   frame: CaptureFrameInfo,
 ): { ok: true; summary: string; data: Record<string, unknown>; bulk: { image_base64: string; mime: string } } {
   const clampNote = target.clamped ? ` (tempo clampado ao clipe: ${target.atSec}s de timeline cai fora — mostrado ${target.tFonte}s do fonte)` : '';
-  const summary = `Frame capturado: "${target.clipName}" em ${target.atSec}s de timeline (${target.tFonte}s do fonte) — ${frame.width}x${frame.height} JPEG ${frame.sizeBytes}B${frame.cached ? ' (cache)' : ''}${clampNote}. O frame é do FONTE (não da composição) — cruze com o relatório t56 pra julgar a legenda/overlay.`;
+  // [t72] a HISTÓRIA do re-ataque vai no summary: a IA externa lê por ONDE os
+  // olhos abriram (a âncora do save salvou o turno pós-restart).
+  const channelNote =
+    fonte.channel === 'clip-path'
+      ? ' · fonte re-atacado pela ÂNCORA do save (canal clip-path) — o arquivo seguiu em disco após o restart'
+      : fonte.channel === 'mediaName'
+        ? ' · fonte achado na biblioteca por mediaName (a âncora de nome do save)'
+        : fonte.channel === 'name'
+          ? ' · fonte achado na biblioteca por name (o fallback do t62)'
+          : '';
+  const summary = `Frame capturado: "${target.clipName}" em ${target.atSec}s de timeline (${target.tFonte}s do fonte) — ${frame.width}x${frame.height} JPEG ${frame.sizeBytes}B${frame.cached ? ' (cache)' : ''}${clampNote}${channelNote}. O frame é do FONTE (não da composição) — cruze com o relatório t56 pra julgar a legenda/overlay.`;
   return {
     ok: true,
     summary,
@@ -411,7 +584,13 @@ export function captureOutcome(
       mime: frame.mime,
       size_bytes: frame.sizeBytes,
       cached: frame.cached,
-      source: { name: fonte.name, local_path: fonte.localPath },
+      source: {
+        name: fonte.name,
+        local_path: fonte.localPath,
+        // [t72] os metadados do re-ataque (spec §5): o canal + a cura da sessão
+        ...(fonte.channel ? { channel: fonte.channel, healed: fonte.healed === true } : {}),
+        ...(target.mediaName ? { media_name: target.mediaName } : {}),
+      },
     },
     bulk: { image_base64: frame.jpegBase64, mime: frame.mime },
   };

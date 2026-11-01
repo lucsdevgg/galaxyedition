@@ -353,6 +353,66 @@ causa (inclusive o MUTATING que fica 21: a família de áudio nunca teve gate).
 
 ---
 
+## 🗄️ Mídia Durável — a biblioteca que renasce + o autosave silencioso (t78)
+
+O dono fechou o app pra dormir e voltou no dia seguinte: *"não tinha mais
+**nenhuma mídia** no app... na timeline ainda tava tudo, mais ficou sem
+mídia. tinha que ter **autosalve de tudo** que faz (sem ficar aparecendo
+'salvando... salvo')"*. A timeline sobrevivia (t62), a **biblioteca vivia em
+estado React** e morria no restart junto com os `blob:`. A cura ataca a raiz
+e os dois estratos:
+
+- **A cópia durável na entrada** — todo `addMedia` (tool do agente, painel
+  Mídia, mídia da criação) agenda uma cópia pro **`media/` do projeto** via
+  IPC `project:ensure-media` (`~/Documentos/GalaxyCut/Projetos/…` — a infra
+  que já existia). `sourcePath` = cópia barata (`copyFile` no main);
+  blob puro = bytes do File registrado, com **teto honesto de 512 MB**
+  (gameplay de horas não atravessa a ponte — nota no worklog, a edição
+  **nunca** bloqueia). `durableId` determinístico = re-entrada idempotente.
+- **O registro v3: clips + tracks + MÍDIA no mesmo save** — o store t62
+  ganha o campo `media` (o índice da biblioteca: `id/name/kind/duration/
+  localPath/originalPath`). v1/v2 seguem **lidos intactos**. O `diffMediaIndex`
+  da lib pura **mata o churn**: salvamento-sem-mudança não regrava (o
+  `savedAt` não re-aniversa).
+- **O restore que re-ata de verdade** — no mount, o índice é lido e os
+  **objectURLs renascem dos arquivos duráveis** (`project:read-media`,
+  guardado no main: só lê dentro de `<Projetos>/<proj>/media/`, com peneira
+  de extensão). A biblioteca alimentada dispara o **efeito reativo t62/C3
+  que já existia** — os órfãos re-atam sozinhos, zero máquina nova. Com o
+  `localPath` real no item, o remap re-ata os clipes **e o `capture_frame`
+  volta a ver** (a t72 morta pela raiz). Arquivo sumiu = órfão honesto com
+  causa no worklog.
+- **O autosave é SILENTE** — a palavra literal do dono: **zero** indicador de
+  "salvando/salvo". Só um **badge discreto (8s) em caso de FALHA** de
+  gravação — honestidade > silêncio (a sessão segue viva em memória).
+- **Web sem desktop**: durabilidade OFF honesta (nota no worklog) — o
+  localStorage da timeline segue funcionando como sempre.
+
+Especificação: [`docs/spec-t78-midia-duravel-autosave.md`](docs/spec-t78-midia-duravel-autosave.md)
+— com o apêndice A1 do A1 (o fold da t72 com causa, o exame bytes×sourcePath,
+o design fino das decisões com default).
+
+### 👁️‍🗨️ O fold: os olhos voltam no restore (t72 → t78)
+
+A cura v3 só beneficia saves v3; os **saves v1/v2 que já existem** nas
+máquinas do dono não têm índice. A **cascata de 4 canais** do
+`timeline_capture_frame` (a t72, absorvida como defesa-em-profundidade)
+abre os olhos exatamente aí: o fonte em disco resolve na **ordem exata do
+remap t62** — `blob:` vivo com caminho → **a ÂNCORA do save**
+(`mediaLocalPath`) → `mediaName` → `name` (a semântica do
+`resolveMediaByName` t65/t67: homônimos = ambiguidade declarada). O fluxo do
+campo: órfão → o dono re-importa pelo seletor (nasce blob sem caminho) → o
+remap re-ata **preservando a âncora** → a capture resolve pelo canal
+`clip-path` com `healed=true` → `ctx.patchMedia` **compartilha a descoberta**
+(o item ganha o caminho uma vez; o save seguinte ancora fresco). O summary
+conta a história ("fonte re-atacado pela ÂNCORA do save") e as recusas
+**ensinam** o gesto de voltar pro disco.
+
+Especificação: [`docs/spec-t72-olhos-restore.md`](docs/spec-t72-olhos-restore.md)
+— com a nota de re-ancoragem do fold e o apêndice de alternativas examinadas.
+
+---
+
 ## 🔒 License & Repository
 
 - **Repository**: Private (`lucasgabrieldevgg/galaxycut-ai`)

@@ -316,12 +316,12 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
     // interno lê só summary+data). O loop: audit→capture→see→fix→re-audit.
     name: 'timeline_capture_frame',
     category: 'Qualidade & Export',
-    description: 'OS OLHOS DO AGENTE (read-only): captura o frame do FONTE do clipe no tempo T e devolve JPEG base64 (≤640px, ≤64KB) + metadados — a imagem viaja no campo bulk (a ponte externa entrega à IA que VÊ; no chat interno o result segue leve). Aceita o capture_address do relatório timeline_audit_visual ("clipId@segundos") — finding de legenda resolve pro vídeo ATIVO sob ele (o fundo que a IA julga) — ou clip_id/track_index + at_sec (tempo de TIMELINE, a régua do relatório). Use com timeline_audit_visual: audit → capture (o endereço de cada finding) → VEJA o frame → corrija com as tools de edição → re-audit. Cache em disco (mesma fonte+tempo = mesmo frame, reutilize), rate-limit 8 decodes/180s (cache não conta). O frame é do FONTE, não da composição renderizada.',
+    description: 'OS OLHOS DO AGENTE (read-only): captura o frame do FONTE do clipe no tempo T e devolve JPEG base64 (≤640px, ≤64KB) + metadados — a imagem viaja no campo bulk (a ponte externa entrega à IA que VÊ; no chat interno o result segue leve). Aceita o capture_address do relatório timeline_audit_visual ("clipId@segundos") — finding de legenda resolve pro vídeo ATIVO sob ele (o fundo que a IA julga) — ou clip_id/track_index + at_sec (tempo de TIMELINE, a régua do relatório). Use com timeline_audit_visual: audit → capture (o endereço de cada finding) → VEJA o frame → corrija com as tools de edição → re-audit. Cache em disco (mesma fonte+tempo = mesmo frame, reutilize), rate-limit 8 decodes/180s (cache não conta). O frame é do FONTE, não da composição renderizada. O fonte em disco resolve pela CASCATA DE 4 CANAIS (a ordem do remap t62: blob: vivo > a ÂNCORA do save mediaLocalPath > mediaName > name) — mídia re-aberta após restart TAMBÉM tem olhos: a âncora gravada no save aponta pro arquivo que seguiu vivo em disco (o resultado conta o canal que abriu).',
     parameters: {
       type: 'object',
       properties: {
         address: { type: 'string', description: 'capture_address do finding do timeline_audit_visual — formato "clipId@segundos" (ex: "clip_3@12.34")' },
-        clip_id: { type: 'string', description: 'clipe direto (com fonte de vídeo em disco)' },
+        clip_id: { type: 'string', description: 'clipe direto (com fonte de vídeo — o fonte resolve pela cascata: blob com caminho, a âncora do save, ou o nome na biblioteca)' },
         track_index: { type: 'number', description: 'faixa da timeline cobrindo at_sec (alternativa ao clip_id)' },
         at_sec: { type: 'number', description: 'tempo de TIMELINE em segundos (obrigatório com clip_id/track_index; sozinho captura o vídeo ativo naquele momento)' },
         width: { type: 'number', description: 'largura do JPEG em px (default 640; clamp [320,640] — 640 é o teto de custo)' },
