@@ -451,7 +451,7 @@ export function AgentHarnessWorkspace({
         setMediaItems((prev) => [...prev, ...reborn]);
         // o remap reativo t62/C3 re-ata os órfãos NA HORA (o terminal conta)
         appendTerminal(
-          `emória] biblioteca do projeto RENASCEU do disco: ${reborn.length} mídia(s) durável(is) — o "não tinha mais nenhuma mídia" morre aqui`
+          `[memória] biblioteca do projeto RENASCEU do disco: ${reborn.length} mídia(s) durável(is) — o "não tinha mais nenhuma mídia" morre aqui`
         );
       }
       if (gone.length) {
