@@ -3,7 +3,7 @@
 // corte inteligente de áudio e garantia de áudio sem travamentos.
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
@@ -60,6 +60,18 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
   const [progInfo, setProgInfo] = useState<{ frame?: number; frames?: number; etaSec?: number; speed?: number }>({});
+  // [v1.7.5] cronômetro de decorridos — o mesmo remédio do hub: entre eventos
+  // do motor (decode de mídia grande, mux, gravação), os segundos andam e o
+  // export do editor antigo também nunca parece travado
+  const startedAtRef = useRef(0);
+  const [elapsedSec, setElapsedSec] = useState(0);
+  useEffect(() => {
+    if (!busy) return;
+    const iv = setInterval(() => {
+      setElapsedSec(Math.max(0, Math.round((performance.now() - startedAtRef.current) / 1000)));
+    }, 500);
+    return () => clearInterval(iv);
+  }, [busy]);
   const [result, setResult] = useState<{ blob: Blob; name: string; path?: string | null } | null>(null);
   const [showMoreRes, setShowMoreRes] = useState(false);
   const cancelRef = useRef<{ cancelled: boolean }>({ cancelled: false });
@@ -132,6 +144,8 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
     if ("canceled" in dest && dest.canceled) return;
 
     cancelRef.current.cancelled = false;
+    startedAtRef.current = performance.now();
+    setElapsedSec(0);
     setBusy(true);
     setProgress(0);
     setProgInfo({});
@@ -543,7 +557,9 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                   <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--gc-accent)]" />{" "}
                   {category === "gif" ? "Renderizando GIF..." : category === "audio" ? "Processando áudio..." : category === "photo" ? "Capturando foto..." : "Renderizando vídeo..."}
                 </span>
-                <span className="font-mono text-[var(--gc-accent)] font-semibold">{Math.round(progress * 100)}%</span>
+                <span className="font-mono text-[var(--gc-accent)] font-semibold">
+                  {Math.round(progress * 100)}% · {elapsedSec}s
+                </span>
               </div>
               <Progress value={progress * 100} className="h-1.5 bg-[#0a0d14]" />
               <div className="flex items-center justify-between gap-2 text-[10px] text-zinc-500">

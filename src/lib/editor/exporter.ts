@@ -232,7 +232,12 @@ async function exportRealtime(
   let loudnessGain = 1;
   if (opts.targetLufs != null && Number.isFinite(opts.targetLufs) && opts.includeAudio !== false) {
     try {
-      const mix = await renderAudioMix(duration);
+      // [v1.7.5] o mix do pre-pass agora REPORTA progresso (preparando áudio,
+      // 0.09–0.149) — antes era um silêncio de segundos na barra do plano B
+      const mix = await renderAudioMix(
+        duration,
+        (p) => onProgress(Math.min(0.149, 0.09 + 0.06 * p), { stage: "prepare" })
+      );
       if (mix) {
         const chL = mix.getChannelData(0);
         const chR = mix.numberOfChannels > 1 ? mix.getChannelData(1) : chL;

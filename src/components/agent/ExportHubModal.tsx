@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { VideoExportPresetConfig } from '@/lib/agent/types';
 import { X, Download, FolderOpen, FileText, Film, Target } from 'lucide-react';
 import { toast } from 'sonner';
@@ -65,10 +65,27 @@ export function ExportHubModal({ isOpen, onClose }: ExportHubModalProps) {
 
   const [isExporting, setIsExporting] = useState(false);
   // [t29] fase REAL do export — máquina de estados honesta (nenhum número inventado)
-  type ExportPhase = 'idle' | 'preparing' | 'rendering' | 'finishing' | 'done' | 'unsupported' | 'empty' | 'error';
+  type ExportPhase = 'idle' | 'preparing' | 'rendering' | 'finishing' | 'saving' | 'done' | 'unsupported' | 'empty' | 'error';
   const [phase, setPhase] = useState<ExportPhase>('idle');
   const [progress, setProgress] = useState(0); // 0..1 — sempre do onProgress do motor
-  const [stageInfo, setStageInfo] = useState<{ frame?: number; frames?: number; etaSec?: number; speed?: number } | null>(null);
+  // [v1.7.5] O CRONÔMETRO DO MOTOR — bate a cada meio segundo INDEPENDENTE dos
+  // eventos do export: mesmo quando o motor está silencioso (decode de um
+  // vídeo grande, mux, gravação em disco), os segundos decorridos andam na
+  // tela e o render nunca parece travado. O pedido veio do campo: "% quando
+  // o vídeo estiver sendo renderizado, se não a pessoa acha que travou".
+  const startedAtRef = useRef(0);
+  const [elapsedSec, setElapsedSec] = useState(0);
+  useEffect(() => {
+    if (!isExporting) return;
+    const iv = setInterval(() => {
+      setElapsedSec(Math.max(0, Math.round((performance.now() - startedAtRef.current) / 1000)));
+    }, 500);
+    return () => clearInterval(iv);
+  }, [isExporting]);
+  const [stageInfo, setStageInfo] = useState<{
+    frame?: number; frames?: number; etaSec?: number; speed?: number;
+    item?: string; itemIndex?: number; itemCount?: number;
+  } | null>(null);
   const [exportKind, setExportKind] = useState<'video' | 'audio' | null>(null);
   const [failTitle, setFailTitle] = useState('');
   const [failMsg, setFailMsg] = useState('');
@@ -126,6 +143,8 @@ export function ExportHubModal({ isOpen, onClose }: ExportHubModalProps) {
 
     // 2. liga a máquina REAL
     cancelRef.current = { cancelled: false };
+    startedAtRef.current = performance.now();
+    setElapsedSec(0);
     setIsExporting(true);
     setExportKind(mapped.kind);
     setPhase('preparing');
@@ -143,6 +162,12 @@ export function ExportHubModal({ isOpen, onClose }: ExportHubModalProps) {
         setStageInfo(null);
       } else {
         setPhase('preparing');
+        // [v1.7.5] detalhe do prepare: qual mídia está carregando/decodificando
+        setStageInfo(
+          info && (info.item || info.itemIndex != null)
+            ? { item: info.item, itemIndex: info.itemIndex, itemCount: info.itemCount }
+            : null
+        );
       }
     };
 
@@ -159,7 +184,12 @@ export function ExportHubModal({ isOpen, onClose }: ExportHubModalProps) {
             );
 
       // 3. entrega REAL: desktop salva (diálogo nativo) e abre a pasta; web baixa
+      // [v1.7.5] fase 'saving' — o diálogo nativo + a gravação em disco são as
+      // últimas etapas visíveis: a tela diz «Salvando arquivo…» em vez de ficar
+      // presa num «Finalizando (mux)… 98%» eterno enquanto o disco trabalha
       const finalName = withRealExt(settings.filename, mapped.kind === 'audio' ? 'wav' : mapped.format);
+      setPhase('saving');
+      setStageInfo(null);
       const savedPath = await deliverExport(out.blob, finalName);
       setProgress(1);
       setPhase('done');
@@ -175,18 +205,22 @@ export function ExportHubModal({ isOpen, onClose }: ExportHubModalProps) {
         setPhase('idle');
         return;
       }
+      // [v1.7.5] título em variável LOCAL — o toast usava o estado failTitle
+      // ainda vazio do render anterior (toast sem título em todo 1º erro)
+      let title = 'Falha real na exportação';
       if (msg.includes('Timeline vazia')) {
         setPhase('empty');
-        setFailTitle('Nada para exportar — timeline do motor vazia');
+        title = 'Nada para exportar — timeline do motor vazia';
+        setFailTitle(title);
         setFailMsg(
           `${msg} A ponte t32 sincroniza a timeline do agente ao motor ao abrir este hub (e acerta a duração do playback). Se esta mensagem apareceu, o snapshot chegou vazio: confira se há clipes/mídia na sessão e reabra o hub de export — nada é renderizado de uma timeline vazia.`
         );
       } else {
         setPhase('error');
-        setFailTitle('Falha real na exportação');
+        setFailTitle(title);
         setFailMsg(msg);
       }
-      toast.error(failTitle, { description: msg });
+      toast.error(title, { description: msg });
     } finally {
       setIsExporting(false);
     }
@@ -390,30 +424,50 @@ export function ExportHubModal({ isOpen, onClose }: ExportHubModalProps) {
           {/* [t29] checkbox «Gerar capa (thumbnail)» MORREU — nenhum pipeline de
               thumbnail existe (rg: zero consumidores); promessa falsa, família t12 */}
 
-          {/* [t29] Progresso REAL — eventos do motor; indeterminado honesto antes do 1º evento */}
+          {/* [t29] Progresso REAL — eventos do motor; [v1.7.5] SEM TELA MORTA:
+              % desde o primeiro clique, cronômetro de decorridos que bate sozinho
+              (meio segundo), detalhe do arquivo da vez no prepare e fase
+              «Salvando arquivo…» na entrega — o render nunca parece travado. */}
           {isExporting && (
             <div className="space-y-2 p-4 rounded-xl bg-[var(--acc-soft)] border border-[var(--acc-border)]">
               <div className="flex justify-between font-medium text-[var(--acc-text)] text-xs">
-                <span>
-                  {phase === 'rendering' ? 'Renderizando vídeo…' : phase === 'finishing' ? 'Finalizando (mux)…' : 'Preparando render…'}
+                <span className="min-w-0">
+                  {phase === 'rendering'
+                    ? 'Renderizando vídeo…'
+                    : phase === 'finishing'
+                      ? 'Finalizando (mux)…'
+                      : phase === 'saving'
+                        ? 'Salvando arquivo…'
+                        : 'Preparando render…'}
                 </span>
-                {/* antes do primeiro evento do motor: sem número — nunca % inventado */}
-                <span>{phase === 'preparing' && progress === 0 ? '—' : `${Math.round(progress * 100)}%`}</span>
+                {/* % desde o clique (0% honesto) + segundos decorridos: mesmo
+                    entre eventos do motor, o cronômetro anda — nada de «—» mudo */}
+                <span className="shrink-0 tabular-nums">
+                  {Math.round(progress * 100)}% · {elapsedSec}s
+                </span>
               </div>
               <div className="w-full h-2 rounded-full bg-[var(--acc-soft)] overflow-hidden">
-                {phase === 'preparing' && progress === 0 ? (
-                  <div className="h-full w-1/3 bg-[var(--gc-blue)] animate-pulse" />
-                ) : (
-                  <div className="h-full bg-[var(--gc-blue)] transition-all duration-200" style={{ width: `${Math.round(progress * 100)}%` }} />
-                )}
+                <div
+                  className={`h-full bg-[var(--gc-blue)] transition-all duration-200 ${
+                    phase === 'rendering' ? '' : 'animate-pulse'
+                  }`}
+                  style={{ width: `${Math.max(2, Math.round(progress * 100))}%` }}
+                />
               </div>
-              {stageInfo && (
+              {(phase === 'rendering' ? (
                 <div className="text-[10px] font-mono text-[var(--t2)]">
-                  quadro {stageInfo.frame ?? '—'}/{stageInfo.frames ?? '—'}
-                  {typeof stageInfo.etaSec === 'number' ? ` · ETA ${stageInfo.etaSec}s` : ''}
-                  {typeof stageInfo.speed === 'number' ? ` · ${stageInfo.speed}x tempo real` : ''}
+                  quadro {stageInfo?.frame ?? '—'}/{stageInfo?.frames ?? '—'}
+                  {typeof stageInfo?.etaSec === 'number' ? ` · ETA ${stageInfo.etaSec}s` : ''}
+                  {typeof stageInfo?.speed === 'number' ? ` · ${stageInfo.speed}x tempo real` : ''}
                 </div>
-              )}
+              ) : phase === 'preparing' && stageInfo?.item ? (
+                <div className="text-[10px] font-mono text-[var(--t2)] truncate">
+                  {stageInfo.itemIndex != null && stageInfo.itemCount != null
+                    ? `(${stageInfo.itemIndex}/${stageInfo.itemCount}) `
+                    : ''}
+                  {stageInfo.item}
+                </div>
+              ) : null)}
               <p className="text-[10px] text-[var(--t2)]">Progresso do motor de exportação (exporter.ts) — nada disto é simulado.</p>
               {exportKind === 'video' && (
                 <button
@@ -473,7 +527,11 @@ export function ExportHubModal({ isOpen, onClose }: ExportHubModalProps) {
             className="px-5 py-2 rounded-lg bg-[var(--gc-blue)] hover:bg-[var(--gc-blue-hover)] text-white text-sm font-medium transition-colors flex items-center gap-2 disabled:opacity-60"
           >
             <Download className="w-4 h-4" />
-            <span>{isExporting ? 'Renderizando…' : 'Exportar Vídeo Agora'}</span>
+            {/* [v1.7.5] o % no PRÓPRIO botão — visível mesmo com a lista de
+                configurações rolada pra cima do bloco de progresso */}
+            <span className="tabular-nums">
+              {isExporting ? `Renderizando… ${Math.round(progress * 100)}%` : 'Exportar Vídeo Agora'}
+            </span>
           </button>
         </div>
       </DialogContent>

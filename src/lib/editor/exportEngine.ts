@@ -26,6 +26,12 @@ export interface OfflineProgressInfo {
   frames?: number;
   etaSec?: number;
   speed?: number; // × tempo real (1 = mesma velocidade de assistir)
+  /** [v1.7.5] O QUE está sendo preparado AGORA (nome da mídia) e em que
+   * posição — mata a barra parada entre eventos do motor (o “parece que
+   * travou” do campo): a UI sempre tem algo vivo pra mostrar. */
+  item?: string;
+  itemIndex?: number;
+  itemCount?: number;
 }
 
 export interface OfflineOptions {
@@ -131,8 +137,14 @@ async function pickVideoCodec(format: OfflineOptions["format"], W: number, H: nu
 
 // ---------- mix de áudio offline (determinístico, sem tempo real) ----------
 
-/** Mistura TODOS os clipes com som numa OfflineAudioContext e devolve o buffer. */
-export async function renderAudioMix(duration: number, onProgress?: (p: number) => void): Promise<AudioBuffer | null> {
+/** Mistura TODOS os clipes com som numa OfflineAudioContext e devolve o buffer.
+ * [v1.7.5] o onProgress ganhou info opcional (item/itemIndex/itemCount):
+ * cada decode é anunciado ANTES de rodar — o decode de um arquivo grande
+ * (trilha de 60 s, gameplay) não é mais um buraco mudo na barra. */
+export async function renderAudioMix(
+  duration: number,
+  onProgress?: (p: number, info?: { item?: string; itemIndex?: number; itemCount?: number }) => void
+): Promise<AudioBuffer | null> {
   const { clips, tracks } = useProject.getState();
   const withSound = clips.filter((c) => c.kind === "video" || c.kind === "audio");
   const audible = withSound.filter((c) => {
@@ -148,8 +160,17 @@ export async function renderAudioMix(duration: number, onProgress?: (p: number) 
   const decoded = new Map<string, AudioBuffer | null>();
 
   const uniqueIds = [...new Set(audible.map((c) => c.mediaId).filter(Boolean))] as string[];
+  const mediaMetas = useProject.getState().media;
   let done = 0;
   for (const mediaId of uniqueIds) {
+    // [v1.7.5] anuncia o decode ANTES de rodá-lo — a barra mostra o arquivo
+    // da vez em vez de silêncio durante o decodeAudioData
+    const itemName = mediaMetas.find((m) => m.id === mediaId)?.name ?? mediaId.slice(0, 12);
+    onProgress?.(done / Math.max(1, uniqueIds.length), {
+      item: itemName,
+      itemIndex: done + 1,
+      itemCount: uniqueIds.length,
+    });
     const blob = registry.getBlob(mediaId);
     if (!blob) {
       decoded.set(mediaId, null);
@@ -387,9 +408,11 @@ export async function exportOffline(opts: OfflineOptions): Promise<OfflineResult
   let prepared = 0;
   const mediaIds = [...new Set(needed.map((c) => c.mediaId!))];
   const metas = useProject.getState().media;
+  const nMedia = Math.max(1, mediaIds.length);
   for (const mediaId of mediaIds) {
     throwIfCancelled();
-    const kind = metas.find((m) => m.id === mediaId)?.kind === "image" ? "image" : "video";
+    const meta = metas.find((m) => m.id === mediaId);
+    const kind = meta?.kind === "image" ? "image" : "video";
     const pool = pools.get(mediaId) ?? { free: [], all: [] };
     pools.set(mediaId, pool);
     const el = pool.all[0] ?? makeExportEl(kind, mediaId);
@@ -398,9 +421,35 @@ export async function exportOffline(opts: OfflineOptions): Promise<OfflineResult
       pool.all.push(el);
       (el as any).__gcMedia = mediaId;
     }
-    await waitForElement(el, 20000);
+    // [v1.7.5] carregar um vídeo grande já não é mais um buraco mudo na
+    // barra: o item é anunciado ANTES, e durante a espera (teto de 20 s do
+    // waitForElement) a fração DENTRO do item anda — a barra respira e o
+    // nome do arquivo aparece na tela (nada de “parece que travou”).
+    const itemName = meta?.name ?? mediaId.slice(0, 12);
+    const itemBase = 0.02 + 0.06 * (prepared / nMedia);
+    onProgress0(opts, itemBase, { stage: "prepare", item: itemName, itemIndex: prepared + 1, itemCount: nMedia });
+    const itemStarted = performance.now();
+    const creep = setInterval(() => {
+      const frac = Math.min(0.9, (performance.now() - itemStarted) / 20000);
+      onProgress0(opts, itemBase + (0.06 / nMedia) * frac, {
+        stage: "prepare",
+        item: itemName,
+        itemIndex: prepared + 1,
+        itemCount: nMedia,
+      });
+    }, 300);
+    try {
+      await waitForElement(el, 20000);
+    } finally {
+      clearInterval(creep);
+    }
     prepared++;
-    onProgress0(opts, 0.02 + 0.06 * (prepared / Math.max(1, mediaIds.length)), { stage: "prepare" });
+    onProgress0(opts, 0.02 + 0.06 * (prepared / nMedia), {
+      stage: "prepare",
+      item: itemName,
+      itemIndex: Math.min(prepared + 1, nMedia),
+      itemCount: nMedia,
+    });
   }
   // solta os pré-carregados de volta pra pool livre
   for (const pool of pools.values()) {
@@ -414,7 +463,11 @@ export async function exportOffline(opts: OfflineOptions): Promise<OfflineResult
   const wantAudio = opts.includeAudio !== false;
   if (wantAudio) {
     try {
-      audioBuffer = await renderAudioMix(duration, (p) => onProgress0(opts, 0.09 + 0.06 * p, { stage: "prepare" }));
+      // [v1.7.5] o info do decode (item/itemIndex/itemCount) atravessa — a UI
+      // mostra QUAL arquivo está sendo decodificado (mesma régua do preload)
+      audioBuffer = await renderAudioMix(duration, (p, info) =>
+        onProgress0(opts, 0.09 + 0.06 * p, { stage: "prepare", item: info?.item, itemIndex: info?.itemIndex, itemCount: info?.itemCount })
+      );
     } catch {
       audioBuffer = null;
     }
@@ -429,6 +482,9 @@ export async function exportOffline(opts: OfflineOptions): Promise<OfflineResult
   // alvo → sem estágio (o comportamento histórico segue intacto).
   let loudnessNote: string | undefined;
   if (audioBuffer && opts.targetLufs != null && Number.isFinite(opts.targetLufs)) {
+    // [v1.7.5] medição de loudness anunciada (era um silêncio de centenas de
+    // ms entre o mix e o encode — agora a barra diz o que está fazendo)
+    onProgress0(opts, 0.149, { stage: "prepare", item: "loudness (BS.1770-4)" });
     try {
       const chL = audioBuffer.getChannelData(0);
       const chR = audioBuffer.numberOfChannels > 1 ? audioBuffer.getChannelData(1) : chL;
@@ -685,6 +741,9 @@ export async function exportOffline(opts: OfflineOptions): Promise<OfflineResult
       }
 
       if (off % (CHUNK * 30) === 0) {
+        // [v1.7.5] o encode de áudio também anda na barra (0.96 → 0.975) —
+        // trilha longa não é mais um 96% estático por vários segundos
+        onProgress0(opts, 0.96 + 0.015 * (off / Math.max(1, totalSamples)), { stage: "finish" });
         await new Promise((r) => setTimeout(r, 0)); // fôlego pro navegador
       }
     }
@@ -706,8 +765,11 @@ export async function exportOffline(opts: OfflineOptions): Promise<OfflineResult
 
   // ---- 7) finaliza ----
   onProgress0(opts, 0.98, { stage: "finish" });
+  // [v1.7.5] o flush+finalize (mux em memória) é o último silêncio — a UI
+  // cobre com o cronômetro de decorridos; aqui só confessamos o estágio
   await videoEncoder.flush();
   videoEncoder.close();
+  onProgress0(opts, 0.99, { stage: "finish" });
   muxer.finalize();
   const buffer = muxer.target.buffer as ArrayBuffer;
   onProgress0(opts, 1, { stage: "finish" });
