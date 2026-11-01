@@ -56,7 +56,7 @@ const read = (p) => readFileSync(join(ROOT, p), 'utf-8');
 // é a t78 e a t72 viaja DENTRO dela como defesa-em-profundidade, apêndice A1.1).
 // ENTREGA nasce 'HEAD' e a âncora troca pelo SHA40 ANTES do push.
 const BASE_REF = 'e5dbf0e';
-const ENTREGA_REF = 'HEAD';
+const ENTREGA_REF = '8c1a544ce5ad7981f33b4826a3e45aaf95f2997b';
 
 let pass = 0;
 let fail = 0;
