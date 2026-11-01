@@ -251,7 +251,7 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
     name: 'timeline_update_clip',
     category: 'Decupagem & Ritmo',
     description:
-      'Edita UM clipe individual (por id): corrige o TEXTO da legenda, move no tempo (start_sec), redimensiona (duration_sec), reposiciona na preview (position: top/center/bottom ou x/y em fração do frame — trava a posição do clipe), muda estilo da legenda (font_size, color, background, uppercase, stroke_w), speed/zoom da mídia e template/headline/cores do motion graphic. Os ids vêm do timeline_get_clips / ponte_get_context.',
+      'Edita UM clipe individual (por id): corrige o TEXTO da legenda, move no tempo (start_sec), redimensiona (duration_sec), reposiciona na preview (position: top/center/bottom ou x/y em fração do frame — trava a posição do clipe), muda estilo da legenda (font_size, color, background, uppercase, stroke_w), speed/zoom da mídia, VOLUME do áudio (volume: 0.05..2.0 — 1 = ganho unitário, 0.7 ≈ −3 dB; o campo REAL que a prévia e o export leem) e template/headline/cores do motion graphic. Os ids vêm do timeline_get_clips / ponte_get_context.',
     parameters: {
       type: 'object',
       properties: {
@@ -273,6 +273,7 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
         stroke_w: { type: 'number', description: 'Espessura do contorno do texto (0 = sem contorno)' },
         speed: { type: 'number', description: 'Velocidade da mídia (0.25..4, 1 = normal)' },
         zoom_pct: { type: 'number', description: 'Zoom/punch-in da mídia (40..200 — abaixo de 100 ENCOLHE sob o contain-fit: logo paisagem na zona de topo da skill; régua única com o export)' },
+        volume: { type: 'number', description: 'Ganho de áudio do clipe (0.05..2.0 — 1 = unitário, 0.7 ≈ −3 dB, 2.0 = +6 dB). Escreve no volume REAL: a prévia e o export leem o MESMO campo. Use pra nivelar a cama de música sob a voz.' },
         motion_template: { type: 'string', description: 'Template do motion graphic — 23 no catálogo: glitch_pop, spring_scale, neon_pulse, cinematic_title, word_pop, zoom_punch, badge_stamp, particle_burst, lower_third, counter_badge, impact_frame, chromatic_glitch, comic_wipe, kinetic_mask, counter_rich, logo_stinger, cinema_lower, comment_card, follow_cta, music_card, post_card, anamorphic_flare, liquid_glass' },
         motion_intensity: { type: 'number', description: '[t52] Amplitude do motion graphic: 0.25 suave · 1 padrão · 2 agressivo' },
         motion_easing: { type: 'string', enum: ['expo', 'back', 'spring', 'elastic', 'cubic'], description: '[t52] Curva da entrada/contagem (spring = física da mola)' },

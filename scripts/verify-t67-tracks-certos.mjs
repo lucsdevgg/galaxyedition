@@ -241,11 +241,14 @@ if (AG) {
   ok(total === 63, `F4 registry 59→63 exato ([t71/F7b] +audio_enhance_voice no trunk; contado ${total})`);
   ok(/63 Official/.test(reg), 'F5 header honesto: 63 Official ([t71/F7b] +audio_enhance_voice)');
   ok(/name: 'timeline_update_clip'[\s\S]{0,3000}track: \{ type: 'string'/.test(reg), 'F6 update_clip ganha param track (d2)');
+  ok(/name: 'timeline_update_clip'[\s\S]{0,3500}volume: \{ type: 'number'/.test(reg), 'F6b update_clip ganha param volume (fix-volume — schema anuncia 0.05..2.0)');
   ok(/40\.\.200|40\.\. 200/.test(reg), 'F7 a descrição do zoom_pct declara o piso 40 (d6b)');
   ok(!/zoom\/punch-in da mídia \(100\.\.200\)/.test(reg), 'F8 o "(100..200)" do registry MORREU');
 
   const exec = readFileSync(join(ROOT, 'src/lib/agent/toolExecutor.ts'), 'utf8');
   ok(/case 'timeline_add_track'/.test(exec), 'F9 executor despacha timeline_add_track');
+  ok(/const vol = num\(params\.volume, 0\.05, 2\.0\)/.test(exec), 'F12 executor aplica volume no clipe REAL (0.05..2.0 — fix-volume)');
+  ok(/next\.volume = vol;/.test(exec), 'F13 volume escreve no campo REAL (prévia e export leem o mesmo campo)');
   ok(/case 'timeline_update_track'/.test(exec), 'F10 executor despacha timeline_update_track');
   ok(/case 'timeline_remove_track'/.test(exec), 'F11 executor despacha timeline_remove_track');
   ok(/getTracks\?:/.test(exec) && /setTracks\?:/.test(exec), 'F12 ToolExecutionContext ganha getTracks/setTracks (a lista viva chega ao executor)');
