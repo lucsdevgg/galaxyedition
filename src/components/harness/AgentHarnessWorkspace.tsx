@@ -470,7 +470,8 @@ export function AgentHarnessWorkspace({
     return () => {
       alive = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-once: o pid/name não mudam dentro do mesmo projeto (o launcher re-renderiza com projeto NOVO = componente novo)
+    // mount-once: o pid/name não mudam dentro do mesmo projeto (o launcher
+    // re-renderiza com projeto NOVO = componente novo)
   }, []);
 
   // [t62/C3] RE-ATAR AO VIVO: quando a biblioteca ganha mídia (o dono
