@@ -173,3 +173,6 @@ android/captures/
 # [t78] MÍDIA DURÁVEL: o verify novo entra na allowlist + tmps da prova
 !/scripts/verify-t78-midia-duravel.mjs
 .t78verify*
+# [t72→t78 fold] OS OLHOS VOLTAM NO RESTORE: o verify re-ancorado viaja junto
+!/scripts/verify-t72-olhos-restore.mjs
+.t72verify
