@@ -1405,3 +1405,19 @@ Stage Summary:
 - v1.7.4 NO AR (auto-update oferece ao Luke no próximo startup): o EXPORT VÊ a timeline do agente e a IA consegue VOLUME na música — as 2 feridas do teste de campo mortas com prova de contraste
 - Trunk agZ/fase-1 = 646c10b · branch agZ/fix-export-duracao = 9c56b61 · release 430876022 · canal 5/5
 - Pendências do Luke: atualizar pro 1.7.4 (reabrir o app) · responder a PERGUNTA ABERTA da v1.6 (karaokê amarelo: fica como opção ou morre?) · re-parear a IA com o bloco NOVO (a skill da ponte segue genérica; a skill de estilo v1.6 é a raw URL da galaxycut-skills que ele cola no chat)
+
+---
+
+Task ID: r20-emenda-skill-ponte-rebuild-v174 (continuação)
+Agent: SUPER-Z (líder)
+
+Work Log:
+- EMENDA DA SKILL DA PONTE (4f36c86): o contrato genérico agora ensina o param volume do timeline_update_clip (0.05..2.0, 0.7 ≈ −3 dB, campo REAL) + a régua music_* (clipes renomeados são poupados pelas tools de voz). Sem isso a 63ª+1 tool-param nasceria muda pra IA externa. docs regerada (12646 B) · verify-ponte-skill 57/57.
+- FORK ponte-local sincronizado e pushado (e35db0b: SKILL.md byte a byte + módulo regenerado round-trip OK).
+- RELAY REDEPLOY BLOQUEADO: os tokens Vercel do worklog (vcp_7uzDfxPW… e vcp_3V1sib…) autenticam no /v2/user mas PERDERAM o escopo do time lukepalys-projects ("Not authorized... re-authenticate to this scope"). O relay de produção segue servindo a skill de 12809 B (sem a emenda volume) até o dono entregar token novo. PENDÊNCIA HUMANA registrada.
+- BINÁRIO RECONSTRUÍDO com a emenda EMBUTIDA (regra da casa: o bloco de pareamento viaja no binário — duas verdades no paste é a classe de ferida que a v1.7.1 matou): rebuild 6a11e53 · AppImage 110.130.277 B · asar auditado (versão 1.7.4 + emenda viva em 2 chunks) · assets da release 430876022 SUBSTITUÍDOS (delete + re-upload; sha512 bytes crus conferido antes do upload) · CANAL RE-PROVADO 5/5 (feed byte a byte · sha512 · size · versão no asar · emenda viva no binário do canal).
+
+Stage Summary:
+- v1.7.4 FINAL no canal: export vê a timeline do agente + volume de clipe na mão da IA + contrato da ponte ensinando tudo — o bloco de pareamento do app novo carrega a skill emendada
+- Trunk agZ/fase-1 = 6a11e53 · fork ponte-local = e35db0b · release 430876022 (assets substituídos) · canal 5/5
+- PENDÊNCIA HUMANA: token Vercel novo pro redeploy do relay (o relay segue na skill sem volume até lá — o bloco do pareamento novo compensa)
