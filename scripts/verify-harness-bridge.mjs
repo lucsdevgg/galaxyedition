@@ -77,7 +77,7 @@ async function main() {
   const bridge = load('editor/harnessExportBridge.js');
   // o fileRegistry real do harness: registra-se Files como o app faz
   const mediaFile = load('agent/mediaFile.js');
-  const { useProject } = load('editor/store.js');
+  const { useProject, usePlayback } = load('editor/store.js');
   const { registry } = load('editor/media.js');
   const exporter = load('editor/exporter.js');
   const presetMap = load('editor/exportPresetMap.js');
@@ -176,6 +176,14 @@ async function main() {
   assert(size.W === 1920 && size.H === 1080, `outputSize do motor: ${size.W}×${size.H} (aspect do projeto ponteado)`);
   const sizeV = exporter.outputSize({ width: 1080, height: 1920 }, 1080);
   assert(sizeV.W === 1080 && sizeV.H === 1920, `outputSize vertical: ${sizeV.W}×${sizeV.H} (9:16 sem distorção)`);
+  // [fix-export-duracao] C3b — A DURAÇÃO DO PLAYBACK REAL. O campo provou
+  // (teste da arena 01/11): o sync carregava o snapshot mas usePlayback.duration
+  // ficava 0 (o recompute vivia só no bind do PreviewStage, que o harness não
+  // monta) → exportVideo morria em "Timeline vazia" com a timeline carregada.
+  // A duração agora acerta NA PONTE, na mesma porta do snapshot.
+  const pbState = usePlayback.getState();
+  assert(pbState.duration === 45, `usePlayback.duration = ${pbState.duration}s (era 0 — o motor via a timeline VAZIA)`);
+
   // determinismo de registry: sync 2× não duplica
   const r2x = bridge.syncHarnessToEditorState(mediaItems, clips, '16:9');
   assert(r2x.ok === true && useProject.getState().media.length === 2, 'sync 2× = mesma mídia (ids estáveis, zero duplicação)');

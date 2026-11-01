@@ -1561,6 +1561,21 @@ function updateClip(ctx: ToolExecutionContext, params: Record<string, any>): Too
     next.zoomPct = zoom;
     changes.push(`zoom ${zoom}%`);
   }
+  // [fix-volume] O GANHO DE ÁUDIO NA MÃO DA IA. Sem este campo a IA montava
+  // a música de fundo do dono sem NENHUM caminho pra nivelar a cama (só
+  // existia volume pra SFX sintetizado e trilha procedural) — a música
+  // entrava no ganho cheio do arquivo (−13.5 LUFS, LUTANDO com a voz) ou a
+  // trilha procedural morria a −24 LUFS + ducking −14 dB ≈ −38 LUFS
+  // (inaudível — a ferida "colocou música de fundo mas não saiu nada").
+  // O campo é o volume REAL do clipe: a prévia (harnessPreviewAudio) e o
+  // export (renderAudioMix) leem o MESMO campo via ponte t32 — uma
+  // verdade só. Faixa 0.05..2.0 (1.0 = ganho unitário; 0.7 ≈ −3 dB, a
+  // cama de música do formato Dynamic Shorts v1.6).
+  const vol = num(params.volume, 0.05, 2.0);
+  if (vol != null) {
+    next.volume = vol;
+    changes.push(`volume ${(20 * Math.log10(vol)).toFixed(1)} dB (${(vol * 100).toFixed(0)}%)`);
+  }
 
   /* ---- posição na preview (convenção do editor, MESMA régua do preset) ---- */
   if (params.position !== undefined && params.position !== null && params.position !== '') {

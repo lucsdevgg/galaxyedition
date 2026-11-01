@@ -28,7 +28,7 @@ import type { MediaMeta, Track, Clip, ProjectMeta, ClipEffect, Transition, ClipA
 import type { LauncherMediaItem } from "../agent/mediaFile";
 import { getRegisteredFile } from "../agent/mediaFile";
 import { registry } from "./media";
-import { useProject } from "./store";
+import { useProject, usePlayback, computeEffectiveDuration } from "./store";
 // [t43] o spec do motion graphic vive na codeLayer (fonte única do desenho)
 import { parseCodeLayerSpec, type CodeLayerSpec } from "./codeLayer";
 // [t34] posição global das legendas — mesma convenção do SubtitleDialog
@@ -553,6 +553,21 @@ export function syncHarnessToEditorState(
     past: [],
     future: [],
   });
+  // [fix-export-duracao] O RELÓGIO DO MOTOR NA MESMA PORTA. O recompute
+  // "automático" da duração vivia só no subscribe do PlaybackEngine.bind()
+  // (playback.ts:75-81) — que SÓ EXISTE no PreviewStage do editor antigo
+  // (PreviewStage.tsx:186). Na superfície do harness (onde a ponte opera)
+  // nenhum engine faz bind: o subscribe nunca roda, usePlayback.duration
+  // fica 0 e o exportVideo morre em "Timeline vazia" com a timeline
+  // CARREGADA (a ferida de campo do teste da arena 01/11 — o agente montou
+  // 41 clipes e o export disse que não tinha nada). A ponte acerta a
+  // duração ela mesma, na mesma porta do snapshot: o editor ligado segue
+  // re-computando pelo subscribe (idempotente — mesma conta, MESMA régua
+  // computeEffectiveDuration do playback).
+  const duracao = computeEffectiveDuration(useProject.getState().clips, useProject.getState().tracks);
+  const pb = usePlayback.getState();
+  if (Math.abs(pb.duration - duracao) > 0.0001) pb.setDuration(duracao);
+  if (pb.playhead > duracao) pb.setPlayhead(duracao);
 
   return {
     ok: true,

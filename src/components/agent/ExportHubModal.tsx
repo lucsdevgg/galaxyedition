@@ -179,7 +179,7 @@ export function ExportHubModal({ isOpen, onClose }: ExportHubModalProps) {
         setPhase('empty');
         setFailTitle('Nada para exportar — timeline do motor vazia');
         setFailMsg(
-          `${msg} O motor renderiza a timeline do PROJETO; a timeline desta superfície ainda não flui para ele (ponte mapeada e reportada na t29 — integração pendente no quadro).`
+          `${msg} A ponte t32 sincroniza a timeline do agente ao motor ao abrir este hub (e acerta a duração do playback). Se esta mensagem apareceu, o snapshot chegou vazio: confira se há clipes/mídia na sessão e reabra o hub de export — nada é renderizado de uma timeline vazia.`
         );
       } else {
         setPhase('error');
