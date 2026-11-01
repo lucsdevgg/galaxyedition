@@ -214,7 +214,10 @@ if (PG) {
   // nome nas raízes ESCOLHIDAS pelo dono, guardada no main; a fronteira da
   // concessão-base segue intocada (o renderer continua sem mandar caminho
   // de concessão — as raízes nascem do diálogo nativo do main).
-  ok(members.length === 44, `F16 preload com 44 membros (33 + 6 da pasta + captureFrame t64 + os 4 da busca-fora t68 — re-ancoragens F7b com causa); achou ${members.length}`);
+  // [t68/F7b] 33+6 da pasta + captureFrame t64 + os 4 da busca-fora = 44.
+  // [t78/F7b] 44→46: ensureMedia/readMediaFile (a MÍDIA DURÁVEL da t78 — a
+  // biblioteca que renasce no restore); a fronteira da PASTA segue intacta.
+  ok(members.length === 46, `F16 preload com 46 membros (33 + 6 da pasta + captureFrame t64 + os 4 da busca-fora t68 + os 2 da mídia durável t78 — re-ancoragens F7b com causa); achou ${members.length}`);
 }
 
 /* ------------------------------------------------------------------ */

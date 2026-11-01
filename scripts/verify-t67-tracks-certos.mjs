@@ -282,10 +282,10 @@ if (AG) {
   ok(/mediaItemsRef/.test(ws), 'F31 o espelho síncrono da biblioteca (a causa raiz do d6a: closure-stale)');
   const ctxBlock = ws.slice(ws.indexOf('getMediaLibrary:'), ws.indexOf('addMedia:') + 600);
   ok(/mediaItemsRef\.current/.test(ctxBlock), 'F32 getMediaLibrary lê o REF (frescor no MESMO turno)');
-  ok(/saveHarnessTimeline\(\s*pid,\s*timelineClips,\s*mediaItems,\s*\{ tracks: harnessTracks \}/.test(ws), 'F33 o save t62 leva as tracks (persistência v2 — opts.tracks)');
+  ok(/saveHarnessTimeline\(\s*pid,\s*timelineClips,\s*mediaItems,\s*\{\s*tracks: harnessTracks,\s*isDurablePath/.test(ws), 'F33 o save t62 leva as tracks (persistência v2 — opts.tracks) E o índice de mídia durável junto ([t78/F7b] isDurablePath injetado — clips+tracks+media no MESMO registro, a MESMA janela)');
 
   const store = readFileSync(join(ROOT, 'src/lib/editor/harnessTimelineStore.ts'), 'utf8');
-  ok(/HARNESS_TIMELINE_STORE_VERSION = 2/.test(store), 'F34 a store versiona pra 2 (tracks opcionais)');
+  ok(/HARNESS_TIMELINE_STORE_VERSION = 3/.test(store), 'F34 a store versiona pra 3 ([t78/F7b]: v2 somou tracks; v3 soma o campo media opcional — o índice de mídia durável; v1/v2 seguem LIDOS intactos)');
   ok(/tracks\?:/.test(store), 'F35 StoredHarnessTimeline ganha tracks opcional (v1 lido intacto)');
 
   const bridge = readFileSync(join(ROOT, 'src/lib/editor/harnessExportBridge.ts'), 'utf8');
@@ -398,7 +398,7 @@ if (AG) {
       removeItem: (k) => mem.delete(k),
     };
     const HTS = require(join(STMP, 'editor', 'harnessTimelineStore.js'));
-    ok(HTS.HARNESS_TIMELINE_STORE_VERSION === 2, 'G13 a store versiona 2');
+    ok(HTS.HARNESS_TIMELINE_STORE_VERSION === 3, 'G13 a store versiona 3 ([t78/F7b] — tracks da v2 + media da v3; compat de leitura nas duas direções)');
 
     // v1 legado lido intacto
     const legacyClip = { id: 'lc1', name: 'voz.mp3', trackIndex: 3, startSec: 0, durationSec: 19.2 };
@@ -409,7 +409,7 @@ if (AG) {
     // v2 grava tracks SÓ quando extras existem (opts.tracks — o contrato do save)
     const saved2 = HTS.saveHarnessTimeline('p2', [legacyClip], [], { tracks: AG.defaultHarnessTracks() });
     const raw2 = JSON.parse(mem.get('galaxycut_harness_timeline_p2'));
-    ok(saved2 === true && raw2.version === 2 && raw2.tracks === undefined, 'G15 espinha default → tracks NÃO gravadas (o registro não polui)');
+    ok(saved2 === true && raw2.version === 3 && raw2.tracks === undefined, 'G15 espinha default → tracks NÃO gravadas (o registro não polui) — e v3 sem isDurablePath => media também NÃO nasce ([t78/F7b] o campo só existe com duráveis)');
     const extras = [...AG.defaultHarnessTracks(), { id: 'A3', kind: 'audio', label: 'A3 · SFX' }];
     HTS.saveHarnessTimeline('p3', [legacyClip], [], { tracks: extras });
     const raw3 = JSON.parse(mem.get('galaxycut_harness_timeline_p3'));

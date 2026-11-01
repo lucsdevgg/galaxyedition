@@ -556,11 +556,17 @@ hr('D — WIRING main+preload: o decode, o cache e a régua no MAIN (agulhas + G
   // [t68/F7b] 40→44: os 4 irmãos da BUSCA-FORA da concessão (t68/d2 — UX da
   // concessão) somaram no preload; captureFrame (os olhos) segue um deles e
   // a fronteira dos olhos NÃO mudou (localPath+tFonte+width, zero bytes).
-  assert(members.length === 44, `D8b preload com 44 membros (40 + os 4 da busca-fora t68 — re-ancoragem F7b com causa); achou ${members.length}`);
+  // [t78/F7b] 44→46: ensureMedia/readMediaFile (a MÍDIA DURÁVEL da t78 — a
+  // biblioteca que renasce); a fronteira dos olhos SEGUE intacta.
+  assert(members.length === 46, `D8b preload com 46 membros (40 + os 4 da busca-fora t68 + os 2 da mídia durável t78 — re-ancoragens F7b com causa); achou ${members.length}`);
 
-  // D9 — o renderer manda SÓ {localPath, tFonte, width} (nada de bytes/blobs)
+  // D9 — [t72→t78-fold/F7b re-ancorada] o DECODE segue sendo SÓ caminho em disco:
+  // a CASCATA do fold t72 RESOLVE o fonte por 4 canais (blob:/âncora/nome) na
+  // LIB — mas o ResolvedCaptureSource devolve localPath: string pro main
+  // decodar, e o contrato do bridge (E2d) segue {localPath, tFonte, width}.
+  // A menção a blob/objectUrl na lib é o CANAL 1 da RESOLUÇÃO, não bytes no decode.
   const captureInExec = fs.readFileSync(path.join(repoRoot, 'src', 'lib', 'agent', 'eyes', 'frameCapture.ts'), 'utf8');
-  assert(/localPath: string/.test(captureInExec) && !/blob|objectUrl.*base64/i.test(captureInExec.replace(/não o blob em memória[^]*$/, '')), 'D9 (régua da lib) o contrato é caminho em disco — blobs não atravessam a fronteira');
+  assert(/localPath: string/.test(captureInExec) && /canal 1 — blob:/m.test(captureInExec), 'D9 (régua da lib) o contrato é caminho em disco — a cascata do fold t72 RESOLVE por canais mas o DECODE segue SÓ disco (localPath no ResolvedCaptureSource)');
   void mainSrc;
 }
 
@@ -590,7 +596,14 @@ hr('E — WIRING: registry 58ª · executor · bulk na ponte · capture_address 
   // E2 — o executor: dispatch + resolução com a régua da library + bulk
   assert(exSrc.includes("case 'timeline_capture_frame':\n          return captureFrameTool(ctx, params);"), 'E2 dispatch no executor → captureFrameTool');
   assert(/captureFrameTool[\s\S]{0,900}resolveCaptureTarget/.test(exSrc) && /kindByUrl\.get\(url\)/.test(exSrc), 'E2b resolução pela lib pura com a régua de vídeo INJETADA pela mediaLibrary (molde pcmOf/t56 — mp3 do flatten não engana)');
-  assert(/fonte\.localPath/.test(exSrc) && /não tem caminho em disco/.test(exSrc), 'E2c o FONTE em disco (localPath) — sem caminho: honest-fail que ensina (não é blob da sessão)');
+  // E2c — [t72→t78-fold/F7b re-ancorada] o FONTE em disco: o executor bebe
+  // source.localPath da CASCATA e a RECUSA QUE ENSINA vive na lib (a cascata
+  // foi extraída do executor pra frameCapture.ts — a recusa nomeia os 4
+  // canais + o gesto de voltar pro disco; não é blob da sessão).
+  {
+    const eyesLibSrc = fs.readFileSync(path.join(repoRoot, 'src', 'lib', 'agent', 'eyes', 'frameCapture.ts'), 'utf8');
+    assert(/source\.localPath/.test(exSrc) && /não tem caminho em disco em nenhum canal/.test(eyesLibSrc), 'E2c o FONTE em disco (localPath) — sem caminho em NENHUM canal da cascata: honest-fail que ensina ([t72→t78-fold/F7b] a recusa agora nomeia os 4 canais + o gesto de voltar pro disco — não é blob da sessão)');
+  }
   assert(/captureFrame\?\: \(opts: \{ localPath: string; tFonte: number; width: number \}\)/.test(exSrc), 'E2d DesktopBridge.captureFrame na interface (o renderer manda SÓ caminho+tFonte+width)');
   assert(/bulk\?: unknown/.test(exSrc), 'E2e ToolExecutionResult.bulk (o campo novo §5/d7)');
 
