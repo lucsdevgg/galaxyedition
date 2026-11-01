@@ -259,6 +259,12 @@ try {
       'desktop/preload.js', // as 2 pontas expostas
       'scripts/verify-t72-olhos-restore.mjs', // esta prova (re-ancorada)
       'scripts/verify-t78-midia-duravel.mjs', // a prova da t78
+      // a CASCATA F7b da entrega (C7): as 4 irmãs que as agulhas da t78/t72
+      // moveram, re-ancoradas COM CAUSA ([t78/F7b] no próprio texto delas)
+      'scripts/verify-t62-persistencia-timeline.mjs', // v3 + loadHarnessTimelineMedia + o save com isDurablePath
+      'scripts/verify-t67-tracks-certos.mjs', // version 3 (media por cima das tracks)
+      'scripts/verify-t64-olhos-agente.mjs', // preload 46 + a recusa que mudou de casa (executor→lib)
+      'scripts/verify-t60-pasta-agente.mjs', // preload 46 (a fronteira da pasta segue intacta)
       'README.md',
     ]);
     const fora = changed.filter((f) => !esperados.has(f));
