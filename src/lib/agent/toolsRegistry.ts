@@ -152,7 +152,7 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
     name: 'timeline_get_clips',
     category: 'Decupagem & Ritmo',
     description:
-      'Lista os clipes da timeline COM O CONTEÚDO REAL: id, nome, faixa, tempos, texto de legenda (transcrição), posição (x/y), estilo, template de motion graphic, speed/zoom. Use para LER as legendas existentes antes de editá-las (filtre por track_index=2 ou kind=caption) ou inspecionar um clipe específico (clip_id).',
+      'Lista os clipes da timeline COM O CONTEÚDO REAL: id, nome, faixa, tempos, texto de legenda (transcrição), posição (x/y/frac_top — [t79] de TODO clipe, mídia e personagem inclusos, com posLock), zoom/volume, estilo, template de motion graphic, speed. Use para LER as legendas antes de editá-las (filtre por track_index=2 ou kind=caption), AUDITAR ONDE cada elemento senta no frame (regra 8 da skill Dynamic Shorts) ou inspecionar um clipe específico (clip_id).',
     parameters: {
       type: 'object',
       properties: {
@@ -172,7 +172,7 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
     name: 'timeline_add_clip',
     category: 'Decupagem & Ritmo',
     description:
-      'Monta mídia DA BIBLIOTECA da sessão na timeline (o "arrastar" do agente): resolve pelo NOME exato (o mesmo do contexto/pasta_list), deriva a faixa pelo tipo (vídeo→V1, imagem→V2/b-roll, áudio→A1/trilha — ou informe track) e posiciona em start_sec SEM EMPILHAR (ponto ocupado → vão livre mais próximo, com nota). A duração é a REAL medida na importação (imagem: 4.8s). Incompatibilidade tipo↔faixa = recusa que ensina (mp3 é áudio — peça track A1).',
+      'Monta mídia DA BIBLIOTECA da sessão na timeline (o "arrastar" do agente): resolve pelo NOME exato (o mesmo do contexto/pasta_list), deriva a faixa pelo tipo (vídeo→V1, imagem→V2/b-roll, áudio→A1/trilha — ou informe track) e posiciona em start_sec SEM EMPILHAR (ponto ocupado → vão livre mais próximo, com nota). A duração é a REAL medida na importação (imagem: 4.8s). Incompatibilidade tipo↔faixa = recusa que ensina (mp3 é áudio — peça track A1). [t79] O clipe NASCE POSICIONADO: position/x/zoom_pct/volume/name aplicados NA CRIAÇÃO (posLock) — o passo extra de timeline_update_clip só quando você QUER mudar depois.',
     parameters: {
       type: 'object',
       properties: {
@@ -182,6 +182,15 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
         duration_sec: { type: 'number', description: 'Duração em segundos (default: a real medida; imagem 4.8s)' },
         in_point_sec: { type: 'number', description: 'Início do trecho na FONTE em segundos (default 0)' },
         out_point_sec: { type: 'number', description: 'Fim do trecho na FONTE em segundos (default: duração real)' },
+        position: {
+          type: 'string',
+          description:
+            "[t79] Posição vertical NA CRIAÇÃO: 'top' (0.18) | 'center' (0.5) | 'bottom' (0.81 — bottom-anchored) ou fração 0.02–0.98 do TOPO do frame. O clipe nasce TRAVADO (posLock). Constantes da skill Dynamic Shorts: b-roll/foto '0.20' (zona 5–35%), personagem 'bottom', logo largo no topo '0.12'.",
+        },
+        x: { type: 'number', description: '[t79] Posição horizontal na criação em fração do frame (−1..1; 0 = centro — o default)' },
+        zoom_pct: { type: 'number', description: '[t79] Zoom na criação (40..200 — abaixo de 100 ENCOLHE sob contain-fit: logos/imagens largas na zona de topo; régua única com o export)' },
+        volume: { type: 'number', description: '[t79] Ganho de áudio na criação (0.05..2.0 — 1 = unitário; a cama de música da skill Dynamic Shorts nasce em 0.7 ≈ −3 dB)' },
+        name: { type: 'string', description: "[t79] Rótulo do clipe na timeline (default: nome da mídia). Use prefixo music_* na trilha (toda tool de áudio poupa music_*) — a música da skill já pode nascer 'music_fundo-shorts-luke'" },
       },
       required: ['media_name'],
     },
@@ -263,9 +272,9 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
         duration_sec: { type: 'number', description: 'Nova duração em segundos' },
         position: {
           type: 'string',
-          description: "Posição vertical na preview: 'top' (0.18, acima da cabeça), 'center' (0.5), 'bottom' (0.62) — ou fração 0..1 como string",
+          description: "Posição vertical na preview: 'top' (0.18 do topo, acima da cabeça), 'center' (0.5), 'bottom' (0.81 do topo — bottom-anchored) — ou fração 0.02..0.98 do TOPO do frame como string (ex: '0.20' zona de fotos, '0.43' strip universal de legenda)",
         },
-        x: { type: 'number', description: 'Posição horizontal em fração do frame (0..1, default 0.5 = centro)' },
+        x: { type: 'number', description: 'Posição horizontal em fração do frame (−1..1; 0 = centro — o default; ex: −0.6 desloca à esquerda)' },
         font_size: { type: 'number', description: 'Tamanho da fonte da legenda (px no espaço do projeto)' },
         color: { type: 'string', description: 'Cor do texto da legenda (hex, ex: #FFE600)' },
         background: { type: 'string', description: 'Cor da caixa de fundo da legenda (hex; "" vazio = sem caixa)' },
@@ -489,7 +498,7 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
     // (word-sync t43 lido da timeline ou words do turno): "b-roll de
     // cidade quando ele fala cidade" sem adivinhar timestamp.
     description:
-      'Busca no stock, baixa com etiqueta de direitos e INSERE o b-roll (imagem ou vídeo) como clipe real na trilha V2. COM keyword: o tempo de cada inserção vem da PALAVRA transcrita (ex.: keyword "cidade" acha cada "cidade" na fala e cobre com b-roll) — rode subtitle_generate_word_sync/legendas antes ou passe words; SEM keyword: use start_timestamp.',
+      'Busca no stock, baixa com etiqueta de direitos e INSERE o b-roll (imagem ou vídeo) como clipe real na trilha V2. COM keyword: o tempo de cada inserção vem da PALAVRA transcrita (ex.: keyword "cidade" acha cada "cidade" na fala e cobre com b-roll) — rode subtitle_generate_word_sync/legendas antes ou passe words; SEM keyword: use start_timestamp. [t79] O b-roll NASCE na zona de fotos: position/x/zoom_pct aplicados NA CRIAÇÃO (a skill Dynamic Shorts pede position "0.20" — zona 5–35% do topo).',
     parameters: {
       type: 'object',
       properties: {
@@ -502,6 +511,13 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
         media_kind: { type: 'string', enum: ['image', 'video'], description: 'image (padrão: prioridade de campo) ou video — sem o parâmetro, tenta imagem primeiro e vídeo como plano B' },
         words: { type: 'array', description: '[{w,start,end}] absolutos do subtitle_generate_word_sync (opcional — sem isto usa as legendas com words da timeline)' },
         segments: { type: 'array', description: 'segments com words embutidos do word-sync (opcional, mesma forma do subtitle_apply_preset)' },
+        position: {
+          type: 'string',
+          description:
+            "[t79] Posição vertical NA CRIAÇÃO: 'top' (0.18) | 'center' (0.5) | 'bottom' (0.81) ou fração 0.02–0.98 do TOPO do frame — o clipe nasce TRAVADO (posLock). A skill Dynamic Shorts usa '0.20' (zona de fotos 5–35% do topo).",
+        },
+        x: { type: 'number', description: '[t79] Posição horizontal na criação (−1..1; 0 = centro — o default)' },
+        zoom_pct: { type: 'number', description: '[t79] Zoom na criação (40..200 — abaixo de 100 encolhe: logos/imagens largas; régua única com o export)' },
       },
       required: ['search_query'],
     },
