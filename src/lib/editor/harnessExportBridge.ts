@@ -191,6 +191,15 @@ function toEditorClip(c: HarnessClip, mediaId: string): Clip {
     // contain-fit — logo paisagem na zona de topo) também vira scale, senão
     // a tool diria 40% e o export desenharia 100% (segunda verdade).
     ...(c.zoomPct && c.zoomPct >= 40 ? { scale: c.zoomPct / 100 } : {}),
+    // [t79] carry da POSIÇÃO — a ferida do campo do teste GTA 6: o clipe
+    // NASCE posicionado (skill Dynamic Shorts: foto '0.20', personagem
+    // 'bottom') mas a ponte fixava x:0,y:0 → o export desenhava TUDO no
+    // centro (segunda verdade: o audit via a posição, o vídeo não).
+    // Agora x/y do harness (fração −1..1, a MESMA régua do editor)
+    // atravessam com posLock — prévia e export desenham onde a IA pôs.
+    ...(c.posLock === true && typeof c.x === 'number' && Number.isFinite(c.x) && typeof c.y === 'number' && Number.isFinite(c.y)
+      ? { x: c.x, y: c.y, posLock: true }
+      : {}),
     ...(c.effects && c.effects.length ? { effects: c.effects } : {}),
     ...(c.transitionIn ? { transitionIn: c.transitionIn } : {}),
     ...(c.animation ? { animation: c.animation } : {}),
@@ -252,6 +261,12 @@ function toEditorCodeClip(c: HarnessClip, trackIndex: number): Clip {
     muted: true,
     enhance: false,
     code: spec,
+    // [t79] carry da POSIÇÃO — mesma régua do toEditorClip: o motion
+    // graphic posicionado (update_clip position) desenha onde a IA pôs,
+    // na prévia E no export (uma verdade só).
+    ...(c.posLock === true && typeof c.x === 'number' && Number.isFinite(c.x) && typeof c.y === 'number' && Number.isFinite(c.y)
+      ? { x: c.x, y: c.y, posLock: true }
+      : {}),
   };
 }
 

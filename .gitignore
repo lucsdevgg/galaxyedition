@@ -176,3 +176,6 @@ android/captures/
 # [t72→t78 fold] OS OLHOS VOLTAM NO RESTORE: o verify re-ancorado viaja junto
 !/scripts/verify-t72-olhos-restore.mjs
 .t72verify
+# [t79] O CLIPE NASCE POSICIONADO: o verify novo entra na allowlist + tmps da prova
+!/scripts/verify-t79-posicao-nascimento.mjs
+.t79verify*

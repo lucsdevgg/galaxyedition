@@ -29,7 +29,7 @@
  *       INTOCADO (zero dependência)
  *   E — contadores vivos: registry FICA 63 (a t72 é cura de RESOLUÇÃO, não
  *       tool nova) · MUTATING FICA 21 (read-only segue fora) · a suíte
- *       conta 52 verifies ([t78-fold] re-ancorada: t77 50ª + t78 51ª + esta
+ *       conta 53 verifies ([t79-fold] re-ancorada: t77 50ª + t78 51ª + esta
  *       52ª — a fotografia viva, não número cravado)
  *   F — a ÂNCORA: ENTREGA_REF é SHA40 fixa (nasce 'HEAD', a C5·âncora troca
  *       ANTES do push — a fronteira é a ENTREGA, imutável)
@@ -316,7 +316,7 @@ try {
     ok(mutatingCount === 21, `E2 MUTATING_TOOLS 21 (FICA 21 — a capture é read-only e segue fora; intocado); contado ${mutatingCount}`);
     ok(!mset.includes('timeline_capture_frame'), 'E2b timeline_capture_frame FORA do set (a régua t64 — os olhos nunca pedem gate)');
     const verifies = readdirSync(join(ROOT, 'scripts')).filter((f) => f.startsWith('verify-') && f.endsWith('.mjs'));
-    ok(verifies.length === 52, `E3 ★ a SUÍTE conta 52 verifies ([t78-fold] re-ancorada: t77 50ª + t78 51ª + esta 52ª — a fotografia viva, não número cravado); achou ${verifies.length}`);
+    ok(verifies.length === 53, `E3 ★ a SUÍTE conta 53 verifies ([t79-fold] re-ancorada: t77 50ª + t78 51ª + t72 52ª + t79-posicao-nascimento 53ª — a fotografia viva, não número cravado); achou ${verifies.length}`);
     ok(verifies.includes('verify-t72-olhos-restore.mjs') && verifies.includes('verify-t78-midia-duravel.mjs'), 'E4 as DUAS provas da entrega estão na suíte (a t78 e o fold t72 — a fotografia viva)');
   }
 

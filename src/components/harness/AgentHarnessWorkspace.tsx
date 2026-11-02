@@ -514,11 +514,21 @@ export function AgentHarnessWorkspace({
           imgCacheRef.current.set(img.mediaUrl!, cached);
         }
         if (!cached.complete || cached.naturalWidth === 0) continue; // ainda carregando — próximo tick desenha
-        // cover-fit: b-roll ocupa o frame inteiro (é O visual daquele trecho)
-        const scale = Math.max(w / cached.naturalWidth, h / cached.naturalHeight);
-        const dw = cached.naturalWidth * scale;
-        const dh = cached.naturalHeight * scale;
-        ctx.drawImage(cached, (w - dw) / 2, (h - dh) / 2, dw, dh);
+        // [t79] PREVIA ≡ EXPORT para imagem — a MESMA matemática do
+        // drawMediaLayer: contain-fit × scale (zoomPct 40..200) + x/y do
+        // posLock (régua −1..1, cy = H/2 + y*H/2). Antes: cover-fit grudada
+        // no frame — a foto da zona de fotos da skill aparecia ocupando o
+        // frame INTEIRO na prévia enquanto o export desenhava outra coisa
+        // (segunda verdade). Quem nasce em '0.20' agora aparece em 0.20.
+        const imgScale = img.zoomPct && img.zoomPct >= 40 ? img.zoomPct / 100 : 1;
+        const baseK = Math.min(w / cached.naturalWidth, h / cached.naturalHeight) * imgScale;
+        const dw = cached.naturalWidth * baseK;
+        const dh = cached.naturalHeight * baseK;
+        const px = img.posLock === true && typeof img.x === 'number' && Number.isFinite(img.x) ? img.x : 0;
+        const py = img.posLock === true && typeof img.y === 'number' && Number.isFinite(img.y) ? img.y : 0;
+        const cx = w / 2 + (px * w) / 2;
+        const cy = h / 2 + (py * h) / 2;
+        ctx.drawImage(cached, cx - dw / 2, cy - dh / 2, dw, dh);
       }
       // 2) motion graphics — mesma drawCodeLayer do export (primeiro ativo por faixa)
       for (const trackIdx of [0, 1]) {
@@ -531,7 +541,18 @@ export function AgentHarnessWorkspace({
         );
         if (!c) continue;
         const spec: CodeLayerSpec = c.code ?? parseCodeLayerSpec(undefined, c.tsxCode);
-        drawCodeLayer(ctx, w, h, spec, t - c.startSec, c.durationSec);
+        // [t79] posição do layer — o MESMO pos que o export passa (uma verdade só)
+        drawCodeLayer(
+          ctx,
+          w,
+          h,
+          spec,
+          t - c.startSec,
+          c.durationSec,
+          c.posLock === true && typeof c.x === 'number' && Number.isFinite(c.x) && typeof c.y === 'number' && Number.isFinite(c.y)
+            ? { x: c.x, y: c.y }
+            : undefined,
+        );
       }
       // 3) legendas — MESMO desenho do export (toEditorCaptionClip + drawCaptionFrame)
       const captionClips = timelineClips.filter(

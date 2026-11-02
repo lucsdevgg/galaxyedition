@@ -570,7 +570,8 @@ export function drawCodeLayer(
   H: number,
   spec: CodeLayerSpec,
   localT: number,
-  durationSec: number
+  durationSec: number,
+  pos?: { x: number; y: number }
 ): void {
   const dur = Math.max(0.1, durationSec);
   const t = Math.max(0, Math.min(localT, dur));
@@ -583,6 +584,15 @@ export function drawCodeLayer(
     ctx.globalAlpha = 1;
     ctx.fillStyle = spec.background;
     ctx.fillRect(0, 0, W, H);
+  }
+
+  // [t79] POSIÇÃO DO LAYER — fração −1..1 do frame (a MESMA régua do
+  // editor): o motion graphic posicionado (update_clip position /
+  // nascimento t79) desenha onde a IA pôs. O translate vem DEPOIS do fundo
+  // full-frame (backdrop cobre o frame; o card anda). Preview e export
+  // passam o MESMO valor — uma verdade só.
+  if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y) && (pos.x !== 0 || pos.y !== 0)) {
+    ctx.translate((pos.x * W) / 2, (pos.y * H) / 2);
   }
 
   // envelope de entrada/saída (0.6s entra, últimos 0.35s saem)

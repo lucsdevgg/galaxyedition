@@ -826,6 +826,32 @@ function timelineAddClipTool(ctx: ToolExecutionContext, params: Record<string, a
   }
   const media = resolution.media;
 
+  // [t79] POSIÇÃO NO NASCIMENTO — valida ANTES de qualquer mutação (a recusa
+  // ensina; nada nasce meio-posicionado). Mesma régua do update_clip:
+  // fração 0.02..0.98 do TOPO do frame → yEditor = (frac − 0.5) × 2, posLock.
+  const birthPos = resolveCaptionPosition(params.position);
+  if (birthPos === 'invalid') {
+    return {
+      ok: false,
+      summary:
+        `position "${String(params.position)}" inválida na criação — use 'top' (0.18), 'center' (0.5), 'bottom' (0.81) ou uma fração 0.02..0.98 do TOPO do frame (ex: '0.20' zona de fotos da skill Dynamic Shorts, 'bottom' personagem bottom-anchored).`,
+    };
+  }
+  const birthX = (() => {
+    const n = Number(params.x);
+    return params.x !== undefined && Number.isFinite(n) ? Math.max(-1, Math.min(1, n)) : null;
+  })();
+  const birthZoom = (() => {
+    const n = Number(params.zoom_pct);
+    return params.zoom_pct !== undefined && Number.isFinite(n) ? Math.max(40, Math.min(200, n)) : null;
+  })();
+  const birthVol = (() => {
+    const n = Number(params.volume);
+    return params.volume !== undefined && Number.isFinite(n) ? Math.max(0.05, Math.min(2.0, n)) : null;
+  })();
+  const birthName =
+    typeof params.name === 'string' && params.name.trim() ? params.name.trim().slice(0, 60) : null;
+
   // §2.2 — routing por tipo + compatibilidade declarada
   const kind = (media.kind === 'audio' || media.kind === 'image' || media.kind === 'video'
     ? media.kind
@@ -883,11 +909,14 @@ function timelineAddClipTool(ctx: ToolExecutionContext, params: Record<string, a
   const want = Number.isFinite(Number(params.start_sec)) ? Math.max(0, Number(params.start_sec)) : trackEnd;
   const slot = findHarnessSlot(clips, trackIndex, want, durationSec);
 
-  // §2.2 — o clipe nasce com mediaKind SEMPRE (lição da ferida :388)
+  // §2.2 — o clipe nasce com mediaKind SEMPRE (lição da ferida :388) +
+  // [t79] NASCE POSICIONADO: y/x/posLock/zoomPct/volume/name na CRIAÇÃO —
+  // a IA monta o frame da skill Dynamic Shorts em UM passo por elemento
+  // (foto '0.20', personagem 'bottom', música music_* volume 0.7).
   const newClip = {
     ...buildHarnessClip({
       id: `clip_${Date.now().toString(36)}_${clips.length}`,
-      name: media.name,
+      name: birthName ?? media.name,
       mediaKind: kind,
       trackIndex,
       startSec: slot.start,
@@ -896,20 +925,37 @@ function timelineAddClipTool(ctx: ToolExecutionContext, params: Record<string, a
       inPointSec: Number.isFinite(Number(params.in_point_sec)) ? Math.max(0, Number(params.in_point_sec)) : undefined,
       outPointSec: Number.isFinite(Number(params.out_point_sec)) ? Number(params.out_point_sec) : undefined,
     }),
+    ...(birthPos ? { y: birthPos.yEditor, x: birthX ?? 0, posLock: true } : {}),
+    ...(birthX != null && !birthPos ? { x: birthX, posLock: true } : {}),
+    ...(birthZoom != null ? { zoomPct: birthZoom } : {}),
+    ...(birthVol != null ? { volume: birthVol } : {}),
   } as TimelineClipLite;
 
+  const birthBits: string[] = [];
+  if (birthPos) birthBits.push(`posição ${birthPos.label} (${(birthPos.fracTop * 100).toFixed(0)}% do topo) travada`);
+  if (birthX != null && birthPos) birthBits.push(`x ${birthX}`);
+  else if (birthX != null) birthBits.push(`x ${birthX} travado`);
+  if (birthZoom != null) birthBits.push(`zoom ${birthZoom}%`);
+  if (birthVol != null) birthBits.push(`volume ${(20 * Math.log10(birthVol)).toFixed(1)} dB (${(birthVol * 100).toFixed(0)}%)`);
+  if (birthName) birthBits.push(`nome "${birthName}"`);
+
   ctx.setClips([...clips, newClip]);
-  ctx.log(`[t65] ${media.name} montado em ${targetId} @ ${slot.start.toFixed(2)}s (${durationSec.toFixed(2)}s · ${kind})`);
+  ctx.log(
+    `[t65] ${media.name} montado em ${targetId} @ ${slot.start.toFixed(2)}s (${durationSec.toFixed(2)}s · ${kind})` +
+      (birthBits.length ? ` · [t79] ${birthBits.join(' · ')}` : ''),
+  );
   worklogManager.logDecision(
     'timeline_add_clip',
-    `"${media.name}" (${kind}) montado em ${targetId} @ ${slot.start.toFixed(1)}s — ${slot.moved ? 'reposicionado (nunca empilha)' : 'posição pedida'} · ${durInfo.note}`,
+    `"${birthName ?? media.name}" (${kind}) montado em ${targetId} @ ${slot.start.toFixed(1)}s — ${slot.moved ? 'reposicionado (nunca empilha)' : 'posição pedida'} · ${durInfo.note}` +
+      (birthBits.length ? ` · ${birthBits.join(' · ')}` : ''),
   );
 
   const trackLabel = tracks[trackIndex]?.label ?? targetId;
   return {
     ok: true,
     summary:
-      `"${media.name}" montado em ${trackLabel}: ${slot.note} · duração ${durationSec.toFixed(2)}s (${durInfo.note})` +
+      `"${birthName ?? media.name}" montado em ${trackLabel}: ${slot.note} · duração ${durationSec.toFixed(2)}s (${durInfo.note})` +
+      (birthBits.length ? ` · NASCEU COM: ${birthBits.join(', ')}` : '') +
       (slot.moved ? ' — o ponto pedido estava ocupado, fui pro vão livre mais próximo.' : '') +
       (!durInfo.measured ? ' ATENÇÃO: duração default — a mídia entrou sem medição.' : ''),
     data: {
@@ -922,6 +968,9 @@ function timelineAddClipTool(ctx: ToolExecutionContext, params: Record<string, a
       duration_sec: Number(durationSec.toFixed(3)),
       moved: slot.moved,
       duration_measured: durInfo.measured,
+      ...(birthPos ? { position: { frac_top: birthPos.fracTop, y: birthPos.yEditor, x: birthX ?? 0, locked: true } } : {}),
+      ...(birthZoom != null ? { zoom_pct: birthZoom } : {}),
+      ...(birthVol != null ? { volume: birthVol } : {}),
     },
   };
 }
@@ -1438,9 +1487,21 @@ function getClipsDetail(ctx: ToolExecutionContext, params: Record<string, any>):
         duration_sec: Number(c.durationSec.toFixed(3)),
       };
       if (c.notes) base.notes = c.notes;
+      // [t79] POSIÇÃO DE TODO CLIPE — mídia, personagem e motion inclusos.
+      // Antes só legenda reportava posição: a IA montava o frame da skill
+      // Dynamic Shorts e auditava ÀS CEGAS (fotos/poses invisíveis ao
+      // get_clips). Mesma forma para todo kind: y na convenção do editor
+      // (−1 topo · 0 centro · +1 base), frac_top na régua do param position
+      // (0.02..0.98 do TOPO — o inverso: frac_top = (y + 1) / 2), posLock.
+      const yOf = c.y ?? null;
+      base.position = {
+        x: c.x ?? 0,
+        y: yOf,
+        ...(yOf != null ? { frac_top: Number(((yOf + 1) / 2).toFixed(3)) } : {}),
+        locked: c.posLock === true,
+      };
       if (kind === 'caption') {
         base.text = c.text?.content ?? '';
-        base.position = { x: c.x ?? 0, y: c.y ?? null, locked: c.posLock === true };
         if (c.text) {
           base.style = {
             font_size: c.text.size,
@@ -1460,10 +1521,14 @@ function getClipsDetail(ctx: ToolExecutionContext, params: Record<string, any>):
           background: c.code?.background ?? '',
           has_tsx: !!c.tsxCode,
         };
+        if (c.zoomPct != null) base.zoom_pct = c.zoomPct;
       } else {
         if (c.speed != null) base.speed = c.speed;
         if (c.zoomPct != null) base.zoom_pct = c.zoomPct;
       }
+      // [t79] o volume REAL do clipe (prévia e export leem o mesmo campo) —
+      // a IA audita a cama de música (0.7 ≈ −3 dB da skill) sem palpite.
+      if (c.volume != null) base.volume = c.volume;
       return base;
     });
 

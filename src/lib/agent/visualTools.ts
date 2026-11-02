@@ -1189,7 +1189,10 @@ export function chooseBrollAsset<T extends { type?: string }>(results: T[]): T |
 
 /** Clipe REAL de b-roll na V2 a partir da mídia baixada (t36):
  *  mediaUrl = objectUrl registrado, mediaKind viaja (prévia acende
- *  grátis — dica t46), etiqueta de direitos no nome. */
+ *  grátis — dica t46), etiqueta de direitos no nome.
+ *  [t79] NASCE NA ZONA DE FOTOS: position/x/zoom_pct na CRIAÇÃO — o
+ *  b-roll da skill Dynamic Shorts já nasce em '0.20' (topo 5–35%) sem
+ *  o passo extra de update_clip. Régua idêntica à da legenda t46. */
 export function buildBrollClip(
   clips: VisualClip[],
   media: { objectUrl?: string; kind?: 'video' | 'image' | 'audio'; name?: string; durationSec?: number },
@@ -1202,6 +1205,23 @@ export function buildBrollClip(
   if (kind === 'audio') {
     return { ok: false, summary: 'O asset escolhido é ÁUDIO — b-roll precisa ser imagen ou vídeo. Busque na categoria photos ou videos.' };
   }
+  // [t79] valida ANTES de mutar — recusa que ensina, nada meio-posicionado.
+  const birthPos = resolveCaptionPosition(params.position);
+  if (birthPos === 'invalid') {
+    return {
+      ok: false,
+      summary:
+        `position "${String(params.position)}" inválida — use 'top' (0.18), 'center' (0.5), 'bottom' (0.81) ou uma fração 0.02–0.98 do TOPO do frame (a skill Dynamic Shorts usa '0.20' — zona de fotos 5–35%).`,
+    };
+  }
+  const birthX = (() => {
+    const n = Number(params.x);
+    return params.x !== undefined && Number.isFinite(n) ? Math.max(-1, Math.min(1, n)) : null;
+  })();
+  const birthZoom = (() => {
+    const n = Number(params.zoom_pct);
+    return params.zoom_pct !== undefined && Number.isFinite(n) ? Math.max(40, Math.min(200, n)) : null;
+  })();
   const track = clamp(num(params.track_index, 1), 0, 1); // V2 default; V1 aceito
   const start = Math.max(0, num(params.start_timestamp ?? params.start_sec, 0));
   const duration = Math.max(0.3, num(params.duration, kind === 'image' ? 3 : 0));
@@ -1214,12 +1234,21 @@ export function buildBrollClip(
     mediaUrl: media.objectUrl,
     mediaKind: kind,
     ...(kind === 'image' ? { scale: 1.03 } : {}), // leve Ken Burns anti-slide (skill l.92)
+    ...(birthPos ? { y: birthPos.yEditor, x: birthX ?? 0, posLock: true } : {}),
+    ...(birthX != null && !birthPos ? { x: birthX, posLock: true } : {}),
+    ...(birthZoom != null ? { zoomPct: birthZoom } : {}),
   };
+  const birthBits: string[] = [];
+  if (birthPos) birthBits.push(`posição ${birthPos.label} (${(birthPos.fracTop * 100).toFixed(0)}% do topo) travada`);
+  if (birthX != null) birthBits.push(`x ${birthX}`);
+  if (birthZoom != null) birthBits.push(`zoom ${birthZoom}%`);
   return {
     ok: true,
     clips: [...clips, clip],
     summary:
       `B-roll ${kind === 'image' ? 'de IMAGEM' : 'de vídeo'} "${clip.name}" inserido na ${track === 1 ? 'V2' : 'V1'} em ${start.toFixed(2)}s por ${duration.toFixed(2)}s ` +
-      `(mediaKind '${kind}' no clipe — a prévia acende e o export desenha por cima da faixa de baixo). A etiqueta de direitos viaja no nome.`,
+      `(mediaKind '${kind}' no clipe — a prévia acende e o export desenha por cima da faixa de baixo)` +
+      (birthBits.length ? ` · NASCEU COM: ${birthBits.join(', ')} [t79]` : '') +
+      '. A etiqueta de direitos viaja no nome.',
   };
 }

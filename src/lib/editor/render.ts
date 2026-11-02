@@ -78,13 +78,18 @@ export function drawFrame(
       // motion graphic: função pura compartilhada com a preview do harness.
       // Caso degenerado (clip montado sem spec): rótulo declarado, nunca mudo —
       // pela ponte/tool o spec SEMPRE vem preenchido (parseCodeLayerSpec).
+      // [t79] posição do layer (posLock + x/y −1..1) atravessa — a prévia
+      // passa o MESMO valor (uma verdade só).
       drawCodeLayer(
         ctx,
         W,
         H,
         c.code ?? { template: "fallback", headline: "MOTION GRAPHIC" },
         t - c.start,
-        c.duration
+        c.duration,
+        c.posLock === true && Number.isFinite(c.x) && Number.isFinite(c.y)
+          ? { x: c.x, y: c.y }
+          : undefined
       );
       continue;
     }
