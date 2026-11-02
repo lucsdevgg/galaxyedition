@@ -1421,3 +1421,24 @@ Stage Summary:
 - v1.7.4 FINAL no canal: export vê a timeline do agente + volume de clipe na mão da IA + contrato da ponte ensinando tudo — o bloco de pareamento do app novo carrega a skill emendada
 - Trunk agZ/fase-1 = 6a11e53 · fork ponte-local = e35db0b · release 430876022 (assets substituídos) · canal 5/5
 - PENDÊNCIA HUMANA: token Vercel novo pro redeploy do relay (o relay segue na skill sem volume até lá — o bloco do pareamento novo compensa)
+
+---
+
+Task ID: r21-relay-redeploy-v176-auditoria-total
+Agent: SUPER-Z (líder)
+Task: O dono entregou o token Vercel novo ("aqui: github … vercel …"). Fechar a PENDÊNCIA HUMANA do 02/11: redeploy do relay com o contrato v1.7.6 (t79) + auditoria total dos comandos e cenários por conta do pedido do dono ("garanta que todos os outros comandos e os seus cenários que serão usados são funcionais e o que falta").
+
+Work Log:
+- TOKEN NOVO PROVADO: vcp_7ATB… autentica E tem o escopo do time lukepalys-projects (team_w9pdpVkOLH3larOUmPd1JT8z) — os tokens velhos (vcp_7uzDfxPW…/vcp_3V1sib…) só autenticavam, sem escopo; era a pendência.
+- FERIDA DESCOBERTA NO FORK: o sync t79 (f1a8f9a) atualizou APENAS relay/public/skill/galaxycut.md; o SKILL.md raiz e o MÓDULO GERADO (galaxycut-skill.ts — o que a rota REALMENTE serve, zero fs em runtime) seguiram na versão da emenda volume (12646 chars). Um deploy naquele estado serviria o contrato VELHO pela rota. CURA: SKILL.md ← docs/skill-galaxycut-ponte.md do app 75babb9 (byte a byte) + gen:skill regenerado (round-trip OK). Commit 9886e50 no fork, pushado.
+- 5 VIAS CONFERIDAS BYTE A BYTE (14308 B, t79 vivo): app docs/skill-galaxycut-ponte.md === PONTE_SKILL_MD do skill.ts (binário 1.7.6 do canal) === SKILL.md raiz do fork === módulo galaxycut-skill.ts === relay/public/skill/galaxycut.md. A extração do template literal do skill.ts precisou do unescape escape-ware (\` e \\) — agulha de auditoria casa com a lição do minifier.
+- RELAY REDEPLOYADO (vercel deploy --prod, CLI 65.9.0, projeto prj_MQKKABL3ug8YFoiakKuyNA8aEHa4): aliased ponte-galaxycut.vercel.app, ready 16s. PROVA AO VIVO: /skill/galaxycut.md = HTTP 200, 14308 B, BYTE A BYTE com a canônica, text/markdown; charset=utf-8; marcadores t79 presentes (timeline_add_clip NASCE POSICIONADO, frac_top, posLock, music_*, volume ×10); ZERO marcadores do formato do dono (decreto respeitado); POST /api/ponte/cmd sem token → 401; /api/ponte/status → 200 (relay 2.1.0-galaxycut, 4 canais ativos). A PENDÊNCIA DO WORKLOG 02/11 ESTÁ FECHADA.
+- AUDITORIA TOTAL DOS COMANDOS (pedido do dono): (1) registry 63 tools — TODAS com caminho de execução no toolExecutor (63/63), zero cases órfãos, schemas coerentes (todo required tem property); (2) ponte: 63 − 5 EXCLUÍDAS por design (system_run_command + pasta_status/list_media/import_media/export_file — fronteira permanente, recusa dura auditada) = 58 tools externas + 3 meta-ações (ponte_ping/get_context/status, sempre servidas mesmo com turno pesado em voo); (3) skill serve TODOS os prefixos por família (prefix_*) — local_models_status coberto por nome inteiro.
+- SUÍTE TOTAL RE-RODADA no trunk agZ/fase-1 75babb9: npm ci + tsc 0 + LOTES 0-6 COMPLETOS (o runner anuncia 0..4 mas 53 scripts vivem — lotes 5 e 6 rodados na mão): 53/53 VERDES — inclui verify-t79-posicao-nascimento (o clipe nasce posicionado, a IA enxerga tudo), verify-t78 85/85, verify-t70 111/111, verify-t67 (tracks certos), verify-ponte-skill (K3 byte a byte), verify-ponte-bridge/host/protocol/relay/seed, verify-t71 (melhorador), verify-t72 (olhos restore), verify-t77 (tela cinza), verify-t58 (update bugs), t56 qa-visual, r16 pacote cinema, etc.
+- galaxycut-skills README: a linha da tabela ainda anunciava v1.6 com o arquivo já na v1.7 — corrigida (63c9f07, pushada). RAW URL provada ao vivo: v1.7, 29781 B, ONE-STEP RULE presente.
+
+Stage Summary:
+- Relay NO AR com o contrato v1.7.6 (ponte-galaxycut.vercel.app — 14308 B byte a byte, t79 vivo, formato do dono fora): a IA externa que ler /skill/galaxycut.md ganha o MONTAGEM nasce posicionada + volume + music_* + os olhos
+- Cadeia de verdades íntegra: binário 1.7.6 do canal = docs do app = fork = módulo = rota servida (5 vias)
+- Auditoria total: 63/63 com executor · 58+3 na ponte · 53/53 verifies verdes · tsc 0
+- Pendências do dono inalteradas: atualizar pro 1.7.6 (reabrir o app) · re-parear com o bloco NOVO do 1.7.6 · responder a PERGUNTA ABERTA da v1.6 (karaokê amarelo: fica ou morre?)
