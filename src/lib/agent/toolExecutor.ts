@@ -834,7 +834,7 @@ function timelineAddClipTool(ctx: ToolExecutionContext, params: Record<string, a
     return {
       ok: false,
       summary:
-        `position "${String(params.position)}" inválida na criação — use 'top' (0.18), 'center' (0.5), 'bottom' (0.81) ou uma fração 0.02..0.98 do TOPO do frame (ex: '0.20' zona de fotos da skill Dynamic Shorts, 'bottom' personagem bottom-anchored).`,
+        `position "${String(params.position)}" inválida na criação — use 'top' (0.18), 'center' (0.5), 'bottom' (0.81) ou uma fração 0.02..0.98 do TOPO do frame (ex: '0.20' zona alta de fotos/b-roll, 'bottom' personagem ancorado embaixo). As constantes do seu formato vêm da skill de estilo.`,
     };
   }
   const birthX = (() => {

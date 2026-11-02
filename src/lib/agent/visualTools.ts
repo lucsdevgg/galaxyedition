@@ -1211,7 +1211,7 @@ export function buildBrollClip(
     return {
       ok: false,
       summary:
-        `position "${String(params.position)}" inválida — use 'top' (0.18), 'center' (0.5), 'bottom' (0.81) ou uma fração 0.02–0.98 do TOPO do frame (a skill Dynamic Shorts usa '0.20' — zona de fotos 5–35%).`,
+        `position "${String(params.position)}" inválida — use 'top' (0.18), 'center' (0.5), 'bottom' (0.81) ou uma fração 0.02–0.98 do TOPO do frame (ex: '0.20' — a zona alta do frame, onde a skill de estilo costuma pôr as fotos).`,
     };
   }
   const birthX = (() => {

@@ -152,7 +152,7 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
     name: 'timeline_get_clips',
     category: 'Decupagem & Ritmo',
     description:
-      'Lista os clipes da timeline COM O CONTEÚDO REAL: id, nome, faixa, tempos, texto de legenda (transcrição), posição (x/y/frac_top — [t79] de TODO clipe, mídia e personagem inclusos, com posLock), zoom/volume, estilo, template de motion graphic, speed. Use para LER as legendas antes de editá-las (filtre por track_index=2 ou kind=caption), AUDITAR ONDE cada elemento senta no frame (regra 8 da skill Dynamic Shorts) ou inspecionar um clipe específico (clip_id).',
+      'Lista os clipes da timeline COM O CONTEÚDO REAL: id, nome, faixa, tempos, texto de legenda (transcrição), posição (x/y/frac_top — [t79] de TODO clipe, mídia e personagem inclusos, com posLock), zoom/volume, estilo, template de motion graphic, speed. Use para LER as legendas antes de editá-las (filtre por track_index=2 ou kind=caption), AUDITAR ONDE cada elemento senta no frame (as zonas da skill de estilo do usuário viraram conferíveis) ou inspecionar um clipe específico (clip_id).',
     parameters: {
       type: 'object',
       properties: {
@@ -185,12 +185,12 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
         position: {
           type: 'string',
           description:
-            "[t79] Posição vertical NA CRIAÇÃO: 'top' (0.18) | 'center' (0.5) | 'bottom' (0.81 — bottom-anchored) ou fração 0.02–0.98 do TOPO do frame. O clipe nasce TRAVADO (posLock). Constantes da skill Dynamic Shorts: b-roll/foto '0.20' (zona 5–35%), personagem 'bottom', logo largo no topo '0.12'.",
+            "[t79] Posição vertical NA CRIAÇÃO: 'top' (0.18) | 'center' (0.5) | 'bottom' (0.81 — bottom-anchored) ou fração 0.02–0.98 do TOPO do frame. O clipe nasce TRAVADO (posLock). Exemplos: '0.20' (zona alta de fotos/b-roll), 'bottom' (personagem ancorado embaixo), '0.12' (logo largo no topo). As constantes exatas vêm da skill de estilo do usuário — o contrato ensina a régua.",
         },
         x: { type: 'number', description: '[t79] Posição horizontal na criação em fração do frame (−1..1; 0 = centro — o default)' },
         zoom_pct: { type: 'number', description: '[t79] Zoom na criação (40..200 — abaixo de 100 ENCOLHE sob contain-fit: logos/imagens largas na zona de topo; régua única com o export)' },
-        volume: { type: 'number', description: '[t79] Ganho de áudio na criação (0.05..2.0 — 1 = unitário; a cama de música da skill Dynamic Shorts nasce em 0.7 ≈ −3 dB)' },
-        name: { type: 'string', description: "[t79] Rótulo do clipe na timeline (default: nome da mídia). Use prefixo music_* na trilha (toda tool de áudio poupa music_*) — a música da skill já pode nascer 'music_fundo-shorts-luke'" },
+        volume: { type: 'number', description: '[t79] Ganho de áudio na criação (0.05..2.0 — 1 = unitário; uma cama de música típica nasce em 0.7 ≈ −3 dB)' },
+        name: { type: 'string', description: "[t79] Rótulo do clipe na timeline (default: nome da mídia). Use prefixo music_* na trilha (toda tool de áudio poupam music_*) — a cama de música já pode nascer renomeada, ex.: 'music_minha-trilha'" },
       },
       required: ['media_name'],
     },
@@ -498,7 +498,7 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
     // (word-sync t43 lido da timeline ou words do turno): "b-roll de
     // cidade quando ele fala cidade" sem adivinhar timestamp.
     description:
-      'Busca no stock, baixa com etiqueta de direitos e INSERE o b-roll (imagem ou vídeo) como clipe real na trilha V2. COM keyword: o tempo de cada inserção vem da PALAVRA transcrita (ex.: keyword "cidade" acha cada "cidade" na fala e cobre com b-roll) — rode subtitle_generate_word_sync/legendas antes ou passe words; SEM keyword: use start_timestamp. [t79] O b-roll NASCE na zona de fotos: position/x/zoom_pct aplicados NA CRIAÇÃO (a skill Dynamic Shorts pede position "0.20" — zona 5–35% do topo).',
+      'Busca no stock, baixa com etiqueta de direitos e INSERE o b-roll (imagem ou vídeo) como clipe real na trilha V2. COM keyword: o tempo de cada inserção vem da PALAVRA transcrita (ex.: keyword "cidade" acha cada "cidade" na fala e cobre com b-roll) — rode subtitle_generate_word_sync/legendas antes ou passe words; SEM keyword: use start_timestamp. [t79] O b-roll NASCE posicionado: position/x/zoom_pct aplicados NA CRIAÇÃO (ex.: position "0.20" — a zona alta do frame).',
     parameters: {
       type: 'object',
       properties: {
@@ -514,7 +514,7 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
         position: {
           type: 'string',
           description:
-            "[t79] Posição vertical NA CRIAÇÃO: 'top' (0.18) | 'center' (0.5) | 'bottom' (0.81) ou fração 0.02–0.98 do TOPO do frame — o clipe nasce TRAVADO (posLock). A skill Dynamic Shorts usa '0.20' (zona de fotos 5–35% do topo).",
+            "[t79] Posição vertical NA CRIAÇÃO: 'top' (0.18) | 'center' (0.5) | 'bottom' (0.81) ou fração 0.02–0.98 do TOPO do frame — o clipe nasce TRAVADO (posLock). Ex.: '0.20' para a zona alta do frame.",
         },
         x: { type: 'number', description: '[t79] Posição horizontal na criação (−1..1; 0 = centro — o default)' },
         zoom_pct: { type: 'number', description: '[t79] Zoom na criação (40..200 — abaixo de 100 encolhe: logos/imagens largas; régua única com o export)' },

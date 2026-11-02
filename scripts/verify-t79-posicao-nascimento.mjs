@@ -143,7 +143,7 @@ async function main() {
   ok(!!addDef, 'A2 timeline_add_clip existe');
   const addProps = addDef?.parameters?.properties ?? {};
   ok(!!addProps.position && /0\.02[–-]0\.98 do TOPO/.test(String(addProps.position.description)), 'A3 add_clip param position (fração do TOPO + presets)');
-  ok(!!addProps.position && /'0\.20'/.test(String(addProps.position.description)), 'A4 a doc ensina a constante da skill (b-roll 0.20)');
+  ok(!!addProps.position && /'0\.20'/.test(String(addProps.position.description)), "A4 a doc ensina o exemplo '0.20' (zona alta de fotos/b-roll)");
   ok(!!addProps.x && /−1\.\.1/.test(String(addProps.x.description)) && /0 = centro/.test(String(addProps.x.description)), 'A5 add_clip param x (−1..1, 0 = centro — a doc nova)');
   ok(!!addProps.zoom_pct && /40\.\.200/.test(String(addProps.zoom_pct.description)), 'A6 add_clip param zoom_pct (40..200)');
   ok(!!addProps.volume && /0\.05\.\.2\.0/.test(String(addProps.volume.description)), 'A7 add_clip param volume (0.05..2.0)');
@@ -157,6 +157,13 @@ async function main() {
   ok(!!updProps.position && /'bottom' \(0\.81 do topo/.test(String(updProps.position.description)), 'A11 update_clip doc de BOTTOM retificada (0.81 do topo, não 0.62)');
   const getDef = tools.find((t) => t.name === 'timeline_get_clips');
   ok(/TODO clipe/.test(String(getDef?.description)), 'A12 get_clips promete posição de TODO clipe (mídia inclusa)');
+  // [decreto 1014b75] O FORMATO DO DONO NÃO VIAJA NO CONTRATO: a skill de
+  // edição pessoal (Dynamic Shorts) fica no repo dele (galaxycut-skills);
+  // o contrato ensina a RÉGUA. Nenhuma superfície servida cita o formato.
+  const skillContract = readFileSync(join(ROOT, 'src/lib/agent/ponte/skill.ts'), 'utf8');
+  ok(!/Dynamic Shorts|fundo-shorts-luke/.test(skillContract), 'A13 DECRETO: o contrato servido (PONTE_SKILL_MD) não carrega o nome do formato do dono — a régua sim, o formato não');
+  const registrySrc = readFileSync(join(ROOT, 'src/lib/agent/toolsRegistry.ts'), 'utf8');
+  ok(!/Dynamic Shorts|fundo-shorts-luke/.test(registrySrc), 'A14 DECRETO: as descrições do registry (viajam pelo schema) não carregam o nome do formato');
 
   /* ================================================================ */
   /* B — add_clip NASCE POSICIONADO (executor REAL)                    */
@@ -228,7 +235,7 @@ async function main() {
   ok(state.clips.length === antes, 'B5b NADA criado com position inválida (validação antes da mutação)');
 
   // B6 — a recusa cita a constante da skill
-  ok(/skill Dynamic Shorts/.test(String(invalida.summary)), "B6 a recusa cita a constante da skill ('0.20')");
+  ok(/0\.20/.test(String(invalida.summary)) && /skill de estilo/.test(String(invalida.summary)), "B6 a recusa cita o exemplo '0.20' e aponta pra skill de estilo (sem nomear o formato do dono)");
 
   /* ================================================================ */
   /* C — get_clips REPORTA POSIÇÃO DE TODO CLIPE                       */
