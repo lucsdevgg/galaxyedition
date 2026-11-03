@@ -125,9 +125,16 @@ export interface PonteClarification {
 
 /** [t65/d6] O registro de job no host (a fonte do ponte_status jobs[]). */
 export interface PonteJobEntry extends PonteJobView {
-  /** resultado preservado quando concluiu APÓS o teto (spec §7.2). */
-  lateResult?: { summary: string; atMs: number };
+  /** resultado preservado quando concluiu APÓS o teto (spec §7.2).
+   *  [v1.7.11/campo] `data` carrega o payload COMPLETO (bounded) — o campo
+   *  provou que o sumário-vírgula jogava fora os segments do word-sync. */
+  lateResult?: { summary: string; atMs: number; data?: unknown };
 }
+
+/** [v1.7.11/campo] Teto do payload tardio preservado (o corte é ROTULADO,
+ *  família J11 — nada some em silêncio). 120k cobre os segments de um
+ *  word-sync de short com folga; acima disso vira preview honesto. */
+export const PONTE_LATE_DATA_MAX_CHARS = 120_000;
 
 export interface PonteStorageAdapter {
   getItem: (key: string) => string | null;
@@ -394,15 +401,37 @@ export function createPonteStore(opts?: { storage?: PonteStorageAdapter | null; 
     });
   }
 
-  /** Fecha um job: 'done' normal ou 'late' (concluiu pós-teto, resultado preservado). */
-  function closeJob(jobId: number, kind: 'done' | 'late', lateSummary?: string): void {
+  /** Fecha um job: 'done' normal ou 'late' (concluiu pós-teto, resultado
+   *  preservado). [v1.7.11/campo] o payload COMPLETO do tardio entra em
+   *  lateResult.data (bounded por PONTE_LATE_DATA_MAX_CHARS, corte rotulado)
+   *  — os segments do word-sync deixam de morrer num sumário-vírgula. */
+  function closeJob(jobId: number, kind: 'done' | 'late', lateSummary?: string, latePayload?: unknown): void {
     const idx = state.jobs.findIndex((j) => j.id === jobId);
     if (idx < 0) return;
     const jobs = [...state.jobs];
     const j = jobs[idx];
     const closed: PonteJobEntry = { ...j, state: kind, progressPct: 100, doneAtMs: now() };
-    if (kind === 'late' && typeof lateSummary === 'string') {
-      closed.lateResult = { summary: lateSummary, atMs: now() };
+    if (kind === 'late') {
+      const summary = typeof lateSummary === 'string' ? lateSummary : undefined;
+      let data: unknown;
+      if (latePayload !== undefined && latePayload !== null) {
+        try {
+          const serialized = JSON.stringify(latePayload);
+          if (serialized.length <= PONTE_LATE_DATA_MAX_CHARS) {
+            data = JSON.parse(serialized) as unknown;
+          } else {
+            // corte ROTULADO (nunca mudo): preview + aviso do quanto sobrou
+            data = {
+              truncated: true,
+              note: `payload tardio de ${serialized.length} chars cortado em ${PONTE_LATE_DATA_MAX_CHARS} — reenvie o comando (cache interno responde instantâneo)`,
+              preview: JSON.parse(serialized.slice(0, PONTE_LATE_DATA_MAX_CHARS)) as unknown,
+            };
+          }
+        } catch {
+          data = undefined; // não serializável: o sumário carrega
+        }
+      }
+      closed.lateResult = { summary: summary ?? '(concluído sem sumário)', atMs: now(), ...(data !== undefined ? { data } : {}) };
     }
     jobs[idx] = closed;
     // bounded: running SEMPRE ficam; concluídos/late rodam na cauda de 20

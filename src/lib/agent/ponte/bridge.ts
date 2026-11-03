@@ -44,7 +44,7 @@ import {
   ponteGetContextData,
   resultPayload,
   ponteAuditLine,
-  PONTE_MAX_COMMAND_CHARS,
+  maxCommandCharsFor,
   type PonteMode,
   type PonteResultPayload,
   type PonteRefusalKind,
@@ -158,26 +158,30 @@ export function createPonteBridge(cfg: PonteBridgeConfig): {
       return cached;
     }
 
-    // limite herdado do original (§2): comando é corpo de 4k chars — a ponta
-    // de transporte (relay) já limita o corpo; strings gigantes morrem AQUI
-    // com recusa que ensina (nada silencioso).
-    if (typeof raw === 'string' && raw.length > PONTE_MAX_COMMAND_CHARS) {
-      return refuse(
-        id,
-        '(desconhecida)',
-        `comando passa do teto de ${PONTE_MAX_COMMAND_CHARS} chars — envie args menores`,
-        'formato',
-        t0,
-      );
-    }
-
-    // gramática das camadas 1/3 + schema vivo (commit 1) — NADA executa lá.
+    // [v1.7.11/campo] gramática PRIMEIRO (o parse é barato e o relay já limita
+    // o corpo a 64k), teto DEPOIS — porque o teto agora é POR AÇÃO: o
+    // code_inject_to_timeline_track carrega tsx_code multi-KB e morria no teto
+    // único de 4k ANTES do parse, obrigando o campo a cortar o deviation_reason
+    // "opcional" pra caber (o beco do "code_* não aceita desvio").
     const parsed = parseExternalCommand(raw, cfg.mode(), id);
     if (parsed.ok !== true) {
       const attempted = typeof raw === 'string' || typeof raw === 'object' ? actionAttemptOf(raw) : '(desconhecida)';
       return refuse(id, attempted, parsed.error, parsed.refusal, t0);
     }
     const cmd = parsed.command;
+
+    // limite por ação (§2 do original + emenda v1.7.11): strings gigantes
+    // morrem AQUI com recusa que ensina (nada silencioso).
+    const cmdCharCap = maxCommandCharsFor(cmd.action);
+    if (typeof raw === 'string' && raw.length > cmdCharCap) {
+      return refuse(
+        id,
+        cmd.action,
+        `comando passa do teto de ${cmdCharCap} chars desta ação — envie args menores (tsx_code enxuto, sem comentários)`,
+        'formato',
+        t0,
+      );
+    }
 
     // preflight do host (pausa P14 / turno interno em curso): recusa honesta
     // ANTES de tocar o executor — o motivo ensina o reenvio.

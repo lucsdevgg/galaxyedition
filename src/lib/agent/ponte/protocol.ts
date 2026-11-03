@@ -185,6 +185,15 @@ export function parseExternalCommand(raw: string | unknown, mode: PonteMode, id 
     args = obj.args;
   }
 
+  // [v1.7.11/campo] deviation_reason de NÍVEL-TOPO entra em args — o campo
+  // provou que a IA externa às vezes manda o motivo fora de args (o schema
+  // dele documenta o param no comando, não aninhado) e ele era descartado em
+  // silêncio: o gate de plano recusava por falta de motivo que a IA JÚRA que
+  // enviou. Dentro de args sempre vence (o caminho documentado).
+  if (typeof obj.deviation_reason === 'string' && obj.deviation_reason.trim().length > 0 && typeof args.deviation_reason === 'undefined') {
+    args = { ...args, deviation_reason: obj.deviation_reason };
+  }
+
   // Camada 3 — modo físico: a recusa ENSINA o que fazer (P10).
   if (actionAllowedInMode(action, mode) !== true) {
     const motivo =
@@ -370,8 +379,11 @@ export interface PonteJobView {
   state: 'running' | 'done' | 'late';
   startedAtMs?: number;
   doneAtMs?: number;
-  /** presente quando concluiu APÓS o teto: o resultado preservado. */
-  lateResult?: { summary: string; atMs: number };
+  /** presente quando concluiu APÓS o teto: o resultado preservado.
+   *  [v1.7.11/campo] `data` = o payload COMPLETO (bounded) — os segments
+   *  do word-sync tardio ficam utilizáveis: alimente o
+   *  subtitle_apply_preset direto do ponte_status. */
+  lateResult?: { summary: string; atMs: number; data?: unknown };
 }
 
 export function ponteStatusData(input: PonteStatusInput): {
@@ -434,6 +446,19 @@ export function ponteGetContextData(opts: {
 
 /** Comando externo: 4k chars (limite do original, herdado). */
 export const PONTE_MAX_COMMAND_CHARS = 4_000;
+
+/** [v1.7.11/campo] Teto por AÇÃO: code_inject_to_timeline_track carrega o
+ *  TSX multi-KB (o único mutante com payload de código) e o teto único de 4k
+ *  obrigava a IA externa a CORTAR o deviation_reason "opcional" pra caber —
+ *  o gate de plano então recusava por falta de motivo (o beco do campo:
+ *  "code_* não aceita deviation_reason"). O relay aceita até 64k de corpo
+ *  (MAX_BODY do ponte-local), então 16k aqui é seguro e suficiente pro
+ *  tsx_code + params de física. Todo o resto continua em 4k. */
+export const PONTE_MAX_COMMAND_CHARS_CODE_INJECT = 16_000;
+
+export function maxCommandCharsFor(action: string | undefined): number {
+  return action === 'code_inject_to_timeline_track' ? PONTE_MAX_COMMAND_CHARS_CODE_INJECT : PONTE_MAX_COMMAND_CHARS;
+}
 
 /** Resultado: 150k chars (corta150k do original — aqui com RÓTULO, nunca mudo). */
 export const PONTE_MAX_RESULT_CHARS = 150_000;

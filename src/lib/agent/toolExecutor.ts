@@ -79,6 +79,9 @@ import {
   clampWidth,
   type CaptureToolParams,
 } from './eyes/frameCapture';
+// [v1.7.11/campo] O ESPELHO — frame COMPOSTO pelo compositor único
+// (drawFrame do render.ts): a IA deixa de editar cega.
+import { captureCompositeFrame } from './eyes/compositeCapture';
 // [t36] STOCK DE BANDEJA — o ouro do editor (stockClient: busca com
 // relevância + PT→EN + tolerância por fonte; download com timeout) ligado
 // à IA. Lib PURA (zero imports próprios — Node-safe para as provas).
@@ -510,6 +513,11 @@ async function dispatchTool(ctx: ToolExecutionContext, toolName: string, params:
         case 'timeline_capture_frame':
           return captureFrameTool(ctx, params);
 
+        // [v1.7.11/campo] O ESPELHO: frame COMPOSTO (compositor único do
+        // preview/export) — a cura da edição cega que o dono pagou 2 reprovações.
+        case 'timeline_capture_composite':
+          return captureCompositeTool(ctx, params);
+
         /* ---------------- Sub-agentes ---------------- */
         case 'subagent_delegate_task':
           return delegateTask(ctx, params);
@@ -643,6 +651,10 @@ async function dispatchTool(ctx: ToolExecutionContext, toolName: string, params:
           return searchStockAssets(ctx, params);
         case 'media_import_local_folder':
           return importLocalMedia(ctx, params);
+        // [v1.7.11/campo] A LISTA COMPLETA sem orçamento — o fim da
+        // arqueologia de media_name (recusa limitada + contexto com "…").
+        case 'media_list':
+          return mediaListTool(ctx, params);
 
         /* [t60] PASTA DO AGENTE — 4 tools INTERNAL-ONLY (fora da ponte
            externa por decreto da Emenda A). status/list = leitura livre;
@@ -1670,6 +1682,43 @@ function updateClip(ctx: ToolExecutionContext, params: Record<string, any>): Too
     return Math.max(lo, Math.min(hi, n));
   };
 
+  /* ---- [v1.7.11/campo] REJEIÇÃO HONESTA de chave desconhecida ----
+   * O teste provou o furo: um update com chave inválida (ex.: "size" em vez
+   * de "font_size") voltava {ok:true, changes:[]} — a IA acreditava que
+   * aplicou e o dono via o erro no render. Agora a chave é NOMEADA com o
+   * nome certo ensinado (aliases camelCase são aceitos e normalizados). */
+  {
+    const known = new Set([
+      'clip_id', 'track', 'text', 'name', 'start_sec', 'duration_sec', 'position', 'x',
+      'font_size', 'fontSize', 'color', 'background', 'uppercase', 'stroke_w', 'strokeW',
+      'stroke_color', 'strokeColor', 'font', 'shadow', 'bold', 'italic',
+      'highlight', 'highlight_color', 'highlightColor', 'highlight_anim', 'highlightAnim',
+      'speed', 'zoom_pct', 'volume', 'motion_template', 'motion_intensity', 'motion_easing',
+      'motion_direction', 'headline', 'notes', 'deviation_reason', 'confirmed',
+    ]);
+    const alias: Record<string, string> = {
+      size: 'font_size',
+      fontsize: 'font_size',
+      strokewidth: 'stroke_w',
+      strokecolor: 'stroke_color',
+      highlightanimation: 'highlight_anim',
+    };
+    const unknown = Object.keys(params).filter((k) => !known.has(k));
+    if (unknown.length > 0) {
+      const hints = unknown.map((k) => {
+        const direct = alias[k.toLowerCase()];
+        return direct ? `"${k}" → use "${direct}"` : `"${k}"`;
+      });
+      return {
+        ok: false,
+        summary:
+          `Chave(s) desconhecida(s) no timeline_update_clip: ${hints.join('; ')}. ` +
+          `Aceitas: clip_id, track, text, name, start_sec, duration_sec, position, x, font_size, color, background, uppercase, stroke_w, stroke_color, font, shadow, bold, italic, highlight, highlight_color, highlight_anim, speed, zoom_pct, volume, motion_template, motion_intensity, motion_easing, motion_direction, headline, notes. ` +
+          `Chave de estilo em clipe que não é legenda não tem efeito — verifique o kind no timeline_get_clips.`,
+      };
+    }
+  }
+
   /* ---- [t67/d2] FAIXA: o clipe MUDA de camada (o "arrumar" do dono) ----
    * Resolução contra a LISTA VIVA (a fonte única) + compatibilidade por
    * CATEGORIA (a régua unificada — o mesmo guard do drag humano). */
@@ -1809,11 +1858,12 @@ function updateClip(ctx: ToolExecutionContext, params: Record<string, any>): Too
     // recriar o clipe". Nunca mais: TODAS as chaves de estilo da criação
     // (subtitle_apply_preset custom_style_rules) existem aqui também.
     const wantsStyle =
-      params.font_size != null || params.color != null || params.background !== undefined ||
-      params.uppercase != null || params.stroke_w != null ||
+      params.font_size != null || params.fontSize != null || params.color != null || params.background !== undefined ||
+      params.uppercase != null || params.stroke_w != null || params.strokeW != null ||
       params.stroke_color != null || params.strokeColor != null || params.font != null || params.shadow != null ||
       params.bold != null || params.italic != null ||
-      params.highlight != null || params.highlight_color != null || params.highlightColor != null || params.highlight_anim != null;
+      params.highlight != null || params.highlight_color != null || params.highlightColor != null ||
+      params.highlight_anim != null || params.highlightAnim != null;
     if (wantsStyle) {
       if (!next.text) {
         return {
@@ -1822,12 +1872,14 @@ function updateClip(ctx: ToolExecutionContext, params: Record<string, any>): Too
         };
       }
       const t = { ...next.text } as Record<string, any>;
-      const fs = num(params.font_size, 16, 240);
+      // [v1.7.11/campo] camelCase é aceito e normalizado (fontSize → size,
+      // strokeW → strokeW interno, highlightAnim → highlightAnim interno):
+      const fs = num(params.font_size ?? params.fontSize, 16, 240);
       if (fs != null) t.size = Math.round(fs);
       if (params.color != null) t.color = String(params.color);
       if (params.background !== undefined) t.bg = String(params.background ?? '');
       if (params.uppercase != null) t.uppercase = params.uppercase === true;
-      const sw = num(params.stroke_w, 0, 20);
+      const sw = num(params.stroke_w ?? params.strokeW, 0, 20);
       if (sw != null) t.strokeW = sw;
       // [v1.7.7] as chaves que faltavam (aceita os DOIS formatos —
       // stroke_color e strokeColor — a IA de campo tentou ambos):
@@ -1840,8 +1892,14 @@ function updateClip(ctx: ToolExecutionContext, params: Record<string, any>): Too
       const hlColorRaw = params.highlight_color ?? params.highlightColor;
       if (params.highlight != null) t.highlight = params.highlight === true;
       if (hlColorRaw != null) t.highlightColor = String(hlColorRaw);
-      if (params.highlight_anim != null) t.highlightAnim = String(params.highlight_anim);
+      const hlAnimRaw = params.highlight_anim ?? params.highlightAnim;
+      if (hlAnimRaw != null) t.highlightAnim = String(hlAnimRaw);
       next.text = t as TimelineClipLite['text'];
+      // [v1.7.11/campo] a FLAG do trabalho fino: estilo editado individual
+      // marca o clipe — o restyle global do subtitle_apply_preset passa a
+      // POUPAR este clipe (e listar) em vez de apagar o contorno vermelho
+      // que o dono aprovou. include_styled:true no preset força por cima.
+      (next as TimelineClipLite & { styleCustom?: boolean }).styleCustom = true;
       changes.push('estilo');
     }
   }
@@ -2517,6 +2575,57 @@ async function runSystemCommand(ctx: ToolExecutionContext, params: Record<string
  *   3. sem concessão/fora — recusa que ensina (a fronteira é o gesto dele).
  * O kind é derivado da extensão/MIME (kindOfMedia) — NUNCA hardcoded.
  */
+/** [v1.7.11/campo] media_list — A LISTA COMPLETA sem orçamento de contexto:
+ * o teste de campo perdeu comandos na arqueologia do media_name exato (a
+ * recusa "não está na biblioteca" lista uma janela curta de candidatos e o
+ * bloco de contexto trunca com "…"). Aqui vai TUDO: biblioteca da sessão
+ * (nome exato = o contrato do timeline_add_clip) + a árvore da concessão
+ * com a marca do que JÁ está importado — o fim da contradição "listada no
+ * contexto mas não está na biblioteca". READ-ONLY: zero mutação. */
+function mediaListTool(ctx: ToolExecutionContext, params: Record<string, any>): ToolExecutionResult {
+  const kindFilter = typeof params.kind === 'string' ? params.kind : null;
+  const library = ctx.getMediaLibrary?.() ?? [];
+  const entries = library
+    .filter((m) => (kindFilter ? m.kind === kindFilter : true))
+    .map((m) => ({
+      name: m.name,
+      kind: m.kind,
+      duration_sec: m.durationSec && m.durationSec > 0 ? Number(m.durationSec.toFixed(3)) : undefined,
+      width: m.width ?? undefined,
+      height: m.height ?? undefined,
+      local_path: m.localPath ?? undefined,
+    }));
+
+  // a árvore da concessão com a marca importado/não (o scan prof. 4 que o
+  // contexto já lista — agora cruzado com a biblioteca REAL da sessão)
+  const snap = pastaStore.get();
+  const importedSuffixes = new Set(
+    library.filter((m) => typeof m.localPath === 'string' && m.localPath.length > 0).map((m) => String(m.localPath)),
+  );
+  const tree = (snap.entries ?? [])
+    .filter((e) => (kindFilter ? e.kind === kindFilter : true))
+    .map((e) => ({
+      name: e.name,
+      kind: e.kind,
+      rel_path: e.relPath,
+      imported: importedSuffixes.has(`${snap.granted ?? ''}/${e.relPath}`) || importedSuffixes.has(e.relPath),
+    }));
+
+  const naoImportadas = tree.filter((t) => !t.imported).length;
+  return {
+    ok: true,
+    summary:
+      `Biblioteca da sessão: ${entries.length} mídia(s)${kindFilter ? ` (tipo ${kindFilter})` : ''} — o campo name é o media_name exato do timeline_add_clip. ` +
+      `Pasta do agente: ${tree.length} mídia(s) na árvore${naoImportadas > 0 ? `, ${naoImportadas} AINDA NÃO importadas (importe com media_import_local_folder antes de montar)` : ' (todas importadas)'}.`,
+    data: {
+      library: entries,
+      pasta: snap.granted
+        ? { granted_path: snap.granted, tree }
+        : { note: 'sem pasta concedida nesta sessão' },
+    },
+  };
+}
+
 async function importLocalMedia(ctx: ToolExecutionContext, params: Record<string, any>): Promise<ToolExecutionResult> {
   const bridge = desktopBridge();
   const useDialog = params.use_dialog === true;
@@ -2626,10 +2735,15 @@ async function importLocalMedia(ctx: ToolExecutionContext, params: Record<string
   }
 
   // §3.2 — os relPaths a importar: UM arquivo, ou todos de mídia da pasta pedida
+  // [v1.7.11/campo] RECURSIVO POR PADRÃO — o teste provou a contradição: o
+  // contexto lista a ÁRVORE inteira da concessão (scan prof. 4) mas o import
+  // só trazia o nível raiz → a IA adicionava poses "que não estavam na
+  // biblioteca" (5 comandos perdidos). Agora pasta = ela inteira (cap 50
+  // de sempre, medição real arquivo a arquivo).
   let rels: string[] = [];
   let isFolder = resolution.isGrantRoot;
   if (!resolution.isGrantRoot && resolution.relPath) {
-    // caminho com extensão de mídia → arquivo; senão → pasta (varre diretos)
+    // caminho com extensão de mídia → arquivo; senão → pasta (varre a SUBÁRVORE)
     const ext = (resolution.relPath.split('.').pop() || '').toLowerCase();
     if (ext && MEDIA_KNOWN_EXTS.has(ext)) {
       rels = [resolution.relPath];
@@ -2640,25 +2754,23 @@ async function importLocalMedia(ctx: ToolExecutionContext, params: Record<string
       const base = `${resolution.relPath}/`;
       rels = (listing.entries ?? [])
         .map((e: { relPath: string }) => e.relPath)
-        .filter((r: string) => r.startsWith(base) && r.split('/').length === base.split('/').length);
+        .filter((r: string) => r.startsWith(base)); // subárvore inteira
     }
   } else if (resolution.isGrantRoot) {
     const listing = await bridge.listPasta();
     if (listing.error) return { ok: false, summary: `Falha ao ler a pasta concedida: ${listing.error}` };
-    rels = (listing.entries ?? [])
-      .map((e: { relPath: string }) => e.relPath)
-      .filter((r: string) => !r.includes('/')); // raiz: só diretos (não-recursivo)
+    rels = (listing.entries ?? []).map((e: { relPath: string }) => e.relPath); // raiz: a árvore toda
   }
   if (!rels.length) {
     return {
       ok: false,
       summary: isFolder
-        ? `Nenhuma mídia direta em "${folderPath}" (não-recurso por linha — subpastas pedem caminho mais fundo ou pasta_import_media).`
+        ? `Nenhuma mídia em "${folderPath}" — a pasta (e subpastas) não tem arquivo de mídia reconhecido.`
         : `"${folderPath}" não tem extensão de mídia reconhecida.`,
     };
   }
   if (rels.length > 50) {
-    return { ok: false, summary: `Muitos arquivos de uma vez (${rels.length}). Importe em lotes de até 50 — cada arquivo é lido e medido de verdade.` };
+    return { ok: false, summary: `Muitos arquivos de uma vez (${rels.length} — a concessão é varrida RECURSIVA agora). Importe por subpasta (ex.: folder_path "Personagem") em lotes de até 50 — cada arquivo é lido e medido de verdade.` };
   }
 
   // §3.2 — a física da pasta_import_media (readPastaMedia → File → probe REAL)
@@ -2976,8 +3088,51 @@ function kindMimeFor(ext: string): string {
  * que a IA acabou de fazer. URL fora do mapa → honest-fail (o caminho
  * YouTube/redes é NÃO-META da diretriz t36 — pendente decisão do usuário;
  * não baixo URL arbitrária por conta própria).
+ *
+ * [v1.7.11/campo] O CACHE SOBREVIVE AO RELOAD — o teste de campo provou a
+ * fratura: um restart/recarregamento do renderer no meio da sessão nascia
+ * com o Map VAZIO e a IA ouvia "esta url não vem de uma busca desta
+ * sessão" pra um asset que ELA TINHA acabado de buscar (a etiqueta de
+ * direitos viajava com o item — o intent da validação morria com o Map).
+ * Agora o cache vive no localStorage (guard Node: sem localStorage, o Map
+ * em memória de sempre), born-dated e com teto de 300 entradas FIFO.
  */
-const stockSessionItems = new Map<string, { item: StockItem; type: 'video' | 'image' | 'music' | 'sfx' }>();
+const STOCK_CACHE_LS_KEY = 'galaxycut.ponte.stockCache.v1';
+const STOCK_CACHE_MAX_ENTRIES = 300;
+
+type StockCacheEntry = { item: StockItem; type: 'video' | 'image' | 'music' | 'sfx'; at: number };
+
+function loadStockCache(): Map<string, StockCacheEntry> {
+  const m = new Map<string, StockCacheEntry>();
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(STOCK_CACHE_LS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as [string, StockCacheEntry][];
+        if (Array.isArray(parsed)) {
+          for (const [k, v] of parsed) {
+            if (typeof k === 'string' && v && v.item && typeof v.item.url === 'string') m.set(k, v);
+          }
+        }
+      }
+    }
+  } catch {
+    /* cache corrompido = nasce vazio (o honesto: a IA rebusca) */
+  }
+  return m;
+}
+
+function persistStockCache(m: Map<string, StockCacheEntry>): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const entries = [...m.entries()].slice(-STOCK_CACHE_MAX_ENTRIES);
+    localStorage.setItem(STOCK_CACHE_LS_KEY, JSON.stringify(entries));
+  } catch {
+    /* quota cheia: o cache em memória segue valendo nesta sessão */
+  }
+}
+
+const stockSessionItems = loadStockCache();
 
 /** categoria da tool (registry, plural) → tipo do stockClient (singular). */
 const STOCK_CATEGORY: Record<string, 'video' | 'image' | 'music' | 'sfx'> = {
@@ -3095,9 +3250,14 @@ async function searchStockAssets(ctx: ToolExecutionContext, params: Record<strin
   }
 
   // registra os achados da sessão — o download valida contra este mapa
+  // ([v1.7.11] born-dated e persistido: sobrevive ao reload do renderer)
   for (const it of results) {
-    stockSessionItems.set(it.url, { item: it, type });
+    stockSessionItems.set(it.url, { item: it, type, at: Date.now() });
   }
+  while (stockSessionItems.size > STOCK_CACHE_MAX_ENTRIES) {
+    stockSessionItems.delete(stockSessionItems.keys().next().value as string);
+  }
+  persistStockCache(stockSessionItems);
 
   worklogManager.logDecision(
     'media_search_stock_assets',
@@ -3141,9 +3301,9 @@ async function downloadStockAsset(ctx: ToolExecutionContext, params: Record<stri
     return {
       ok: false,
       summary:
-        'Esta url não vem de uma busca de stock desta sessão — só baixo assets escolhidos na media_search_stock_assets (a etiqueta de direitos viaja com eles). ' +
+        'Esta url não vem de uma busca de stock deste app (o cache de buscas sobrevive a restarts desde a v1.7.11, com a etiqueta de direitos) — só baixo assets escolhidos na media_search_stock_assets. ' +
         'Para YouTube/redes sociais: o download AUTOMATIZADO está pendente de decisão do usuário (não faço por conta própria) — no desktop, o caminho honesto segue sendo system_run_command com o binário instalado (ex.: ytgrap), se o usuário pedir. ' +
-        'Faça a busca de stock primeiro e escolha um resultado.',
+        'Faça a busca de stock primeiro e escolha um resultado (a url exata do campo url).',
     };
   }
   const { item, type } = found;
@@ -5047,6 +5207,51 @@ async function captureFrameTool(ctx: ToolExecutionContext, params: Record<string
     },
   );
   return { ok: true, summary: outcome.summary, data: outcome.data, bulk: outcome.bulk };
+}
+
+/** [v1.7.11/campo] timeline_capture_composite — O ESPELHO DO AGENTE:
+ * o frame MONTADO em at_sec (fundo + poses + imagens + legendas + código)
+ * pelo MESMO compositor da prévia e do export (drawFrame) — a cura da
+ * edição cega que a avaliação do short GTA 6 elegeu prioridade nº 1
+ * (o dono reprovou 2× o que a IA não tinha como ver). READ-ONLY: zero
+ * setClips, fora do MUTATING. O base64 viaja no bulk (a ponte externa
+ * embute; o LLM interno lê só summary+data — mesma régua do t64). */
+async function captureCompositeTool(ctx: ToolExecutionContext, params: Record<string, any>): Promise<ToolExecutionResult> {
+  const atRaw = Number(params.at_sec);
+  if (Number.isFinite(atRaw) !== true || atRaw < 0) {
+    return { ok: false, summary: 'at_sec obrigatório — o instante de timeline a compor (ex.: 12.34).' };
+  }
+  const res = await captureCompositeFrame({
+    mediaItems: ctx.getMediaLibrary?.() ?? [],
+    clips: ctx.getClips(),
+    aspect: ctx.getProjectAspect?.() ?? '16:9',
+    tracks: ctx.getTracks?.(),
+    atSec: atRaw,
+    width: Number(params.width),
+  });
+  if (res.ok !== true || !res.frame) {
+    return { ok: false, summary: `captura composta falhou: ${res.error ?? 'erro não especificado'}` };
+  }
+  const names = res.activeClips.map((c) => `${c.name || c.id} (${c.kind})`);
+  const summary =
+    `Espelho composto em ${atRaw}s: ${res.frame.width}x${res.frame.height} JPEG ${res.frame.sizeBytes}B (q${res.frame.quality}) · ` +
+    `${res.activeClips.length} clipe(s) ativos${names.length ? `: ${names.slice(0, 6).join(', ')}${names.length > 6 ? '…' : ''}` : ''}. ` +
+    `É a COMPOSIÇÃO como o export vê — julgue tamanho, contraste, posição e poluição; o fonte cru segue no timeline_capture_frame.` +
+    (res.warnings.length > 0 ? ` Avisos: ${res.warnings.join(' · ')}` : '');
+  return {
+    ok: true,
+    summary,
+    data: {
+      at_sec: atRaw,
+      width: res.frame.width,
+      height: res.frame.height,
+      size_bytes: res.frame.sizeBytes,
+      quality: res.frame.quality,
+      active_clips: res.activeClips,
+      warnings: res.warnings,
+    },
+    bulk: { image_base64: res.frame.jpegBase64, mime: res.frame.mime },
+  };
 }
 
 /** subtitle_highlight_keywords — QUEIMA termos de impacto na legenda:

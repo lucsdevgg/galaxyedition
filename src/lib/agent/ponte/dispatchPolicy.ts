@@ -24,9 +24,13 @@
  *   segurança do TURNO inteiro (150s), p/ qualquer OUTRA tool pendurada.
  */
 
-/** Teto do turno externo: acima do teto da transcrição (120s) + margem do
- * pipeline; abaixo da janela em que o cérebro externo desiste de nós. */
-export const PONTE_EXTERNAL_TURN_TIMEOUT_MS = 150_000;
+/** Teto do turno externo. [v1.7.11/campo] 150s → 240s: o word-sync mirado
+ * (target: clip_id) do short de 19,25s do dono rodava ~2min no base/wasm —
+ * o teto do worker virou PROPORCIONAL (8× a duração, piso 120s, cap 300s,
+ * subtitles.ts) e o turno precisa cobrir 1 tentativa inteira + margem do
+ * pipeline, não competir com ela. Reentregas do lease durante o voo seguem
+ * heavy-duplicate-skip (dedup por id) — nada executa duas vezes. */
+export const PONTE_EXTERNAL_TURN_TIMEOUT_MS = 240_000;
 
 /** Leituras rápidas do protocolo — sempre servidas, mesmo com turno em voo. */
 export const PONTE_META_ACTIONS: ReadonlySet<string> = new Set([
@@ -84,7 +88,16 @@ export type ResultBuilder = (id: number, outcome: { ok: boolean; error?: string;
  * concluiu após o teto, com o sumário preservado. Timer sem conclusão =
  * job segue 'running' (o honesto: o trabalho segue em voo no app).
  */
-export type JobEndSink = (cmdId: number, action: string, kind: 'done' | 'late', summary?: string) => void;
+export type JobEndSink = (
+  cmdId: number,
+  action: string,
+  kind: 'done' | 'late',
+  summary?: string,
+  /** [v1.7.11/campo] o payload COMPLETO do job tardio — o campo provou que o
+   *  sumário-vírgula jogava fora os segments do word-sync exatamente quando
+   *  eles mais importavam (job 'late'). O sink decide o bound (ponteStore). */
+  payload?: unknown,
+) => void;
 
 /**
  * Corre a promessa do turno contra o TETO. Vencido: payload honesto
@@ -110,8 +123,8 @@ export function withTurnDeadline<T>(
           error:
             `turno excedeu o teto de segurança de ${Math.round(timeoutMs / 1000)}s — ` +
             `o app segue vivo e pollando; nada foi perdido. Reenvie o comando ` +
-            `(se for transcrição, o modelo pode estar pendurado — o teto interno de 120s dele mata o worker). ` +
-            `Se o trabalho CONCLUIR depois, o resultado será preservado no ponte_status (job marcado "late").`,
+            `(se for transcrição, o teto interno dela é proporcional à duração e o turno espera até 240s). ` +
+            `Se o trabalho CONCLUIR depois, o resultado COMPLETO fica preservado no ponte_status (job marcado "late" — data inteira no lateResult).`,
           durationMs: timeoutMs,
         }) as T,
       );
@@ -125,7 +138,7 @@ export function withTurnDeadline<T>(
         if (typeof onJobEnd === 'function') {
           try {
             const summary = lateSummaryOf(payload);
-            onJobEnd(cmd.id, cmd.action, timedOut ? 'late' : 'done', summary);
+            onJobEnd(cmd.id, cmd.action, timedOut ? 'late' : 'done', summary, payload);
           } catch {
             /* o sink é convidado, não dono — o transporte segue */
           }

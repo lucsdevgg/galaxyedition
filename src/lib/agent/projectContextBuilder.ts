@@ -307,6 +307,9 @@ export function buildProjectContext(opts: {
         // [t68/d2] o NÍVEL atravessa: a linha de permissão da concessão
         // (OPT-IN na lib — sem o campo a seção fica byte a byte a de hoje)
         searchOutside: pastaSnap.searchOutside ?? [],
+        // [v1.7.11/campo] o ABSOLUTO atravessa pra ponte (o header ensina o
+        // folder_path de primeira — a IA para de chutar relativo no escuro)
+        grantedPath: typeof pastaSnap.granted === 'string' ? pastaSnap.granted : undefined,
       })
     : '';
 

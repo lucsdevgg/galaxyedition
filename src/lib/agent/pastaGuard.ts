@@ -261,6 +261,12 @@ export interface GrantSectionOpts {
    *  `[]` = concessão de busca-fora DESLIGADA (linha de nível honesta);
    *  `[...pastas]` = LIGADA (a linha declara as raízes e a receita). */
   searchOutside?: readonly string[];
+  /** [v1.7.11/campo] o caminho ABSOLUTO da concessão (só na audiência
+   *  'ponte' ele entra no header) — o teste provou o beco: a IA externa só
+   *  via o BASENAME e chutava caminho relativo, que a validação recusava
+   *  com a concessão “fora” dela mesma. Sem o campo ou sem 'ponte' = byte a
+   *  byte a de hoje (não-regressão). */
+  grantedPath?: string;
 }
 
 /**
@@ -309,12 +315,20 @@ export function grantSectionForPrompt(
     const dim = e.relPath.includes('/') ? ` · ${e.relPath.slice(0, e.relPath.lastIndexOf('/'))}` : '';
     lines.push(`- ${e.name} · ${e.kind}${dim}`);
   }
-  const header = `### Pasta do agente (${opts.folderName} · ${entries.length} mídia(s)${opts.ignoredCount ? ` · ${opts.ignoredCount} arquivo(s) não-mídia ignorado(s)` : ''})\n`;
-
   // [t65/d5] o PÚBLICO decide a dica: interno = o gesto é dele (byte a byte
   // o de hoje); ponte = a rota AUTÔNOMA que a ponte liberta, filtrada pela
   // lista VIVA de proibidas (derivação viva — zero lista na mão aqui).
   const isPonte = opts.audience === 'ponte';
+  // [v1.7.11/campo] na PONTE o caminho ABSOLUTO entra no header: a IA externa
+  // precisa dele pro media_import_local_folder (o relativo resolve desde
+  // v1.7.11, mas o absoluto elimina a custa de tentativa-e-erro — e a
+  // mensagem de erro deixa de ser a única fonte do caminho).
+  const pathInHeader =
+    isPonte && typeof opts.grantedPath === 'string' && opts.grantedPath.length > 0 && opts.grantedPath !== opts.folderName
+      ? ` · caminho: ${opts.grantedPath}`
+      : '';
+  const header = `### Pasta do agente (${opts.folderName}${pathInHeader} · ${entries.length} mídia(s)${opts.ignoredCount ? ` · ${opts.ignoredCount} arquivo(s) não-mídia ignorado(s)` : ''})\n`;
+
   const forbidden = new Set(opts.forbiddenTools ?? []);
   const hint = isPonte
     ? buildPonteHint(forbidden)

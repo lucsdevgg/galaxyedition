@@ -1095,11 +1095,15 @@ function drawTextLayer(ctx: CanvasRenderingContext2D, W: number, H: number, c: C
   if (isTypewriter && tp.content) {
     const rawLen = tp.content.length;
     const inDur = Math.min(c.duration * 0.92, c.animation?.inDuration ?? Math.max(0.8, rawLen * 0.07));
-    if (tRel < inDur && inDur > 0.001) {
-      const p = Math.max(0, Math.min(1, tRel / inDur));
+    // [v1.7.11/campo] o DELAY da entrada vale pro typewriter também (mesma
+    // régua do evaluateClipState: a máquina de escrever espera inDelay).
+    const inDelay = Math.max(0, Math.min(c.duration * 0.9, c.animation?.inDelay ?? 0));
+    const tAnim = tRel - inDelay;
+    if (tAnim < inDur && inDur > 0.001) {
+      const p = Math.max(0, Math.min(1, Math.max(0, tAnim) / inDur));
       const visibleCount = Math.max(1, Math.floor(p * rawLen));
       const sliced = tp.content.slice(0, visibleCount);
-      typewriterCursor = Math.floor(tRel * 5) % 2 === 0 ? " ▌" : "";
+      typewriterCursor = Math.floor(tAnim * 5) % 2 === 0 ? " ▌" : "";
       activeTextProps = { ...tp, content: sliced };
     }
   }

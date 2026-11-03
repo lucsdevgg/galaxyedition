@@ -194,13 +194,22 @@ export function applyTimelineTransition(
       };
     }
     const inDuration = clamp(num(params.duration, 0.5), 0.1, 3);
+    // [v1.7.11/campo] DELAY da entrada: a animação começa inDelay segundos
+    // DEPOIS do início do clipe — a IA deixa de atrasar o CLIPE pra casar a
+    // animação com a palavra (o dono sentiu “a logo demorou pra aparecer”).
+    const inDelay = clamp(num(params.delay, 0), 0, 10);
     const base: ClipAnimation = clip.animation ?? {};
     const next = [...clips];
-    next[idx] = { ...clip, animation: { ...base, inType: anim.type as AnimationInType, inDuration } };
+    next[idx] = {
+      ...clip,
+      animation: { ...base, inType: anim.type as AnimationInType, inDuration, inDelay },
+    };
     return {
       ok: true,
       clips: next,
-      summary: `Animação de entrada "${anim.label}" (${inDuration.toFixed(2)}s) aplicada ao clipe "${clip.name ?? clip.id}".`,
+      summary:
+        `Animação de entrada "${anim.label}" (${inDuration.toFixed(2)}s${inDelay > 0 ? `, delay ${inDelay.toFixed(2)}s` : ''}) aplicada ao clipe "${clip.name ?? clip.id}".` +
+        (inDelay > 0 ? ' O clipe entra no tempo dele — a animação espera o delay (nada de atrasar o clipe pra sincronizar).' : ''),
     };
   }
 
@@ -479,8 +488,34 @@ export function applyCaptionPreset(
     };
   }
 
+  // [v1.7.11/campo] O RESTYLE NÃO É MAIS CEGO NEM DESTRUTIVO — a sessão do
+  // short GTA 6 provou os dois danos: (1) o restyle global APAGAVA o estilo
+  // custom do clipe de impacto (o contorno vermelho #EF4444 editado com
+  // timeline_update_clip morria no "estilo novo"); (2) a reconstrução do
+  // text SEM carregar prev.words MATAVA o karaokê word-sync (perda de dado
+  // real). Agora: clipe com styleCustom (flag escrita pelo update_clip ao
+  // editar estilo individual) é PULADO e LISTADO (include_styled:true
+  // força o restyle em cima — decisão explícita), e as words sobrevivem.
+  const forceStyled = params.include_styled === true;
+  const styledNames: string[] = [];
+  const skipped: number[] = [];
+  const styledIdx = new Set(
+    captionIdx.filter((i) => (clips[i] as VisualClip & { styleCustom?: boolean }).styleCustom === true),
+  );
+  const targetIdx = forceStyled ? captionIdx : captionIdx.filter((i) => !styledIdx.has(i));
+  if (targetIdx.length === 0) {
+    return {
+      ok: true,
+      clips,
+      summary:
+        `Nada restilado: TODOS os ${captionIdx.length} clipes de legenda têm estilo custom editado individualmente ` +
+        `(poupados de propósito — o restyle global apagaria o trabalho fino). ` +
+        `Reenvie com include_styled:true para restilar por cima de tudo.`,
+    };
+  }
+
   const next = [...clips];
-  for (const i of captionIdx) {
+  for (const i of targetIdx) {
     // [t34/fix] O RESTYLE PRESERVA O CONTEÚDO: defaultTextProps() carrega
     // o placeholder "Texto do GaláxiaCut" — restilar com ele por cima
     // apagaria a legenda real (bug apanhado na redação do verify C1).
@@ -495,16 +530,35 @@ export function applyCaptionPreset(
       !overrideContent && typeof prev.text?.content === 'string'
         ? prev.text.content
         : textProps.content;
-    const updated: VisualClip = { ...prev, text: { ...textProps, content: preserved }, isCaption: true };
+    // [v1.7.11/campo] as WORDS do karaokê sobrevivem ao restyle (o campo
+    // perdeu o word-sync num restyle global — perda de dado silenciosa).
+    const updated: VisualClip = {
+      ...prev,
+      text: {
+        ...textProps,
+        content: preserved,
+        ...(prev.text?.words ? { words: prev.text.words } : {}),
+      },
+      isCaption: true,
+    };
     applyCaptionPosition(updated, pos);
     next[i] = updated;
+  }
+  for (const i of captionIdx) {
+    if (styledIdx.has(i) && forceStyled !== true) {
+      skipped.push(i);
+      styledNames.push(String(clips[i].name ?? clips[i].id));
+    }
   }
   return {
     ok: true,
     clips: next,
     summary:
-      `Preset "${preset.name}" aplicado a ${captionIdx.length} clipes de legenda existentes na trilha T1` +
-      (pos ? ` — posição ${pos.label} (${Math.round(pos.fracTop * 100)}% do topo, travada por clipe).` : '.'),
+      `Preset "${preset.name}" aplicado a ${targetIdx.length} clipes de legenda existentes na trilha T1` +
+      (pos ? ` — posição ${pos.label} (${Math.round(pos.fracTop * 100)}% do topo, travada por clipe).` : '.') +
+      (skipped.length > 0
+        ? ` ${skipped.length} clipe(s) com estilo custom POUPADO(S) (${styledNames.slice(0, 4).join(', ')}${styledNames.length > 4 ? '…' : ''}) — o karaokê (words) foi preservado em todos. Reenvie com include_styled:true pra restilar tudo.`
+        : ' O karaokê (words) foi preservado em todos.'),
   };
 }
 

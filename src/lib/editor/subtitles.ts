@@ -78,6 +78,17 @@ interface WorkerMsg {
 // app fechado na mão). O teto mata o worker suspeito, devolve erro honesto e
 // a próxima transcrição recria o worker (pegando o modelo do cache em segundos).
 export const TRANSCRIBE_TIMEOUT_MS = 120_000;
+
+/** [v1.7.11/campo] Teto PROPORCIONAL à duração do áudio — o dogfood do dono
+ * (short de 19,25s, 3 repros) provou que o base/wasm na máquina dele roda
+ * ~6-8× o tempo real: 19s de voz ≈ 2min, EXATAMENTE no fio da navalha do
+ * teto fixo. Clipe curto continua com o piso de 120s; clipe longo sobe até
+ * o cap de 300s (transcrição de targeted clip do word-sync não morre mais
+ * por chegar 30s tarde). */
+export function transcribeTimeoutMsFor(durationSec: number): number {
+  if (Number.isFinite(durationSec) !== true || durationSec <= 0) return TRANSCRIBE_TIMEOUT_MS;
+  return Math.round(Math.min(300_000, Math.max(TRANSCRIBE_TIMEOUT_MS, durationSec * 8_000)));
+}
 /** [t61/bug3] Teto maior pro DOWNLOAD explícito (botão Modelos): 1ª vez pode
  * demorar em rede lenta — progresso segue visível, mas rede estacada morre
  * honesta em 5min em vez de pendurar para sempre. */
@@ -441,7 +452,13 @@ async function transcribeInWorkerWithFallback(
     try {
       return await transcribeInWorkerOnce(pass, repoId, lang, onProgress, maxWords);
     } catch (e) {
-      if (String((e as Error)?.message ?? "").includes("cancel")) throw e;
+      const msgStr = String((e as Error)?.message ?? "");
+      if (msgStr.includes("cancel")) throw e;
+      // [v1.7.11/campo] TETO DE SEGURANÇA NÃO TEM FALLBACK: o dogfood provou o
+      // multiplicador (base 120s + tiny 120s = 240s de parede, SEMPRE acima do
+      // teto do turno). Vencido o teto, o worker já foi morto — descer a cadeia
+      // só compra outra morte igual. O erro honesto sobe na hora.
+      if (msgStr.includes("timeout de segurança")) throw e;
       lastErr = e;
     }
   }
@@ -548,16 +565,20 @@ async function transcribeInWorkerOnce(
       // [t61/bug3] TETO DE SEGURANÇA: WASM pendurado = promessa órfã = ponte
       // morta (dogfood: lastId congelado, comandos órfãos, app fechado na
       // mão). Vencido o teto: mata o worker suspeito e devolve erro honesto.
+      // [v1.7.11/campo] o teto é PROPORCIONAL à duração do PCM (16k mono) —
+      // o clipe de voz do short (19,25s) rodava ~2min no base/wasm do dono
+      // e morria no fio da navalha do 120s fixo.
+      const timeoutMs = transcribeTimeoutMsFor(pcm.length / 16_000);
       timer = setTimeout(() => {
         killSuspectWorker();
         reject(
           new Error(
-            `timeout de segurança de ${Math.round(TRANSCRIBE_TIMEOUT_MS / 1000)}s na transcrição — ` +
+            `timeout de segurança de ${Math.round(timeoutMs / 1000)}s na transcrição — ` +
               `o worker pendurou e foi morto (recria sozinho na próxima). Tente de novo, use um modelo mais leve (tiny) ` +
               `ou corte o áudio em pedaços menores.`
           )
         );
-      }, TRANSCRIBE_TIMEOUT_MS);
+      }, timeoutMs);
       worker.postMessage({ job, type: "run", pcm, lang, model: repoId });
     });
     onProgress({ stage: "transcribe", pct: 0.98, perWinSec: est.perWinSec });

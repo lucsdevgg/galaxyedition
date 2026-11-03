@@ -372,6 +372,26 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
     },
   },
 
+  {
+    // [v1.7.11/campo] O ESPELHO DO AGENTE — a prioridade nº 1 da avaliação do
+    // short GTA 6: a IA editava CEGA (capture_frame devolve o FONTE; o dono
+    // reprovou 2× o que ela não tinha como ver). READ-ONLY de verdade (não
+    // entra em MUTATING_TOOLS): compõe o frame MONTADO pelo MESMO drawFrame
+    // da prévia e do export — fundo + poses + imagens + legendas + código.
+    name: 'timeline_capture_composite',
+    category: 'Qualidade & Export',
+    description:
+      'O ESPELHO DO AGENTE (read-only): captura o frame COMPOSTO da timeline em at_sec — fundo + personagem + imagens + legendas + motion graphics, EXATAMENTE como o export renderiza (o MESMO compositor do preview/export, canvas 480px) — e devolve JPEG base64 (≤64KB) no campo bulk. Use DEPOIS de montar/estilar e ANTES de mostrar pro usuário: capture → VEJA (tamanho, contraste, posição, poluição) → corrija com as tools de edição → capture de novo. Diferente do timeline_capture_frame (que traz o FONTE cru pra julgar o fundo), este traz a COMPOSIÇÃO inteira — é o "como está ficando". Avisos honestos: mídia sem arquivo na biblioteca entra como placeholder declarado no espelho.',
+    parameters: {
+      type: 'object',
+      properties: {
+        at_sec: { type: 'number', description: 'instante de TIMELINE em segundos a compor (obrigatório — ex.: 1.5, 7.4, 17.9)' },
+        width: { type: 'number', description: 'largura do JPEG em px (default 480; clamp [320, 640] — julgamento visual, não master)' },
+      },
+      required: ['at_sec'],
+    },
+  },
+
   // -------------------------------------------------------------
   // 2. SUB-AGENTES & SISTEMA EXTERNO (2 TOOLS NOVAS)
   // -------------------------------------------------------------
@@ -599,6 +619,7 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
         transition: { type: 'string', enum: REAL_TRANSITION_ENUM, description: 'Transição real do catálogo (kind=transition)' },
         animation: { type: 'string', enum: REAL_ANIM_IN_ENUM, description: 'Animação de entrada real (kind=entrance_animation)' },
         duration: { type: 'number', default: 0.5, description: 'Duração em segundos (clamp: transição até 50% do clipe; animação 0.1..3)' },
+        delay: { type: 'number', description: '[v1.7.11] kind=entrance_animation: espera em segundos ANTES da animação começar (0..10, contado do início do clipe). Use pra casar a animação com a PALAVRA sem atrasar o clipe — ex.: clipe nasce em 0.70s, delay 0.35 → o giro começa em 1.05s' },
         reason: { type: 'string', description: 'Motivo editorial' },
       },
       required: ['clip_id'],
@@ -842,6 +863,7 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
           items: { type: 'object', properties: { text: { type: 'string' }, start: { type: 'number' }, end: { type: 'number' } }, required: ['text', 'start', 'end'] },
         },
         custom_style_rules: { type: 'object', description: 'Overrides de estilo por cima do preset (chaves de TextProps, ex: size, color)' },
+        include_styled: { type: 'boolean', description: '[v1.7.11] Restyle global: true = restila TAMBÉM os clipes com estilo custom editado individualmente (timeline_update_clip marca styleCustom). Default false = clipes custom são POUPADOS e listados no resultado (o contorno vermelho do impacto não morre mais no restyle). O karaokê (words) é preservado em qualquer caso' },
         position: {
           type: 'string',
           description:
@@ -996,13 +1018,13 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
     name: 'media_import_local_folder',
     category: 'Mídia & Stock',
     description:
-      'Importa mídia local pelo CAMINHO com medição real de duração/dimensões — o tipo vem da extensão (mp3=áudio, png=imagem). O caminho pode ser um arquivo OU a pasta concessa inteira. Com a BUSCA-FORA ligada pelo dono, aceita também caminho ABSOLUTO de ARQUIVO de dentro das pastas autorizadas. Sem pasta concedida: recusa ensinando o ícone de pasta do chat. O diálogo nativo SÓ abre com use_dialog:true (nunca surpresa).',
+      'Importa mídia local pelo CAMINHO com medição real de duração/dimensões — o tipo vem da extensão (mp3=áudio, png=imagem). [v1.7.11] O caminho pode ser um arquivo OU a pasta concessa inteira (RECURSIVA por padrão agora — subpastas entram juntas, lote de até 50) e aceita RELATIVO à raiz da concessão (ex.: "Personagem" — o absoluto segue valendo). Com a BUSCA-FORA ligada pelo dono, aceita também caminho ABSOLUTO de ARQUIVO de dentro das pastas autorizadas. Sem pasta concedida: recusa ensinando o ícone de pasta do chat. O diálogo nativo SÓ abre com use_dialog:true (nunca surpresa).',
     parameters: {
       type: 'object',
       properties: {
         folder_path: {
           type: 'string',
-          description: 'Caminho do arquivo ou pasta DENTRO da concessão ativa (a fonte é o pasta_status)',
+          description: 'Caminho do arquivo ou pasta DENTRO da concessão ativa — absoluto (ex.: /home/usuario/Vídeos/Galaxycut past) OU relativo à raiz dela (ex.: "Personagem")',
         },
         use_dialog: {
           type: 'boolean',
@@ -1012,6 +1034,26 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
       // [t65/d2] SEM required fixo: folder_path OU use_dialog (o executor
       // valida e ensina) — a tool velha exigia folder_path e o IGNORAVA;
       // agora quem decide a rota é o parâmetro, não o schema mentiroso.
+      required: [],
+    },
+  },
+  {
+    // [v1.7.11/campo] A ARQUEOLOGIA ACABA — o teste perdeu comandos
+    // descobrindo o media_name exato: a lista de candidatos da recusa é
+    // limitada e o contexto trunca com “…” (biblioteca de 20+ vira
+    // adivinhação). Esta tool lista TUDO, sem orçamento: a biblioteca da
+    // sessão (nome exato pro timeline_add_clip) + a árvore da concessão
+    // com a marca do que JÁ está importado (o fim do “listado no contexto
+    // mas não está na biblioteca”). READ-ONLY.
+    name: 'media_list',
+    category: 'Mídia & Stock',
+    description:
+      'Lista a biblioteca de mídia da sessão INTEIRA (sem truncar): nome exato (o contrato do timeline_add_clip/media_name), tipo, duração, dimensões e caminho local quando existir. Inclui também a árvore da pasta do agente com a marca importado/sim — o fim da arqueologia de nomes. Use antes de montar (timeline_add_clip) ou quando a recusa “não está na biblioteca” aparecer.',
+    parameters: {
+      type: 'object',
+      properties: {
+        kind: { type: 'string', enum: ['video', 'image', 'audio'], description: 'Filtrar por tipo (default: todos)' },
+      },
       required: [],
     },
   },

@@ -429,7 +429,7 @@ console.log('C3 — BEATS REAIS + B-ROLL REAL');
 // [t56/F7b] +timeline_audit_visual (read-only).
 // [líder/rodada14] MERGE t60×t56: contagem unificada 57. Este verify NÃO conta tools, acompanha.
 // [t64/F7b] 57→58: timeline_capture_frame (OS OLHOS, read-only).
-assert(GALAXYCUT_AI_TOOLS.length === 66, `formal: registry tem 66 defs ([v1.7.7/campo] +3 do campo ([t71/F7b] +audio_enhance_voice — 50 da t39 + as 2 da t51 + audit t56 + as 4 da Pasta t60 + capture t64 + add_clip t65 + as 3 de faixa t67 — este verify NÃO conta tools, só acompanha)`);
+assert(GALAXYCUT_AI_TOOLS.length === 68, `formal: registry tem 68 defs ([v1.7.11/campo] +capture_composite +media_list) ([v1.7.7/campo] +3 do campo ([t71/F7b] +audio_enhance_voice — 50 da t39 + as 2 da t51 + audit t56 + as 4 da Pasta t60 + capture t64 + add_clip t65 + as 3 de faixa t67 — este verify NÃO conta tools, só acompanha)`);
 const gradeDef = GALAXYCUT_AI_TOOLS.find((t) => t.name === 'visual_apply_color_grading');
 assert(gradeDef && Array.isArray(gradeDef.parameters.required) && gradeDef.parameters.required.length === 0, 'formal: grading sem required (preset OU lut_content OU none)');
 assert(gradeDef && new Set(gradeDef.parameters.properties.preset.enum).has('none'), 'formal: enum do grading documenta o none');

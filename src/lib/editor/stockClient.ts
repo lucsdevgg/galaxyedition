@@ -279,11 +279,21 @@ export async function resolveIaFile(id: string): Promise<{ url: string; duration
   return { url: `https://archive.org/download/${id}/${encodeURIComponent(pick.name)}`, duration: parseIaLength(pick.length) };
 }
 
-/** Baixa o arquivo direto da fonte (CORS). Se o host bloquear, abre em outra aba. */
+/** Baixa o arquivo direto da fonte (CORS). Se o host bloquear, abre em outra aba.
+ * [v1.7.11/campo] o CORPO também tem teto — o campo provou o download que
+ * nunca respondia (210s pendurado, sem erro nem resultado): o AbortController
+ * do fetchT só cobria os HEADERS; um `r.blob()` com corpo estacado pendurava
+ * a promessa pra sempre. Agora o mesmo controller cobre headers + corpo. */
 export async function downloadStockFile(url: string): Promise<Blob> {
-  const r = await fetchT(url, { timeoutMs: 30000 });
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  return await r.blob();
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 30_000);
+  try {
+    const r = await fetch(url, { signal: ctrl.signal });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return await r.blob();
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 // ---------- fontes ----------

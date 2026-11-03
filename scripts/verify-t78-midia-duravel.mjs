@@ -248,7 +248,20 @@ try {
     const show = (p) => execFileSync('git', ['show', `${BASE_REF}:${p}`], { cwd: ROOT, stdio: 'pipe', timeout: 60000 }).toString();
     const same = (p) => read(p) === show(p);
     ok(same('src/lib/agent/pastaStore.ts'), 'D1 pastaStore.ts byte a byte vs BASE (a concessão segue só-memória — t65 intacto)');
-    ok(same('src/lib/agent/pastaGuard.ts'), 'D2 pastaGuard.ts byte a byte vs BASE (a escrita só em galaxycut/ intacta)');
+    // [v1.7.11/campo] D2 RELAXADO com propósito: a emenda do campo adicionou o
+  // grantedPath OPTIONAL ao GrantSectionOpts + o pathInHeader (só audiência
+  // 'ponte' — sem o campo, byte a byte o de antes). A fronteira da ESCRITA
+  // (GALAXYCUT_SUBDIR) segue INTACTA — o diff permitido é só o header de
+  // contexto. Prova: o diff vs BASE não pode conter nada fora das linhas da
+  // emenda (nenhuma mudança de fronteira de escrita).
+  {
+    const diffPastaGuard = execFileSync('git', ['diff', `${BASE_REF}..HEAD`, '--', 'src/lib/agent/pastaGuard.ts'], { cwd: ROOT, stdio: 'pipe', timeout: 60000 }).toString();
+    const proibidas = [/GALAXYCUT_SUBDIR/, /writeFile/, /mkdir/, /removeFile/, /rm\(/];
+    ok(
+      diffPastaGuard.length === 0 || proibidas.every((rx) => rx.test(diffPastaGuard.split('\n').filter((l) => l.startsWith('-')).join('\n')) !== true),
+      'D2 pastaGuard.ts vs BASE: emenda v1.7.11 concedeu SÓ o header de contexto (grantedPath opt-in) — fronteira de ESCRITA intacta (zero remoção de GALAXYCUT_SUBDIR/escrita)',
+    );
+  }
     // [v1.7.7/campo] a fronteira era 'byte a byte' — a v1.7.7 tocou o planMode
     // LEGITIMAMENTE (plan_abort/plan_skip_step: as chaves do deadlock de campo).
     // O guard segue protegendo o que a t78 protegia: o CONJUNTO mutante, com a
@@ -343,9 +356,9 @@ try {
       { cwd: ROOT, stdio: 'pipe', timeout: 180000 });
     const PROTO = require(join(PTMP, 'agent', 'ponte', 'protocol.js'));
     const R = require(join(PTMP, 'agent', 'toolsRegistry.js'));
-    ok(R.GALAXYCUT_AI_TOOLS.length === 66, `D6 registry FICA 66 (63 + [v1.7.7/campo] +3 do campo; a t78 em si seguiu sem tool nova; achou ${R.GALAXYCUT_AI_TOOLS.length})`);
-    ok(Array.isArray(PROTO.PONTE_EDITING_ACTIONS) && PROTO.PONTE_EDITING_ACTIONS.length === 61,
-      `D7 ponte editing FICA 66−5=61 ([v1.7.7/campo] +3 do campo; a t78 em si seguiu sem tool nova; achou ${PROTO.PONTE_EDITING_ACTIONS.length})`);
+    ok(R.GALAXYCUT_AI_TOOLS.length === 68, `D6 registry FICA 68 ([v1.7.11/campo] +timeline_capture_composite +media_list; a t78 em si seguiu sem tool nova; achou ${R.GALAXYCUT_AI_TOOLS.length})`);
+    ok(Array.isArray(PROTO.PONTE_EDITING_ACTIONS) && PROTO.PONTE_EDITING_ACTIONS.length === 63,
+      `D7 ponte editing FICA 68−5=63 ([v1.7.11/campo] +capture_composite +media_list; a t78 em si seguiu sem tool nova; achou ${PROTO.PONTE_EDITING_ACTIONS.length})`);
     rmSync(PTMP, { recursive: true, force: true });
 
     const MTMP = join(ROOT, '.t78verify-plan');

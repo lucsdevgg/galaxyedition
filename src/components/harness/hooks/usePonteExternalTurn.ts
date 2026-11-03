@@ -74,7 +74,12 @@ export function usePonteExternalTurn({
   const runExternalTurn = async (cmd: PonteExternalCommand): Promise<PonteResultPayload> => {
     const bridge = ponteBridgeRef.current;
     if (bridge === null) return resultPayload(cmd.id, { ok: false, error: 'host da ponte não ativo' });
-    // [t65/d6] o jobId corrente: tools pesadas narram progresso contra ELE
+    // [v1.7.11/campo] o jobId corrente agora é SAVE/RESTORE — antes, uma
+    // meta-ação (ponte_status/ponte_ping) servida DURANTE um turno pesado
+    // roubava o slot: o progresso da transcrição era atribuído ao id do
+    // status (job fantasma 'running' que nunca fechava) e depois caía em
+    // null e era DESCARTADO. O campo lia isso como "o job nunca volta".
+    const prevJobId = currentJobIdRef.current;
     currentJobIdRef.current = cmd.id;
     try {
     // [t25/J6] snapshot pré-turno externo — a MESMA âncora do "Reverter turno"
@@ -131,7 +136,7 @@ export function usePonteExternalTurn({
     ponteStore.recordCommandResult({ id: cmd.id, action: cmd.action, ok: payload.ok === true, atMs: Date.now() });
     return payload;
     } finally {
-      currentJobIdRef.current = null;
+      currentJobIdRef.current = prevJobId;
     }
   };
   // sync PÓS-render (react-hooks/refs): o loop lê na hora da chamada
@@ -213,7 +218,12 @@ export function usePonteExternalTurn({
     const poller = createPontePoller({
       relayUrl: url,
       agentToken: token,
-      fetchImpl: (u, init) => window.fetch(u, init), // renderer hoje; main = net:fetch do A1
+      // [v1.7.11/campo] TODO fetch da ponte com teto de 30s — o campo provou
+      // o furo: postResult com window.fetch puro pendurava PARA SEMPRE num
+      // relay meio-morto (resultado de turno perdido, fila unconfirmed nunca
+      // alimentada, download "que nunca responde"). Com AbortSignal, o POST
+      // sempre settle: falha de rede entra no catch → unconfirmed → retentativa.
+      fetchImpl: (u, init) => window.fetch(u, { ...init, signal: AbortSignal.timeout(30_000) }),
     });
 
     // holder de objeto: narrowing literal de closure não atravessa await (strict)
@@ -257,10 +267,12 @@ export function usePonteExternalTurn({
             void withTurnDeadline(runExternalTurnRef.current(cmd), cmd, {
               set: (fn, ms) => window.setTimeout(fn, ms),
               clear: (h) => window.clearTimeout(h as number),
-            }, resultPayload, PONTE_EXTERNAL_TURN_TIMEOUT_MS, (jobId, action, kind, summary) => {
+            }, resultPayload, PONTE_EXTERNAL_TURN_TIMEOUT_MS, (jobId, action, kind, summary, payload) => {
               // 'done' = venceu antes do teto; 'late' = concluiu DEPOIS (o
               // limbo do comando 158 do campo morre: resultado preservado no ponte_status)
-              ponteStore.closeJob(jobId, kind, summary);
+              // [v1.7.11/campo] o payload COMPLETO viaja junto — os segments
+              // do word-sync tardio ficam utilizáveis no lateResult.data.
+              ponteStore.closeJob(jobId, kind, summary, payload);
             })
               .then(async (payload) => {
                 await poller.postResult(payload); // U3-U5: resultado postado assim que vence

@@ -170,6 +170,12 @@ export type AnimationComboType =
 export interface ClipAnimation {
   inType?: AnimationInType;
   inDuration?: number; // segundos (ex: 0.5)
+  /** [v1.7.11/campo] espera ANTES da animação de entrada começar (segundos
+   *  do INÍCIO do clipe). O pedido de campo: “a arte gira e assenta junto
+   *  com o fim da letra” — sem isto a IA atrasava o CLIPE pra casar o giro
+   *  com a palavra e o dono sentia “a logo demorou pra aparecer”. Com delay:
+   *  o clipe entra em 0,70s e o giro começa em 1,05s. */
+  inDelay?: number; // segundos (ex: 0.35)
   outType?: AnimationOutType;
   outDuration?: number; // segundos (ex: 0.5)
   comboType?: AnimationComboType;
@@ -1113,8 +1119,13 @@ export function evaluateClipState(c: Clip, t: number): EvaluatedTransform {
   const anim = c.animation;
   if (anim?.inType && anim.inType !== "none") {
     const inDur = Math.min(c.duration * 0.95, anim.inDuration ?? 0.5);
-    if (tRel < inDur && inDur > 0.001) {
-      const p = Math.max(0, Math.min(1, tRel / inDur));
+    // [v1.7.11/campo] o DELAY da entrada: a janela anda `inDelay` pra frente
+    // (antes dele o clipe fica no estado pré-entrada — p=0; depois de
+    // inDelay+inDur, assentado). O clipe NÃO se move mais pra sincronizar.
+    const inDelay = Math.max(0, Math.min(c.duration * 0.9, anim.inDelay ?? 0));
+    const tAnim = tRel - inDelay;
+    if (tAnim < inDur && inDur > 0.001) {
+      const p = Math.max(0, Math.min(1, Math.max(0, tAnim) / inDur));
       switch (anim.inType) {
         case "zoomIn":
           extraScale *= 0.15 + 0.85 * easeOutBack(p);

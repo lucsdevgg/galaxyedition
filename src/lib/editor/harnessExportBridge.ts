@@ -101,7 +101,10 @@ export interface HarnessClip {
 /* Hash determinístico FNV-1a (32 bits, hex) — ids estáveis por mídia  */
 /* ------------------------------------------------------------------ */
 
-function fnv1a(str: string): string {
+/** Hash fnv1a 32 bits em hex — id determinístico do objectUrl. [v1.7.11]
+ *  Exportada: o espelho composto (agent/eyes/compositeCapture) deriva o
+ *  MESMO mediaId `hmedia_${fnv1a(objectUrl)}` pra amarrar elemento → clipe. */
+export function fnv1a(str: string): string {
   let h = 0x811c9dc5;
   for (let i = 0; i < str.length; i++) {
     h ^= str.charCodeAt(i);

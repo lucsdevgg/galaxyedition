@@ -297,9 +297,19 @@ export function resolveFolderInGrant(folderPath: string, grantedPath: string | n
       note: 'Nenhuma pasta concedida nesta sessão — peça ao dono o ÍCONE DE PASTA no canto do chat (ou o atalho /pasta; a concessão é sempre gesto dele). Alternativa explícita: use_dialog:true abre o diálogo nativo.',
     };
   }
-  const candidate = String(folderPath || '').trim();
-  if (!candidate) {
+  const candidate0 = String(folderPath || '').trim();
+  if (!candidate0) {
     return { ok: false, reason: 'invalid', note: 'folder_path vazio — informe o caminho DENTRO da pasta concedida (ou use_dialog:true para o diálogo nativo).' };
+  }
+  // [v1.7.11/campo] RELATIVO resolve contra a raiz da concessão ANTES do
+  // canonicalize — o teste de campo provou o beco: o contexto da ponte mostra
+  // só o BASENAME da concessão ("Galaxycut past") e a recusa dizia que a
+  // PRÓPRIA concessão estava "fora" dela mesma. Agora "Galaxycut past" → a
+  // raiz, "Personagem" → raiz/Personagem. Caminho absoluto (ou drive) segue
+  // como sempre foi — nada muda pra quem já usa o absoluto.
+  let candidate = candidate0;
+  if (candidate.startsWith('/') !== true && /^[a-zA-Z]:[\\/]/.test(candidate) !== true) {
+    candidate = `${grantedPath.replace(/[\\/]+$/, '')}/${candidate.replace(/^[\\/]+/, '')}`;
   }
   const c = canonicalize(candidate);
   const g = canonicalize(grantedPath);
@@ -307,7 +317,7 @@ export function resolveFolderInGrant(folderPath: string, grantedPath: string | n
     return {
       ok: false,
       reason: 'outside',
-      note: `"${candidate}" está FORA da concessão ativa (${grantedPath}). Importe de dentro dela — a fronteira é o gesto do dono.`,
+      note: `"${candidate0}" está FORA da concessão ativa (${grantedPath}). Importe de dentro dela — a fronteira é o gesto do dono. Dica: caminho relativo resolve contra a raiz (ex.: "Personagem" = ${grantedPath}/Personagem).`,
     };
   }
   if (c === g) return { ok: true, relPath: null, isGrantRoot: true };
