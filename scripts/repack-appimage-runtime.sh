@@ -13,8 +13,8 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VERSAO=$(python3 -c "import json; print(json.load(open('$ROOT/desktop/package.json'))['version'])")
 APPIMAGE="$ROOT/desktop/release/GalaxyCut-AI-${VERSAO}.AppImage"
 OUT="$ROOT/desktop/release/GalaxyCut-AI-${VERSAO}-noFUSE.AppImage"
-RUNTIME="${RUNTIME:-/tmp/appimagekit/runtime-gc}"
-APPIMAGETOOL="${APPIMAGETOOL:-/tmp/appimagekit/appimagetool.AppImage}"
+RUNTIME="${RUNTIME:-/tmp/appimagekit/runtime-gc2}"
+APPIMAGETOOL="${APPIMAGETOOL:-/tmp/appimagekit/squashfs-root/AppRun}"  # extraído c/ mksquashfs gzip (ver build-runtime-fuseless-v2.sh)
 
 [ -f "$APPIMAGE" ] || { echo "ERRO: $APPIMAGE não existe — rode npm run build:desktop antes"; exit 1; }
 [ -f "$RUNTIME" ] || { echo "ERRO: runtime $RUNTIME não existe — rode build-runtime-fuseless.sh"; exit 1; }
@@ -30,7 +30,10 @@ chmod +x "$APPIMAGE"
 echo "AppDir extraído: $(du -sh squashfs-root | cut -f1), AppRun: $(ls -la squashfs-root/AppRun | awk '{print $NF}')"
 
 echo "=== 2. Re-empacotar com o runtime no-FUSE (gzip, como o original) ==="
-ARCH=x86_64 "$APPIMAGETOOL" --appimage-extract-and-run \
+# appimagetool contínuo (Nov/2026) só empacota zstd — nosso runtime lê gzip/xz.
+# O squashfs-root extraído tem o mksquashfs 4.6.1 (gzip) no usr/bin (ver build-runtime-fuseless-v2.sh).
+export PATH="/tmp/appimagekit/squashfs-root/usr/bin:$PATH"
+ARCH=x86_64 "$APPIMAGETOOL" \
   --runtime-file "$RUNTIME" --comp gzip \
   squashfs-root "$OUT" 2>&1 | grep -vi "failed to remove" | tail -3
 
