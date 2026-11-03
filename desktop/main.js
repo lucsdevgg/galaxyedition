@@ -3,6 +3,7 @@
 
 const { app, BrowserWindow, ipcMain, shell, dialog, Menu, session } = require("electron");
 const http = require("node:http");
+const os = require("node:os");
 const fs = require("node:fs");
 const fsp = require("node:fs/promises");
 const path = require("node:path");
@@ -22,7 +23,8 @@ if (process.platform === "linux") {
 // Cura de método: toda etapa do boot vira uma linha em logs/boot.log ANTES
 // de qualquer coisa que possa falhar (o log funciona mesmo se o app morrer
 // no meio — cada linha é flushada na hora). Se não abrir de novo, o arquivo
-// conta a história completa: ~/.config/GalaxyCut AI/logs/boot.log
+// conta a história completa: ~/.config/galaxycut-ai/logs/boot.log (o dir real
+// do Electron é o "name" do package — minúsculo; getPath("userData") manda)
 let bootLogFile = null;
 function bootLog(event, detail) {
   const line = `[${new Date().toISOString()}] ${event}${detail ? ` :: ${detail}` : ""}\n`;
@@ -42,36 +44,184 @@ function bootLog(event, detail) {
 bootLog("main.js carregado", `v${require("./package.json").version} electron ${process.versions.electron}`);
 bootLog("argv", process.argv.slice(1).join(" "));
 
-// [v1.7.7/campo] FALLBACK DE GPU: se o processo de GPU morrer 2+ vezes (driver
-// recalcitrante), o app REINICIA uma vez em modo seguro (disable-gpu) em vez de
-// abrir uma janela preta/nao abrir nada. A flag fica em userData pra não
-// ciclar: se já reiniciou em seguro, segue com GPU off nesta sessão.
+// ---------- [v1.7.8/campo] A ESCADA DE BOOT — o app que SEMPRE abre ----------
+// O campo provou (02-03/11): existem máquinas onde o renderer morre em loop
+// (driver de GPU recalcitrante, /dev/shm bloqueado, zygote em namespace
+// restrito — este último REPRODUZIDO e CURADO na sandbox do líder com
+// --no-zygote) e as curas avulsas da v1.7.7 não bastam. A escada é
+// determinística e PERSISTENTE: cada degrau desliga mais uma camada até a
+// janela abrir. O nível mora em userData/boot-escada.json e sobrevive a
+// relaunch e update:
+//   L0 — normal
+//   L1 — --disable-gpu                    (GPU fora: rasterização por software)
+//   L2 — L1 + --disable-dev-shm-usage     (/dev/shm hostil → memória em /tmp)
+//   L3 — L2 + --no-zygote                 (zygote em ambiente restrito)
+//   L4 — L3 + --ozone-platform=x11        (Wayland recalcitrante → X11 forçado)
+// O degrau sobe quando o renderer insiste em morrer/ficar cinza; NUNCA desce
+// sozinho (estabilidade do dono > estética). No nível máximo o app mostra
+// diálogo nativo com o caminho do boot.log e SEGUE tentando no L4.
+const RENDER_CACHE_DIRS = [
+  "GPUCache",
+  "Code Cache",
+  "ShaderCache",
+  "GrShaderCache",
+  "DawnGraphiteCache",
+  "DawnWebGPUCache",
+];
+
+const BOOT_ESCADA_PATH = () => path.join(app.getPath("userData"), "boot-escada.json");
+function readEscada() {
+  try { return JSON.parse(fs.readFileSync(BOOT_ESCADA_PATH(), "utf8")); } catch { return { level: 0 }; }
+}
+function escadaLevel() { return Math.max(0, Math.min(4, Number(readEscada().level) || 0)); }
+function writeEscada(level, causa) {
+  try {
+    fs.mkdirSync(path.dirname(BOOT_ESCADA_PATH()), { recursive: true });
+    fs.writeFileSync(BOOT_ESCADA_PATH(), JSON.stringify({ level, causa, ts: Date.now() }, null, 2));
+  } catch { /* a escada nunca derruba o boot */ }
+}
+
+/** Aplica os switches do degrau atual — CHAMADO NO TOPO, antes do app ready. */
+function applyEscadaSwitches() {
+  const lvl = escadaLevel();
+  let shmBloqueado = false;
+  if (process.platform === "linux") {
+    // /dev/shm hostil é causa comum de renderer-morto-em-loop (containers,
+    // WSL, kiosks): detetado aqui, cura no degrau 2 antecipado.
+    try { fs.accessSync("/dev/shm", fs.constants.W_OK | fs.constants.X_OK); } catch { shmBloqueado = true; }
+    if (lvl >= 1) app.commandLine.appendSwitch("disable-gpu");
+    if (lvl >= 2 || shmBloqueado) app.commandLine.appendSwitch("disable-dev-shm-usage");
+    if (lvl >= 3) app.commandLine.appendSwitch("no-zygote");
+    if (lvl >= 4) {
+      app.commandLine.appendSwitch("ozone-platform", "x11");
+      app.commandLine.removeSwitch("ozone-platform-hint"); // hint e plataforma explícita não convivem
+    }
+  }
+  return { lvl, shmBloqueado };
+}
+const BOOT_ESCADA = applyEscadaSwitches();
+bootLog(
+  "escada",
+  `nível ${BOOT_ESCADA.lvl}${BOOT_ESCADA.shmBloqueado ? " + /dev/shm hostil (dev-shm-usage off antecipado)" : ""}`,
+);
+
+// ---------- [v1.7.8/campo] TELEMETRIA DE BOOT — o líder vê o boot de longe ----------
+// Cada marco (e cada tropeço) vira um beacon pequeno no relay da casa
+// (POST /api/ponte/boot, chave dedicada de ESCRITA). Se o app do dono não
+// abrir, o boot.log inteiro chega no relay sozinho — sem pedir NADA pra ele.
+// Rede caída/negada NUNCA derruba o boot: beacon é best-effort com timeout.
+const BOOT_BEACON_URL = "https://ponte-galaxycut.vercel.app/api/ponte/boot";
+const BOOT_BEACON_KEY = "gcbk_34b4592c0416c4807f612ea2da1dbfc6a7f7";
+const BOOT_T0 = Date.now();
+const APP_VERSION_EMBUTIDA = require("./package.json").version;
+let beaconCount = 0;
+
+function readBootLogTail(n) {
+  try {
+    const t = fs.readFileSync(path.join(app.getPath("userData"), "logs", "boot.log"), "utf8");
+    return t.slice(-n);
+  } catch { return ""; }
+}
+
+function sendBootBeacon(outcome, extra) {
+  beaconCount += 1;
+  if (beaconCount > 12) return; // teto anti-spam por sessão
+  let body;
+  try {
+    body = JSON.stringify({
+      outcome,
+      version: APP_VERSION_EMBUTIDA,
+      platform: process.platform,
+      arch: process.arch,
+      osRelease: os.release(),
+      hostname: os.hostname(),
+      escada: escadaLevel(),
+      mode: process.env.APPIMAGE ? "appimage" : (process.env.APPDIR ? "appdir-extraido" : "binario"),
+      display: process.env.XDG_SESSION_TYPE || process.env.DISPLAY || process.env.WAYLAND_DISPLAY || "sem-display",
+      argv: process.argv.slice(1).join(" ").slice(0, 300),
+      bootMs: Date.now() - BOOT_T0,
+      extra: extra || null,
+      bootLog: readBootLogTail(2500),
+    });
+  } catch { return; }
+  if (body.length > 12000) {
+    try {
+      body = JSON.stringify({
+        outcome, version: APP_VERSION_EMBUTIDA, platform: process.platform, arch: process.arch,
+        osRelease: os.release(), hostname: os.hostname(), escada: escadaLevel(),
+        mode: process.env.APPIMAGE ? "appimage" : "binario", bootMs: Date.now() - BOOT_T0,
+        extra: { truncado: true, ...(extra && typeof extra === "object" ? extra : {}) },
+        bootLog: readBootLogTail(1200),
+      });
+    } catch { return; }
+  }
+  try {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 4000);
+    fetch(BOOT_BEACON_URL, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-beacon-key": BOOT_BEACON_KEY },
+      body,
+      signal: ctl.signal,
+    }).catch(() => undefined).finally(() => clearTimeout(t));
+  } catch { /* telemetria nunca derruba o boot */ }
+}
+
+/** Sobe um degrau, limpa caches de renderização e relança. */
+function escalarERelancar(causa) {
+  const novo = Math.min(4, escadaLevel() + 1);
+  writeEscada(novo, causa);
+  bootLog("escada-sobe", `${causa} → nível ${novo} · caches de renderização limpos · relaunch`);
+  sendBootBeacon("escada-escalou", { causa, nivel: novo });
+  for (const dir of RENDER_CACHE_DIRS) {
+    try { fs.rmSync(path.join(app.getPath("userData"), dir), { recursive: true, force: true }); } catch { /* noop */ }
+  }
+  let ok = false;
+  try { ok = app.relaunch(); } catch { /* noop */ }
+  // delay curto: dá tempo do beacon sair antes do exit
+  setTimeout(() => app.exit(ok ? 0 : 1), 800);
+}
+
+/** Nível máximo atingido: diálogo NATIVO (funciona até com renderer morto). */
+function mostrarDialogoNivelMaximo(causa) {
+  sendBootBeacon("nivel-maximo", { causa });
+  try {
+    dialog.showErrorBox(
+      "GalaxyCut AI não conseguiu abrir a janela",
+      "Tentei 4 modos de compatibilidade e a janela ainda não apareceu.\n\n" +
+        "O histórico completo do boot está em:\n" +
+        path.join(app.getPath("userData"), "logs", "boot.log") +
+        "\n\nManda esse arquivo pro agente Z que ele cura o seu caso específico.\n" +
+        "Se nem janela/dialogo aparecer, baixa o instalador .sh da release — ele não depende de FUSE.",
+    );
+  } catch { /* noop */ }
+}
+
+// [v1.7.8/campo] FALLBACK DE GPU (absorvido pela escada): GPU morto 2×
+// persiste o degrau 1 e relança. A flag avulsa .gpu-safe-mode da v1.7.7 é
+// removida no app-ready (higiene — a escada é a verdade única agora).
 let gpuCrashCount = 0;
 app.on("child-process-gone", (_e, details) => {
   if (details?.type === "GPU Process") {
     gpuCrashCount += 1;
     bootLog("gpu-process-gone", `crash #${gpuCrashCount} (reason: ${details?.reason})`);
-    const { app: a } = require("electron");
-    const flagPath = path.join(a.getPath("userData"), ".gpu-safe-mode");
-    if (gpuCrashCount >= 2 && !fs.existsSync(flagPath)) {
-      try { fs.writeFileSync(flagPath, String(Date.now())); } catch { /* noop */ }
-      bootLog("gpu-safe-relaunch", "GPU caiu 2× — reiniciando em modo seguro (disable-gpu)");
-      app.relaunch({ args: process.argv.slice(1).concat("--disable-gpu") });
-      app.exit(0);
+    if (gpuCrashCount >= 2 && escadaLevel() < 1) {
+      writeEscada(1, "gpu-crash-2x");
+      bootLog("gpu-safe-relaunch", "GPU caiu 2× — degrau 1 (disable-gpu) persistido + relaunch");
+      sendBootBeacon("escada-escalou", { causa: "gpu-crash-2x", nivel: 1 });
+      for (const dir of RENDER_CACHE_DIRS) {
+        try { fs.rmSync(path.join(app.getPath("userData"), dir), { recursive: true, force: true }); } catch { /* noop */ }
+      }
+      let ok = false;
+      try { ok = app.relaunch(); } catch { /* noop */ }
+      setTimeout(() => app.exit(ok ? 0 : 1), 800);
     }
   }
 });
-try {
-  const { app: a2 } = require("electron");
-  const safeFlag = path.join(a2.getPath("userData"), ".gpu-safe-mode");
-  if (fs.existsSync(safeFlag)) {
-    // sessão seguinte: limpa a flag (tentamos GPU de novo no próximo boot
-    // normal) mas RODA esta sessão sem GPU — o usuário volta a trabalhar HOJE.
-    fs.rmSync(safeFlag, { force: true });
-    app.commandLine.appendSwitch("disable-gpu");
-    bootLog("gpu-safe-mode", "sessão anterior caiu 2× — esta roda sem GPU");
-  }
-} catch { /* noop */ }
+
+// o primeiro beacon sai LOGO no início: mesmo que TUDO morra em seguida,
+// o líder já sabe que o binário subiu nesta máquina
+sendBootBeacon("boot-start");
 
 // ---------- sistema de log seguro ----------
 let logFile = null;
@@ -498,14 +648,7 @@ async function startupAutoUpdate() {
 // da primeira janela — dados do usuário NUNCA são tocados: localStorage e
 // IndexedDB vivem em outras pastas); (2) AUTO-CURA contínua (crash -> reload;
 // persistindo -> resgate com relaunch limpo, com guarda anti-loop de 10 min).
-const RENDER_CACHE_DIRS = [
-  "GPUCache",
-  "Code Cache",
-  "ShaderCache",
-  "GrShaderCache",
-  "DawnGraphiteCache",
-  "DawnWebGPUCache",
-];
+// [v1.7.8] a lista RENDER_CACHE_DIRS agora mora no topo do arquivo, junto da escada.
 
 function readLastRunVersion() {
   try {
@@ -608,7 +751,12 @@ function createWindow() {
       setTimeout(() => {
         if (win && !win.isDestroyed()) win.webContents.reload();
       }, 600);
+    } else if (escadaLevel() < 4) {
+      // [v1.7.8/campo] A ESCADA: renderer insiste em morrer → sobe um degrau
+      // (GPU off → shm off → sem zygote → X11 forçado) em vez de relançar igual.
+      escalarERelancar("renderer-morto-3x");
     } else if (rescueAllowed()) {
+      mostrarDialogoNivelMaximo("renderer-morto-3x");
       doRescueRelaunch("renderer-morto-3x");
     }
   });
@@ -621,19 +769,64 @@ function createWindow() {
       setTimeout(() => {
         if (win && !win.isDestroyed()) win.loadURL(APP_URL);
       }, 600);
+    } else if (escadaLevel() < 4) {
+      escalarERelancar("carga-falhou-3x");
     }
   });
   let mainFrameLoaded = false;
-  const loadWatchdog = setTimeout(() => {
-    if (!mainFrameLoaded && win && !win.isDestroyed()) {
-      log("[t77] watchdog: did-finish-load não veio em 20s — reload");
-      win.webContents.reload();
+  let watchdogFires = 0;
+  const loadWatchdog = setInterval(() => {
+    if (mainFrameLoaded || !win || win.isDestroyed()) {
+      clearInterval(loadWatchdog);
+      return;
     }
+    watchdogFires++;
+    log("[t77] watchdog: did-finish-load não veio em 20s — reload (tiro " + watchdogFires + ")");
+    if (watchdogFires >= 2 && escadaLevel() < 4) {
+      clearInterval(loadWatchdog);
+      escalarERelancar("watchdog-2x");
+      return;
+    }
+    if (win && !win.isDestroyed()) win.webContents.reload();
   }, 20000);
   win.webContents.once("did-finish-load", () => {
     mainFrameLoaded = true;
-    clearTimeout(loadWatchdog);
+    clearInterval(loadWatchdog);
+    // [v1.7.8/campo] prova remota: a página carregou — o líder vê daqui
+    sendBootBeacon("boot-completo", { url: APP_URL });
   });
+  // [v1.7.8/campo] o console do renderer vira EVIDÊNCIA no main.log —
+  // janela-cinza por erro de JS deixava de ser invisível
+  let rendererConsoleLogadas = 0;
+  win.webContents.on("console-message", (_ev, level, message, line, sourceId) => {
+    if (level >= 2 && rendererConsoleLogadas < 40) { // warnings/erros, teto anti-ruído
+      rendererConsoleLogadas += 1;
+      log(("[renderer:" + (level === 3 ? "erro" : "aviso") + "] " + message + " (" + (sourceId || "?") + ":" + line + ")").slice(0, 400));
+    }
+  });
+  // [v1.7.8/campo] DETECTOR DE JANELA CINZA — a página terminou de carregar mas
+  // nada pintou? (cache envenenado, GPU morta sem crash, JS travado no boot).
+  // 25s após a carga: corpo vazio → escada; corpo vivo → beacon de vida.
+  setTimeout(async () => {
+    try {
+      if (!win || win.isDestroyed()) return;
+      const filhos = await win.webContents.executeJavaScript("document.body ? document.body.children.length : -1");
+      if (filhos > 0) {
+        bootLog("ui-viva", `página pintou — ${filhos} elementos no corpo`);
+        sendBootBeacon("ui-viva", { elementos: filhos });
+        return;
+      }
+      bootLog("janela-cinza", `corpo vazio depois da carga (${filhos} filhos)`);
+      if (escadaLevel() < 4) {
+        escalarERelancar("janela-cinza");
+      } else {
+        sendBootBeacon("janela-cinza", { filhos });
+        if (win && !win.isDestroyed()) win.webContents.reload();
+      }
+    } catch (e) {
+      bootLog("cinza-check-erro", String(e).slice(0, 200));
+    }
+  }, 25000);
 
 
   // [t51] MENU DE CONTEXTO (botão direito) — pedido de campo: "deixar as
@@ -743,6 +936,25 @@ if (!gotLock) {
 
   app.whenReady().then(async () => {
     bootLog("app-ready", `electron ${process.versions.electron} · chrome ${process.versions.chrome}`);
+    // [v1.7.8] higiene: a flag avulsa .gpu-safe-mode da v1.7.7 morre aqui —
+    // a escada é a verdade única agora
+    try { fs.rmSync(path.join(getUserDataDir(), ".gpu-safe-mode"), { force: true }); } catch { /* noop */ }
+    // [v1.7.8/campo] DISCO CHEIO mata boot em silêncio (clássico do campo) —
+    // medido, logado e confessado no beacon
+    try {
+      if (typeof fs.statfsSync === "function") {
+        const st = fs.statfsSync(getUserDataDir());
+        const livresMB = Math.round((Number(st.bsize) * Number(st.bavail)) / (1024 * 1024));
+        bootLog("disco", `${livresMB} MB livres no userData`);
+        if (livresMB < 200) {
+          sendBootBeacon("disco-baixo", { livresMB });
+          dialog.showErrorBox(
+            "GalaxyCut AI — pouco espaço em disco",
+            "O disco tem só " + livresMB + " MB livres.\nLibere espaço: renders, exportações e saves podem falhar até isso.",
+          );
+        }
+      }
+    } catch { /* noop */ }
     void cleanupOldVersions(); // não bloqueia a abertura
 
     const root = path.join(__dirname, "www");

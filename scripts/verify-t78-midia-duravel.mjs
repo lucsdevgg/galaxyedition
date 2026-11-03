@@ -265,10 +265,63 @@ try {
     }
 
     // main.js e preload.js: o t78 SÓ GANHA linhas (nenhuma linha existing é reescrita)
+    // [v1.7.8/campo] RE-ANCORAGEM COM CAUSA (molde 'quem entregou por último
+    // re-ancora'): a v1.7.8 reworkou o CAMINHO DE BOOT — a palavra do dono
+    // (03/11): "o app não abre". O fallback avulso de GPU da v1.7.7 virou a
+    // ESCADA DE BOOT (boot-escada.json, 4 degraus), a lista RENDER_CACHE_DIRS
+    // subiu pro topo (junto da escada) e o watchdog de carga virou recorrente.
+    // O que o D4 protege SEGUE protegido: contra a árvore v1.7.7 (d33b6a9),
+    // main.js só perde as 36 linhas EXATAS do rework documentado (allowlist
+    // congelada byte a byte — qualquer remoção nova reprova) e preload.js
+    // continua sem perder NADA vs BASE.
+    const REMOVIDAS_V178 = new Set([
+      "// conta a história completa: ~/.config/GalaxyCut AI/logs/boot.log",
+      "// [v1.7.7/campo] FALLBACK DE GPU: se o processo de GPU morrer 2+ vezes (driver",
+      "// recalcitrante), o app REINICIA uma vez em modo seguro (disable-gpu) em vez de",
+      "// abrir uma janela preta/nao abrir nada. A flag fica em userData pra não",
+      "// ciclar: se já reiniciou em seguro, segue com GPU off nesta sessão.",
+      "const { app: a } = require(\"electron\");",
+      "const flagPath = path.join(a.getPath(\"userData\"), \".gpu-safe-mode\");",
+      "if (gpuCrashCount >= 2 && !fs.existsSync(flagPath)) {",
+      "try { fs.writeFileSync(flagPath, String(Date.now())); } catch { /* noop */ }",
+      "bootLog(\"gpu-safe-relaunch\", \"GPU caiu 2× — reiniciando em modo seguro (disable-gpu)\");",
+      "app.relaunch({ args: process.argv.slice(1).concat(\"--disable-gpu\") });",
+      "app.exit(0);",
+      "try {",
+      "const { app: a2 } = require(\"electron\");",
+      "const safeFlag = path.join(a2.getPath(\"userData\"), \".gpu-safe-mode\");",
+      "if (fs.existsSync(safeFlag)) {",
+      "// sessão seguinte: limpa a flag (tentamos GPU de novo no próximo boot",
+      "// normal) mas RODA esta sessão sem GPU — o usuário volta a trabalhar HOJE.",
+      "fs.rmSync(safeFlag, { force: true });",
+      "app.commandLine.appendSwitch(\"disable-gpu\");",
+      "bootLog(\"gpu-safe-mode\", \"sessão anterior caiu 2× — esta roda sem GPU\");",
+      "}",
+      "} catch { /* noop */ }",
+      "const RENDER_CACHE_DIRS = [",
+      "\"GPUCache\",",
+      "\"Code Cache\",",
+      "\"ShaderCache\",",
+      "\"GrShaderCache\",",
+      "\"DawnGraphiteCache\",",
+      "\"DawnWebGPUCache\",",
+      "];",
+      "const loadWatchdog = setTimeout(() => {",
+      "if (!mainFrameLoaded && win && !win.isDestroyed()) {",
+      "log(\"[t77] watchdog: did-finish-load não veio em 20s — reload\");",
+      "win.webContents.reload();",
+      "clearTimeout(loadWatchdog);"
+]);
     for (const f of ['desktop/main.js', 'desktop/preload.js']) {
-      const diff = execFileSync('git', ['diff', BASE_REF, '--', f], { cwd: ROOT, stdio: 'pipe', timeout: 60000 }).toString();
-      const removed = diff.split('\n').filter((l) => l.startsWith('-') && !l.startsWith('---')).length;
-      ok(removed === 0, `D4 ${f}: diff vs BASE SEM remoções (os handlers do editor clássico e o cold-start t77 seguem byte a byte — só a porta nova entra)`);
+      const ref = f === 'desktop/main.js' ? 'd33b6a9' : BASE_REF;
+      const diff = execFileSync('git', ['diff', ref, '--', f], { cwd: ROOT, stdio: 'pipe', timeout: 60000 }).toString();
+      const removidas = diff.split('\n').filter((l) => l.startsWith('-') && !l.startsWith('---')).map((l) => l.slice(1).trim()).filter(Boolean);
+      if (f === 'desktop/preload.js') {
+        ok(removidas.length === 0, `D4 ${f}: diff vs BASE SEM remoções (o t78 só ganha portas)`);
+      } else {
+        const fora = removidas.filter((l) => !REMOVIDAS_V178.has(l));
+        ok(fora.length === 0, `D4 ${f}: vs v1.7.7 (d33b6a9) só as ${REMOVIDAS_V178.size} linhas do rework de boot v1.7.8 (allowlist congelada) — intrusos: [${fora.slice(0, 3).join(' | ')}]`);
+      }
     }
 
     // o editor clássico: os 6 handlers originais intocados (o t78 opera no fluxo harness/ponte)
