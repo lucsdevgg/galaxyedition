@@ -238,10 +238,10 @@ if (AG) {
   ok(/name: 'timeline_update_track'/.test(reg), 'F2 timeline_update_track NASCE (d4 — o toggleTrack exposto)');
   ok(/name: 'timeline_remove_track'/.test(reg), 'F3 timeline_remove_track NASCE (d4 — a guarda destrutiva)');
   const total = (reg.match(/name: '/g) || []).length;
-  ok(total === 63, `F4 registry 59→63 exato ([t71/F7b] +audio_enhance_voice no trunk; contado ${total})`);
-  ok(/63 Official/.test(reg), 'F5 header honesto: 63 Official ([t71/F7b] +audio_enhance_voice)');
+  ok(total === 66, `F4 registry 59→66 exato ([t71/F7b] +audio_enhance_voice; [v1.7.7/campo] +3 tools do campo; contado ${total})`);
+  ok(/66 Official/.test(reg), 'F5 header honesto: 66 Official ([v1.7.7/campo] +3 do campo ([t71/F7b] +audio_enhance_voice)');
   ok(/name: 'timeline_update_clip'[\s\S]{0,3000}track: \{ type: 'string'/.test(reg), 'F6 update_clip ganha param track (d2)');
-  ok(/name: 'timeline_update_clip'[\s\S]{0,3500}volume: \{ type: 'number'/.test(reg), 'F6b update_clip ganha param volume (fix-volume — schema anuncia 0.05..2.0)');
+  ok(/name: 'timeline_update_clip'[\s\S]{0,4800}volume: \{ type: 'number'/.test(reg), 'F6b update_clip ganha param volume (fix-volume — schema anuncia 0.05..2.0)');
   ok(/40\.\.200|40\.\. 200/.test(reg), 'F7 a descrição do zoom_pct declara o piso 40 (d6b)');
   ok(!/zoom\/punch-in da mídia \(100\.\.200\)/.test(reg), 'F8 o "(100..200)" do registry MORREU');
 
@@ -272,7 +272,7 @@ if (AG) {
   const mutatingBlock = pm.slice(pm.indexOf('MUTATING_TOOLS'), pm.indexOf(']);', pm.indexOf('MUTATING_TOOLS')));
   const mutatingCount = (mutatingBlock.match(/'/g) || []).length / 2;
   ok(/'timeline_add_track'/.test(mutatingBlock) && /'timeline_update_track'/.test(mutatingBlock) && /'timeline_remove_track'/.test(mutatingBlock), 'F23 as 3 tools são MUTANTES (gate t24 no molde das irmãs)');
-  ok(mutatingCount === 21, `F24 MUTATING_TOOLS 18→21 (contado ${mutatingCount})`);
+  ok(mutatingCount === 22, `F24 MUTATING_TOOLS 18→22 ([v1.7.7/campo] +timeline_remove_clip — destrutiva como a irmã remove_track; contado ${mutatingCount})`);
 
   const ws = readFileSync(join(ROOT, 'src/components/harness/AgentHarnessWorkspace.tsx'), 'utf8');
   const insertFn = ws.slice(ws.indexOf('const insertMediaToTimeline'), ws.indexOf('const insertRemotionToTimeline'));
@@ -325,12 +325,12 @@ if (AG) {
       { cwd: ROOT, stdio: 'pipe', timeout: 180000 });
     const PROTO = require(join(PTMP, 'agent', 'ponte', 'protocol.js'));
     const R = require(join(PTMP, 'agent', 'toolsRegistry.js'));
-    ok(R.GALAXYCUT_AI_TOOLS.length === 63, `G1 registry VIVO com 63 ([t71/F7b] +audio_enhance_voice no trunk); achou ${R.GALAXYCUT_AI_TOOLS.length}`);
+    ok(R.GALAXYCUT_AI_TOOLS.length === 66, `G1 registry VIVO com 66 ([t71/F7b] +audio_enhance_voice; [v1.7.7/campo] +3 do campo); achou ${R.GALAXYCUT_AI_TOOLS.length}`);
     const editing = PROTO.PONTE_EDITING_ACTIONS;
     ok(Array.isArray(editing) && editing.includes('timeline_add_track') && editing.includes('timeline_update_track') && editing.includes('timeline_remove_track'), 'G2 as 3 tools entram na PONTE SOZINHAS (derivação viva)');
-    ok(Array.isArray(editing) && editing.length === 58, `G3 editing 54→58 exato ([t71/F7b] +audio_enhance_voice derivou; contado ${editing ? editing.length : 'n/a'})`);
+    ok(Array.isArray(editing) && editing.length === 61, `G3 editing 54→61 exato ([v1.7.7/campo] +3 do campo ([t71/F7b] +audio_enhance_voice derivou; contado ${editing ? editing.length : 'n/a'})`);
     ok(PROTO.PONTE_FORBIDDEN_TOOLS.length === 5, 'G4 FORBIDDEN segue 5 (fronteira intacta)');
-    ok(PROTO.PONTE_FIXED_ACTIONS.length === 61, `G5 fixed = 58+3 meta ([t71/F7b] +audio_enhance_voice; contado ${PROTO.PONTE_FIXED_ACTIONS.length})`);
+    ok(PROTO.PONTE_FIXED_ACTIONS.length === 64, `G5 fixed = 61+3 meta ([v1.7.7/campo] +3 do campo ([t71/F7b] +audio_enhance_voice; contado ${PROTO.PONTE_FIXED_ACTIONS.length})`);
     rmSync(PTMP, { recursive: true, force: true });
   } catch (e) {
     ok(false, `G1-G5 compilação do protocolo falhou: ${String(e).slice(0, 240)}`);

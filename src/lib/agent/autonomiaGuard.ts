@@ -92,7 +92,12 @@ export function resolveMediaByName(
       note: `"${wanted}" aparece ${exact.length}× na biblioteca (arquivos homônimos). Remova a duplicata ou importe com nome único.`,
     };
   }
-  const candidates = library.slice(0, 12).map((m) => m.name);
+  // [v1.7.7/campo] teto de candidatos 12→40: o campo gastou ~6 chamadas
+  // só descobrindo nomes exatos de arquivo (biblioteca de 17 mídias e a
+  // lista parava em 12 — os nomes de baixo do alfabeto nunca apareciam).
+  // 40 cobre a biblioteca de uma sessão real de Shorts sem estourar o
+  // result (nomes ~60-90 chars ⇒ <4 KB).
+  const candidates = library.slice(0, 40).map((m) => m.name);
   return {
     ok: false,
     reason: 'not-found',

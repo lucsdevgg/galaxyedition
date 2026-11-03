@@ -11,7 +11,67 @@ const path = require("node:path");
 if (process.platform === "linux") {
   app.commandLine.appendSwitch("no-sandbox");
   app.commandLine.appendSwitch("disable-gpu-sandbox");
+  // [v1.7.7/campo] WAYLAND sem mistério: o hint=auto deixa o Electron escolher
+  // o backend certo (Wayland nativo quando existe, X11 como fallback) — cura a
+  // janela-que-não-abre em desktops Wayland puros (GNOME 44+/Kiosk Ubuntu 24.04).
+  app.commandLine.appendSwitch("ozone-platform-hint", "auto");
 }
+
+// ---------- [v1.7.7/campo] BOOT-LOG: a primeira linha de TODAS ----------
+// O dono relatou "o AppImage não abre" sem NENHUM rastro pra diagnosticar.
+// Cura de método: toda etapa do boot vira uma linha em logs/boot.log ANTES
+// de qualquer coisa que possa falhar (o log funciona mesmo se o app morrer
+// no meio — cada linha é flushada na hora). Se não abrir de novo, o arquivo
+// conta a história completa: ~/.config/GalaxyCut AI/logs/boot.log
+let bootLogFile = null;
+function bootLog(event, detail) {
+  const line = `[${new Date().toISOString()}] ${event}${detail ? ` :: ${detail}` : ""}\n`;
+  try { process.stdout.write(`[boot] ${line}`); } catch { /* noop */ }
+  try {
+    if (!bootLogFile) {
+      const { app: a } = require("electron");
+      const dir = path.join(a.getPath("userData"), "logs");
+      fs.mkdirSync(dir, { recursive: true });
+      bootLogFile = path.join(dir, "boot.log");
+      // boot.log novo por execução — a última execução é a história inteira
+      fs.writeFileSync(bootLogFile, `=== GalaxyCut AI boot ===\n`);
+    }
+    fs.appendFileSync(bootLogFile, line);
+  } catch { /* o boot-log NUNCA derruba o boot */ }
+}
+bootLog("main.js carregado", `v${require("./package.json").version} electron ${process.versions.electron}`);
+bootLog("argv", process.argv.slice(1).join(" "));
+
+// [v1.7.7/campo] FALLBACK DE GPU: se o processo de GPU morrer 2+ vezes (driver
+// recalcitrante), o app REINICIA uma vez em modo seguro (disable-gpu) em vez de
+// abrir uma janela preta/nao abrir nada. A flag fica em userData pra não
+// ciclar: se já reiniciou em seguro, segue com GPU off nesta sessão.
+let gpuCrashCount = 0;
+app.on("child-process-gone", (_e, details) => {
+  if (details?.type === "GPU Process") {
+    gpuCrashCount += 1;
+    bootLog("gpu-process-gone", `crash #${gpuCrashCount} (reason: ${details?.reason})`);
+    const { app: a } = require("electron");
+    const flagPath = path.join(a.getPath("userData"), ".gpu-safe-mode");
+    if (gpuCrashCount >= 2 && !fs.existsSync(flagPath)) {
+      try { fs.writeFileSync(flagPath, String(Date.now())); } catch { /* noop */ }
+      bootLog("gpu-safe-relaunch", "GPU caiu 2× — reiniciando em modo seguro (disable-gpu)");
+      app.relaunch({ args: process.argv.slice(1).concat("--disable-gpu") });
+      app.exit(0);
+    }
+  }
+});
+try {
+  const { app: a2 } = require("electron");
+  const safeFlag = path.join(a2.getPath("userData"), ".gpu-safe-mode");
+  if (fs.existsSync(safeFlag)) {
+    // sessão seguinte: limpa a flag (tentamos GPU de novo no próximo boot
+    // normal) mas RODA esta sessão sem GPU — o usuário volta a trabalhar HOJE.
+    fs.rmSync(safeFlag, { force: true });
+    app.commandLine.appendSwitch("disable-gpu");
+    bootLog("gpu-safe-mode", "sessão anterior caiu 2× — esta roda sem GPU");
+  }
+} catch { /* noop */ }
 
 // ---------- sistema de log seguro ----------
 let logFile = null;
@@ -682,12 +742,15 @@ if (!gotLock) {
   });
 
   app.whenReady().then(async () => {
+    bootLog("app-ready", `electron ${process.versions.electron} · chrome ${process.versions.chrome}`);
     void cleanupOldVersions(); // não bloqueia a abertura
 
     const root = path.join(__dirname, "www");
+    bootLog("server-start", root);
     const server = await startServer(root);
     const port = server.address().port;
     APP_URL = `http://127.0.0.1:${port}/`;
+    bootLog("server-up", `http://127.0.0.1:${port}`);
 
     // versão do app = a do build embutido (version.json servido localmente)
     const vjson = await fetchJson(`${APP_URL}version.json`);
@@ -720,8 +783,10 @@ if (!gotLock) {
     }
 
     buildMenu();
+    bootLog("create-window", "abrindo a janela principal");
     createWindow();
     wireAutoUpdater();
+    bootLog("boot-completo", "janela criada — o app está no ar");
 
     // verificador periódico: a cada 6h (fluxo manual com diálogo).
     // A checagem da INICIALIZAÇÃO roda via did-finish-load → startupAutoUpdate().

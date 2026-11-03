@@ -248,7 +248,7 @@ try {
   // [líder/rodada14] MERGE t60×t56: contagem unificada 57.
   // [t64/F7b] 57→58: timeline_capture_frame (OS OLHOS, read-only) — a intenção
   // do D segue viva: visual_insert_broll continua ÚNICA.
-  assert(RG.GALAXYCUT_AI_TOOLS.length === 63, `D: registry com EXATAMENTE 63 tools (52 da fotografia t59 + timeline_audit_visual t56 + as 4 da Pasta t60 + timeline_capture_frame t64 + timeline_add_clip t65 + as 3 de faixa da t67 + audio_enhance_voice t71 [t71/F7b]); achou ${RG.GALAXYCUT_AI_TOOLS.length}`);
+  assert(RG.GALAXYCUT_AI_TOOLS.length === 66, `D: registry com EXATAMENTE 66 tools ([v1.7.7/campo] +3) (52 da fotografia t59 + timeline_audit_visual t56 + as 4 da Pasta t60 + timeline_capture_frame t64 + timeline_add_clip t65 + as 3 de faixa da t67 + audio_enhance_voice t71 [t71/F7b]); achou ${RG.GALAXYCUT_AI_TOOLS.length}`);
   const broll = RG.GALAXYCUT_AI_TOOLS.filter((t) => t.name === 'visual_insert_broll');
   assert(broll.length === 1, 'D: visual_insert_broll existe UMA vez (estendida, não duplicada)');
   const B = broll[0];
@@ -348,7 +348,7 @@ try {
   // pasta_export_file) entraram no set — gate t24 exigido pelos decretos d3/d8.
   // A gêmea visual_insert_broll segue FORA do set (a agulha abaixo NÃO mexeu).
   // [merge do líder t65+t66] RE-ANCORAGEM F7b 17→18: remove_fillers (t66/d3) + timeline_add_clip (t65/d1).
-  assert(PM.MUTATING_TOOLS.size === 21, `G: MUTATING_TOOLS com 21 (14 + pasta da t60 + remove_fillers t66/d3 + timeline_add_clip t65/d1 + as 3 de faixa da t67/d3-d4); achou ${PM.MUTATING_TOOLS.size}`);
+  assert(PM.MUTATING_TOOLS.size === 22, `G: MUTATING_TOOLS com 22 ([v1.7.7/campo] +timeline_remove_clip) (14 + pasta da t60 + remove_fillers t66/d3 + timeline_add_clip t65/d1 + as 3 de faixa da t67/d3-d4); achou ${PM.MUTATING_TOOLS.size}`);
   assert(!PM.MUTATING_TOOLS.has('visual_insert_broll'), 'G: visual_insert_broll segue FORA do set (a gêmea exata de sempre — aditiva, não cirúrgica)');
   const gi = read('.gitignore');
   assert(gi.includes('.t59verify-'), 'G: tmp da prova no .gitignore (lição t48)');

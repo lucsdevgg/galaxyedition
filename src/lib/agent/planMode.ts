@@ -154,6 +154,11 @@ export const MUTATING_TOOLS: ReadonlySet<string> = new Set([
   'timeline_add_track',
   'timeline_update_track',
   'timeline_remove_track',
+  // [v1.7.7/campo] O DELETAR QUE FALTAVA — destrutivo como a irmã
+  // remove_track (21→22): o gate t24 exige plano/passos; o worklog audita
+  // os nomes de tudo que sai. O campo provou a falta na pele (contornos
+  // de zero-width e clipe estacionado em x:1).
+  'timeline_remove_clip',
 ]);
 
 /** Tools com gate broad-mutation no executor — as únicas com ancoragem COND 2. */
@@ -333,7 +338,7 @@ export class PlanModeController {
         ok: false,
         summary: `plan_propose bloqueada: há um plano EM EXECUÇÃO (${this.progressLine()}${
           cur ? `, no passo ${cur.n}` : ''
-        }). Conclua os passos restantes ou peça ao usuário para abortar antes de propor outro plano.`,
+        }). Conclua os passos restantes — ou, se o passo está IRRECUPERÁVEL (ex.: word-sync que estoura o worker de 120 s), use plan_skip_step (pula o passo corrente com motivo) ou plan_abort (encerra o plano; o trabalho feito permanece) antes de propor outro.`,
       };
     }
 
@@ -482,6 +487,91 @@ export class PlanModeController {
     return { ok: true, summary: 'Plano rejeitado — nada foi executado.' };
   }
 
+  /**
+   * [v1.7.7/campo] plan_abort — A CURA DO DEADLOCK DE CAMPO.
+   *
+   * O campo provou (skill v1.8, Short GTA 6, 03/11): transcrição word-sync
+   * morre no worker de 120 s, o passo 1 nunca conclui, e TODA mutante fora
+   * do passo corrente é recusada ("não é a ferramenta do passo corrente") —
+   * o plano aprovado vira CADEADO SEM CHAVE. O botão de aborto da UI fica
+   * invisível pós-aprovação; o dono fica sem caminho; a IA improvisa com
+   * deviation_reason em tudo (o que funciona, mas não ensina ninguém).
+   *
+   * Aqui a chave volta: aborta o plano EM EXECUÇÃO com motivo no worklog.
+   * Os passos JÁ EXECUTADOS ficam (o histórico é verdade; a reversão
+   * continua sendo o ciclo t25) — o que morre é o GATE, não o trabalho.
+   */
+  abort(reason?: string): { ok: boolean; summary: string } {
+    if (!this.plan || this.phase() !== 'executing') {
+      return { ok: false, summary: `Nenhum plano em execução para abortar (fase atual: ${this.phase()}).` };
+    }
+    const r = (reason || '').trim();
+    const doneCount = this.plan.steps.filter((s) => s.state === 'done' || s.state === 'done_deviation').length;
+    const totalSteps = this.plan.steps.length;
+    this.plan.status = 'rejected';
+    this.plan.rejectedReason = `ABORTADO durante a execução: ${r || 'sem motivo informado'}`;
+    worklogManager.logDecision(
+      'plan_aborted',
+      `${this.plan.rejectedReason} — ${doneCount}/${totalSteps} passo(s) já haviam executado e PERMANECEM (reversão pelo ciclo t25 se necessária)`,
+    );
+    worklogManager.updateRoughPlan(renderPlanMarkdown(this.plan));
+    this.persist();
+    this.notify();
+    return {
+      ok: true,
+      summary:
+        `Plano abortado (${r || 'sem motivo'}). ${doneCount} de ${totalSteps} passo(s) já executado(s) e PERMANECEM na timeline — ` +
+        'a execução está liberada para propor um plano novo. Trabalho feito não foi desfeito (o ciclo de reversão segue disponível se precisar).',
+    };
+  }
+
+  /**
+   * [v1.7.7/campo] plan_skip_step — o passo que não passa, passa.
+   *
+   * O campo: o word-sync estoura o worker (120 s) e o passo fica 'failed'
+   * retomável para sempre — a IA fica re-tentando o impossível enquanto o
+   * resto do vídeo espera. Pular é o caminho honesto ("não vou fazer este
+   * passo, eis por quê"): registrado no worklog, visível no card, e o
+   * plano segue pelo próximo passo.
+   */
+  skipCurrentStep(reason?: string): { ok: boolean; summary: string; stepN?: number } {
+    if (!this.plan || this.phase() !== 'executing') {
+      return { ok: false, summary: `Nenhum plano em execução — nada a pular (fase atual: ${this.phase()}).` };
+    }
+    const cur = this.currentStep();
+    if (!cur) {
+      return {
+        ok: false,
+        summary: 'Não há passo corrente a pular — todos já concluídos/pulados (o plano fecha sozinho no próximo resultado de mutação).',
+      };
+    }
+    const r = (reason || '').trim();
+    const tool = cur.tool;
+    cur.state = 'skipped';
+    cur.stateNote = `pulado pela IA: ${r || 'sem motivo informado'}`;
+    cur.updatedAt = Date.now();
+    worklogManager.logDecision('plan_step_skipped', `passo ${cur.n} (${tool}) PULADO: ${r || 'sem motivo informado'}`);
+    // mesma régua do fim natural (notifyMutationResult): todos resolvidos → done
+    const allDone = this.plan.steps.every((s) => s.state === 'done' || s.state === 'done_deviation' || s.state === 'skipped');
+    if (allDone) {
+      this.plan.status = 'done';
+      worklogManager.logDecision('plan_done', 'plano concluído (último passo pendente foi pulado)');
+    }
+    worklogManager.updateRoughPlan(renderPlanMarkdown(this.plan));
+    this.persist();
+    this.notify();
+    const next = this.currentStep();
+    return {
+      ok: true,
+      stepN: cur.n,
+      summary:
+        `Passo ${cur.n} (${tool}) pulado${r ? ` — "${r}"` : ''}. ` +
+        (allDone
+          ? 'Plano ENCERRADO: todos os passos resolvidos (feitos ou pulados).'
+          : `Próximo passo corrente: ${next ? `${next.n} (${next.tool})` : '—'}.`),
+    };
+  }
+
   /** Edição do usuário — AUTORIDADE MÁXIMA (J4a). Mantém o plano proposto. */
   applyUserEdit(edited: { n: number; action: string; tool: string; target?: string; doneCriterion: string; params?: Record<string, any> }[]):
     { ok: boolean; summary: string } {
@@ -621,7 +711,7 @@ export class PlanModeController {
       ok: false,
       summary: `Desvio do plano: ${tool} não é a ferramenta do passo corrente${
         current ? ` (passo ${current.n}: ${current.action} → ${current.tool})` : ''
-      }. Se o desvio for justificado, re-chame a MESMA ferramenta com deviation_reason: "por quê" — o desvio executa e fica registrado no worklog. Caso contrário, siga o plano na ordem.`,
+      }. Caminhos: (1) deviation_reason — re-chame a MESMA ferramenta com o porquê (o desvio executa e fica registrado no worklog); (2) plan_skip_step — se o passo corrente está irrecuperável, pule-o com motivo e siga; (3) plan_abort — se o plano inteiro perdeu o sentido, encerre-o com motivo (o trabalho feito permanece) e proponha outro.`,
     };
   }
 

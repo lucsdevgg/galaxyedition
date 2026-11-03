@@ -241,13 +241,13 @@ if (PG) {
   const names = reg.match(/name: '([a-z_0-9]+)'/g) || [];
   // [t64/F7b] 57→58: timeline_capture_frame (OS OLHOS — read-only, ponte viva).
   // [t65/F7b] 58 → 59: timeline_add_clip (a ponte autônoma — spec t65).
-  ok(names.length === 63, `G1 registry com EXATAMENTE 63 tools (52 + as 4 da pasta + timeline_audit_visual t56 + timeline_capture_frame t64 + timeline_add_clip t65 + as 3 de faixa da t67 + audio_enhance_voice t71); achou ${names.length}`);
+  ok(names.length === 66, `G1 registry com EXATAMENTE 63 tools (52 + as 4 da pasta + timeline_audit_visual t56 + timeline_capture_frame t64 + timeline_add_clip t65 + as 3 de faixa da t67 + audio_enhance_voice t71); achou ${names.length}`);
   for (const n of ['pasta_status', 'pasta_list_media', 'pasta_import_media', 'pasta_export_file']) {
     ok(reg.includes(`name: '${n}'`), `G2 tool no registry: ${n}`);
   }
   ok(/pasta_import_media[\s\S]{0,700}required: \['rel_paths'\]/.test(reg), 'G3 pasta_import_media exige rel_paths (array)');
   ok(/pasta_export_file[\s\S]{0,900}required: \['filename', 'text'\]/.test(reg), 'G4 pasta_export_file exige filename+text');
-  ok(reg.includes('63 Official'), 'G5 header do registry honesto: 63 Official ([t64] 57 + capture_frame; [t65] + timeline_add_clip; [t67] +as 3 de faixa; [t71/F7b] +audio_enhance_voice — header re-medido)');
+  ok(reg.includes('66 Official'), 'G5 header do registry honesto: 63 Official ([t64] 57 + capture_frame; [t65] + timeline_add_clip; [t67] +as 3 de faixa; [t71/F7b] +audio_enhance_voice — header re-medido)');
 
   // executor
   for (const c of ['pasta_status', 'pasta_list_media', 'pasta_import_media', 'pasta_export_file']) {
@@ -324,16 +324,16 @@ if (PG) {
     const P = require(join(TMP, 'agent/ponte/protocol.js'));
     const PM = require(join(TMP, 'agent/planMode.js'));
     const R = require(join(TMP, 'agent/toolsRegistry.js'));
-    ok(R.GALAXYCUT_AI_TOOLS.length === 63, `H1 registry vivo com 63 ([t65] + timeline_add_clip; [t67] +as 3 de faixa; [t71/F7b] +audio_enhance_voice); achou ${R.GALAXYCUT_AI_TOOLS.length}`);
+    ok(R.GALAXYCUT_AI_TOOLS.length === 66, `H1 registry vivo com 63 ([t65] + timeline_add_clip; [t67] +as 3 de faixa; [t71/F7b] +audio_enhance_voice); achou ${R.GALAXYCUT_AI_TOOLS.length}`);
     // [t64/F7b] edição 52→53: a capture_frame derivou pra dentro pela lista
     // viva (decreto t64: a IA externa é quem VÊ o frame — INTERNAL-ONLY não).
-    ok(P.PONTE_EDITING_ACTIONS.length === 58, `H2 Emenda A REGRESSION: as 4 da pasta SEGUEM retidas (a edição andou 54→58 porque as 3 de faixa da t67 + a audio_enhance_voice t71 derivaram pra dentro pela lista viva); achou ${P.PONTE_EDITING_ACTIONS.length}`);
-    ok(P.PONTE_FIXED_ACTIONS.length === 61, `H3 lista fixa 61 (58+3 — editing +3 faixa t67 +1 audio_enhance_voice t71 derivadas, as 4 da pasta retidas); achou ${P.PONTE_FIXED_ACTIONS.length}`);
+    ok(P.PONTE_EDITING_ACTIONS.length === 61, `H2 Emenda A REGRESSION ([v1.7.7/campo] +3 do campo — 58→61): as 4 da pasta SEGUEM retidas (a edição andou 54→58 porque as 3 de faixa da t67 + a audio_enhance_voice t71 derivaram pra dentro pela lista viva); achou ${P.PONTE_EDITING_ACTIONS.length}`);
+    ok(P.PONTE_FIXED_ACTIONS.length === 64, `H3 lista fixa 64 (61+3 do campo v1.7.7 (58+3 — editing +3 faixa t67 +1 audio_enhance_voice t71 derivadas, as 4 da pasta retidas); achou ${P.PONTE_FIXED_ACTIONS.length}`);
     ok(P.PONTE_EDITING_ACTIONS.includes('pasta_import_media') === false, 'H4 pasta_import_media FORA da ponte');
     ok(P.PONTE_EDITING_ACTIONS.includes('pasta_status') === false, 'H5 pasta_status FORA da ponte');
     ok(P.PONTE_EDITING_ACTIONS.includes('media_import_local_folder') === true, 'H6 a tool VELHA segue NA ponte (não-regressão d6)');
     // [merge do líder t65+t66] RE-ANCORAGEM F7b 17→18: remove_fillers (t66/d3) + timeline_add_clip (t65/d1).
-    ok(PM.MUTATING_TOOLS.size === 21, `H7 MUTATING_TOOLS 21 (14 + as 2 da pasta + remove_fillers t66/d3 + timeline_add_clip t65/d1 + as 3 de faixa da t67/d3-d4); achou ${PM.MUTATING_TOOLS.size}`);
+    ok(PM.MUTATING_TOOLS.size === 22, `H7 MUTATING_TOOLS 22 ([v1.7.7/campo] +timeline_remove_clip) (14 + as 2 da pasta + remove_fillers t66/d3 + timeline_add_clip t65/d1 + as 3 de faixa da t67/d3-d4); achou ${PM.MUTATING_TOOLS.size}`);
     ok(PM.MUTATING_TOOLS.has('pasta_import_media') && PM.MUTATING_TOOLS.has('pasta_export_file'), 'H8 as 2 mutantes da pasta no set');
   } catch (e) {
     ok(false, `H bloco vivo falhou: ${String(e).slice(0, 200)}`);

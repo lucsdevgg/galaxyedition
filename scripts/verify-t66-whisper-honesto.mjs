@@ -298,7 +298,7 @@ try {
   {
     const PM = require(path.join(tmp, 'agent', 'planMode.js'));
     // [merge do líder t65+t66] 17→18: a t65 (mergingada depois) somou timeline_add_clip.
-    ok(PM.MUTATING_TOOLS.size === 21, `F1 MUTATING_TOOLS 21 (16 + remove_fillers t66 + timeline_add_clip t65 + as 3 de faixa da t67); achou ${PM.MUTATING_TOOLS.size}`);
+    ok(PM.MUTATING_TOOLS.size === 22, `F1 MUTATING_TOOLS 22 (21 + [v1.7.7/campo] timeline_remove_clip); achou ${PM.MUTATING_TOOLS.size}`);
     ok(PM.MUTATING_TOOLS.has('timeline_remove_fillers'), 'F1 o remove_fillers é mutante (era stub)');
     ok(PM.GATED_TOOLS.has('timeline_remove_fillers'), 'F1 GATED_TOOLS com o remove_fillers (gate broad-mutation)');
     ok(PM.MUTATING_TOOLS.has('timeline_capture_frame') === false, 'F1 capture_frame segue FORA (read-only t64 intacto)');
@@ -307,7 +307,7 @@ try {
     ok(caps.length === 4, `F2 4 capabilities (a whisper_local_server nova); achou ${caps.length}`);
     const R = require(path.join(tmp, 'agent', 'toolsRegistry.js'));
     // [merge do líder t65+t66] registry 58→59: timeline_add_clip da t65 (a t66 segue sem somar tool).
-    ok(R.GALAXYCUT_AI_TOOLS.length === 63, `F3 registry 63 no merge t65+t66+t67+t71 (a t66 não soma tool; a t65 somou timeline_add_clip; a t67 somou as 3 de faixa; a t71 somou audio_enhance_voice [t71/F7b]); achou ${R.GALAXYCUT_AI_TOOLS.length}`);
+    ok(R.GALAXYCUT_AI_TOOLS.length === 66, `F3 registry 66 no merge t65+t66+t67+t71 (a t71 somou audio_enhance_voice [t71/F7b]; a v1.7.7/campo somou remove_clip+plan_abort+plan_skip_step); achou ${R.GALAXYCUT_AI_TOOLS.length}`);
     const tool = R.GALAXYCUT_AI_TOOLS.find((t) => t.name === 'subtitle_generate_word_sync');
     ok(tool && tool.parameters.properties.target && tool.parameters.properties.clip_id, 'F3 a tool existente ganhou params (não nasceu nova)');
   }

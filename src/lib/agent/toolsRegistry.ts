@@ -1,5 +1,5 @@
 /**
- * GalaxyCut AI — Tools & Skills Registry (63 Official MCP Tools with General Subagents & System Execution) — [t71/F7b] 62→63: audio_enhance_voice (MELHORADOR DE ÁUDIO — a cadeia do editor orig na mão da IA, a agulha declarada na spec t67 §8.3)
+ * GalaxyCut AI — Tools & Skills Registry (66 Official MCP Tools with General Subagents & System Execution) — [t71/F7b] 62→63: audio_enhance_voice (MELHORADOR DE ÁUDIO — a cadeia do editor orig na mão da IA, a agulha declarada na spec t67 §8.3) · [v1.7.7/campo] 63→66: timeline_remove_clip + plan_abort + plan_skip_step (OS TRÊS PEDIDOS DO CAMPO — a IA externa que editou o Short GTA 6 pediu delete de clipe e chave do deadlock de plano; evidência no txt de campo do Luke, 03/11)
  * [t38] local_models_status é a 50ª (read-only).
  * [t56] timeline_audit_visual é a 53ª: QA visual pré-export (read-only) — a
  * contagem acima acompanha a realidade medida na árvore (header honesto).
@@ -254,13 +254,36 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
     },
   },
   {
+    // [v1.7.7/campo] O DELETAR QUE FALTAVA — a 66ª. O campo foi límpido
+    // (skill v1.8, 03/11): "Não existe remover clipe nesta versão — testei
+    // timeline_remove_clip, timeline_delete_clip, timeline_clear_track e
+    // visual_remove_broll: nenhum existe". Um editor sem delete é um editor
+    // onde todo erro é permanente — a IA inventou contorno (caractere
+    // zero-width pra "apagar" texto, clipe estacionado em x:1 fora do
+    // quadro) e o dono teve que apagar na mão. O molde é o da irmã
+    // remove_track: remoção COM GUARDA (destrutivo auditável — os nomes
+    // vão pro worklog), ids múltiplos num lote, recusa que ensina.
+    name: 'timeline_remove_clip',
+    category: 'Decupagem & Ritmo',
+    description:
+      'Remove UM ou VÁRIOS clipes por id (o "delete" do agente — pedido de campo v1.7.7): limpa o clipe errado, a legenda que sobrou, a foto que não devia estar ali. DESTRUTIVO auditável: os nomes de tudo que sai vão pro worklog (não existe delete silencioso). Passe clip_id OU clip_ids (lote — cada um resolvido por id, os inexistentes são reportados SEM abortar o lote). O que fica, fica: nada é re-cronometrado, as faixas e os vizinhos não se movem.',
+    parameters: {
+      type: 'object',
+      properties: {
+        clip_id: { type: 'string', description: 'ID do clipe a remover (o mesmo do timeline_get_clips)' },
+        clip_ids: { type: 'array', items: { type: 'string' }, description: 'LOTE: ids múltiplos numa chamada (a cura da latência — 1 round-trip em vez de N)' },
+        confirm: { type: 'boolean', description: 'true = confirma a remoção (default: false na 1ª chamada de um lote GRANDE ≥10 clipes — o gate devolve a lista e pede confirm; lotes pequenos executam direto, o worklog audita)' },
+      },
+    },
+  },
+  {
     // [t51] a outra metade do pedido: "e modificá-las? individualmente? colocar
     // no lugar certo na preview?" — edição cirúrgica de UM clipe por id:
     // texto da legenda, tempos, posição (x/y fração do frame), estilo.
     name: 'timeline_update_clip',
     category: 'Decupagem & Ritmo',
     description:
-      'Edita UM clipe individual (por id): corrige o TEXTO da legenda, move no tempo (start_sec), redimensiona (duration_sec), reposiciona na preview (position: top/center/bottom ou x/y em fração do frame — trava a posição do clipe), muda estilo da legenda (font_size, color, background, uppercase, stroke_w), speed/zoom da mídia, VOLUME do áudio (volume: 0.05..2.0 — 1 = ganho unitário, 0.7 ≈ −3 dB; o campo REAL que a prévia e o export leem) e template/headline/cores do motion graphic. Os ids vêm do timeline_get_clips / ponte_get_context.',
+      'Edita UM clipe individual (por id): corrige o TEXTO da legenda, move no tempo (start_sec), redimensiona (duration_sec), reposiciona na preview (position: top/center/bottom ou x/y em fração do frame — trava a posição do clipe), muda TODO o estilo da legenda ([v1.7.7] SIMETRIA COM A CRIAÇÃO: font, font_size, color, stroke_color, stroke_w, shadow, background, uppercase, bold, italic, highlight, highlight_color, highlight_anim — mudar contorno não exige mais recriar o clipe), speed/zoom da mídia, VOLUME do áudio (volume: 0.05..2.0 — 1 = ganho unitário, 0.7 ≈ −3 dB; o campo REAL que a prévia e o export leem) e template/headline/cores do motion graphic. Os ids vêm do timeline_get_clips / ponte_get_context.',
     parameters: {
       type: 'object',
       properties: {
@@ -280,6 +303,14 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
         background: { type: 'string', description: 'Cor da caixa de fundo da legenda (hex; "" vazio = sem caixa)' },
         uppercase: { type: 'boolean', description: 'Legenda em MAIÚSCULAS' },
         stroke_w: { type: 'number', description: 'Espessura do contorno do texto (0 = sem contorno)' },
+        stroke_color: { type: 'string', description: '[v1.7.7/campo] Cor do CONTORNO do texto (hex, ex: #EF4444 para o texto de impacto da skill de estilo do dono) — a chave que faltava: mudar o contorno não exige mais recriar o clipe' },
+        font: { type: 'string', description: '[v1.7.7/campo] Família da fonte (ex: "Anton, Impact, sans-serif" para texto de impacto; "Inter" padrão)' },
+        shadow: { type: 'boolean', description: '[v1.7.7/campo] Sombra projetada do texto (true/false)' },
+        bold: { type: 'boolean', description: '[v1.7.7/campo] Negrito' },
+        italic: { type: 'boolean', description: '[v1.7.7/campo] Itálico' },
+        highlight: { type: 'boolean', description: '[v1.7.7/campo] Destaca a palavra ativa (karaoke)' },
+        highlight_color: { type: 'string', description: '[v1.7.7/campo] Cor do destaque karaoke (hex, ex: #FFD93D)' },
+        highlight_anim: { type: 'string', description: '[v1.7.7/campo] Animação do destaque: none | pop | pulse | underline' },
         speed: { type: 'number', description: 'Velocidade da mídia (0.25..4, 1 = normal)' },
         zoom_pct: { type: 'number', description: 'Zoom/punch-in da mídia (40..200 — abaixo de 100 ENCOLHE sob o contain-fit: logo paisagem na zona de topo da skill; régua única com o export)' },
         volume: { type: 'number', description: 'Ganho de áudio do clipe (0.05..2.0 — 1 = unitário, 0.7 ≈ −3 dB, 2.0 = +6 dB). Escreve no volume REAL: a prévia e o export leem o MESMO campo. Use pra nivelar a cama de música sob a voz.' },
@@ -1254,6 +1285,44 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
         },
       },
       required: ['request', 'steps'],
+    },
+  },
+  {
+    // [v1.7.7/campo] A CHAVE DO CADEADO — pedido direto do campo (skill
+    // v1.8, 03/11): "o plano aprovado está travado no passo 1 e, enquanto
+    // ele não avança, ferramentas como code_* são recusadas... Falta um
+    // 'pular passo' ou 'replanejar'". O deadlock nascia quando um passo
+    // nunca concluía (transcrição no worker de 120 s) — o aborto era só
+    // um botão de UI invisível pós-aprovação. Agora é tool: a IA (ou o
+    // dono, pedindo) destrava na hora, com motivo no worklog.
+    name: 'plan_abort',
+    category: 'Sessão & Marketing',
+    description:
+      'Aborta o plano EM EXECUÇÃO (v1.7.7 — a chave do cadeado de campo): libera a proposta de um plano novo quando o atual travou (passo que nunca conclui, pré-requisito que falhou, escopo que mudou). O trabalho JÁ EXECUTADO permanece na timeline (nada é desfeito — a reversão continua sendo o ciclo próprio); o que morre é o GATE de passo. O motivo vai pro worklog e pro card. Se o plano está saudável, NÃO use — siga os passos na ordem.',
+    parameters: {
+      type: 'object',
+      properties: {
+        reason: { type: 'string', description: 'POR QUE aborta (obrigatório na prática — vai pro worklog e pro card do dono): "transcrição estoura o worker de 120s no passo 1 e trava o resto"' },
+      },
+      required: ['reason'],
+    },
+  },
+  {
+    // [v1.7.7/campo] O PASSO QUE NÃO PASSA, PASSA — o campo tentou
+    // re-executar o word-sync 2× (120 s cada, zero saída) e seguiu com o
+    // resto do vídeo refém do passo falho. Pular é honesto: registrado,
+    // visível, e o plano segue. Fecha sozinho quando o último pendente é
+    // pulado (mesma régua do fim natural).
+    name: 'plan_skip_step',
+    category: 'Sessão & Marketing',
+    description:
+      'Pula o PASSO CORRENTE do plano em execução (v1.7.7): o passo que falhou retomavelmente (ex.: word-sync que estoura o worker) é marcado "pulado" com o motivo no worklog, e o próximo passo vira o corrente — sem abortar o plano inteiro. Use quando UM passo é inviável mas o RESTO do plano segue válido. Todos os passos resolvidos (feitos ou pulados) → o plano encerra sozinho.',
+    parameters: {
+      type: 'object',
+      properties: {
+        reason: { type: 'string', description: 'POR QUE pula (obrigatório na prática — vai pro worklog e pro card): "word-sync estourou o teto de 120s duas vezes; legendas já têm timing manual aprovado"' },
+      },
+      required: ['reason'],
     },
   },
 ];

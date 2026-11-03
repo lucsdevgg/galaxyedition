@@ -138,7 +138,7 @@ async function main() {
   /* ================================================================ */
   hr('A — fotografia viva (registry e docs)');
   const tools = registry.GALAXYCUT_AI_TOOLS;
-  ok(tools.length === 63, `A1 registry com EXATAMENTE 63 tools (nenhuma tool nova na t79 — só params; achei ${tools.length})`);
+  ok(tools.length === 66, `A1 registry com EXATAMENTE 66 tools (63 da t79 + [v1.7.7/campo] +3: remove_clip/plan_abort/plan_skip_step; a t79 em si seguiu só params; achei ${tools.length})`);
   const addDef = tools.find((t) => t.name === 'timeline_add_clip');
   ok(!!addDef, 'A2 timeline_add_clip existe');
   const addProps = addDef?.parameters?.properties ?? {};
