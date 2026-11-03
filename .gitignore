@@ -42,6 +42,7 @@ next-env.d.ts
 !/scripts/sync-version.mjs
 !/scripts/sync-www.mjs
 !/scripts/gera-instalador-linux.sh
+!/scripts/repack-appimage-runtime.sh
 !/scripts/gen-icons.mjs
 !/scripts/verify-context-builder.mjs
 !/scripts/verify-export-preset.mjs
