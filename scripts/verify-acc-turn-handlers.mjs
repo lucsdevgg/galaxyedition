@@ -273,7 +273,7 @@ try {
   const PM = require(findCompiled(path.join(tmp, 'pm'), 'planMode.js'));
   assert(PM.MUTATING_TOOLS instanceof Set, 'F: planMode require() vivo — MUTATING_TOOLS exporta');
   // [merge do líder t65+t66] RE-ANCORAGEM F7b 17→18: remove_fillers (t66/d3) + timeline_add_clip (t65/d1).
-  assert(PM.MUTATING_TOOLS.size === 21, `F: MUTATING_TOOLS com 21 ([líder/rodada14] 14 + pasta_import_media/pasta_export_file da t60 + o remove_fillers real do t66/d3 + o timeline_add_clip da t65/d1 + as 3 de faixa da t67/d3-d4 no trunk; a extração em si segue ZERO runtime; achou ${PM.MUTATING_TOOLS.size}`);
+  assert(PM.MUTATING_TOOLS.size === 22, `F: MUTATING_TOOLS com 21 ([líder/rodada14] 14 + pasta_import_media/pasta_export_file da t60 + o remove_fillers real do t66/d3 + o timeline_add_clip da t65/d1 + as 3 de faixa da t67/d3-d4 no trunk; a extração em si segue ZERO runtime; achou ${PM.MUTATING_TOOLS.size}`);
 
   const accLines = acc.split('\n').length;
   assert(accLines < 860, `F: ACC encolheu 1046 → ${accLines} (a fatia de 235 sai, o wiring de ~25 entra; [líder/rodada14] +12 do /pasta do t60 no ACC unificado — teto 840→860 pela causa do merge, contagem auditável pela needle irmã < 860)`);

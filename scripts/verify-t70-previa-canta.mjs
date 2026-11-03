@@ -445,13 +445,13 @@ try {
     // DEPOIS — a audio_enhance_voice NASCEU (a agulha que esta prova previa:
     // "a próxima é a audio_enhance_voice da t71 do A1"). A t70 em si é camada
     // de engine/UI: ZERO tool nova dela.
-    ok(names.length === 63, `F1 registry com EXATAMENTE 63 tools (62 da base t70 + audio_enhance_voice da t71 mergeada depois — a t70 em si: ZERO tool nova); achou ${names.length}`);
+    ok(names.length === 66, `F1 registry com EXATAMENTE 66 tools ([v1.7.7/campo] +3) (62 da base t70 + audio_enhance_voice da t71 mergeada depois — a t70 em si: ZERO tool nova); achou ${names.length}`);
     // MUTATING vive no planMode (Set) — contado no lugar certo
     const planSrc = read(path.join('src', 'lib', 'agent', 'planMode.ts'));
     const setStart = planSrc.indexOf('export const MUTATING_TOOLS');
     const mset = planSrc.slice(setStart, planSrc.indexOf(']);', setStart));
     const mutatingCount = (mset.match(/'[a-z_0-9]+'/g) || []).length;
-    ok(mutatingCount === 21, `F2 MUTATING_TOOLS 21 (intocado); contado ${mutatingCount}`);
+    ok(mutatingCount === 22, `F2 MUTATING_TOOLS 22 (21 + [v1.7.7/campo] timeline_remove_clip); contado ${mutatingCount}`);
     // a derivação VIVA da ponte compilada (molde G1-G5 da t67)
     const PTMP = path.join(repoRoot, '.t70verify-ponte');
     fs.rmSync(PTMP, { recursive: true, force: true });
@@ -465,10 +465,10 @@ try {
         { cwd: repoRoot, stdio: 'pipe', timeout: 180000 });
       const PROTO = require(path.join(PTMP, 'agent', 'ponte', 'protocol.js'));
       const R = require(path.join(PTMP, 'agent', 'toolsRegistry.js'));
-      ok(Array.isArray(R.GALAXYCUT_AI_TOOLS) && R.GALAXYCUT_AI_TOOLS.length === 63, `F3 registry VIVO com 63 (runtime — 62 + a t71 mergeada depois); achou ${R.GALAXYCUT_AI_TOOLS.length}`);
+      ok(Array.isArray(R.GALAXYCUT_AI_TOOLS) && R.GALAXYCUT_AI_TOOLS.length === 66, `F3 registry VIVO com 66 (runtime — 63 + [v1.7.7/campo] +3 do campo); achou ${R.GALAXYCUT_AI_TOOLS.length}`);
       // [merge-líder/t71] re-ancoragem COM CAUSA: 57→58 (a audio_enhance_voice
       // entrou na ponte por derivação viva na t71, mergeada depois desta prova)
-      ok(Array.isArray(PROTO.PONTE_EDITING_ACTIONS) && PROTO.PONTE_EDITING_ACTIONS.length === 58, `F4 PONTE_EDITING_ACTIONS 58 (a derivação viva seguiu a t71 mergeada depois); contado ${PROTO.PONTE_EDITING_ACTIONS.length}`);
+      ok(Array.isArray(PROTO.PONTE_EDITING_ACTIONS) && PROTO.PONTE_EDITING_ACTIONS.length === 61, `F4 PONTE_EDITING_ACTIONS 58 (a derivação viva seguiu a t71 mergeada depois); contado ${PROTO.PONTE_EDITING_ACTIONS.length}`);
       ok(Array.isArray(PROTO.PONTE_FORBIDDEN_TOOLS) && PROTO.PONTE_FORBIDDEN_TOOLS.length === 5, 'F4 FORBIDDEN segue 5 (fronteira da ponte intacta)');
     } finally {
       fs.rmSync(PTMP, { recursive: true, force: true });

@@ -139,9 +139,9 @@ async function main() {
   // [líder/rodada14] MERGE t60×t56: contagem unificada registry 57 · MUTATING 16.
   // [t64/F7b] 57→58: timeline_capture_frame (read-only, FORA do MUTATING_TOOLS).
   // [merge do líder t65+t66] 58→59: timeline_add_clip da t65 (a t66 não soma tool — enum cresce, tool não nasce).
-  assert(GALAXYCUT_AI_TOOLS.length === 63, `registry tem 63 tools (52 + as 4 da Pasta do Agente t60 + timeline_audit_visual t56 + timeline_capture_frame t64 + timeline_add_clip t65 + as 3 de faixa da t67 + audio_enhance_voice t71 [t71/F7b]; prova acompanha a realidade) — encontrado ${GALAXYCUT_AI_TOOLS.length}`);
+  assert(GALAXYCUT_AI_TOOLS.length === 66, `registry tem 63 tools (52 + as 4 da Pasta do Agente t60 + timeline_audit_visual t56 + timeline_capture_frame t64 + timeline_add_clip t65 + as 3 de faixa da t67 + audio_enhance_voice t71 [t71/F7b]; prova acompanha a realidade) — encontrado ${GALAXYCUT_AI_TOOLS.length}`);
   // [merge do líder t65+t66] RE-ANCORAGEM F7b 17→18: remove_fillers (t66/d3) + timeline_add_clip (t65/d1).
-  assert(MUTATING_TOOLS.size === 21, `21 mutantes bloqueáveis (14 + pasta_import_media/pasta_export_file da t60 + o timeline_remove_fillers real do t66/d3 + o timeline_add_clip da t65/d1 + as 3 de faixa da t67/d3-d4) — encontrado ${MUTATING_TOOLS.size}`);
+  assert(MUTATING_TOOLS.size === 22, `21 mutantes bloqueáveis (14 + pasta_import_media/pasta_export_file da t60 + o timeline_remove_fillers real do t66/d3 + o timeline_add_clip da t65/d1 + as 3 de faixa da t67/d3-d4) — encontrado ${MUTATING_TOOLS.size}`);
   assert(planMode.phase() === 'planning', 'fase inicial = planning');
 
   /* ---------------- C1: read-only + plan_propose ---------------- */

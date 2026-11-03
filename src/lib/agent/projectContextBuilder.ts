@@ -112,7 +112,14 @@ function buildMediaSection(media: LauncherMediaItem[], cap: number): { text: str
     // [t36] etiqueta de direitos junto da mídia de stock — a IA SABE o que
     // é CC0/Pexels/domínio público quando corta (o nome também carrega).
     const rights = m.license ? ` · licença ${m.license}${m.stockProvider ? ` (${m.stockProvider})` : ''}` : '';
-    return `- ${capStr(m.name, 40)} · ${m.kind}${dur}${dim}${size}${src}${rights}`;
+    // [v1.7.7/campo] O NOME NUNCA TRUNCA: o nome da mídia é O ENDEREÇO — a
+    // timeline_add_clip resolve por ele (resolveMediaByName exige exato). O
+    // campo recebeu "Gta 6 logo - no palms…" e adivinhou o resto em ~6
+    // chamadas de tentativa-e-erro. As DEMAIS strings do contexto seguem
+    // com capStr (40) — só o nome é sagrado. Teto de segurança 160 (nenhum
+    // arquivo real passa disso; se passar, o truncamento rotulado volta).
+    const nameStr = m.name.length > 160 ? `${m.name.slice(0, 159)}…` : m.name;
+    return `- ${nameStr} · ${m.kind}${dur}${dim}${size}${src}${rights}`;
   });
   let truncated = false;
   let out = lines;

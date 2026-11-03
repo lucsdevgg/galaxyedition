@@ -157,7 +157,7 @@ async function main() {
   // [r17/t66·d3] RE-ANCORAGEM F7b 16→17: o timeline_remove_fillers virou REAL (era
   // stub) e é mutante como a irmã remove_silences — causa documentada em planMode.ts.
   // [merge do líder t65+t66] RE-ANCORAGEM F7b 17→18: remove_fillers (t66/d3) + timeline_add_clip (t65/d1).
-  assert(MUTATING_TOOLS.size === 21, '21 mutantes (14 + as 2 da Pasta t60 + remove_fillers t66/d3 + timeline_add_clip t65/d1 + as 3 de faixa da t67/d3-d4) — o gate do botão conta dessas');
+  assert(MUTATING_TOOLS.size === 22, '22 mutantes (21 + [v1.7.7/campo] timeline_remove_clip — o delete do campo) — o gate do botão conta dessas');
   assert(planMode.phase() === 'planning', 'fase inicial = planning');
 
   /* ---------------- C1: snapshot pré-turno (J6 no nascedouro) ---------------- */

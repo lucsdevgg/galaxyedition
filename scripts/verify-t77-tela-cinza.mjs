@@ -159,7 +159,14 @@ assert(!mainSrc.includes('clearStorageData') && !mainSrc.includes('session.clear
 assert(mainSrc.includes('fetchJson(`${APP_URL}version.json`)'), 'D2 APP_VERSION continua vindo do version.json servido localmente (o build é a verdade)');
 assert(mainSrc.includes('autoUpdater.quitAndInstall(false, true);'), 'D3 quitAndInstall do t58 segue PRIMÁRIO (a t77 cura o DEPOIS, não mexe no install)');
 assert(mainSrc.includes('const gotLock = app.requestSingleInstanceLock();'), 'D4 single-instance lock intacto');
-assert(!mainSrc.includes('disable-gpu"'), 'D5 GPU segue LIGADA por padrão (o cold start limpa o cache; --disable-gpu só seria paliativo)');
+// [v1.7.7/campo] a INTENÇÃO segue (GPU ligada por padrão) mas o fallback
+// de crash entrou: o único appendSwitch("disable-gpu") permitido é o do
+// bloco condicional v1.7.7 (após 2 quedas de GPU, com flag em userData —
+// nunca um default). A contagem textual prova a unidade.
+{
+  const gpuOff = (mainSrc.match(/appendSwitch\("disable-gpu"\)/g) || []).length;
+  assert(gpuOff === 1, `D5 GPU segue LIGADA por padrão (o único disable-gpu é o fallback CONDICIONAL v1.7.7 após 2 crashes — nunca default; achei ${gpuOff})`);
+}
 
 console.log('\n====================================================================');
 if (fail === 0) console.log(`T77 TELA CINZA VERDE — ${pass}/${pass + fail} asserções, zero falhas.`);

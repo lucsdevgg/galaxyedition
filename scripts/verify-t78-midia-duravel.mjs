@@ -249,7 +249,20 @@ try {
     const same = (p) => read(p) === show(p);
     ok(same('src/lib/agent/pastaStore.ts'), 'D1 pastaStore.ts byte a byte vs BASE (a concessão segue só-memória — t65 intacto)');
     ok(same('src/lib/agent/pastaGuard.ts'), 'D2 pastaGuard.ts byte a byte vs BASE (a escrita só em galaxycut/ intacta)');
-    ok(same('src/lib/agent/planMode.ts'), 'D3 planMode.ts byte a byte vs BASE (MUTATING não ganha nem perde ninguém)');
+    // [v1.7.7/campo] a fronteira era 'byte a byte' — a v1.7.7 tocou o planMode
+    // LEGITIMAMENTE (plan_abort/plan_skip_step: as chaves do deadlock de campo).
+    // O guard segue protegendo o que a t78 protegia: o CONJUNTO mutante, com a
+    // exceção documentada (timeline_remove_clip, pedido nº1 do campo).
+    {
+      const basePm = show('src/lib/agent/planMode.ts');
+      const baseMut = new Set((basePm.match(/^  '[a-z_0-9]+',$/gm) || []).map((l) => l.trim().replace(/^'|',$/g, '').replace(/,$/, '')));
+      const nowPm = read('src/lib/agent/planMode.ts');
+      const nowMut = new Set((nowPm.match(/^  '[a-z_0-9]+',$/gm) || []).map((l) => l.trim().replace(/^'|',$/g, '').replace(/,$/, '')));
+      const gained = [...nowMut].filter((x) => !baseMut.has(x));
+      const lost = [...baseMut].filter((x) => !nowMut.has(x));
+      ok(lost.length === 0 && gained.length === 1 && gained[0] === 'timeline_remove_clip',
+        `D3 planMode vs BASE: MUTATING ganhou SÓ a timeline_remove_clip ([v1.7.7/campo] — o delete do campo) e não perdeu ninguém (ganhos: [${gained.join(', ')}] · perdas: [${lost.join(', ')}])`);
+    }
 
     // main.js e preload.js: o t78 SÓ GANHA linhas (nenhuma linha existing é reescrita)
     for (const f of ['desktop/main.js', 'desktop/preload.js']) {
@@ -277,9 +290,9 @@ try {
       { cwd: ROOT, stdio: 'pipe', timeout: 180000 });
     const PROTO = require(join(PTMP, 'agent', 'ponte', 'protocol.js'));
     const R = require(join(PTMP, 'agent', 'toolsRegistry.js'));
-    ok(R.GALAXYCUT_AI_TOOLS.length === 63, `D6 registry FICA 63 (infra interna — sem tool nova; achou ${R.GALAXYCUT_AI_TOOLS.length})`);
-    ok(Array.isArray(PROTO.PONTE_EDITING_ACTIONS) && PROTO.PONTE_EDITING_ACTIONS.length === 58,
-      `D7 ponte editing FICA 58 (achou ${PROTO.PONTE_EDITING_ACTIONS.length})`);
+    ok(R.GALAXYCUT_AI_TOOLS.length === 66, `D6 registry FICA 66 (63 + [v1.7.7/campo] +3 do campo; a t78 em si seguiu sem tool nova; achou ${R.GALAXYCUT_AI_TOOLS.length})`);
+    ok(Array.isArray(PROTO.PONTE_EDITING_ACTIONS) && PROTO.PONTE_EDITING_ACTIONS.length === 61,
+      `D7 ponte editing FICA 66−5=61 ([v1.7.7/campo] +3 do campo; a t78 em si seguiu sem tool nova; achou ${PROTO.PONTE_EDITING_ACTIONS.length})`);
     rmSync(PTMP, { recursive: true, force: true });
 
     const MTMP = join(ROOT, '.t78verify-plan');
@@ -290,7 +303,7 @@ try {
       '--skipLibCheck', '--outDir', MTMP, 'src/lib/agent/planMode.ts'],
       { cwd: ROOT, stdio: 'pipe', timeout: 180000 });
     const PM = require(join(MTMP, 'agent', 'planMode.js'));
-    ok(PM.MUTATING_TOOLS.size === 21, `D8 MUTATING FICA 21 (achou ${PM.MUTATING_TOOLS.size})`);
+    ok(PM.MUTATING_TOOLS.size === 22, `D8 MUTATING FICA 21 (achou ${PM.MUTATING_TOOLS.size})`);
     rmSync(MTMP, { recursive: true, force: true });
   } catch (e) {
     ok(false, `D0 fronteira falhou: ${String(e).slice(0, 240)}`);

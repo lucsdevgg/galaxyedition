@@ -147,9 +147,9 @@ try {
 {
   hr('B — registry 63 Official · a tool nasce ao lado da normalize');
   const reg = read('src/lib/agent/toolsRegistry.ts');
-  ok(reg.includes('63 Official'), 'B1 header honesto: 63 Official (62 + audio_enhance_voice da t71 — a agulha declarada na spec t67 §8.3)');
+  ok(reg.includes('66 Official'), 'B1 header honesto: 66 Official (63 + [v1.7.7/campo] +3 do campo — remove_clip/plan_abort/plan_skip_step)');
   const names = reg.match(/name: '([a-z_0-9]+)'/g) || [];
-  ok(names.length === 63, `B2 contado pelo regex da casa: 63 tools (achou ${names.length})`);
+  ok(names.length === 66, `B2 contado pelo regex da casa: 66 tools (63 da t71 + [v1.7.7/campo] +3; achou ${names.length})`);
   const idx = reg.indexOf("name: 'audio_enhance_voice'");
   ok(idx > 0, 'B3 audio_enhance_voice NASCE no registry');
   const normIdx = reg.indexOf("name: 'audio_normalize_loudness'");
@@ -264,13 +264,13 @@ try {
       { cwd: ROOT, stdio: 'pipe', timeout: 180000 });
     const PROTO = require(join(PTMP, 'agent', 'ponte', 'protocol.js'));
     const R = require(join(PTMP, 'agent', 'toolsRegistry.js'));
-    ok(R.GALAXYCUT_AI_TOOLS.length === 63, `G1 registry VIVO com 63 (a audio_enhance_voice da t71); achou ${R.GALAXYCUT_AI_TOOLS.length}`);
+    ok(R.GALAXYCUT_AI_TOOLS.length === 66, `G1 registry VIVO com 66 (a audio_enhance_voice da t71 + [v1.7.7/campo] +3 do campo); achou ${R.GALAXYCUT_AI_TOOLS.length}`);
     const editing = PROTO.PONTE_EDITING_ACTIONS;
     ok(Array.isArray(editing) && editing.includes('audio_enhance_voice'),
       'G2 a tool entra na PONTE SOZINHA (derivação viva — o caminho PRIMÁRIO da ratificação)');
-    ok(Array.isArray(editing) && editing.length === 58, `G3 editing 57→58 exato (contado ${editing ? editing.length : 'n/a'})`);
+    ok(Array.isArray(editing) && editing.length === 61, `G3 editing 57→61 exato ([v1.7.7/campo] +3 do campo (contado ${editing ? editing.length : 'n/a'})`);
     ok(PROTO.PONTE_FORBIDDEN_TOOLS.length === 5, 'G4 FORBIDDEN segue 5 (a fronteira intacta)');
-    ok(PROTO.PONTE_FIXED_ACTIONS.length === 61, `G5 fixed = 58+3 meta (contado ${PROTO.PONTE_FIXED_ACTIONS.length})`);
+    ok(PROTO.PONTE_FIXED_ACTIONS.length === 64, `G5 fixed = 61+3 meta ([v1.7.7/campo] +3 do campo (contado ${PROTO.PONTE_FIXED_ACTIONS.length})`);
     rmSync(PTMP, { recursive: true, force: true });
   } catch (e) {
     ok(false, `G1-G5 compilação do protocolo falhou: ${String(e).slice(0, 240)}`);
@@ -285,7 +285,7 @@ try {
       '--skipLibCheck', '--outDir', MTMP, 'src/lib/agent/planMode.ts'],
       { cwd: ROOT, stdio: 'pipe', timeout: 180000 });
     const PM = require(join(MTMP, 'agent', 'planMode.js'));
-    ok(PM.MUTATING_TOOLS.size === 21, `G6 MUTATING FICA 21 (a família de áudio — normalize/ducking/sfx — nunca teve gate; o molde do decreto é o normalize); achou ${PM.MUTATING_TOOLS.size}`);
+    ok(PM.MUTATING_TOOLS.size === 22, `G6 MUTATING FICA 22 ([v1.7.7/campo] +timeline_remove_clip (a família de áudio — normalize/ducking/sfx — nunca teve gate; o molde do decreto é o normalize); achou ${PM.MUTATING_TOOLS.size}`);
     ok(!PM.MUTATING_TOOLS.has('audio_enhance_voice'), 'G7 audio_enhance_voice NÃO é mutante (a escolha registrada §10.2 — errata barata se o líder quiser gate)');
     rmSync(MTMP, { recursive: true, force: true });
   } catch (e) {
@@ -322,8 +322,13 @@ try {
     const has63 = /=== 63\b|'63 Official'|includes\('63 Official'\)|length === 63\b|tools === 63\b|data\.tools === 63\b/.test(src);
     const has58 = /length === 58\b|tools === 58\b|data\.tools === 58\b|=== 58 &&/.test(src);
     const has61 = /length === 61\b|=== 61\b/.test(src);
+    // [v1.7.7/campo] as âncoras ANDARAM de novo (registry 63→66, editing 58→61,
+    // fixed 61→64, mutantes 21→22): as irmãs re-ancoradas contam os números NOVOS.
+    const has66 = /=== 66\b|'66 Official'|includes\('66 Official'\)/.test(src);
+    const has64 = /length === 64\b|=== 64\b/.test(src);
+    const has22 = /size === 22\b|=== 22,/.test(src);
     const mentionsT71 = src.includes(CAUSA);
-    if (has63 || has58 || has61) {
+    if (has63 || has58 || has61 || has66 || has64 || has22) {
       ok(mentionsT71, `H1 ${s} re-ancorada COM CAUSA ([${CAUSA}] +audio_enhance_voice)`);
       ancoradas++;
     }

@@ -379,8 +379,8 @@ async function main() {
     // [t51] fotografia ATUALIZADA: 49→51 — timeline_get_clips + timeline_update_clip (registry 52).
     // [t56/F7b] fotografia ANDOU: registry 53 (+timeline_audit_visual, read-only) —
     // a lista VIVA derivou 51→52 sozinha; causa documentada na entrega t56.
-  pingBody !== undefined && pingBody.body.ok === true && pingBody.body.data.tools === 58 && pingBody.body.data.meta === 3, // [t64/F7b] 52→53: timeline_capture_frame; [t65/F7b] 53→54: timeline_add_clip; [t71/F7b] 57→58: audio_enhance_voice (o agente montador) derivou pra ponte
-    'T7 ponte_ping serviu a lista VIVA (54 tools + 3 meta — derivação do registry na ponta da rede; [t64/F7b] 52→53: capture_frame; [t65/F7b] 53→54: timeline_add_clip do agente montador)'
+  pingBody !== undefined && pingBody.body.ok === true && pingBody.body.data.tools === 61 && pingBody.body.data.meta === 3, // [t64/F7b] 52→53: timeline_capture_frame; [t65/F7b] 53→54: timeline_add_clip; [t71/F7b] 57→58: audio_enhance_voice; [v1.7.7/campo] 58→61: remove_clip + plan_abort + plan_skip_step
+    'T7 ponte_ping serviu a lista VIVA (57 tools + 3 meta — derivação do registry na ponta da rede; [t64/F7b] 52→53: capture_frame; [t65/F7b] 53→54: timeline_add_clip; [v1.7.7/campo] 54→57: remove_clip + plan_abort + plan_skip_step)'
   );
   assert(executorCalls.length === 1, 'T8 meta-ação NÃO toca o executor (leitura pura, gates intactos)');
 

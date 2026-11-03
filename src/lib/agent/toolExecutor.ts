@@ -480,6 +480,11 @@ async function dispatchTool(ctx: ToolExecutionContext, toolName: string, params:
           return timelineUpdateTrackTool(ctx, params);
         case 'timeline_remove_track':
           return timelineRemoveTrackTool(ctx, params);
+        // [v1.7.7/campo] O DELETAR QUE FALTAVA — o pedido nº1 do campo:
+        // um editor sem delete é um editor onde todo erro é permanente.
+        // MUTANTE (está no MUTATING_TOOLS como a irmã remove_track).
+        case 'timeline_remove_clip':
+          return timelineRemoveClipTool(ctx, params);
         case 'timeline_remove_silences':
           return removeSilences(ctx, params);
         case 'timeline_remove_fillers':
@@ -680,6 +685,14 @@ async function dispatchTool(ctx: ToolExecutionContext, toolName: string, params:
           // turno no gate Aprovar/Editar/Rejeitar (card renderizado pela UI
           // via subscribe no planMode).
           return planMode.propose(params);
+        // [v1.7.7/campo] AS CHAVES DO CADEADO — o deadlock de campo (plano
+        // travado no passo que nunca conclui) morre aqui. Fora do
+        // MUTATING_TOOLS: são GOVERNANÇA de sessão, não mutação de timeline
+        // (o trabalho feito permanece; o que muda é o GATE).
+        case 'plan_abort':
+          return planMode.abort(String(params.reason ?? '').trim());
+        case 'plan_skip_step':
+          return planMode.skipCurrentStep(String(params.reason ?? '').trim());
         case 'session_ask_clarification':
           ctx.askClarification({
             question: params.question || 'Pode detalhar?',
@@ -1074,6 +1087,102 @@ function timelineRemoveTrackTool(ctx: ToolExecutionContext, params: Record<strin
       removed_clip_ids: res.removedClipIds ?? [],
       clips_remaining: nextClips.length,
       tracks: res.tracks.map((t) => ({ id: t.id, kind: t.kind, label: t.label })),
+    },
+  };
+}
+
+/**
+ * [v1.7.7/campo] timeline_remove_clip — O DELETAR QUE FALTAVA.
+ *
+ * Evidência de campo (skill v1.8, Short GTA 6, 03/11): "Não existe remover
+ * clipe nesta versão — testei timeline_remove_clip, timeline_delete_clip,
+ * timeline_clear_track e visual_remove_broll: nenhum existe". A IA inventou
+ * contornos (caractere zero-width pra "apagar" texto, clipe estacionado em
+ * x:1 fora do quadro) e o dono apagou na mão o que sobrou.
+ *
+ * Contrato: clip_id OU clip_ids (lote). Ids inexistentes são REPORTADOS sem
+ * abortar o lote (a recusa parcial ensina). Nomes de tudo que sai vão pro
+ * worklog — delete sem auditoria não existe nesta casa. Lote GRANDE (≥10)
+ * exige confirm:true (o gate devolve a lista primeiro — mesma régua das
+ * irmãs destrutivas). O que fica, fica: vizinhos não se movem, nada é
+ * re-cronometrado.
+ */
+function timelineRemoveClipTool(ctx: ToolExecutionContext, params: Record<string, any>): ToolExecutionResult {
+  // §1 — os ids pedidos (clip_id singular OU clip_ids em lote)
+  const wanted: string[] = [];
+  if (typeof params.clip_id === 'string' && params.clip_id.trim()) wanted.push(params.clip_id.trim());
+  if (Array.isArray(params.clip_ids)) {
+    for (const id of params.clip_ids) {
+      if (typeof id === 'string' && id.trim()) wanted.push(id.trim());
+    }
+  }
+  // dedup preservando ordem
+  const uniqueWanted = Array.from(new Set(wanted));
+  if (uniqueWanted.length === 0) {
+    return {
+      ok: false,
+      summary:
+        'Informe clip_id (um) ou clip_ids (lote) — os ids vêm do timeline_get_clips / ponte_get_context. Ex.: {"clip_ids": ["clip_a1b2_0", "clip_a1b2_1"]}.',
+    };
+  }
+
+  const clips = ctx.getClips();
+  if (!clips.length) {
+    return { ok: false, summary: 'Timeline vazia — nada a remover.' };
+  }
+
+  // §2 — resolve cada id contra a lista viva
+  const byId = new Map(clips.map((c) => [String(c.id), c]));
+  const toRemove = uniqueWanted.map((id) => byId.get(id)).filter((c): c is NonNullable<typeof c> => Boolean(c));
+  const missing = uniqueWanted.filter((id) => !byId.has(id));
+
+  if (toRemove.length === 0) {
+    return {
+      ok: false,
+      summary:
+        `Nenhum dos ids existe na timeline (${uniqueWanted.map((id) => `"${id}"`).join(', ')}). ` +
+        `Os ids reais estão no timeline_get_clips — a lista viva tem ${clips.length} clipe(s).`,
+    };
+  }
+
+  // §3 — gate do lote grande (destrutivo auditável, molde das irmãs):
+  // ≥10 clipes numa tacada exige confirm:true — a 1ª chamada devolve a
+  // lista e o porquê; lotes pequenos executam direto (worklog audita).
+  if (toRemove.length >= 10 && params.confirm !== true) {
+    return {
+      ok: false,
+      summary:
+        `Gate de remoção em lote: ${toRemove.length} clipes selecionados ` +
+        `(${toRemove.map((c) => `"${c.name ?? c.id}"`).slice(0, 12).join(', ')}${toRemove.length > 12 ? ` …(+${toRemove.length - 12})` : ''}). ` +
+        'Se é isso mesmo, reenvie com confirm: true — a remoção é definitiva e auditada no worklog.',
+      data: { gate: 'remove-clip-batch', count: toRemove.length, clip_ids: toRemove.map((c) => String(c.id)) },
+    };
+  }
+
+  // §4 — a remoção: o que fica, fica (nada re-cronometrado)
+  const removedIds = new Set(toRemove.map((c) => String(c.id)));
+  const nextClips = clips.filter((c) => !removedIds.has(String(c.id)));
+  const names = toRemove.map((c) => String(c.name ?? c.id));
+  ctx.setClips(nextClips);
+
+  const removedNote =
+    names.length === 1
+      ? `"${names[0]}"`
+      : `${names.length} clipes (${names.slice(0, 6).map((n) => `"${n}"`).join(', ')}${names.length > 6 ? ` …(+${names.length - 6})` : ''})`;
+  worklogManager.logDecision('timeline_remove_clip', `removido(s) ${removedNote} — restam ${nextClips.length}`);
+  ctx.log(`[v1.7.7] removido(s) ${removedNote}`);
+
+  const missingNote = missing.length
+    ? ` ATENÇÃO: ${missing.length} id(s) não existiam e foram ignorados (${missing.map((m) => `"${m}"`).join(', ')}).`
+    : '';
+  return {
+    ok: true,
+    summary: `Removido(s): ${removedNote}. Restam ${nextClips.length} clipe(s) na timeline — os vizinhos não se moveram.${missingNote}`,
+    data: {
+      removed_clip_ids: toRemove.map((c) => String(c.id)),
+      removed_names: names,
+      missing_ids: missing,
+      clips_remaining: nextClips.length,
     },
   };
 }
@@ -1693,9 +1802,18 @@ function updateClip(ctx: ToolExecutionContext, params: Record<string, any>): Too
       next.name = content.slice(0, 40);
       changes.push('texto');
     }
+    // [v1.7.7/campo] SIMETRIA COM A CRIAÇÃO — o campo provou a falta na
+    // pele: "timeline_update_clip não aceita cor de contorno (testei
+    // stroke_color, strokeColor, highlight_color — todos recusados). O
+    // vermelho só nasce na criação... mudar a cor de um contorno exige
+    // recriar o clipe". Nunca mais: TODAS as chaves de estilo da criação
+    // (subtitle_apply_preset custom_style_rules) existem aqui também.
     const wantsStyle =
       params.font_size != null || params.color != null || params.background !== undefined ||
-      params.uppercase != null || params.stroke_w != null;
+      params.uppercase != null || params.stroke_w != null ||
+      params.stroke_color != null || params.strokeColor != null || params.font != null || params.shadow != null ||
+      params.bold != null || params.italic != null ||
+      params.highlight != null || params.highlight_color != null || params.highlightColor != null || params.highlight_anim != null;
     if (wantsStyle) {
       if (!next.text) {
         return {
@@ -1711,6 +1829,18 @@ function updateClip(ctx: ToolExecutionContext, params: Record<string, any>): Too
       if (params.uppercase != null) t.uppercase = params.uppercase === true;
       const sw = num(params.stroke_w, 0, 20);
       if (sw != null) t.strokeW = sw;
+      // [v1.7.7] as chaves que faltavam (aceita os DOIS formatos —
+      // stroke_color e strokeColor — a IA de campo tentou ambos):
+      const strokeColorRaw = params.stroke_color ?? params.strokeColor;
+      if (strokeColorRaw != null) t.strokeColor = String(strokeColorRaw);
+      if (params.font != null) t.font = String(params.font);
+      if (params.shadow != null) t.shadow = params.shadow === true;
+      if (params.bold != null) t.bold = params.bold === true;
+      if (params.italic != null) t.italic = params.italic === true;
+      const hlColorRaw = params.highlight_color ?? params.highlightColor;
+      if (params.highlight != null) t.highlight = params.highlight === true;
+      if (hlColorRaw != null) t.highlightColor = String(hlColorRaw);
+      if (params.highlight_anim != null) t.highlightAnim = String(params.highlight_anim);
       next.text = t as TimelineClipLite['text'];
       changes.push('estilo');
     }

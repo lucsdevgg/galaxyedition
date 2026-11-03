@@ -307,16 +307,16 @@ try {
   {
     const reg = read('src/lib/agent/toolsRegistry.ts');
     const names = reg.match(/^    name: '/gm) || [];
-    ok(names.length === 63, `E1 registry com EXATAMENTE 63 defs (FICA 63 — a t72 é cura de RESOLUÇÃO, zero tool nova; a 58ª timeline_capture_frame ganhou a cascata); achou ${names.length}`);
+    ok(names.length === 66, `E1 registry com EXATAMENTE 66 defs (63 + [v1.7.7/campo] +3 do campo — a t72 em si segue zero tool nova; a 58ª timeline_capture_frame ganhou a cascata); achou ${names.length}`);
     // MUTATING vive no planMode (Set) — contado no lugar certo (molde t70/t71)
     const planSrc = read('src/lib/agent/planMode.ts');
     const setStart = planSrc.indexOf('export const MUTATING_TOOLS');
     const mset = planSrc.slice(setStart, planSrc.indexOf(']);', setStart));
     const mutatingCount = (mset.match(/'[a-z_0-9]+'/g) || []).length;
-    ok(mutatingCount === 21, `E2 MUTATING_TOOLS 21 (FICA 21 — a capture é read-only e segue fora; intocado); contado ${mutatingCount}`);
+    ok(mutatingCount === 22, `E2 MUTATING_TOOLS 22 (21 + [v1.7.7/campo] timeline_remove_clip; a capture é read-only e segue fora); contado ${mutatingCount}`);
     ok(!mset.includes('timeline_capture_frame'), 'E2b timeline_capture_frame FORA do set (a régua t64 — os olhos nunca pedem gate)');
     const verifies = readdirSync(join(ROOT, 'scripts')).filter((f) => f.startsWith('verify-') && f.endsWith('.mjs'));
-    ok(verifies.length === 53, `E3 ★ a SUÍTE conta 53 verifies ([t79-fold] re-ancorada: t77 50ª + t78 51ª + t72 52ª + t79-posicao-nascimento 53ª — a fotografia viva, não número cravado); achou ${verifies.length}`);
+    ok(verifies.length === 54, `E3 ★ a SUÍTE conta 54 verifies (53 + [v1.7.7/campo] verify-v177-campo 54ª — a fotografia viva, não número cravado); achou ${verifies.length}`);
     ok(verifies.includes('verify-t72-olhos-restore.mjs') && verifies.includes('verify-t78-midia-duravel.mjs'), 'E4 as DUAS provas da entrega estão na suíte (a t78 e o fold t72 — a fotografia viva)');
   }
 
