@@ -29,6 +29,9 @@ chmod +x "$APPIMAGE"
 [ -d squashfs-root ] || { echo "ERRO: extração não produziu squashfs-root"; exit 1; }
 echo "AppDir extraído: $(du -sh squashfs-root | cut -f1), AppRun: $(ls -la squashfs-root/AppRun | awk '{print $NF}')"
 
+echo "=== 1b. Permissões de leitura (appimagetool contínuo novo é estrito c/ 0700) ==="
+chmod -R a+rX squashfs-root
+
 echo "=== 2. Re-empacotar com o runtime no-FUSE (gzip, como o original) ==="
 # appimagetool contínuo (Nov/2026) só empacota zstd — nosso runtime lê gzip/xz.
 # O squashfs-root extraído tem o mksquashfs 4.6.1 (gzip) no usr/bin (ver build-runtime-fuseless-v2.sh).

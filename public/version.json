@@ -1,7 +1,18 @@
 {
   "name": "GalaxyCut AI",
-  "version": "1.7.9",
+  "version": "1.7.10",
   "changelog": [
+    {
+      "version": "1.7.10",
+      "date": "2026-11-03",
+      "items": [
+        "THE MOUNT-FAILURE CURE (owner's screenshot, 03/11 00:31: 'Cannot mount AppImage, please check your FUSE setup.'). The v1.7.9 runtime only caught MISSING libfuse2 / missing /dev/fuse — but the owner's machine has both, and the mount itself fails (broken fusermount, permissions, container, kernel without fuse). Every AppImage we ever shipped (v1.4.1-v1.7.9) dies on that path: the runtime notifies the scary dialog and the app never opens. This release closes the LAST pre-Electron death path.",
+        "FORENSIC FINDING (why detection was hard): the squashfuse keepalive byte is emitted even when fuse_mount FAILS — sqfs_ll_mount does not propagate the NULL, the callback runs anyway, and the parent believes the mount succeeded. The only trustworthy signal is whether AppRun is actually VISIBLE at the mountpoint. The v2 runtime checks exactly that.",
+        "RUNTIME gc-no-fuse-2: if the mount did not produce a live AppRun at the mountpoint, the parent cleans up the empty mount dir and re-executes itself with --appimage-extract-and-run (the official extraction path, content-aware cache, no FUSE at all). The child's dialog now says 'GalaxyCut AI — FUSE is broken on this system - opening WITHOUT FUSE' instead of 'Cannot mount AppImage'. With a healthy FUSE setup, nothing changes: standard mounting, byte-for-byte the upstream flow.",
+        "REPRODUCED AND PROVEN BEFORE SHIPPING (the owner's rule): the owner's exact scenario was rebuilt in a hostile sandbox — REAL libfuse2 2.9.9 loaded (dlopen OK), /dev/fuse present (access OK), mount impossible. v1.7.9 there: mount error, execv error, exit 127, zero beacons (the silent double-click killer). The v1.7.10 runtime in the same environment: detects the dead mount, falls back to extraction, AppRun executes, exit 0.",
+        "PIPELINE NOTE: appimagetool continuous (Nov/2026 build) dropped gzip and xz from its bundled mksquashfs (zstd only — our runtime reads gzip/xz). The repack step now uses a gzip-capable mksquashfs (squashfs-tools 4.6.1) via PATH, keeping the AppImage 100% standard gzip/type-2."
+      ]
+    },
     {
       "version": "1.7.9",
       "date": "2026-11-03",
@@ -639,5 +650,5 @@
       ]
     }
   ],
-  "date": "2026-11-03T03:53:25.411Z"
+  "date": "2026-11-03T05:16:00.692Z"
 }
