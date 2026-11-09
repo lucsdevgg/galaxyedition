@@ -22,10 +22,13 @@ curl -s "$PONTE_URL/api/ponte/results?since=0" -H "x-ponte-token: $PONTE_TOKEN"
 ```
 
 Resposta de cada comando: `{"id","ok","data"|"error","durationMs"}`.
-`results?since=X` devolve `{"ok":true,"results":[...],"lastId":M}` — o
-`lastId` é o seu próximo cursor `since`. Resultado vazio: releia em 3–5 s
-(o app polla a cada 1,5 s; o round-trip típico é 5–15 s — honesto, não
-tempo real).
+`results?since=X` devolve `{"ok":true,"results":[...],"lastId":M,"hasMore":B}` — o
+`lastId` é o seu próximo cursor `since`. `hasMore:true` = há MAIS resultados
+além desta página (a página traz 100): continue lendo com `since=lastId` até
+`hasMore:false` — sem isso dá pra achar que o histórico acabou quando ele só
+continua (a lição veio do campo: a paginação mentia em silêncio). Resultado
+vazio: releia em 3–5 s (o app polla a cada 1,5 s; o round-trip típico é 5–15 s
+— honesto, não tempo real).
 
 ## Comece sempre assim
 
@@ -288,7 +291,7 @@ USUÁRIO a religar no app, e é ele quem decide.
 | Tamanho do comando | 4.000 caracteres (16.000 p/ `code_inject_to_timeline_track` — v1.7.11) |
 | Resposta do comando | 150.000 caracteres (corte SEMPRE rotulado) |
 | Fila de comandos pendentes | 100 |
-| Histórico de resultados | 400 |
+| Histórico de resultados | 400 (página de 100 por leitura — `hasMore` diz se tem mais; leia até `hasMore:false`) |
 | Janela "conectado" | 15 s sem poll |
 | Lease de entrega | 120 s (reenvio sem reexecução — ids únicos por comando) |
 | Teto do turno externo | 240 s (v1.7.11 — cobre o word-sync proporcional; resultado tardio COMPLETO no job `late` do `ponte_status`) |
