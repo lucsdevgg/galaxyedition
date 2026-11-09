@@ -248,7 +248,7 @@ try {
   // [líder/rodada14] MERGE t60×t56: contagem unificada 57.
   // [t64/F7b] 57→58: timeline_capture_frame (OS OLHOS, read-only) — a intenção
   // do D segue viva: visual_insert_broll continua ÚNICA.
-  assert(RG.GALAXYCUT_AI_TOOLS.length === 66, `D: registry com EXATAMENTE 66 tools ([v1.7.7/campo] +3) (52 da fotografia t59 + timeline_audit_visual t56 + as 4 da Pasta t60 + timeline_capture_frame t64 + timeline_add_clip t65 + as 3 de faixa da t67 + audio_enhance_voice t71 [t71/F7b]); achou ${RG.GALAXYCUT_AI_TOOLS.length}`);
+  assert(RG.GALAXYCUT_AI_TOOLS.length === 68, `D: registry com EXATAMENTE 68 tools ([v1.7.11/campo] 66→68: +timeline_capture_composite (o ESPELHO) +media_list (a biblioteca INTEIRA); [v1.7.7/campo] +3) (52 da fotografia t59 + timeline_audit_visual t56 + as 4 da Pasta t60 + timeline_capture_frame t64 + timeline_add_clip t65 + as 3 de faixa da t67 + audio_enhance_voice t71 [t71/F7b]); achou ${RG.GALAXYCUT_AI_TOOLS.length}`);
   const broll = RG.GALAXYCUT_AI_TOOLS.filter((t) => t.name === 'visual_insert_broll');
   assert(broll.length === 1, 'D: visual_insert_broll existe UMA vez (estendida, não duplicada)');
   const B = broll[0];

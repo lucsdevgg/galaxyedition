@@ -333,7 +333,7 @@ async function main() {
   assert(/23 no catálogo/.test(motionTplDesc), 'timeline_update_clip: motion_template anuncia 23 no catálogo');
   // [t65/F7b] 58 → 59: timeline_add_clip (a ponte autônoma, spec t65) — d12
   // segue valendo: a tool é UMA, o enum de transição não é tool.
-  assert(GALAXYCUT_AI_TOOLS.length === 66, `registry segue 66 tools ([v1.7.7/campo] +3) (d12: camada 1 não é tool; [t65] +timeline_add_clip; [t67] +as 3 de faixa; [t71/F7b] +audio_enhance_voice — achou ${GALAXYCUT_AI_TOOLS.length})`);
+  assert(GALAXYCUT_AI_TOOLS.length === 68, `registry segue 68 tools ([v1.7.11/campo] 66→68: +timeline_capture_composite +media_list; [v1.7.7/campo] +3) (d12: camada 1 não é tool; [t65] +timeline_add_clip; [t67] +as 3 de faixa; [t71/F7b] +audio_enhance_voice — achou ${GALAXYCUT_AI_TOOLS.length})`);
   assert(/NOTICE\.md/.test((inject?.parameters?.properties?.animation_style?.description ?? '')), 'enum do inject aponta pro NOTICE.md (atribuição visível pro agente)');
 
   const srcSkill = fs.readFileSync(path.join(repoRoot, 'src/lib/agent/ponte/skill.ts'), 'utf-8');

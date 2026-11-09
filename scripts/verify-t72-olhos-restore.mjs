@@ -307,7 +307,7 @@ try {
   {
     const reg = read('src/lib/agent/toolsRegistry.ts');
     const names = reg.match(/^    name: '/gm) || [];
-    ok(names.length === 66, `E1 registry com EXATAMENTE 66 defs (63 + [v1.7.7/campo] +3 do campo — a t72 em si segue zero tool nova; a 58ª timeline_capture_frame ganhou a cascata); achou ${names.length}`);
+    ok(names.length === 68, `E1 registry com EXATAMENTE 68 defs ([v1.7.11/campo] 66→68: +timeline_capture_composite +media_list; 63 + [v1.7.7/campo] +3 do campo — a t72 em si segue zero tool nova; a 58ª timeline_capture_frame ganhou a cascata); achou ${names.length}`);
     // MUTATING vive no planMode (Set) — contado no lugar certo (molde t70/t71)
     const planSrc = read('src/lib/agent/planMode.ts');
     const setStart = planSrc.indexOf('export const MUTATING_TOOLS');

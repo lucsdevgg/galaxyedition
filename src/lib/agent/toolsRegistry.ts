@@ -1,5 +1,5 @@
 /**
- * GalaxyCut AI — Tools & Skills Registry (66 Official MCP Tools with General Subagents & System Execution) — [t71/F7b] 62→63: audio_enhance_voice (MELHORADOR DE ÁUDIO — a cadeia do editor orig na mão da IA, a agulha declarada na spec t67 §8.3) · [v1.7.7/campo] 63→66: timeline_remove_clip + plan_abort + plan_skip_step (OS TRÊS PEDIDOS DO CAMPO — a IA externa que editou o Short GTA 6 pediu delete de clipe e chave do deadlock de plano; evidência no txt de campo do Luke, 03/11)
+ * GalaxyCut AI — Tools & Skills Registry (68 Official MCP Tools with General Subagents & System Execution) — [t71/F7b] 62→63: audio_enhance_voice (MELHORADOR DE ÁUDIO — a cadeia do editor orig na mão da IA, a agulha declarada na spec t67 §8.3) · [v1.7.7/campo] 63→66: timeline_remove_clip + plan_abort + plan_skip_step (OS TRÊS PEDIDOS DO CAMPO — a IA externa que editou o Short GTA 6 pediu delete de clipe e chave do deadlock de plano; evidência no txt de campo do Luke, 03/11) · [v1.7.11/campo] 66→68: timeline_capture_composite (o ESPELHO — o app dá os olhos ao frame) + media_list (a biblioteca INTEIRA na mão da IA)
  * [t38] local_models_status é a 50ª (read-only).
  * [t56] timeline_audit_visual é a 53ª: QA visual pré-export (read-only) — a
  * contagem acima acompanha a realidade medida na árvore (header honesto).

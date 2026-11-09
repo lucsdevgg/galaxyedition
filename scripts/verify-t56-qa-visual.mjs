@@ -314,13 +314,13 @@ try {
   // [t64/F7b] 57→58: timeline_capture_frame (OS OLHOS, read-only) — irmã de
   // categoria da audit (Qualidade & Export); o bloco B segue provando a def.
   // [t65/F7b] 58→59: timeline_add_clip (a ponte autônoma).
-  assert((reg.match(/^    name: '/gm) || []).length === 66, 'B registry com EXATAMENTE 66 defs (63 da t71 + [v1.7.7/campo] +3 do campo: remove_clip/plan_abort/plan_skip_step)');
+  assert((reg.match(/^    name: '/gm) || []).length === 68, 'B registry com EXATAMENTE 68 defs ([v1.7.11/campo] 66→68: +timeline_capture_composite (o ESPELHO) +media_list (a biblioteca INTEIRA); 63 da t71 + [v1.7.7/campo] +3 do campo: remove_clip/plan_abort/plan_skip_step)');
   assert(reg.includes("name: 'timeline_audit_visual'"), 'B def timeline_audit_visual presente');
   assert(reg.includes("category: 'Qualidade & Export'"), 'B categoria nova e honesta');
   for (const c of ['a1','a2','a3','a4','a5','a6','a7','a8']) assert(reg.includes(`'${c}'`), `B schema enum com o check ${c}`);
   assert(reg.includes("'pt', 'en', 'es'"), 'B schema com o idioma do relatório (régua t58 na porta)');
   // [t64/F7b] header re-medido: 58 (57 + timeline_capture_frame t64).
-  assert(reg.includes('66 Official'), 'B header do registry HONESTO (66 Official — [v1.7.7/campo] 63 + as 3 do campo — [t64/F7b] 57 + capture_frame; [t65/F7b] + timeline_add_clip; [t67/F7b] +as 3 de faixa; [t71/F7b] +audio_enhance_voice)');
+  assert(reg.includes('68 Official'), 'B header do registry HONESTO (68 Official — [v1.7.11/campo] 66→68: +timeline_capture_composite +media_list; [v1.7.7/campo] 63 + as 3 do campo — [t64/F7b] 57 + capture_frame; [t65/F7b] + timeline_add_clip; [t67/F7b] +as 3 de faixa; [t71/F7b] +audio_enhance_voice)');
 
   // executor: case + auditVisualTool + fronteira intacta
   assert(ex.includes("case 'timeline_audit_visual':") && ex.includes('return auditVisualTool(ctx, params);'), 'B case despachando auditVisualTool');
@@ -370,32 +370,33 @@ try {
   // timeline_capture_frame — OS OLHOS, read-only — entrou no registry E
   // derivou pra ponte pela lista viva; causa no próprio verify-ponte-protocol).
   const vp = src('scripts/verify-ponte-protocol.mjs');
-  assert(vp.includes("=== 66, 'M4 registry de partida: 66 tools"), 'C ponte-protocol M4: 66 no trunk v1.7.7/campo (causa no próprio arquivo — [t67/F7b] +as 3 de faixa; [t71/F7b] +audio_enhance_voice)');
-  assert(vp.includes('PONTE_EDITING_ACTIONS.length === 61'), 'C ponte-protocol A2: edição 61 ([v1.7.7/campo] +3 do campo) (derivação viva +3 pelas tools de faixa da t67 +1 audio_enhance_voice t71)');
-  assert(vp.includes('PONTE_FIXED_ACTIONS.length === 64'), 'C ponte-protocol A4: fixa 64 ([v1.7.7/campo] +3 do campo) ([t67/F7b] +as 3 de faixa; [t71/F7b] +audio_enhance_voice)');
-  assert(vp.includes('ping.data.tools === 61 && ping.data.meta === 3'), 'C ponte-protocol G2: ping 61+3 ([v1.7.7/campo]) ([t67/F7b] +3; [t71/F7b] +1)');
+  assert(vp.includes("=== 68, 'M4 registry de partida: 68 tools"), 'C ponte-protocol M4: 68 no trunk v1.7.11/campo (causa no próprio arquivo — [t67/F7b] +as 3 de faixa; [t71/F7b] +audio_enhance_voice)');
+  assert(vp.includes('PONTE_EDITING_ACTIONS.length === 63'), 'C ponte-protocol A2: edição 63 ([v1.7.7/campo] +3 do campo) (derivação viva +3 pelas tools de faixa da t67 +1 audio_enhance_voice t71)');
+  assert(vp.includes('PONTE_FIXED_ACTIONS.length === 66'), 'C ponte-protocol A4: fixa 66 ([v1.7.7/campo] +3 do campo) ([t67/F7b] +as 3 de faixa; [t71/F7b] +audio_enhance_voice)');
+  assert(vp.includes('ping.data.tools === 63 && ping.data.meta === 3'), 'C ponte-protocol G2: ping 63+3 ([v1.7.7/campo]) ([t67/F7b] +3; [t71/F7b] +1)');
   const vs = src('scripts/verify-ponte-seed.mjs');
-  assert(vs.includes('data.tools === 61 && pingBody.body.data.meta === 3'), 'C ponte-seed T7: a ponta da rede vê 61 ([v1.7.7/campo] +3) ([t67/F7b] +3; [t71/F7b] +1)');
+  assert(vs.includes('data.tools === 63 && pingBody.body.data.meta === 3'), 'C ponte-seed T7: a ponta da rede vê 63 ([v1.7.7/campo] +3) ([t67/F7b] +3; [t71/F7b] +1)');
   const v36 = src('scripts/verify-t36-stock-ia.mjs');
-  assert((v36.match(/GALAXYCUT_AI_TOOLS\.length === 66/g) || []).length === 2, 'C t36 S0a+S6c: as duas fotografias 66 ([v1.7.7/campo] +3) ([t67/F7b] 59 + as 3 de faixa)');
+  assert((v36.match(/GALAXYCUT_AI_TOOLS\.length === 68/g) || []).length === 2, 'C t36 S0a+S6c: as duas fotografias 68 ([v1.7.7/campo] +3) ([t67/F7b] 59 + as 3 de faixa)');
   const v39 = src('scripts/verify-t39-honest-fails.mjs');
-  assert(v39.includes('GALAXYCUT_AI_TOOLS.length === 66'), 'C t39 formal: 66 ([t71/F7b] +3; [v1.7.7/campo] +3)');
+  assert(v39.includes('GALAXYCUT_AI_TOOLS.length === 68'), 'C t39 formal: 68 ([t71/F7b] +3; [v1.7.7/campo] +3)');
   const vlm = src('scripts/verify-local-models.mjs');
-  assert(vlm.includes('GALAXYCUT_AI_TOOLS.length === 66'), 'C local-models: 66 ([t71/F7b] +3; [v1.7.7/campo] +3)');
+  assert(vlm.includes('GALAXYCUT_AI_TOOLS.length === 68'), 'C local-models: 68 ([t71/F7b] +3; [v1.7.7/campo] +3)');
   const vpm = src('scripts/verify-plan-mode.mjs');
-  assert(vpm.includes('GALAXYCUT_AI_TOOLS.length === 66'), 'C plan-mode: 66 ([t71/F7b] +3; [v1.7.7/campo] +3)');
+  assert(vpm.includes('GALAXYCUT_AI_TOOLS.length === 68'), 'C plan-mode: 68 ([t71/F7b] +3; [v1.7.7/campo] +3)');
   const vae = src('scripts/verify-agente-editor.mjs');
-  assert(vae.includes("includes('66 Official')"), 'C agente-editor: header honesto 66 Official ([t67/F7b] header re-medido; [t71/F7b] +audio_enhance_voice)');
+  assert(vae.includes("includes('68 Official')"), 'C agente-editor: header honesto 68 Official ([t67/F7b] header re-medido; [t71/F7b] +audio_enhance_voice)');
   const v59 = src('scripts/verify-t59-broll-transcript.mjs');
-  assert(v59.includes('GALAXYCUT_AI_TOOLS.length === 66'), 'C t59 D: 66 ([v1.7.7/campo] +3) ([t67/F7b] — a intenção segue: visual_insert_broll continua ÚNICA)');
+  assert(v59.includes('GALAXYCUT_AI_TOOLS.length === 68'), 'C t59 D: 68 ([v1.7.7/campo] +3) ([t67/F7b] — a intenção segue: visual_insert_broll continua ÚNICA)');
   // e o contrário: nenhum 57/52 de registry órfão ficou
   for (const f of ['verify-ponte-protocol.mjs','verify-t36-stock-ia.mjs','verify-t39-honest-fails.mjs','verify-local-models.mjs','verify-plan-mode.mjs','verify-t59-broll-transcript.mjs']) {
     const s2 = src(`scripts/${f}`);
     assert(!/GALAXYCUT_AI_TOOLS\.length === 52\b/.test(s2), `C ${f}: zero agulha órfã de 52 (a fotografia ANDOU)`);
+    assert(!/GALAXYCUT_AI_TOOLS\.length === 66\b/.test(s2), `C ${f}: zero agulha velha de 66 ([v1.7.11/campo] 66→68: +timeline_capture_composite +media_list)`);
   }
   const vt60 = src('scripts/verify-t60-pasta-agente.mjs');
-  assert(vt60.includes('names.length === 66') && vt60.includes('R.GALAXYCUT_AI_TOOLS.length === 66') && vt60.includes("includes('66 Official')"), 'C t60 G1/G5/H1 re-ancoradas 59→63 ([t67/F7b] +as 3 de faixa; [t71/F7b] +audio_enhance_voice — causa no próprio arquivo)');
-  assert(vt60.includes('PONTE_EDITING_ACTIONS.length === 61') && vt60.includes('PONTE_FIXED_ACTIONS.length === 64'), 'C t60 H2/H3 re-ancoradas 61/64 ([v1.7.7/campo] +3) (as 3 de faixa da t67 + a audio_enhance_voice t71 derivaram; as 4 da pasta SEGUEM retidas)');
+  assert(vt60.includes('names.length === 68') && vt60.includes('R.GALAXYCUT_AI_TOOLS.length === 68') && vt60.includes("includes('68 Official')"), 'C t60 G1/G5/H1 re-ancoradas 59→68 ([t67/F7b] +as 3 de faixa; [t71/F7b] +audio_enhance_voice — causa no próprio arquivo)');
+  assert(vt60.includes('PONTE_EDITING_ACTIONS.length === 63') && vt60.includes('PONTE_FIXED_ACTIONS.length === 66'), 'C t60 H2/H3 re-ancoradas 63/66 ([v1.7.7/campo] +3) (as 3 de faixa da t67 + a audio_enhance_voice t71 derivaram; as 4 da pasta SEGUEM retidas)');
 
   console.log(`\nverify-t56-qa-visual: ${n} asserções — 0 falhas`);
   console.log('SUITE: 34→35 provas (verify-t56-qa-visual.mjs entra na família).');

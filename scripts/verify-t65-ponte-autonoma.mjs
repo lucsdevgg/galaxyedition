@@ -256,7 +256,7 @@ if (AG) {
   ok(/name: 'timeline_add_clip'[\s\S]{0,2000}media_name/.test(reg), 'G2 schema com media_name (o contrato)');
   ok(/use_dialog/.test(reg), 'G3 media_import_local_folder ganha use_dialog explícito (d2)');
   const total = (reg.match(/name: '/g) || []).length;
-  ok(total === 66, `G4 registry 59→66 exato ([t67/F7b] +as 3 de faixa; [t71/F7b] +audio_enhance_voice; [v1.7.7/campo] +timeline_remove_clip +plan_abort +plan_skip_step; contado ${total})`);
+  ok(total === 68, `G4 registry 59→68 exato ([v1.7.11/campo] 66→68: +timeline_capture_composite +media_list; [t67/F7b] +as 3 de faixa; [t71/F7b] +audio_enhance_voice; [v1.7.7/campo] +timeline_remove_clip +plan_abort +plan_skip_step; contado ${total})`);
 
   // ponte: derivação viva +1 exato (compila protocolo + registry — molde
   // verify-ponte-protocol: cadeia SEM --strict, com esModuleInterop, pois o
@@ -277,9 +277,9 @@ if (AG) {
     // (a falha pontual conta como falha pontual, não de compilação)
     const editing = PROTO.PONTE_EDITING_ACTIONS;
     ok(Array.isArray(editing) && editing.includes('timeline_add_clip'), 'G5 a tool entra na PONTE SOZINHA (derivação viva)');
-    ok(Array.isArray(editing) && editing.length === 61, `G6 editing 54→61 exato ([t67/F7b] +as 3 de faixa; [t71/F7b] +audio_enhance_voice; [v1.7.7/campo] +as 3 do campo; contado ${editing ? editing.length : 'n/a'})`);
+    ok(Array.isArray(editing) && editing.length === 63, `G6 editing 54→63 exato ([v1.7.11/campo] 61→63: +timeline_capture_composite +media_list; [t67/F7b] +as 3 de faixa; [t71/F7b] +audio_enhance_voice; [v1.7.7/campo] +as 3 do campo; contado ${editing ? editing.length : 'n/a'})`);
     ok(PROTO.PONTE_FORBIDDEN_TOOLS.length === 5, 'G7 FORBIDDEN segue 5 (pasta_* + system_run_command — fronteira intacta)');
-    ok(PROTO.PONTE_FIXED_ACTIONS.length === 64, `G8 fixed = 61+3 meta ([t67/F7b] +as 3 de faixa; [t71/F7b] +audio_enhance_voice; [v1.7.7/campo] +as 3 do campo; contado ${PROTO.PONTE_FIXED_ACTIONS.length})`);
+    ok(PROTO.PONTE_FIXED_ACTIONS.length === 66, `G8 fixed = 63+3 meta ([v1.7.11/campo] 64→66: +2 de edição; [t67/F7b] +as 3 de faixa; [t71/F7b] +audio_enhance_voice; [v1.7.7/campo] +as 3 do campo; contado ${PROTO.PONTE_FIXED_ACTIONS.length})`);
     // d6: jobs[] no ponte_status
     const st = PROTO.ponteStatusData({ mode: 'editar', lastSeenMs: 1000, nowMs: 2000, unconfirmedResults: 0, jobs: [
       { id: 158, action: 'audio_transcribe', state: 'late', progressPct: 100, lateResult: { summary: '3 palavras' } },

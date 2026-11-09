@@ -147,9 +147,9 @@ try {
 {
   hr('B — registry 63 Official · a tool nasce ao lado da normalize');
   const reg = read('src/lib/agent/toolsRegistry.ts');
-  ok(reg.includes('66 Official'), 'B1 header honesto: 66 Official (63 + [v1.7.7/campo] +3 do campo — remove_clip/plan_abort/plan_skip_step)');
+  ok(reg.includes('68 Official'), 'B1 header honesto: 68 Official ([v1.7.11/campo] 66→68: +timeline_capture_composite +media_list; 63 + [v1.7.7/campo] +3 do campo — remove_clip/plan_abort/plan_skip_step)');
   const names = reg.match(/name: '([a-z_0-9]+)'/g) || [];
-  ok(names.length === 66, `B2 contado pelo regex da casa: 66 tools (63 da t71 + [v1.7.7/campo] +3; achou ${names.length})`);
+  ok(names.length === 68, `B2 contado pelo regex da casa: 68 tools ([v1.7.11/campo] 66→68: +timeline_capture_composite +media_list; 63 da t71 + [v1.7.7/campo] +3; achou ${names.length})`);
   const idx = reg.indexOf("name: 'audio_enhance_voice'");
   ok(idx > 0, 'B3 audio_enhance_voice NASCE no registry');
   const normIdx = reg.indexOf("name: 'audio_normalize_loudness'");
@@ -264,13 +264,13 @@ try {
       { cwd: ROOT, stdio: 'pipe', timeout: 180000 });
     const PROTO = require(join(PTMP, 'agent', 'ponte', 'protocol.js'));
     const R = require(join(PTMP, 'agent', 'toolsRegistry.js'));
-    ok(R.GALAXYCUT_AI_TOOLS.length === 66, `G1 registry VIVO com 66 (a audio_enhance_voice da t71 + [v1.7.7/campo] +3 do campo); achou ${R.GALAXYCUT_AI_TOOLS.length}`);
+    ok(R.GALAXYCUT_AI_TOOLS.length === 68, `G1 registry VIVO com 68 ([v1.7.11/campo] 66→68: +timeline_capture_composite +media_list; a audio_enhance_voice da t71 + [v1.7.7/campo] +3 do campo); achou ${R.GALAXYCUT_AI_TOOLS.length}`);
     const editing = PROTO.PONTE_EDITING_ACTIONS;
     ok(Array.isArray(editing) && editing.includes('audio_enhance_voice'),
       'G2 a tool entra na PONTE SOZINHA (derivação viva — o caminho PRIMÁRIO da ratificação)');
-    ok(Array.isArray(editing) && editing.length === 61, `G3 editing 57→61 exato ([v1.7.7/campo] +3 do campo (contado ${editing ? editing.length : 'n/a'})`);
+    ok(Array.isArray(editing) && editing.length === 63, `G3 editing 57→63 exato ([v1.7.11/campo] 61→63: +timeline_capture_composite +media_list; [v1.7.7/campo] +3 do campo (contado ${editing ? editing.length : 'n/a'})`);
     ok(PROTO.PONTE_FORBIDDEN_TOOLS.length === 5, 'G4 FORBIDDEN segue 5 (a fronteira intacta)');
-    ok(PROTO.PONTE_FIXED_ACTIONS.length === 64, `G5 fixed = 61+3 meta ([v1.7.7/campo] +3 do campo (contado ${PROTO.PONTE_FIXED_ACTIONS.length})`);
+    ok(PROTO.PONTE_FIXED_ACTIONS.length === 66, `G5 fixed = 63+3 meta ([v1.7.11/campo] 64→66: +2 de edição; [v1.7.7/campo] +3 do campo (contado ${PROTO.PONTE_FIXED_ACTIONS.length})`);
     rmSync(PTMP, { recursive: true, force: true });
   } catch (e) {
     ok(false, `G1-G5 compilação do protocolo falhou: ${String(e).slice(0, 240)}`);
@@ -315,38 +315,38 @@ try {
     'scripts/verify-t68-ux-concessao.mjs',
     'scripts/verify-ponte-seed.mjs',
   ];
-  const CAUSA = 't71/F7b';
+  // [v1.7.11/campo] as âncoras ANDARAM de novo (registry 66→68, edição 61→63,
+  // fixa 64→66): as irmãs re-ancoradas contam os números NOVOS e a CAUSA mora
+  // no arquivo de cada irmã (a era que a re-ancorou).
+  const CAUSAS = ['t71/F7b', 'v1.7.7/campo', 'v1.7.11/campo'];
   let ancoradas = 0;
   for (const s of sisters) {
     const src = read(s);
-    const has63 = /=== 63\b|'63 Official'|includes\('63 Official'\)|length === 63\b|tools === 63\b|data\.tools === 63\b/.test(src);
-    const has58 = /length === 58\b|tools === 58\b|data\.tools === 58\b|=== 58 &&/.test(src);
-    const has61 = /length === 61\b|=== 61\b/.test(src);
-    // [v1.7.7/campo] as âncoras ANDARAM de novo (registry 63→66, editing 58→61,
-    // fixed 61→64, mutantes 21→22): as irmãs re-ancoradas contam os números NOVOS.
-    const has66 = /=== 66\b|'66 Official'|includes\('66 Official'\)/.test(src);
-    const has64 = /length === 64\b|=== 64\b/.test(src);
+    const has68 = /=== 68\b|'68 Official'|includes\('68 Official'\)|length === 68\b|tools === 68\b|data\.tools === 68\b/.test(src);
+    const has63 = /length === 63\b|tools === 63\b|data\.tools === 63\b/.test(src);
+    const has66 = /PONTE_FIXED_ACTIONS\.length === 66\b/.test(src);
     const has22 = /size === 22\b|=== 22,/.test(src);
-    const mentionsT71 = src.includes(CAUSA);
-    if (has63 || has58 || has61 || has66 || has64 || has22) {
-      ok(mentionsT71, `H1 ${s} re-ancorada COM CAUSA ([${CAUSA}] +audio_enhance_voice)`);
+    const mentionsCausa = CAUSAS.some((c) => src.includes(c));
+    if (has68 || has63 || has66 || has22) {
+      ok(mentionsCausa, `H1 ${s} re-ancorada COM CAUSA (a causa mora no arquivo dela — [t71/F7b] / [v1.7.7/campo] / [v1.7.11/campo])`);
       ancoradas++;
     }
   }
   ok(ancoradas >= 12, `H2 a cascata alcança as irmãs que contam registry/ponte (${ancoradas} de ${sisters.length} — a lista exata no FEITO)`);
-  // nenhuma agulha velha 62/57/60 sobrou viva nas irmãs que contam
+  // nenhuma agulha velha 62/57/60 sobrou viva, e o 66 de REGISTRY também não
   let stale = 0;
   for (const s of sisters) {
     const src = read(s);
     const bad62 = /length === 62\b|'62 Official'|includes\('62 Official'\)|tools === 62\b|data\.tools === 62\b|=== 62, 'M4/.test(src);
     const bad57 = /PONTE_EDITING_ACTIONS\.length === 57\b|editing\.length === 57\b|tools === 57 &&|data\.tools === 57\b/.test(src);
     const bad60 = /PONTE_FIXED_ACTIONS\.length === 60\b|length === 60 \(57|=== 60 \(58/.test(src);
-    if (bad62 || bad57 || bad60) {
+    const bad66 = /GALAXYCUT_AI_TOOLS\.length === 66\b|names\.length === 66\b|tools\.length === 66\b|total === 66\b|'66 Official'|includes\('66 Official'\)|tools === 66\b|data\.tools === 66\b|=== 66, 'M4|=== 66 defs/.test(src);
+    if (bad62 || bad57 || bad60 || bad66) {
       stale++;
-      console.error(`  ✗ agulha velha em ${s}: 62=${bad62} 57=${bad57} 60=${bad60}`);
+      console.error(`  ✗ agulha velha em ${s}: 62=${bad62} 57=${bad57} 60=${bad60} 66-registry=${bad66}`);
     }
   }
-  ok(stale === 0, `H3 zero agulhas velhas 62/57/60 vivas (achou ${stale})`);
+  ok(stale === 0, `H3 zero agulhas velhas 62/57/60/66-de-registry vivas (achou ${stale})`);
 }
 
 /* ------------------------------------------------------------------ */

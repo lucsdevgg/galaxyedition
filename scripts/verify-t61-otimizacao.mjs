@@ -99,7 +99,7 @@ try {
   /* ==================== C1 — DISPATCH POLICY ==================== */
   hr('C1 — DISPATCH POLICY: meta na hora, um pesado por vez (E2E: ping DURANTE a transcrição)');
   {
-    assert(DP.PONTE_EXTERNAL_TURN_TIMEOUT_MS === 150_000, 'teto do turno = 150s (acima do teto de transcrição 120s + margem)');
+    assert(DP.PONTE_EXTERNAL_TURN_TIMEOUT_MS === 240_000, 'teto do turno = 240s ([v1.7.11/campo] 150s→240s: o teto do worker virou PROPORCIONAL — 8× a duração do clipe, piso 120s, cap 300s — e o turno precisa cobrir 1 tentativa inteira + margem do pipeline; o que sobrar chega INTEIRO no job late do ponte_status)');
     assert(DP.PONTE_META_ACTIONS.has('ponte_ping') && DP.PONTE_META_ACTIONS.has('ponte_status') && DP.PONTE_META_ACTIONS.has('ponte_get_context'), 'meta-actions: ping/status/context');
 
     // O CENÁRIO DO DONO: transcrição em voo (pesado) e um ping chega
@@ -138,7 +138,7 @@ try {
     assert(r1 && r1.ok === false, 'turno pendurado → payload {ok:false} honesto (não fica órfão)');
     assert(String(r1.error).includes('teto de segurança'), 'erro honesto fala o nome (teto de segurança)');
     assert(String(r1.error).includes('Reenvie o comando'), 'erro honesto ENSINA: reenvie o comando');
-    assert(String(r1.error).includes('120s'), 'erro honesto aponta o teto interno da transcrição (120s mata o worker)');
+    assert(String(r1.error).includes('120s') && String(r1.error).includes('300s') && String(r1.error).includes('240s'), 'erro honesto aponta o teto interno da transcrição COM NÚMERO (piso 120s, cap 300s, turno 240s — [v1.7.11/campo] o teto proporcional; o dono/IA lê a régua, não um "não sei")');
     assert(r1.durationMs === 40, 'durationMs confessa o teto que estourou (40ms na prova)');
     assert(took >= 35 && took < 2000, `o teto venceu por tempo REAL (${took}ms — não é sorte de microtask)`);
     assert(built.length === 1 && built[0].id === 53, 'o payload veio do builder INJETADO (um só dono do formato)');

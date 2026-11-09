@@ -123,7 +123,7 @@ export function withTurnDeadline<T>(
           error:
             `turno excedeu o teto de segurança de ${Math.round(timeoutMs / 1000)}s — ` +
             `o app segue vivo e pollando; nada foi perdido. Reenvie o comando ` +
-            `(se for transcrição, o teto interno dela é proporcional à duração e o turno espera até 240s). ` +
+            `(se for transcrição, o teto interno dela é 8× a duração do clipe, com piso 120s e cap 300s; o turno espera até 240s). ` +
             `Se o trabalho CONCLUIR depois, o resultado COMPLETO fica preservado no ponte_status (job marcado "late" — data inteira no lateResult).`,
           durationMs: timeoutMs,
         }) as T,
