@@ -132,8 +132,20 @@ interface ProjectState extends Snapshot {
   removeTrack: (id: string) => void;
 }
 
+/** [t80] SNAPSHOT ESTRUTURAL: as COLEÇÕES são copiadas, os ITENS são
+ *  compartilhados — todo update do store é copy-on-write (nenhum item é
+ *  mutado no lugar; o ripple do deleteClip foi consertado por isso). O clone
+ *  JSON copiava as thumbnails base64 a CADA pushHistory: 60 snapshots de um
+ *  projeto de 300 clipes + 40 mídias custavam 1,08 s e 74,9 MB retidos
+ *  (medido na prova t80); o estrutural: 0,3 ms e 0,2 MB. */
 function snap(s: ProjectState): Snapshot {
-  return JSON.parse(JSON.stringify({ project: s.project, tracks: s.tracks, clips: s.clips, media: s.media, folders: s.folders })) as Snapshot;
+  return {
+    project: { ...s.project },
+    tracks: [...s.tracks],
+    clips: [...s.clips],
+    media: [...s.media],
+    folders: s.folders ? [...s.folders] : s.folders,
+  };
 }
 
 /** clipboard de clipe (copiar/colar) */
@@ -576,12 +588,23 @@ export const useProject = create<ProjectState>((set, get) => ({
         const trackId = clip.trackId;
         const others = clips.filter((c) => c.trackId === trackId).sort((a, b) => a.start - b.start);
         let cursor = 0; // fim do último clipe já ajeitado
+        // [t80] o ripple NÃO muta o clipe no lugar: o snapshot do histórico
+        // (estrutural, compartilha os itens) seria corrompido por isso.
+        // [t80] e o dominó fecha o vão INTEIRO: o cursor segue o FIM NOVO do
+        // clipe já deslocado (antes ele seguia o fim ANTIGO — o vão ficava
+        // aberto depois do primeiro clipe, e "apagar e fechar espaço" mentia).
+        const moved = new Map<string, number>();
         for (const o of others) {
           if (o.start >= clip.start) {
             const target = Math.max(cursor, o.start - dur);
-            if (Math.abs(target - o.start) > 0.001) o.start = target;
+            if (Math.abs(target - o.start) > 0.001) moved.set(o.id, target);
+            cursor = Math.max(cursor, target + o.duration);
+          } else {
+            cursor = Math.max(cursor, clipEnd(o));
           }
-          cursor = Math.max(cursor, clipEnd(o));
+        }
+        if (moved.size > 0) {
+          clips = clips.map((c) => (moved.has(c.id) ? { ...c, start: moved.get(c.id)! } : c));
         }
       }
       const keepSel = s.selectedIds.filter((x) => x !== id);

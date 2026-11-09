@@ -212,15 +212,30 @@ export async function captureCompositeFrame(opts: {
   });
 
   // 5) JPEG com escada de qualidade até caber no teto (régua do t64).
+  // [t81/F2b] a leitura de pixels pode ser BLOQUEADA pelo navegador (canvas
+  // "tainted": a mídia veio de outra origem, sem CORS). Antes isso estourava
+  // um SecurityError cru — o espelho morria sem explicar. Agora é uma falha
+  // HONESTA: o erro diz o que houve e o que fazer (reimportar local).
   let jpegBase64 = '';
   let sizeBytes = 0;
   let qualityUsed = QUALITY_LADDER[QUALITY_LADDER.length - 1];
-  for (const q of QUALITY_LADDER) {
-    const dataUrl = canvas.toDataURL('image/jpeg', q);
-    jpegBase64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
-    sizeBytes = Math.floor((jpegBase64.length * 3) / 4);
-    qualityUsed = q;
-    if (sizeBytes <= MAX_JPEG_BYTES) break;
+  try {
+    for (const q of QUALITY_LADDER) {
+      const dataUrl = canvas.toDataURL('image/jpeg', q);
+      jpegBase64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
+      sizeBytes = Math.floor((jpegBase64.length * 3) / 4);
+      qualityUsed = q;
+      if (sizeBytes <= MAX_JPEG_BYTES) break;
+    }
+  } catch {
+    return {
+      ok: false,
+      error:
+        'o frame não pôde ser lido: a mídia veio de outra origem (sem CORS) e o navegador bloqueia a leitura do canvas. ' +
+        'Reimporte o arquivo localmente (a biblioteca do app usa blob: e o espelho lê) e peça o espelho de novo.',
+      warnings,
+      activeClips: [],
+    };
   }
   if (jpegBase64.length === 0) {
     return { ok: false, error: 'toDataURL não devolveu imagem', warnings, activeClips: [] };

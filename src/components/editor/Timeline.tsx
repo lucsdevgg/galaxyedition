@@ -12,6 +12,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useProject, usePlayback, findFreeSlot } from "@/lib/editor/store";
+import { browserFrameScheduler, createFrameCoalescer } from "@/lib/editor/frameCoalescer";
 import { useSettings, PLAYHEAD_MODES, PlayheadMode } from "@/lib/editor/settings";
 import { useComboLabel } from "@/lib/editor/shortcuts";
 import { engine } from "@/lib/editor/playback";
@@ -103,6 +104,8 @@ function startClipDrag(
   let lastClientX = e.clientX;
   let lastClientY = e.clientY;
   let autoScrollRaf = 0;
+  // [t81] o coalescer do drag: no máximo uma aplicação por frame.
+  const positions = createFrameCoalescer(browserFrameScheduler);
 
   const updatePositions = () => {
     const pbs = useProject.getState();
@@ -219,11 +222,18 @@ function startClipDrag(
   const onMove = (ev: PointerEvent) => {
     lastClientX = ev.clientX;
     lastClientY = ev.clientY;
-    updatePositions();
+    // [t81] 1× POR FRAME: o mouse pode mandar 120+ eventos por segundo e
+    // cada um pagava snap + escrita do store + re-render. A última posição
+    // vence (o coalescer guarda a última chamada do frame).
+    positions.schedule(updatePositions);
   };
 
   const onUp = () => {
     cancelAnimationFrame(autoScrollRaf);
+    // [t81] o drop aplica a posição FINAL de forma síncrona (cancelando o
+    // frame pendente) — senão o clipe ficaria um frame atrasado no soltar.
+    positions.cancel();
+    updatePositions();
     setSnapX(null);
     window.removeEventListener("pointermove", onMove);
     window.removeEventListener("pointerup", onUp);
@@ -502,6 +512,8 @@ export function Timeline() {
     };
     marqueeRef.current = initial;
     setMarquee(initial);
+    // [t81] o coalescer do laço de seleção (1× por frame).
+    const marqueeFrame = createFrameCoalescer(browserFrameScheduler);
 
     if (!e.ctrlKey && !e.metaKey && !e.shiftKey) {
       useProject.getState().select(null);
@@ -581,8 +593,15 @@ export function Timeline() {
       m.clientX = ev.clientX;
       m.clientY = ev.clientY;
 
-      setMarquee({ ...m });
-      updateSelection(curX, curY);
+      // [t81] 1× POR FRAME: o laço de seleção escrevia o store (selectMultiple)
+      // por evento de mouse — agora o retângulo e a seleção são aplicados uma
+      // vez por frame, com a última posição do mouse.
+      marqueeFrame.schedule(() => {
+        const mm = marqueeRef.current;
+        if (!mm) return;
+        setMarquee({ ...mm });
+        updateSelection(mm.currentX, mm.currentY);
+      });
     };
 
     const onUp = (ev: PointerEvent) => {
@@ -590,12 +609,19 @@ export function Timeline() {
         cancelAnimationFrame(autoScrollRef.current);
         autoScrollRef.current = null;
       }
+      // [t81] o soltar aplica a seleção FINAL de forma síncrona (o frame
+      // pendente é descartado) — a seleção final nunca fica um frame atrás.
+      marqueeFrame.cancel();
+      const mm = marqueeRef.current;
+      if (mm) {
+        setMarquee({ ...mm });
+        updateSelection(mm.currentX, mm.currentY);
+      }
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
 
-      const m = marqueeRef.current;
-      if (m) {
-        if (Math.abs(m.currentX - m.startX) < 4 && Math.abs(m.currentY - m.startY) < 4) {
+      if (mm) {
+        if (Math.abs(mm.currentX - mm.startX) < 4 && Math.abs(mm.currentY - mm.startY) < 4) {
           useProject.getState().select(null);
           scrubTo(ev.clientX);
         }

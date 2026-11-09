@@ -332,7 +332,19 @@ export async function exportGif(
   for (let i = 0; i < total; i++) {
     const t = Math.min(duration, i * frameGap);
     drawFrame(ctx, { ...project, width: gw, height: gh }, tracks, clips, t, { getElement: (id) => engine.getElement(id) });
-    const { data, width, height } = ctx.getImageData(0, 0, gw, gh);
+    // [t81/F2b] o getImageData do canvas "tainted" (mídia de outra origem sem
+    // CORS) estourava SecurityError cru — agora a falha é honesta e diz o
+    // que fazer (reimportar o arquivo localmente).
+    let data: Uint8ClampedArray;
+    let width: number;
+    let height: number;
+    try {
+      ({ data, width, height } = ctx.getImageData(0, 0, gw, gh));
+    } catch {
+      throw new Error(
+        "Não consegui ler os quadros: a mídia veio de outra origem (sem CORS) e o navegador bloqueia a leitura do canvas. Reimporte o arquivo localmente e tente de novo.",
+      );
+    }
     const palette = quantize(data, 256);
     const index = applyPalette(data, palette);
     enc.writeFrame(index, width, height, { palette, delay: Math.round(frameGap * 1000) });
@@ -414,7 +426,17 @@ export async function exportPng(): Promise<ExportResult> {
   canvas.height = H;
   const ctx = canvas.getContext("2d")!;
   drawFrame(ctx, project, tracks, clips, t, { getElement: (id) => engine.getElement(id) });
-  const blob = await new Promise<Blob | null>((res) => canvas.toBlob((b) => res(b), "image/png"));
+  // [t81/F2b] a leitura de pixels pode ser bloqueada pelo navegador (canvas
+  // "tainted": mídia de outra origem, sem CORS) — antes isso era um
+  // SecurityError cru. Agora o erro é HONESTO e diz o que fazer.
+  let blob: Blob | null = null;
+  try {
+    blob = await new Promise<Blob | null>((res) => canvas.toBlob((b) => res(b), "image/png"));
+  } catch {
+    throw new Error(
+      "Não consegui ler este quadro: a mídia veio de outra origem (sem CORS) e o navegador bloqueia a leitura do canvas. Reimporte o arquivo localmente e tente de novo.",
+    );
+  }
   if (!blob) throw new Error("Não consegui gerar o PNG deste quadro.");
   return { blob, ext: "png", mime: "image/png" };
 }
@@ -429,7 +451,16 @@ export async function exportJpg(): Promise<ExportResult> {
   canvas.height = H;
   const ctx = canvas.getContext("2d")!;
   drawFrame(ctx, project, tracks, clips, t, { getElement: (id) => engine.getElement(id) });
-  const blob = await new Promise<Blob | null>((res) => canvas.toBlob((b) => res(b), "image/jpeg", 0.92));
+  // [t81/F2b] mesma falha honesta do PNG (canvas "tainted" = mídia de outra
+  // origem sem CORS) — o erro explica, em vez de estourar SecurityError cru.
+  let blob: Blob | null = null;
+  try {
+    blob = await new Promise<Blob | null>((res) => canvas.toBlob((b) => res(b), "image/jpeg", 0.92));
+  } catch {
+    throw new Error(
+      "Não consegui ler este quadro: a mídia veio de outra origem (sem CORS) e o navegador bloqueia a leitura do canvas. Reimporte o arquivo localmente e tente de novo.",
+    );
+  }
   if (!blob) throw new Error("Não consegui gerar o JPG deste quadro.");
   return { blob, ext: "jpg", mime: "image/jpeg" };
 }

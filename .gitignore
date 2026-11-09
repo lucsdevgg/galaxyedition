@@ -181,3 +181,9 @@ android/captures/
 # [t79] O CLIPE NASCE POSICIONADO: o verify novo entra na allowlist + tmps da prova
 !/scripts/verify-t79-posicao-nascimento.mjs
 .t79verify*
+# [t80] O SNAPSHOT ESTRUTURAL DO STORE: o verify novo entra na allowlist + tmp da prova
+!/scripts/verify-t80-snapshot-estrutural.mjs
+.t80verify*
+# [t81] O COALESCER DE FRAME (1x por frame): o verify novo entra na allowlist + tmp da prova
+!/scripts/verify-t81-frame-coalescer.mjs
+.t81verify*

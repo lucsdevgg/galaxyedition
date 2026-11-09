@@ -5,6 +5,7 @@
 "use client";
 
 import { computeEffectiveDuration, usePlayback, useProject } from "./store";
+import { browserFrameScheduler, createFrameCoalescer } from "./frameCoalescer";
 import { registry } from "./media";
 import { audioEngine } from "./audio";
 import { drawFrame, MediaStatus } from "./render";
@@ -72,19 +73,38 @@ class PlaybackEngine {
     // inacessível do console — todo smoke test de mídia passa por aqui)
     if (typeof window !== "undefined") (window as unknown as { __gcEngine?: PlaybackEngine }).__gcEngine = this;
     // re-render quando qualquer estado relevante muda
+    // [t80/F2b] o pool e a duração são re-sincronizados NO MÁXIMO 1× POR
+    // FRAME: o store avisa a CADA escrita (arrastar um clipe = dezenas de
+    // escritas por segundo) e o syncPool é O(clipes × mídias) — antes cada
+    // escrita pagava a varredura inteira na hora.
     useProject.subscribe(() => {
       this.dirty = true;
-      this.syncPool();
-      this.recomputeDuration();
+      this.scheduleSync();
     });
     this.syncPool();
     this.recomputeDuration();
+  }
+
+  /** [t80/F2b] o pool e a duração são re-sincronizados NO MÁXIMO 1× POR
+   *  FRAME: o store avisa a CADA escrita (arrastar um clipe = dezenas de
+   *  escritas por segundo) e o syncPool é O(clipes × mídias) — antes cada
+   *  escrita pagava a varredura inteira na hora. [t81] o coalescer é a lib
+   *  pura da casa (a mesma da timeline): a ÚLTIMA chamada do frame vence. */
+  private syncCoalescer = createFrameCoalescer(browserFrameScheduler);
+
+  private scheduleSync() {
+    this.syncCoalescer.schedule(() => {
+      if (this.disposed) return;
+      this.syncPool();
+      this.recomputeDuration();
+    });
   }
 
   dispose() {
     this.disposed = true;
     cancelAnimationFrame(this.raf);
     cancelAnimationFrame(this.glideRaf);
+    this.syncCoalescer.cancel();
     this.glideTarget = null;
     for (const el of this.elements.values()) {
       if (el instanceof HTMLMediaElement) el.pause();
@@ -309,11 +329,14 @@ class PlaybackEngine {
         this.lastAttach.delete(clipId);
       }
     }
-    // mídias ainda em uso (com blob disponível)
+    // mídias ainda em uso (com blob disponível) — [t80/F2b] o "a mídia existe?"
+    // é uma PERGUNTA por clipe: o `media.some(...)` varria a lista toda (O(n·m)
+    // por sincronização). Um conjunto resolve em O(1).
+    const mediaIds = new Set(media.map((m) => m.id));
     const needed = new Set<string>();
     for (const c of clips) {
       if (c.kind === "text" || !c.mediaId) continue;
-      if (media.some((m) => m.id === c.mediaId) && registry.hasBlob(c.mediaId)) needed.add(c.mediaId);
+      if (mediaIds.has(c.mediaId) && registry.hasBlob(c.mediaId)) needed.add(c.mediaId);
     }
     // remove elementos de mídias que saíram do projeto
     for (const [key, meta] of this.elMeta) {
