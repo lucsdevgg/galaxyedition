@@ -238,8 +238,8 @@ if (AG) {
   ok(/name: 'timeline_update_track'/.test(reg), 'F2 timeline_update_track NASCE (d4 — o toggleTrack exposto)');
   ok(/name: 'timeline_remove_track'/.test(reg), 'F3 timeline_remove_track NASCE (d4 — a guarda destrutiva)');
   const total = (reg.match(/name: '/g) || []).length;
-  ok(total === 68, `F4 registry 59→68 exato ([v1.7.11/campo] 66→68: +timeline_capture_composite +media_list; [t71/F7b] +audio_enhance_voice; [v1.7.7/campo] +3 tools do campo; contado ${total})`);
-  ok(/68 Official/.test(reg), 'F5 header honesto: 68 Official ([v1.7.11/campo] 66→68: +timeline_capture_composite +media_list; [v1.7.7/campo] +3 do campo ([t71/F7b] +audio_enhance_voice)');
+  ok(total === 69, `F4 registry 59→69 exato ([v1.7.11/campo] 66→68: +timeline_capture_composite +media_list; [t71/F7b] +audio_enhance_voice; [v1.7.7/campo] +3 tools do campo; contado ${total}) [t85/P0] 68→69: +audio_analyze_peaks (A ANÁLISE DE ÁUDIO — envelope/fala/silêncios/ataques, que o campo MEDIU e não existia)`);
+  ok(/69 Official/.test(reg), 'F5 header honesto: 69 Official ([v1.7.11/campo] 66→68: +timeline_capture_composite +media_list; [v1.7.7/campo] +3 do campo ([t71/F7b] +audio_enhance_voice) [t85/P0] 68→69: +audio_analyze_peaks (A ANÁLISE DE ÁUDIO — envelope/fala/silêncios/ataques, que o campo MEDIU e não existia)');
   ok(/name: 'timeline_update_clip'[\s\S]{0,3000}track: \{ type: 'string'/.test(reg), 'F6 update_clip ganha param track (d2)');
   ok(/name: 'timeline_update_clip'[\s\S]{0,4800}volume: \{ type: 'number'/.test(reg), 'F6b update_clip ganha param volume (fix-volume — schema anuncia 0..2.0: [t82/P0] 0 = MUDO, o piso 0.05 tornava impossível silenciar uma cama)');
   ok(/40\.\.200|40\.\. 200/.test(reg), 'F7 a descrição do zoom_pct declara o piso 40 (d6b)');
@@ -325,12 +325,12 @@ if (AG) {
       { cwd: ROOT, stdio: 'pipe', timeout: 180000 });
     const PROTO = require(join(PTMP, 'agent', 'ponte', 'protocol.js'));
     const R = require(join(PTMP, 'agent', 'toolsRegistry.js'));
-    ok(R.GALAXYCUT_AI_TOOLS.length === 68, `G1 registry VIVO com 68 ([v1.7.11/campo] 66→68: +timeline_capture_composite +media_list; [t71/F7b] +audio_enhance_voice; [v1.7.7/campo] +3 do campo); achou ${R.GALAXYCUT_AI_TOOLS.length}`);
+    ok(R.GALAXYCUT_AI_TOOLS.length === 69, `G1 registry VIVO com 69 ([v1.7.11/campo] 66→68: +timeline_capture_composite +media_list; [t71/F7b] +audio_enhance_voice; [v1.7.7/campo] +3 do campo); achou ${R.GALAXYCUT_AI_TOOLS.length} [t85/P0] 68→69: +audio_analyze_peaks (A ANÁLISE DE ÁUDIO — envelope/fala/silêncios/ataques, que o campo MEDIU e não existia)`);
     const editing = PROTO.PONTE_EDITING_ACTIONS;
     ok(Array.isArray(editing) && editing.includes('timeline_add_track') && editing.includes('timeline_update_track') && editing.includes('timeline_remove_track'), 'G2 as 3 tools entram na PONTE SOZINHAS (derivação viva)');
-    ok(Array.isArray(editing) && editing.length === 63, `G3 editing 54→63 exato ([v1.7.11/campo] 61→63: +timeline_capture_composite +media_list; [v1.7.7/campo] +3 do campo ([t71/F7b] +audio_enhance_voice derivou; contado ${editing ? editing.length : 'n/a'})`);
+    ok(Array.isArray(editing) && editing.length === 64, `G3 editing 54→64 exato ([v1.7.11/campo] 61→63: +timeline_capture_composite +media_list; [v1.7.7/campo] +3 do campo ([t71/F7b] +audio_enhance_voice derivou; contado ${editing ? editing.length : 'n/a'})`);
     ok(PROTO.PONTE_FORBIDDEN_TOOLS.length === 5, 'G4 FORBIDDEN segue 5 (fronteira intacta)');
-    ok(PROTO.PONTE_FIXED_ACTIONS.length === 66, `G5 fixed = 63+3 meta ([v1.7.11/campo] 64→66: +2 de edição; [v1.7.7/campo] +3 do campo ([t71/F7b] +audio_enhance_voice; contado ${PROTO.PONTE_FIXED_ACTIONS.length})`);
+    ok(PROTO.PONTE_FIXED_ACTIONS.length === 67, `G5 fixed = 64+3 meta ([v1.7.11/campo] 64→66: +2 de edição; [v1.7.7/campo] +3 do campo ([t71/F7b] +audio_enhance_voice; contado ${PROTO.PONTE_FIXED_ACTIONS.length}) [t85/P0] 63→64 / 66→67: +audio_analyze_peaks (a ponte herdou pela lista viva)`);
     rmSync(PTMP, { recursive: true, force: true });
   } catch (e) {
     ok(false, `G1-G5 compilação do protocolo falhou: ${String(e).slice(0, 240)}`);

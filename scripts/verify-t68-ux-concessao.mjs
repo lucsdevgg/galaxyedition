@@ -211,7 +211,7 @@ try {
     // [merge-líder/t68] re-ancoragem COM CAUSA: 59→62 porque a t67 (A1) mergeou
     // ANTES (+timeline_add_track/update_track/remove_track). A t68 em si cresce
     // PARAM, não tool — a próxima é a audio_enhance_voice da t71 (62→63).
-    ok(names.length === 68, `C1 registry com EXATAMENTE 68 tools ([v1.7.11/campo] 66→68: +timeline_capture_composite +media_list; 63 da t71 + [v1.7.7/campo] +3: timeline_remove_clip, plan_abort, plan_skip_step — as petições do campo; a t68 cresceu PARAM, não tool); achou ${names.length}`);
+    ok(names.length === 69, `C1 registry com EXATAMENTE 69 tools ([v1.7.11/campo] 66→68: +timeline_capture_composite +media_list; 63 da t71 + [v1.7.7/campo] +3: timeline_remove_clip, plan_abort, plan_skip_step — as petições do campo; a t68 cresceu PARAM, não tool); achou ${names.length} [t85/P0] 68→69: +audio_analyze_peaks (A ANÁLISE DE ÁUDIO — envelope/fala/silêncios/ataques, que o campo MEDIU e não existia)`);
     const plm = registrySrc.slice(registrySrc.indexOf("name: 'pasta_list_media'"), registrySrc.indexOf("name: 'pasta_list_media'") + 1300);
     ok(/search_outside/.test(plm), 'C1 pasta_list_media ganha o param search_outside');
     ok(/busca-fora/.test(plm), 'C1 a description declara a busca-fora com a fronteira');
@@ -346,13 +346,13 @@ try {
     ok(PM.GATED_TOOLS.size === 3, `F1 GATED_TOOLS 3; achou ${PM.GATED_TOOLS.size}`);
     ok(PM.MUTATING_TOOLS.has('media_import_local_folder'), 'F1 o import já era mutante (a rota nova não muda o conjunto)');
     const R = require(path.join(tmp, 'agent', 'toolsRegistry.js'));
-    ok(R.GALAXYCUT_AI_TOOLS.length === 68, `F2 registry 68 no runtime ([v1.7.11/campo] 66→68: +timeline_capture_composite +media_list; 63 da t71 + [v1.7.7/campo] +3 tools do campo; a t68 cresce PARAM, não tool); achou ${R.GALAXYCUT_AI_TOOLS.length}`);
+    ok(R.GALAXYCUT_AI_TOOLS.length === 69, `F2 registry 69 no runtime ([v1.7.11/campo] 66→68: +timeline_capture_composite +media_list; 63 da t71 + [v1.7.7/campo] +3 tools do campo; a t68 cresce PARAM, não tool); achou ${R.GALAXYCUT_AI_TOOLS.length} [t85/P0] 68→69: +audio_analyze_peaks (A ANÁLISE DE ÁUDIO — envelope/fala/silêncios/ataques, que o campo MEDIU e não existia)`);
     const tool = R.GALAXYCUT_AI_TOOLS.find((t) => t.name === 'pasta_list_media');
     ok(tool && tool.parameters.properties.search_outside, 'F2 a tool existente ganhou param (não nasceu nova)');
     ok(tool.parameters.required.length === 0, 'F2 search_outside é OPCIONAL (sem ele = a listagem de sempre)');
     const P = require(path.join(tmp, 'agent', 'ponte', 'protocol.js'));
     ok(P.PONTE_FORBIDDEN_TOOLS.length === 5, `F3 as 5 INTERNAL-ONLY seguem; achou ${P.PONTE_FORBIDDEN_TOOLS.length}`);
-    ok(P.PONTE_EDITING_ACTIONS.length === 63, `F3 editing 63 (68 − 5 ([v1.7.11/campo] +capture_composite +media_list) — a derivação viva seguiu a t67+t71 [t71/F7b] + [v1.7.7/campo] +3 do campo); achou ${P.PONTE_EDITING_ACTIONS.length}`);
+    ok(P.PONTE_EDITING_ACTIONS.length === 64, `F3 editing 64 (69 − 5 ([v1.7.11/campo] +capture_composite +media_list) — a derivação viva seguiu a t67+t71 [t71/F7b] + [v1.7.7/campo] +3 do campo); achou ${P.PONTE_EDITING_ACTIONS.length} [t85/P0] 63→64 / 66→67: +audio_analyze_peaks (a ponte herdou pela lista viva)`);
     ok(!P.PONTE_EDITING_ACTIONS.includes('pasta_list_media'), 'F3 a busca-fora NÃO vaza pra ponte (a descoberta é do cérebro interno; a ponte importa por caminho)');
   }
 } catch (e) {

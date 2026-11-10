@@ -241,13 +241,13 @@ if (PG) {
   const names = reg.match(/name: '([a-z_0-9]+)'/g) || [];
   // [t64/F7b] 57→58: timeline_capture_frame (OS OLHOS — read-only, ponte viva).
   // [t65/F7b] 58 → 59: timeline_add_clip (a ponte autônoma — spec t65).
-  ok(names.length === 68, `G1 registry com EXATAMENTE 68 tools ([v1.7.11/campo] 66→68: +timeline_capture_composite (o ESPELHO) +media_list (a biblioteca INTEIRA); [t71/F7b] +audio_enhance_voice) (52 + as 4 da pasta + timeline_audit_visual t56 + timeline_capture_frame t64 + timeline_add_clip t65 + as 3 de faixa da t67 + audio_enhance_voice t71); achou ${names.length}`);
+  ok(names.length === 69, `G1 registry com EXATAMENTE 69 tools ([v1.7.11/campo] 66→68: +timeline_capture_composite (o ESPELHO) +media_list (a biblioteca INTEIRA); [t71/F7b] +audio_enhance_voice) (52 + as 4 da pasta + timeline_audit_visual t56 + timeline_capture_frame t64 + timeline_add_clip t65 + as 3 de faixa da t67 + audio_enhance_voice t71); achou ${names.length} [t85/P0] 68→69: +audio_analyze_peaks (A ANÁLISE DE ÁUDIO — envelope/fala/silêncios/ataques, que o campo MEDIU e não existia)`);
   for (const n of ['pasta_status', 'pasta_list_media', 'pasta_import_media', 'pasta_export_file']) {
     ok(reg.includes(`name: '${n}'`), `G2 tool no registry: ${n}`);
   }
   ok(/pasta_import_media[\s\S]{0,700}required: \['rel_paths'\]/.test(reg), 'G3 pasta_import_media exige rel_paths (array)');
   ok(/pasta_export_file[\s\S]{0,900}required: \['filename', 'text'\]/.test(reg), 'G4 pasta_export_file exige filename+text');
-  ok(reg.includes('68 Official'), 'G5 header do registry honesto: 68 Official ([v1.7.11/campo] 66→68: +timeline_capture_composite +media_list; [t64] 57 + capture_frame; [t65] + timeline_add_clip; [t67] +as 3 de faixa; [t71/F7b] +audio_enhance_voice — header re-medido)');
+  ok(reg.includes('69 Official'), 'G5 header do registry honesto: 69 Official ([v1.7.11/campo] 66→68: +timeline_capture_composite +media_list; [t64] 57 + capture_frame; [t65] + timeline_add_clip; [t67] +as 3 de faixa; [t71/F7b] +audio_enhance_voice — header re-medido) [t85/P0] 68→69: +audio_analyze_peaks (A ANÁLISE DE ÁUDIO — envelope/fala/silêncios/ataques, que o campo MEDIU e não existia)');
 
   // executor
   for (const c of ['pasta_status', 'pasta_list_media', 'pasta_import_media', 'pasta_export_file']) {
@@ -324,11 +324,11 @@ if (PG) {
     const P = require(join(TMP, 'agent/ponte/protocol.js'));
     const PM = require(join(TMP, 'agent/planMode.js'));
     const R = require(join(TMP, 'agent/toolsRegistry.js'));
-    ok(R.GALAXYCUT_AI_TOOLS.length === 68, `H1 registry vivo com 68 ([v1.7.11/campo] 66→68: +timeline_capture_composite +media_list; [t65] + timeline_add_clip; [t67] +as 3 de faixa; [t71/F7b] +audio_enhance_voice); achou ${R.GALAXYCUT_AI_TOOLS.length}`);
+    ok(R.GALAXYCUT_AI_TOOLS.length === 69, `H1 registry vivo com 69 ([v1.7.11/campo] 66→68: +timeline_capture_composite +media_list; [t65] + timeline_add_clip; [t67] +as 3 de faixa; [t71/F7b] +audio_enhance_voice); achou ${R.GALAXYCUT_AI_TOOLS.length} [t85/P0] 68→69: +audio_analyze_peaks (A ANÁLISE DE ÁUDIO — envelope/fala/silêncios/ataques, que o campo MEDIU e não existia)`);
     // [t64/F7b] edição 52→53: a capture_frame derivou pra dentro pela lista
     // viva (decreto t64: a IA externa é quem VÊ o frame — INTERNAL-ONLY não).
-    ok(P.PONTE_EDITING_ACTIONS.length === 63, `H2 Emenda A REGRESSION ([v1.7.11/campo] 61→63: +timeline_capture_composite +media_list; [v1.7.7/campo] +3 do campo — 58→61): as 4 da pasta SEGUEM retidas (a edição andou 54→58 porque as 3 de faixa da t67 + a audio_enhance_voice t71 derivaram pra dentro pela lista viva); achou ${P.PONTE_EDITING_ACTIONS.length}`);
-    ok(P.PONTE_FIXED_ACTIONS.length === 66, `H3 lista fixa 66 (63+3 — [v1.7.11/campo] edição 61→63 e fixa 64→66; 61+3 do campo v1.7.7 (58+3 — editing +3 faixa t67 +1 audio_enhance_voice t71 derivadas, as 4 da pasta retidas); achou ${P.PONTE_FIXED_ACTIONS.length}`);
+    ok(P.PONTE_EDITING_ACTIONS.length === 64, `H2 Emenda A REGRESSION ([v1.7.11/campo] 61→63: +timeline_capture_composite +media_list; [v1.7.7/campo] +3 do campo — 58→61): as 4 da pasta SEGUEM retidas (a edição andou 54→58 porque as 3 de faixa da t67 + a audio_enhance_voice t71 derivaram pra dentro pela lista viva); achou ${P.PONTE_EDITING_ACTIONS.length} [t85/P0] 63→64 / 66→67: +audio_analyze_peaks (a ponte herdou pela lista viva)`);
+    ok(P.PONTE_FIXED_ACTIONS.length === 67, `H3 lista fixa 67 (64+3 — [v1.7.11/campo] edição 61→63 e fixa 64→66; 61+3 do campo v1.7.7 (58+3 — editing +3 faixa t67 +1 audio_enhance_voice t71 derivadas, as 4 da pasta retidas); achou ${P.PONTE_FIXED_ACTIONS.length} [t85/P0] 63→64 / 66→67: +audio_analyze_peaks (a ponte herdou pela lista viva)`);
     ok(P.PONTE_EDITING_ACTIONS.includes('pasta_import_media') === false, 'H4 pasta_import_media FORA da ponte');
     ok(P.PONTE_EDITING_ACTIONS.includes('pasta_status') === false, 'H5 pasta_status FORA da ponte');
     ok(P.PONTE_EDITING_ACTIONS.includes('media_import_local_folder') === true, 'H6 a tool VELHA segue NA ponte (não-regressão d6)');

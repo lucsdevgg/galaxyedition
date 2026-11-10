@@ -585,13 +585,13 @@ hr('E — WIRING: registry 58ª · executor · bulk na ponte · capture_address 
   const planSrc = fs.readFileSync(path.join(repoRoot, 'src', 'lib', 'agent', 'planMode.ts'), 'utf8');
 
   // E1 — a 58ª no registry, irmã de categoria da audit
-  assert((regSrc.match(/^    name: '/gm) || []).length === 68, `E1 registry com EXATAMENTE 68 defs ([v1.7.11/campo] 66→68: +timeline_capture_composite (o ESPELHO) +media_list (a biblioteca INTEIRA); [v1.7.7/campo] +3) (57 + timeline_capture_frame t64 + timeline_add_clip t65 + as 3 de faixa da t67 + audio_enhance_voice t71); achou ${(regSrc.match(/^    name: '/gm) || []).length}`);
+  assert((regSrc.match(/^    name: '/gm) || []).length === 69, `E1 registry com EXATAMENTE 69 defs ([v1.7.11/campo] 66→68: +timeline_capture_composite (o ESPELHO) +media_list (a biblioteca INTEIRA); [v1.7.7/campo] +3) (57 + timeline_capture_frame t64 + timeline_add_clip t65 + as 3 de faixa da t67 + audio_enhance_voice t71); achou ${(regSrc.match(/^    name: '/gm) || []).length} [t85/P0] 68→69: +audio_analyze_peaks (A ANÁLISE DE ÁUDIO — envelope/fala/silêncios/ataques, que o campo MEDIU e não existia)`);
   assert(regSrc.includes("name: 'timeline_capture_frame'") && regSrc.includes("category: 'Qualidade & Export'"), 'E1b a 58ª é timeline_capture_frame na categoria da audit (irmãs do QA)');
   for (const p of ['address', 'clip_id', 'track_index', 'at_sec', 'width']) {
     assert(new RegExp(`timeline_capture_frame[\\s\\S]{0,2600}${p}: \\{ type: '`).test(regSrc), `E1c schema com ${p} (sem required — validação semântica na tool, a recusa ensina)`);
   }
   assert(/timeline_capture_frame[\s\S]{0,1400}parameters: \{\s*type: 'object',\s*properties: \{[\s\S]*?\},\s*(\/\/ required vazio[\s\S]{0,200})?\s*\},\s*\},/m.test(regSrc), 'E1d required AUSENTE de propósito (address OU clip_id+at_sec — documentado na própria def)');
-  assert(regSrc.includes('68 Official'), 'E1e header do registry honesto: 68 Official ([v1.7.11/campo] 66→68: +timeline_capture_composite +media_list; [v1.7.7/campo] +3) ([t65] 58 + timeline_add_clip; [t67] +as 3 de faixa; [t71/F7b] +audio_enhance_voice)');
+  assert(regSrc.includes('69 Official'), 'E1e header do registry honesto: 69 Official ([v1.7.11/campo] 66→68: +timeline_capture_composite +media_list; [v1.7.7/campo] +3) ([t65] 58 + timeline_add_clip; [t67] +as 3 de faixa; [t71/F7b] +audio_enhance_voice) [t85/P0] 68→69: +audio_analyze_peaks (A ANÁLISE DE ÁUDIO — envelope/fala/silêncios/ataques, que o campo MEDIU e não existia)');
 
   // E2 — o executor: dispatch + resolução com a régua da library + bulk
   assert(exSrc.includes("case 'timeline_capture_frame':\n          return captureFrameTool(ctx, params);"), 'E2 dispatch no executor → captureFrameTool');
@@ -641,9 +641,9 @@ hr('E — WIRING: registry 58ª · executor · bulk na ponte · capture_address 
     // A capture_frame segue FORA (read-only — o decreto C4 do t64 intacto).
     assert(PM.MUTATING_TOOLS.size === 22 && PM.MUTATING_TOOLS.has('timeline_capture_frame') === false, `E6b MUTATING_TOOLS VIVO com 22 mutantes (21 + [v1.7.7/campo] timeline_remove_clip) (17 + o add_clip da t65/d1 + as 3 de faixa da t67/d3-d4) e a capture_frame FORA (read-only provado no runtime compilado); size=${PM.MUTATING_TOOLS.size}`);
     const R = req(path.join(tmpE, 'agent', 'toolsRegistry.js'));
-    assert(R.GALAXYCUT_AI_TOOLS.length === 68, `E7a registry VIVO com 68 ([v1.7.11/campo] 66→68: +timeline_capture_composite +media_list; 63 + [v1.7.7/campo] +3 do campo); achou ${R.GALAXYCUT_AI_TOOLS.length}`);
+    assert(R.GALAXYCUT_AI_TOOLS.length === 69, `E7a registry VIVO com 69 ([v1.7.11/campo] 66→68: +timeline_capture_composite +media_list; 63 + [v1.7.7/campo] +3 do campo); achou ${R.GALAXYCUT_AI_TOOLS.length} [t85/P0] 68→69: +audio_analyze_peaks (A ANÁLISE DE ÁUDIO — envelope/fala/silêncios/ataques, que o campo MEDIU e não existia)`);
     assert(P.PONTE_EDITING_ACTIONS.includes('timeline_capture_frame') === true, 'E7b DECRETO PROVADO: a capture_frame DERIVOU pra ponte pela lista viva (a IA externa ganhou os olhos SOZINHA — registry 57→58 na era t64; [t65/F7b] a edição segue VIVA em 54 com a timeline_add_clip)');
-    assert(P.PONTE_EDITING_ACTIONS.length === 63 && P.PONTE_FIXED_ACTIONS.length === 66, `E7c editing 63 / fixa 66 (68 − 5 INTERNAL-ONLY + 3 meta ([v1.7.11/campo] +timeline_capture_composite +media_list) — [t65] +timeline_add_clip; [t67] +as 3 de faixa; [t71/F7b] +audio_enhance_voice); achou ${P.PONTE_EDITING_ACTIONS.length}/${P.PONTE_FIXED_ACTIONS.length}`);
+    assert(P.PONTE_EDITING_ACTIONS.length === 64 && P.PONTE_FIXED_ACTIONS.length === 67, `E7c editing 64 / fixa 67 (69 − 5 INTERNAL-ONLY + 3 meta ([v1.7.11/campo] +timeline_capture_composite +media_list) — [t65] +timeline_add_clip; [t67] +as 3 de faixa; [t71/F7b] +audio_enhance_voice); achou ${P.PONTE_EDITING_ACTIONS.length}/${P.PONTE_FIXED_ACTIONS.length} [t85/P0] 63→64 / 66→67: +audio_analyze_peaks (a ponte herdou pela lista viva)`);
     assert(P.PONTE_FORBIDDEN_TOOLS.includes('timeline_capture_frame') === false && P.PONTE_FORBIDDEN_TOOLS.length === 5, 'E7d "não vira INTERNAL-ONLY" (decreto C4): FORBIDDEN segue com as 5 de sempre — a capture_frame NÃO está nela');
   } finally {
     fs.rmSync(tmpE, { recursive: true, force: true });
@@ -651,15 +651,15 @@ hr('E — WIRING: registry 58ª · executor · bulk na ponte · capture_address 
 
   // E8 — F7b landed: os irmãos re-ancorados com causa (o mapa do verify-t56 C)
   const v56 = fs.readFileSync(path.join(repoRoot, 'scripts', 'verify-t56-qa-visual.mjs'), 'utf8');
-  assert(v56.includes('=== 68, \'M4 registry de partida: 68 tools') && v56.includes("includes('68 Official')"), 'E8 a cascata landed: t56/ponte-protocol/t60/t71 re-ancorados até 68 COM CAUSA ([t71/F7b] +audio_enhance_voice; [v1.7.7/campo] +3 do campo ([t67/F7b] +as 3 de faixa; [t71/F7b] +audio_enhance_voice — o mapa conferido pelo bloco C do verify-t56)');
+  assert(v56.includes('=== 69, \'M4 registry de partida: 69 tools') && v56.includes("includes('69 Official')"), 'E8 a cascata landed: t56/ponte-protocol/t60/t71 re-ancorados até 69 COM CAUSA ([t71/F7b] +audio_enhance_voice; [v1.7.7/campo] +3 do campo ([t67/F7b] +as 3 de faixa; [t71/F7b] +audio_enhance_voice — o mapa conferido pelo bloco C do verify-t56) [t85/P0] 68→69: +audio_analyze_peaks (A ANÁLISE DE ÁUDIO — envelope/fala/silêncios/ataques, que o campo MEDIU e não existia)');
   const seedSrc = fs.readFileSync(path.join(repoRoot, 'scripts', 'verify-ponte-seed.mjs'), 'utf8');
-  assert(seedSrc.includes('data.tools === 63'), 'E8b ponte-seed T7 re-ancorado 54→63 ([v1.7.11/campo] 61→63: +timeline_capture_composite +media_list ([t67/F7b] +as 3 de faixa; [t71/F7b] +audio_enhance_voice — a ponta da rede vê 58)');
+  assert(seedSrc.includes('data.tools === 64'), 'E8b ponte-seed T7 re-ancorado 54→64 ([v1.7.11/campo] 61→63: +timeline_capture_composite +media_list ([t67/F7b] +as 3 de faixa; [t71/F7b] +audio_enhance_voice — a ponta da rede vê 58) [t85/P0] 63→64 / 66→67: +audio_analyze_peaks (a ponte herdou pela lista viva)');
   for (const f of ['verify-t36-stock-ia.mjs', 'verify-t39-honest-fails.mjs', 'verify-local-models.mjs', 'verify-plan-mode.mjs', 'verify-t59-broll-transcript.mjs']) {
     const s = fs.readFileSync(path.join(repoRoot, 'scripts', f), 'utf8');
-    assert(s.includes('GALAXYCUT_AI_TOOLS.length === 68'), `E8c ${f} re-ancorado até 68 ([t67/F7b] +as 3 de faixa; [t71/F7b] +audio_enhance_voice; [v1.7.7/campo] +3 do campo)`);
+    assert(s.includes('GALAXYCUT_AI_TOOLS.length === 69'), `E8c ${f} re-ancorado até 69 ([t67/F7b] +as 3 de faixa; [t71/F7b] +audio_enhance_voice; [v1.7.7/campo] +3 do campo) [t85/P0] 68→69: +audio_analyze_peaks (A ANÁLISE DE ÁUDIO — envelope/fala/silêncios/ataques, que o campo MEDIU e não existia)`);
   }
   const vae = fs.readFileSync(path.join(repoRoot, 'scripts', 'verify-agente-editor.mjs'), 'utf8');
-  assert(vae.includes("includes('68 Official')"), 'E8d agente-editor: header honesto 68 Official ([v1.7.7/campo] +3 do campo) ([t67/F7b] +as 3 de faixa; [t71/F7b] +audio_enhance_voice)');
+  assert(vae.includes("includes('69 Official')"), 'E8d agente-editor: header honesto 69 Official ([v1.7.7/campo] +3 do campo) ([t67/F7b] +as 3 de faixa; [t71/F7b] +audio_enhance_voice) [t85/P0] 68→69: +audio_analyze_peaks (A ANÁLISE DE ÁUDIO — envelope/fala/silêncios/ataques, que o campo MEDIU e não existia)');
 }
 
 /* ---------------- resumo (molde verify-t56) ------------------------------ */

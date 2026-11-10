@@ -356,9 +356,9 @@ try {
       { cwd: ROOT, stdio: 'pipe', timeout: 180000 });
     const PROTO = require(join(PTMP, 'agent', 'ponte', 'protocol.js'));
     const R = require(join(PTMP, 'agent', 'toolsRegistry.js'));
-    ok(R.GALAXYCUT_AI_TOOLS.length === 68, `D6 registry FICA 68 ([v1.7.11/campo] +timeline_capture_composite +media_list; a t78 em si seguiu sem tool nova; achou ${R.GALAXYCUT_AI_TOOLS.length})`);
-    ok(Array.isArray(PROTO.PONTE_EDITING_ACTIONS) && PROTO.PONTE_EDITING_ACTIONS.length === 63,
-      `D7 ponte editing FICA 68−5=63 ([v1.7.11/campo] +capture_composite +media_list; a t78 em si seguiu sem tool nova; achou ${PROTO.PONTE_EDITING_ACTIONS.length})`);
+    ok(R.GALAXYCUT_AI_TOOLS.length === 69, `D6 registry FICA 69 ([v1.7.11/campo] +timeline_capture_composite +media_list; a t78 em si seguiu sem tool nova; achou ${R.GALAXYCUT_AI_TOOLS.length}) [t85/P0] 68→69: +audio_analyze_peaks (A ANÁLISE DE ÁUDIO — envelope/fala/silêncios/ataques, que o campo MEDIU e não existia)`);
+    ok(Array.isArray(PROTO.PONTE_EDITING_ACTIONS) && PROTO.PONTE_EDITING_ACTIONS.length === 64,
+      `D7 ponte editing FICA 69−5=64 ([v1.7.11/campo] +capture_composite +media_list; [t85/P0] +audio_analyze_peaks derivou pela lista viva; a t78 em si seguiu sem tool nova; achou ${PROTO.PONTE_EDITING_ACTIONS.length}) [t85/P0] 63→64 / 66→67: +audio_analyze_peaks (a ponte herdou pela lista viva)`);
     rmSync(PTMP, { recursive: true, force: true });
 
     const MTMP = join(ROOT, '.t78verify-plan');

@@ -139,7 +139,7 @@ async function main() {
   // [líder/rodada14] MERGE t60×t56: contagem unificada registry 57 · MUTATING 16.
   // [t64/F7b] 57→58: timeline_capture_frame (read-only, FORA do MUTATING_TOOLS).
   // [merge do líder t65+t66] 58→59: timeline_add_clip da t65 (a t66 não soma tool — enum cresce, tool não nasce).
-  assert(GALAXYCUT_AI_TOOLS.length === 68, `registry tem 68 tools ([v1.7.11/campo] +timeline_capture_composite +media_list; prova acompanha a realidade) — encontrado ${GALAXYCUT_AI_TOOLS.length}`);
+  assert(GALAXYCUT_AI_TOOLS.length === 69, `registry tem 69 tools ([v1.7.11/campo] +timeline_capture_composite +media_list; prova acompanha a realidade) — encontrado ${GALAXYCUT_AI_TOOLS.length} [t85/P0] 68→69: +audio_analyze_peaks (A ANÁLISE DE ÁUDIO — envelope/fala/silêncios/ataques, que o campo MEDIU e não existia)`);
   // [merge do líder t65+t66] RE-ANCORAGEM F7b 17→18: remove_fillers (t66/d3) + timeline_add_clip (t65/d1).
   assert(MUTATING_TOOLS.size === 22, `21 mutantes bloqueáveis (14 + pasta_import_media/pasta_export_file da t60 + o timeline_remove_fillers real do t66/d3 + o timeline_add_clip da t65/d1 + as 3 de faixa da t67/d3-d4) — encontrado ${MUTATING_TOOLS.size}`);
   assert(planMode.phase() === 'planning', 'fase inicial = planning');

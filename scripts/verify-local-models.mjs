@@ -312,7 +312,7 @@ async function main() {
   // [t64/F7b] 57→58: timeline_capture_frame (read-only).
   // [t65/d1 re-ancoragem] 58 → 59: timeline_add_clip (a 59ª — o "arrastar"
   // do agente na ponte autônoma, spec t65 §2).
-  assert(R.GALAXYCUT_AI_TOOLS.length === 68, `registry tem 68 tools ([v1.7.11/campo] 66→68: +timeline_capture_composite (o ESPELHO) +media_list (a biblioteca INTEIRA); [t71/F7b] 62→63: audio_enhance_voice; [v1.7.7/campo] 63→66: +3 do campo) (52 + as 4 da Pasta do Agente t60 + timeline_audit_visual t56 + timeline_capture_frame t64 + timeline_add_clip t65 + as 3 de faixa da t67 + audio_enhance_voice t71 [t71/F7b]) — encontrado ${R.GALAXYCUT_AI_TOOLS.length}`);
+  assert(R.GALAXYCUT_AI_TOOLS.length === 69, `registry tem 69 tools ([v1.7.11/campo] 66→68: +timeline_capture_composite (o ESPELHO) +media_list (a biblioteca INTEIRA); [t71/F7b] 62→63: audio_enhance_voice; [v1.7.7/campo] 63→66: +3 do campo) (52 + as 4 da Pasta do Agente t60 + timeline_audit_visual t56 + timeline_capture_frame t64 + timeline_add_clip t65 + as 3 de faixa da t67 + audio_enhance_voice t71 [t71/F7b]) — encontrado ${R.GALAXYCUT_AI_TOOLS.length} [t85/P0] 68→69: +audio_analyze_peaks (A ANÁLISE DE ÁUDIO — envelope/fala/silêncios/ataques, que o campo MEDIU e não existia)`);
   const def = R.GALAXYCUT_AI_TOOLS.find((t) => t.name === 'local_models_status');
   assert(def !== undefined, 'def local_models_status presente no catálogo do LLM');
   assert(def.category === 'Modelos Locais', 'categoria própria e honesta');

@@ -1,5 +1,5 @@
 /**
- * GalaxyCut AI — Tools & Skills Registry (68 Official MCP Tools with General Subagents & System Execution) — [t71/F7b] 62→63: audio_enhance_voice (MELHORADOR DE ÁUDIO — a cadeia do editor orig na mão da IA, a agulha declarada na spec t67 §8.3) · [v1.7.7/campo] 63→66: timeline_remove_clip + plan_abort + plan_skip_step (OS TRÊS PEDIDOS DO CAMPO — a IA externa que editou o Short GTA 6 pediu delete de clipe e chave do deadlock de plano; evidência no txt de campo do Luke, 03/11) · [v1.7.11/campo] 66→68: timeline_capture_composite (o ESPELHO — o app dá os olhos ao frame) + media_list (a biblioteca INTEIRA na mão da IA)
+ * GalaxyCut AI — Tools & Skills Registry (69 Official MCP Tools with General Subagents & System Execution) — [t85/P0] 68→69: audio_analyze_peaks (A ANÁLISE DE ÁUDIO — envelope/fala/silêncios/ataques de sílaba; o campo MEDIU que NENHUMA das 12 ferramentas de áudio testadas existia: sem o áudio medido, toda sincronia sai proporcional) · [t71/F7b] 62→63: audio_enhance_voice (MELHORADOR DE ÁUDIO — a cadeia do editor orig na mão da IA, a agulha declarada na spec t67 §8.3) · [v1.7.7/campo] 63→66: timeline_remove_clip + plan_abort + plan_skip_step (OS TRÊS PEDIDOS DO CAMPO — a IA externa que editou o Short GTA 6 pediu delete de clipe e chave do deadlock de plano; evidência no txt de campo do Luke, 03/11) · [v1.7.11/campo] 66→68: timeline_capture_composite (o ESPELHO — o app dá os olhos ao frame) + media_list (a biblioteca INTEIRA na mão da IA)
  * [t38] local_models_status é a 50ª (read-only).
  * [t56] timeline_audit_visual é a 53ª: QA visual pré-export (read-only) — a
  * contagem acima acompanha a realidade medida na árvore (header honesto).
@@ -788,6 +788,27 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
       properties: {
         target_track: { type: 'number', default: 0, description: 'Trilha do clipe de áudio alvo (A1=3 / A2=4; clipe de vídeo é poupado com explicação)' },
         mode: { type: 'string', enum: ['isolate_voice', 'remove_background_noise', 'extract_instrumental'], default: 'isolate_voice' },
+      },
+    },
+  },
+  {
+    // [t85/P0] A ANÁLISE DE ÁUDIO — o que o campo MEDIU que não existia:
+    // nenhuma das 12 ferramentas de áudio testadas respondia "não existe".
+    // Sem audio medido, a sincronia sai PROPORCIONAL: a imagem entra onde
+    // o agente chutou, o corte cai no meio da palavra, o b-roll cobre a
+    // fala em vez de escalar no respiro.
+    name: 'audio_analyze_peaks',
+    category: 'Sound Design & Áudio',
+    description:
+      'MEDE o áudio de verdade (PCM decodificado) e devolve o mapa do som: envelope (RMS por janela em dBFS) · speech_segments (onde tem fala) · silences (os vãos, com o comprimento) · onsets (os ataques de sílaba). Use para cortar na pausa, entrar a imagem NA SÍLABA e escalar b-roll no respiro — em vez de estimar por proporção. clip_id = clipe da timeline (timeline_start/timeline_end já vêm nos tempos da timeline); media_name = item da aba Mídia. Sem argumento, analisa o primeiro clipe de voz da timeline.',
+    parameters: {
+      type: 'object',
+      properties: {
+        clip_id: { type: 'string', description: 'ID do clipe da timeline a analisar (o id vem do timeline_get_clips / ponte_get_context)' },
+        media_name: { type: 'string', description: 'Nome (ou objectUrl) do item da biblioteca a analisar, quando o áudio ainda não está na timeline' },
+        window_ms: { type: 'number', default: 25, description: 'Janela da análise em ms (default 25 = 40 janelas por segundo)' },
+        threshold_db: { type: 'number', default: -32, description: 'Limiar do VAD em dBFS (abaixo disso é silêncio; default -32)' },
+        min_silence_ms: { type: 'number', default: 250, description: 'O silêncio mínimo para contar como pausa, em ms (default 250)' },
       },
     },
   },

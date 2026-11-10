@@ -350,7 +350,7 @@ async function main() {
   // INTERNAL-ONLY, retidas na ponte por PONTE_FORBIDDEN_TOOLS (Emenda A do GO).
   // [t56/F7b] +timeline_audit_visual (READ-ONLY). [líder/rodada14] merge: 57.
   // [t64/F7b] 57→58: timeline_capture_frame (read-only) entrou no registry.
-  assert(registry.GALAXYCUT_AI_TOOLS.length === 68, 'S0a registry com EXATAMENTE 68 tools ([v1.7.11/campo] +capture_composite +media_list) ([v1.7.7/campo] +3 do campo — remove_clip/plan_abort/plan_skip_step) ([t71/F7b] +audio_enhance_voice — 52 pós-t51 + as 4 da Pasta t60 + audit t56 + capture t64 + add_clip t65 + as 3 de faixa t67 + enhance t71)');
+  assert(registry.GALAXYCUT_AI_TOOLS.length === 69, 'S0a registry com EXATAMENTE 69 tools ([v1.7.11/campo] +capture_composite +media_list) ([v1.7.7/campo] +3 do campo — remove_clip/plan_abort/plan_skip_step) ([t71/F7b] +audio_enhance_voice — 52 pós-t51 + as 4 da Pasta t60 + audit t56 + capture t64 + add_clip t65 + as 3 de faixa t67 + enhance t71) [t85/P0] 68→69: +audio_analyze_peaks (A ANÁLISE DE ÁUDIO — envelope/fala/silêncios/ataques, que o campo MEDIU e não existia)');
   const mediaTools = registry.GALAXYCUT_AI_TOOLS.filter((t) => t.name.startsWith('media_'));
   assert(mediaTools.length === 4 && mediaTools.every((t) => t.name === 'media_download_from_url' || t.name === 'media_search_stock_assets' || t.name === 'media_import_local_folder' || t.name === 'media_list'), 'S0b as 4 tools de mídia com NOMES intactos ([v1.7.11/campo] +media_list)');
   assert(mediaTools.every((t) => !/ytgrap/i.test(t.category)), 'S0c categoria do registry sem ytgrap (o binário morreu na t31-A — nome honesto)');
@@ -479,7 +479,7 @@ async function main() {
   const beforeB = execFileSync('git', ['show', 'HEAD:src/lib/agent/projectContextBuilder.ts'], { cwd: repoRoot }).toString();
   const afterB = fs.readFileSync(path.join(repoRoot, 'src/lib/agent/projectContextBuilder.ts'), 'utf8');
   assert(countT(beforeB) === countT(afterB), `S6b nenhum setTimeout novo no projectContextBuilder (antes=${countT(beforeB)} · depois=${countT(afterB)})`);
-  assert(registry.GALAXYCUT_AI_TOOLS.length === 68, 'S6c fotografia final: 68 tools no runtime carregado (a ponte fotografa 63 — [v1.7.7/campo] +3 do campo — as 4 da pasta ficam retidas; [t64/F7b] +capture_frame; [t65/F7b] +add_clip; [t67/F7b] +as 3 de faixa; [t71/F7b] +audio_enhance_voice)');
+  assert(registry.GALAXYCUT_AI_TOOLS.length === 69, 'S6c fotografia final: 69 tools no runtime carregado (a ponte fotografa 63 — [v1.7.7/campo] +3 do campo — as 4 da pasta ficam retidas; [t64/F7b] +capture_frame; [t65/F7b] +add_clip; [t67/F7b] +as 3 de faixa; [t71/F7b] +audio_enhance_voice) [t85/P0] 68→69: +audio_analyze_peaks (A ANÁLISE DE ÁUDIO — envelope/fala/silêncios/ataques, que o campo MEDIU e não existia)');
 
   /* ---------------- fim ---------------- */
   console.log(`\n${'-'.repeat(68)}`);

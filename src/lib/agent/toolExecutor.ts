@@ -148,6 +148,8 @@ import {
   type SpeechSegment,
   type EnhancePlanClip,
 } from './audioTools';
+// [t85/P0] A ANÁLISE DE ÁUDIO: envelope + fala + silêncios + ataques (lib pura).
+import { analyzePeaks } from './audioPeaks';
 // [t54/C3] STYLE DNA REAL: as tools de leitura medem DE VERDADE com a lib
 // pura C2 (PCM decodificado + frames amostrados em canvas); o apply (C4)
 // coreografa 4 blocos com as funções JÁ existentes. A promessa falsa
@@ -625,6 +627,10 @@ async function dispatchTool(ctx: ToolExecutionContext, toolName: string, params:
           return separateStemsTool(ctx, params);
         case 'audio_normalize_loudness':
           return normalizeLoudnessTool(ctx, params);
+        // [t85/P0] A ANÁLISE DE ÁUDIO — o que o campo pediu e não existia:
+        // envelope + fala + silêncios + ataques de sílaba, em UMA chamada.
+        case 'audio_analyze_peaks':
+          return analyzePeaksTool(ctx, params);
         // [t71] o MELHORADOR na mão da IA — o caminho PRIMÁRIO da
         // ratificação do dono ("o agente mesmo possa executar").
         case 'audio_enhance_voice':
@@ -5158,6 +5164,165 @@ async function separateStemsTool(ctx: ToolExecutionContext, params: Record<strin
       `o original segue lá intacto). Método HONESTO: ${methodNote} ${notes.length ? `Notas: ${notes.join('; ')}.` : ''}` +
       ' A prévia toca o stem e o export mistura o stem (mesma mídia, régua t29).',
     data: { stems: processed.length, mode, files: processed.map((c) => c.name) },
+  };
+}
+
+/** [t85/P0] audio_analyze_peaks — A ANÁLISE DE ÁUDIO (os "olhos para os
+ *  ouvidos"). O campo pediu e MEDIU a falta: nenhuma ferramenta devolvia
+ *  o áudio medido — a sincronia saía proporcional (a imagem entrava onde
+ *  o AGENTE CHUTOU, o corte caía no meio da palavra).
+ *
+ *  Uma chamada devolve, do PCM decodificado de verdade:
+ *   envelope        — RMS por janela (dBFS)
+ *   speech_segments — a fala medida (VAD)
+ *   silences        — os vãos, com o comprimento
+ *   onsets          — os ataques de sílaba (onde a imagem DEVE entrar)
+ *
+ *  A matemática é a lib PURA (audioPeaks.ts) — a prova (verify-t85) mede
+ *  com um sinal sintético de tempo conhecido. */
+async function analyzePeaksTool(ctx: ToolExecutionContext, params: Record<string, any>): Promise<ToolExecutionResult> {
+  const clips = ctx.getClips();
+  const lib = ctx.getMediaLibrary?.() ?? [];
+  const windowMs = Math.max(5, Math.min(200, Number(params.window_ms) || 25));
+  const thresholdDb = Math.max(-90, Math.min(-6, Number(params.threshold_db) || -32));
+  const minSilenceMs = Math.max(50, Math.min(5000, Number(params.min_silence_ms) || 250));
+
+  // 1) a fonte: clip_id (timeline) → media_name (biblioteca) → o 1º clipe de voz
+  let file: File | undefined;
+  let sourceKind = '';
+  let sourceName = '';
+  let clip: (typeof clips)[number] | undefined;
+  const clipId = String(params.clip_id ?? '').trim();
+  const mediaName = String(params.media_name ?? '').trim();
+  if (clipId) {
+    clip = clips.find((c) => c.id === clipId);
+    if (!clip) {
+      return { ok: false, summary: `Nenhum clipe com id "${clipId}" na timeline. Use timeline_get_clips para ver os ids.` };
+    }
+    file = clip.mediaUrl ? getRegisteredFile(clip.mediaUrl) : undefined;
+    sourceKind = 'clipe da timeline';
+    sourceName = String(clip.name);
+    if (!file) {
+      return { ok: false, summary: `O clipe "${sourceName}" não tem o arquivo em memória (sessão recarregada) — reimporte a mídia pela aba Mídia e tente de novo.` };
+    }
+  } else if (mediaName) {
+    const item = lib.find((m) => m.name === mediaName || m.objectUrl === mediaName);
+    if (!item) {
+      const names = lib.map((m) => String(m.name));
+      return {
+        ok: false,
+        summary:
+          `Nenhuma mídia da biblioteca casa com "${mediaName}"` +
+          (names.length ? ` — as disponíveis: ${names.slice(0, 10).join(', ')}${names.length > 10 ? ` (+${names.length - 10})` : ''}` : ' (biblioteca vazia — importe na aba Mídia)') +
+          '.',
+      };
+    }
+    file = getRegisteredFile(item.objectUrl ?? '');
+    sourceKind = 'item da biblioteca';
+    sourceName = String(item.name);
+    if (!file) {
+      return { ok: false, summary: `O arquivo de "${sourceName}" não está mais em memória (sessão recarregada). Reimporte pela aba Mídia.` };
+    }
+  } else {
+    const voice = clips.find((c) => !!c.mediaUrl && isVoiceCarrierClip(c));
+    if (!voice) {
+      return {
+        ok: false,
+        summary:
+          'Não há clipe de voz na timeline para analisar. Informe clip_id (o clipe da timeline) ou media_name (item da aba Mídia).',
+      };
+    }
+    clip = voice;
+    file = voice.mediaUrl ? getRegisteredFile(voice.mediaUrl) : undefined;
+    sourceKind = 'clipe da timeline (primeiro clipe de voz)';
+    sourceName = String(voice.name);
+    if (!file) {
+      return { ok: false, summary: `O clipe "${sourceName}" não tem o arquivo em memória (sessão recarregada) — reimporte a mídia pela aba Mídia e tente de novo.` };
+    }
+  }
+
+  // 2) o PCM de verdade
+  const durHint = clip?.duration ?? clip?.durationSec ?? 60;
+  let pcm: Float32Array;
+  let sampleRate: number;
+  try {
+    const decoded = await decodeClipPcm(file, durHint);
+    sampleRate = decoded.sampleRate;
+    if (decoded.pcmR) {
+      pcm = new Float32Array(decoded.pcmL.length);
+      for (let i = 0; i < pcm.length; i++) pcm[i] = (decoded.pcmL[i] + decoded.pcmR[i]) / 2;
+    } else {
+      pcm = decoded.pcmL;
+    }
+  } catch (e: any) {
+    return { ok: false, summary: `Não consegui decodificar o áudio de "${sourceName}" (${String(e?.message || e).slice(0, 80)}) — o arquivo pode estar corrompido ou num container que o navegador não abre.` };
+  }
+  if (!pcm.length) {
+    return { ok: false, summary: `O áudio de "${sourceName}" decodificou VAZIO — nada a medir.` };
+  }
+
+  // 3) a análise (lib pura)
+  const res = analyzePeaks(pcm, sampleRate, { windowMs, thresholdDb, minSilenceMs });
+
+  // 4) o envelope viaja enxuto (a ponte tem teto de payload): o pico de cada
+  //    bloco, com o passo real declarado — nada de dado inventado.
+  const MAX_POINTS = 600;
+  let envelope = res.envelope;
+  let stepMs = res.windowMs;
+  if (envelope.length > MAX_POINTS) {
+    const bucket = Math.ceil(envelope.length / MAX_POINTS);
+    const packed: number[] = [];
+    for (let i = 0; i < envelope.length; i += bucket) {
+      let max = -Infinity;
+      for (let j = i; j < Math.min(i + bucket, envelope.length); j++) if (envelope[j] > max) max = envelope[j];
+      packed.push(max);
+    }
+    envelope = packed;
+    stepMs = res.windowMs * bucket;
+  }
+
+  // 5) os tempos na TIMELINE: o clipe pode estar deslocado e recortado
+  const clipStart = clip?.start ?? 0;
+  const inPoint = clip?.inPoint ?? 0;
+  const toTimeline = (t: number) => Math.round((clipStart + (t - inPoint)) * 1000) / 1000;
+  const speechSegments = res.speechSegments.map((s) => ({
+    start: s.start,
+    end: s.end,
+    timeline_start: clip ? toTimeline(s.start) : undefined,
+    timeline_end: clip ? toTimeline(s.end) : undefined,
+  }));
+  const silences = res.silences.map((s) => ({
+    start: s.start,
+    end: s.end,
+    len: s.len,
+    timeline_start: clip ? toTimeline(s.start) : undefined,
+    timeline_end: clip ? toTimeline(s.end) : undefined,
+  }));
+
+  const speechSec = res.speechSegments.reduce((acc, s) => acc + (s.end - s.start), 0);
+  const summary =
+    `Áudio medido de "${sourceName}" (${sourceKind}): ${res.durationSec.toFixed(2)}s · ` +
+    `pico ${res.peakDb} dBFS · RMS ${res.rmsDb} dBFS · ` +
+    `${res.speechSegments.length} trecho(s) de fala (${speechSec.toFixed(2)}s) · ` +
+    `${res.silences.length} silêncio(s) · ${res.onsets.length} ataque(s) de sílaba. ` +
+    (clip ? `Tempos relativos ao clipe; timeline_start/timeline_end já são os tempos na timeline (clipe em ${clipStart.toFixed(2)}s, entrada ${inPoint.toFixed(2)}s). ` : '') +
+    `Use speech_segments para cortar na pausa, onsets para entrar a imagem NA SÍLABA e silences para escalar b-roll no respiro. ` +
+    `Janela ${res.windowMs} ms, VAD ${thresholdDb} dBFS.`;
+
+  return {
+    ok: true,
+    summary,
+    data: {
+      source: { kind: sourceKind, name: sourceName, clip_id: clip?.id, duration_sec: res.durationSec, sample_rate: sampleRate },
+      envelope,
+      window_ms: res.windowMs,
+      envelope_step_ms: stepMs,
+      speech_segments: speechSegments,
+      silences,
+      onsets: res.onsets,
+      peak_db: res.peakDb,
+      rms_db: res.rmsDb,
+    },
   };
 }
 

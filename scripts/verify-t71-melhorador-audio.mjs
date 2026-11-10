@@ -147,9 +147,9 @@ try {
 {
   hr('B — registry 63 Official · a tool nasce ao lado da normalize');
   const reg = read('src/lib/agent/toolsRegistry.ts');
-  ok(reg.includes('68 Official'), 'B1 header honesto: 68 Official ([v1.7.11/campo] 66→68: +timeline_capture_composite +media_list; 63 + [v1.7.7/campo] +3 do campo — remove_clip/plan_abort/plan_skip_step)');
+  ok(reg.includes('69 Official'), 'B1 header honesto: 69 Official ([v1.7.11/campo] 66→68: +timeline_capture_composite +media_list; 63 + [v1.7.7/campo] +3 do campo — remove_clip/plan_abort/plan_skip_step) [t85/P0] 68→69: +audio_analyze_peaks (A ANÁLISE DE ÁUDIO — envelope/fala/silêncios/ataques, que o campo MEDIU e não existia)');
   const names = reg.match(/name: '([a-z_0-9]+)'/g) || [];
-  ok(names.length === 68, `B2 contado pelo regex da casa: 68 tools ([v1.7.11/campo] 66→68: +timeline_capture_composite +media_list; 63 da t71 + [v1.7.7/campo] +3; achou ${names.length})`);
+  ok(names.length === 69, `B2 contado pelo regex da casa: 69 tools ([v1.7.11/campo] 66→68: +timeline_capture_composite +media_list; 63 da t71 + [v1.7.7/campo] +3; achou ${names.length}) [t85/P0] 68→69: +audio_analyze_peaks (A ANÁLISE DE ÁUDIO — envelope/fala/silêncios/ataques, que o campo MEDIU e não existia)`);
   const idx = reg.indexOf("name: 'audio_enhance_voice'");
   ok(idx > 0, 'B3 audio_enhance_voice NASCE no registry');
   const normIdx = reg.indexOf("name: 'audio_normalize_loudness'");
@@ -264,13 +264,13 @@ try {
       { cwd: ROOT, stdio: 'pipe', timeout: 180000 });
     const PROTO = require(join(PTMP, 'agent', 'ponte', 'protocol.js'));
     const R = require(join(PTMP, 'agent', 'toolsRegistry.js'));
-    ok(R.GALAXYCUT_AI_TOOLS.length === 68, `G1 registry VIVO com 68 ([v1.7.11/campo] 66→68: +timeline_capture_composite +media_list; a audio_enhance_voice da t71 + [v1.7.7/campo] +3 do campo); achou ${R.GALAXYCUT_AI_TOOLS.length}`);
+    ok(R.GALAXYCUT_AI_TOOLS.length === 69, `G1 registry VIVO com 69 ([v1.7.11/campo] 66→68: +timeline_capture_composite +media_list; a audio_enhance_voice da t71 + [v1.7.7/campo] +3 do campo); achou ${R.GALAXYCUT_AI_TOOLS.length} [t85/P0] 68→69: +audio_analyze_peaks (A ANÁLISE DE ÁUDIO — envelope/fala/silêncios/ataques, que o campo MEDIU e não existia)`);
     const editing = PROTO.PONTE_EDITING_ACTIONS;
     ok(Array.isArray(editing) && editing.includes('audio_enhance_voice'),
       'G2 a tool entra na PONTE SOZINHA (derivação viva — o caminho PRIMÁRIO da ratificação)');
-    ok(Array.isArray(editing) && editing.length === 63, `G3 editing 57→63 exato ([v1.7.11/campo] 61→63: +timeline_capture_composite +media_list; [v1.7.7/campo] +3 do campo (contado ${editing ? editing.length : 'n/a'})`);
+    ok(Array.isArray(editing) && editing.length === 64, `G3 editing 57→64 exato ([v1.7.11/campo] 61→63: +timeline_capture_composite +media_list; [v1.7.7/campo] +3 do campo (contado ${editing ? editing.length : 'n/a'}) [t85/P0] 63→64 / 66→67: +audio_analyze_peaks (a ponte herdou pela lista viva)`);
     ok(PROTO.PONTE_FORBIDDEN_TOOLS.length === 5, 'G4 FORBIDDEN segue 5 (a fronteira intacta)');
-    ok(PROTO.PONTE_FIXED_ACTIONS.length === 66, `G5 fixed = 63+3 meta ([v1.7.11/campo] 64→66: +2 de edição; [v1.7.7/campo] +3 do campo (contado ${PROTO.PONTE_FIXED_ACTIONS.length})`);
+    ok(PROTO.PONTE_FIXED_ACTIONS.length === 67, `G5 fixed = 64+3 meta ([v1.7.11/campo] 64→66: +2 de edição; [v1.7.7/campo] +3 do campo (contado ${PROTO.PONTE_FIXED_ACTIONS.length}) [t85/P0] 63→64 / 66→67: +audio_analyze_peaks (a ponte herdou pela lista viva)`);
     rmSync(PTMP, { recursive: true, force: true });
   } catch (e) {
     ok(false, `G1-G5 compilação do protocolo falhou: ${String(e).slice(0, 240)}`);
@@ -322,12 +322,12 @@ try {
   let ancoradas = 0;
   for (const s of sisters) {
     const src = read(s);
-    const has68 = /=== 68\b|'68 Official'|includes\('68 Official'\)|length === 68\b|tools === 68\b|data\.tools === 68\b/.test(src);
-    const has63 = /length === 63\b|tools === 63\b|data\.tools === 63\b/.test(src);
-    const has66 = /PONTE_FIXED_ACTIONS\.length === 66\b/.test(src);
+    const has68 = /=== 69\b|'69 Official'|includes\('69 Official'\)|length === 69\b|tools === 69\b|data\.tools === 69\b/.test(src);
+    const has64 = /length === 64\b|tools === 64\b|data\.tools === 64\b/.test(src);
+    const has67 = /PONTE_FIXED_ACTIONS\.length === 67\b/.test(src);
     const has22 = /size === 22\b|=== 22,/.test(src);
     const mentionsCausa = CAUSAS.some((c) => src.includes(c));
-    if (has68 || has63 || has66 || has22) {
+    if (has68 || has64 || has67 || has22) {
       ok(mentionsCausa, `H1 ${s} re-ancorada COM CAUSA (a causa mora no arquivo dela — [t71/F7b] / [v1.7.7/campo] / [v1.7.11/campo])`);
       ancoradas++;
     }

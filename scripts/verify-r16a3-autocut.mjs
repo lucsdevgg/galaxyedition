@@ -118,7 +118,7 @@ try {
   const tool = REG.GALAXYCUT_AI_TOOLS.find((t) => t.name === 'timeline_remove_silences');
   assert(!!tool, 'B: timeline_remove_silences presente');
   // [t65/F7b] 58 → 59: timeline_add_clip (ponte autônoma — enum segue derivado, d12 intacto).
-  assert(REG.GALAXYCUT_AI_TOOLS.length === 68, `B: registry segue 68 tools ([v1.7.11/campo] 66→68: +timeline_capture_composite +media_list; [t71/F7b] +audio_enhance_voice; [v1.7.7/campo] +3 do campo: remove_clip/plan_abort/plan_skip_step; enum de tool existente — ${REG.GALAXYCUT_AI_TOOLS.length})`);
+  assert(REG.GALAXYCUT_AI_TOOLS.length === 69, `B: registry segue 69 tools ([v1.7.11/campo] 66→68: +timeline_capture_composite +media_list; [t71/F7b] +audio_enhance_voice; [v1.7.7/campo] +3 do campo: remove_clip/plan_abort/plan_skip_step; enum de tool existente — ${REG.GALAXYCUT_AI_TOOLS.length}) [t85/P0] 68→69: +audio_analyze_peaks (A ANÁLISE DE ÁUDIO — envelope/fala/silêncios/ataques, que o campo MEDIU e não existia)`);
   assert(tool.parameters.properties.padding_curve?.default === 'adaptive', 'B: padding_curve default ADAPTIVE (d5: silêncio adaptativo ON)');
   assert(tool.parameters.properties.motion?.default === false, 'B: motion default FALSE (d5 MANTIDO OFF)');
   assert(String(tool.description).includes('v1.1'), 'B: a descrição diz HONESTO que motion é v1.1 (a UI do agent não promete)');

@@ -196,3 +196,6 @@ android/captures/
 # [t84] O MAPA DO CORTE (o que o campo pediu e não recebeu): o verify entra na allowlist + tmp da prova
 !/scripts/verify-t84-mapa-do-corte.mjs
 .t84verify*
+# [t85] A ANÁLISE DE ÁUDIO (o campo mediu que não existia): o verify entra na allowlist + tmp da prova
+!/scripts/verify-t85-analise-audio.mjs
+.t85verify*
