@@ -27,6 +27,12 @@ import { mapExportPreset, platformDeadZonePx, type ExportPresetCodec } from '../
 // import estático seguro para as provas em Node) aplicada caller-side na
 // saída do Whisper: clamp nos limites + sem-fala por RMS MEDIDO + sintomas.
 import { guardWhisperWords, measureSpeechBlocks, type GuardWord } from '../editor/whisperGuard';
+// [t83/P0] ORÇAMENTO DO WHISPER — a razão medida (tempo real ÷ duração) por
+// modelo: o custo é estimado a partir do que a MÁQUINA mediu, não de um
+// chute. Lib pura (sem imports).
+import { wasmRatioFor, estimateWasmMs, noteWasmRatio } from './whisperBudget';
+// [t84/P0] O MAPA DO CORTE — lib pura (fala ⇄ clipe novo ⇄ timeline).
+import { buildFalaMapa, buildCortadoMapa, mapaResumo } from './corteMapa';
 import {
   LauncherMediaItem,
   analyzeSilences,
@@ -1371,6 +1377,18 @@ async function removeSilences(ctx: ToolExecutionContext, params: Record<string, 
   });
 
   ctx.setClips([...others, ...newClips]);
+  // [t84/P0] O MAPA — o campo pediu o mapa e não recebeu: a IA ficava sem
+  // saber QUAL clipe novo é QUAL trecho de fala (e sem os tempos na
+  // TIMELINE). O mapa amarra os três: o trecho no arquivo original, o
+  // clipe novo que o carrega e onde ele ficou na timeline.
+  const mapaFala = buildFalaMapa(
+    speechSegments.map((s) => ({ start: s.start, end: s.end })),
+    newClips.map((c) => ({ id: c.id, startSec: c.startSec, durationSec: c.durationSec }))
+  );
+  const mapaCortado = buildCortadoMapa(
+    analysis.segments.filter((s) => !s.speech).map((s) => ({ start: s.start, end: s.end }))
+  );
+  const resumoMapa = mapaResumo(mapaFala);
   worklogManager.logDecision(
     'timeline_remove_silences',
     `${speechSegments.length} segmentos de fala mantidos; ${removedSec.toFixed(1)}s de silêncio removidos (${removedPct.toFixed(0)}%)`
@@ -1396,9 +1414,17 @@ async function removeSilences(ctx: ToolExecutionContext, params: Record<string, 
     ok: true,
     summary:
       `Silêncios removidos: ${speechSegments.length} segmentos de fala mantidos, ${removedSec.toFixed(1)}s cortados (${removedPct.toFixed(0)}% de ${analysis.durationSec.toFixed(1)}s). Duração da fala: ${speechSegments.reduce((a, s) => a + (s.end - s.start), 0).toFixed(1)}s.` +
+      resumoMapa +
       (verification ? ` CONFERÊNCIA PÓS-EDIÇÃO: ${(verification as any).status}${(verification as any).note ? ' — ' + String((verification as any).note).slice(0, 200) : ''}.` : ''),
     data: {
       segments: speechSegments.map((s) => ({ start: Number(s.start.toFixed(3)), end: Number(s.end.toFixed(3)) })),
+      // [t84/P0] o mapa que faltava (fala ⇄ clipe novo ⇄ timeline) + o que
+      // saiu (os trechos cortados) — a IA pode editar um bloco específico
+      // pelo id, sem descobrir ids por dedução.
+      speech_segments: mapaFala,
+      removed_ranges: mapaCortado,
+      clips_created: mapaFala.map((m) => m.clip_id),
+      new_duration_sec: Number(mapaFala.reduce((a, m) => a + m.dur, 0).toFixed(2)),
       removedSec: Number(removedSec.toFixed(2)),
       originalDurationSec: Number(analysis.durationSec.toFixed(2)),
       ...(verification ? { verification } : {}),
@@ -3958,6 +3984,67 @@ async function mixHarnessPcm16k(
  * invalidação por edição, e a régua do whisperGuard (clamp + sem-fala por
  * RMS medido + sintomas nomeados) na saída.
  */
+/**
+ * [t83/P0] ORÇAMENTO DA TRANSCRIÇÃO — recusa RÁPIDA antes de queimar 5 min.
+ *
+ * O campo mediu um word-sync de 339 s que acabou em NADA: o wasm estourou o
+ * teto, o worker foi morto e o honest-fall devolveu blocos de fala SEM
+ * tempos por palavra. Quando o orçamento já diz que a transcrição vai
+ * estourar, o caminho honesto é NÃO GRINDAR: recusar na hora, declarando o
+ * custo estimado e o menu que destrava.
+ *
+ * Devolve o resultado de recusa ou null (pode seguir).
+ */
+function whisperBudgetRefusal(
+  escopo: string,
+  model: string,
+  durationSec: number,
+  tetoMs: number
+): ToolExecutionResult | null {
+  if (!Number.isFinite(durationSec) || durationSec <= 0) return null;
+  const { ratio, measured } = wasmRatioFor(model);
+  const estimateMs = estimateWasmMs(model, durationSec);
+  if (estimateMs <= tetoMs) return null;
+  const minutos = (estimateMs / 60000).toFixed(1);
+  const tetoS = Math.round(tetoMs / 1000);
+  const janelaMax = Math.floor(tetoMs / (ratio * 1000));
+  return {
+    ok: false,
+    summary:
+      `ORÇAMENTO ESTOURADO — ${escopo}: ${durationSec.toFixed(1)}s de áudio no Whisper wasm ${model} levariam ~${minutos}min ` +
+      `(${measured ? `razão MEDIDA nesta máquina: ${ratio.toFixed(1)}× o tempo real` : `razão estimada (dogfood): ${ratio.toFixed(1)}× o tempo real (sem medição ainda)`}) — acima do teto de ${tetoS}s. ` +
+      `Nenhuma transcrição rodou (a ponte não fica presa). Para destravar, UM destes caminhos: ` +
+      `(1) o CLIPE com fala: subtitle_generate_word_sync target=clip_id + clip_id=<id> (o caminho do campo: o clipe, não a timeline inteira); ` +
+      `(2) uma janela menor: start_sec/end_sec (até ~${janelaMax}s por janela); ` +
+      `(3) o servidor Whisper local (motor rápido — configure o endpoint em Modelos; com ele a janela inteira passa); ` +
+      `(4) o modelo tiny (mais leve).`,
+    data: {
+      budget: {
+        escopo,
+        model,
+        durationSec: Number(durationSec.toFixed(2)),
+        estimateMs,
+        ceilingMs: tetoMs,
+        ratio: Number(ratio.toFixed(2)),
+        ratioMeasured: measured,
+      },
+    },
+  };
+}
+
+/** [t83/P0] O CUSTO REAL no relato — o tempo de parede e a razão da máquina
+ *  (medida ou estimada) entram na frase: o dono viu "339 s" no campo e não
+ *  podia saber se era o app ou a máquina. */
+function whisperCostNote(model: string, durationSec: number, elapsedMs: number): string {
+  const { ratio, measured } = wasmRatioFor(model);
+  const seg = Math.max(0, Math.round(elapsedMs / 1000));
+  const min = Math.floor(seg / 60);
+  const relogio = min > 0 ? `${min}min${String(seg % 60).padStart(2, '0')}s` : `${seg}s`;
+  const dur = Number.isFinite(durationSec) && durationSec > 0 ? ` para ${durationSec.toFixed(1)}s de áudio` : '';
+  const razao = measured ? `razão MEDIDA ${ratio.toFixed(1)}× o tempo real` : `razão estimada ${ratio.toFixed(1)}× o tempo real`;
+  return ` CUSTO REAL: ${relogio} de parede${dur} (${razao}).`;
+}
+
 async function generateWordSync(ctx: ToolExecutionContext, params: Record<string, any>): Promise<ToolExecutionResult> {
   const clips = ctx.getClips();
   const lang = String(params.language || 'pt');
@@ -3970,6 +4057,46 @@ async function generateWordSync(ctx: ToolExecutionContext, params: Record<string
   const model = (settings as any).whisperModel === 'small' || (settings as any).whisperModel === 'tiny'
     ? (settings as any).whisperModel
     : 'base';
+
+  // ---------- a JANELA (target=timeline) — medida antes de tudo ----------
+  const winStart = Math.max(0, Number(params.start_sec ?? 0) || 0);
+  const timelineEnd = clips.reduce((m, c) => Math.max(m, c.startSec + c.durationSec), 0);
+  const winEnd = params.end_sec != null ? Number(params.end_sec) : timelineEnd;
+
+  // [t83/P0] ORÇAMENTO PRIMEIRO (antes do modelo e de qualquer decode): o
+  // TAMANHO é o que decide se a transcrição cabe no teto — e não adianta
+  // fazer o dono baixar 80 MB de modelo para um pedido que seria recusado
+  // do mesmo jeito. No wasm (sem servidor Whisper local) a transcrição
+  // custa ~6-8× o tempo real: o campo mediu 339 s que acabaram em NADA.
+  {
+    const { transcribeTimeoutMsFor } = await import('../editor/subtitles');
+    const serverConfigurado = readWhisperEndpoint(
+      typeof localStorage !== 'undefined' ? (k: string) => localStorage.getItem(k) : () => null
+    );
+    if (!serverConfigurado) {
+      let escopo = '';
+      let durSec = 0;
+      if (target === 'clip_id') {
+        const c = clips.find((x) => x.id === String(params.clip_id || ''));
+        if (c) {
+          escopo = `clipe "${c.name}"`;
+          durSec = Number(c.durationSec ?? 0);
+        }
+      } else {
+        escopo = `mix da janela ${winStart.toFixed(1)}s–${winEnd.toFixed(1)}s`;
+        durSec = Math.max(0, winEnd - winStart);
+      }
+      const recusa = whisperBudgetRefusal(escopo, model as string, durSec, transcribeTimeoutMsFor(durSec));
+      if (recusa) {
+        ctx.log(`orçamento de transcrição estourado (${escopo}, ${durSec.toFixed(1)}s) — nada rodou`);
+        worklogManager.logDecision(
+          'subtitle_generate_word_sync',
+          `orçamento estourado (${escopo}, ${durSec.toFixed(1)}s) — nada rodou (t83)`
+        );
+        return recusa;
+      }
+    }
+  }
 
   // [t61/bug3] PRE-FLIGHT — falhar RÁPIDO (recusa na hora, nada roda, nada
   // pendura) ANTES de resolver a fonte — mesmo contrato de sempre.
@@ -4015,12 +4142,56 @@ async function generateWordSync(ctx: ToolExecutionContext, params: Record<string
         data: { ...hit, cacheHit: true },
       };
     }
+    // [t83/P0] ORÇAMENTO ANTES DE TUDO — a base barata é a duração do clipe
+    // na timeline: se ela já não cabe no teto, NÃO há decode nem transcrição
+    // (5 min queimados para nada é recusado na hora, com o custo declarado
+    // e o menu que destrava). Sem servidor Whisper local configurado, o
+    // motor é o wasm (o dogfood: 19,25s de voz ≈ 2min no base/wasm).
+    const { transcribeTimeoutMsFor } = await import('../editor/subtitles');
+    const serverConfigurado = readWhisperEndpoint(
+      typeof localStorage !== 'undefined' ? (k: string) => localStorage.getItem(k) : () => null
+    );
+    if (!serverConfigurado) {
+      const baseSec = Number(clip.durationSec ?? 0);
+      const recusa = whisperBudgetRefusal(
+        `clipe "${clip.name}" (${file.name})`,
+        model as string,
+        baseSec,
+        transcribeTimeoutMsFor(baseSec)
+      );
+      if (recusa) {
+        worklogManager.logDecision(
+          'subtitle_generate_word_sync',
+          `orçamento estourado (clipe "${clip.name}", ${baseSec.toFixed(1)}s) — nada rodou`
+        );
+        return recusa;
+      }
+    }
     ctx.log(`transcrevendo "${file.name}" (clipe "${clip.name}") palavra por palavra (Whisper local)…`);
+    const t0 = Date.now();
     try {
       // transcrição + régua RMS do MESMO arquivo em paralelo (a guarda d1
       // precisa da duração REAL e dos blocos de fala MEDIDOS)
       const { transcribeFileWordSync } = await import('../editor/subtitles');
       const analysisP = analyzeSilences(file, { thresholdDb: -35, minSilenceSec: 0.25, paddingSec: 0.05 });
+      // [t83/P0] a duração REAL do arquivo (medida no decode, que é barato)
+      // refaz a conta: o arquivo pode ser bem mais longo que o clipe.
+      const analysisBudget = await analysisP;
+      if (!serverConfigurado && analysisBudget.ok) {
+        const recusa = whisperBudgetRefusal(
+          `clipe "${clip.name}" (${file.name})`,
+          model as string,
+          analysisBudget.durationSec,
+          transcribeTimeoutMsFor(analysisBudget.durationSec)
+        );
+        if (recusa) {
+          worklogManager.logDecision(
+            'subtitle_generate_word_sync',
+            `orçamento estourado (clipe "${clip.name}", ${analysisBudget.durationSec.toFixed(1)}s) — nada rodou`
+          );
+          return recusa;
+        }
+      }
       // [r17/t66·d4] VIA DE QUALIDADE: servidor Whisper local (large-v3) quando
       // configurado — o wasm base segue fallback com nota honesta (a guarda d1
       // cobre OS DOIS motores: clamp + sem-fala por RMS medido são caller-side).
@@ -4030,6 +4201,7 @@ async function generateWordSync(ctx: ToolExecutionContext, params: Record<string
         lang,
         model as 'tiny' | 'base' | 'small',
         async () => {
+          const w0 = Date.now();
           const segments = await transcribeFileWordSync(file, lang, model, maxWords, (p) => {
             if (p.stage === 'transcribe' && p.pct != null) {
               ctx.log(`whisper: ${Math.round(p.pct * 100)}%`);
@@ -4039,10 +4211,12 @@ async function generateWordSync(ctx: ToolExecutionContext, params: Record<string
               ctx.reportJobProgress?.(p.pct * 100, 'Transcrição (whisper local)');
             }
           });
+          // [t83/P0] a razão MEDIDA desta máquina (vira o orçamento seguinte)
+          noteWasmRatio(model as string, analysisBudget.ok ? analysisBudget.durationSec : 0, Date.now() - w0);
           return segments.flatMap((s) => (s.words || []).map((w) => ({ w: w.w, s: s.start + w.s, e: s.start + w.e })));
         }
       );
-      const analysis = await analysisP;
+      const analysis = analysisBudget;
       const guard = guardWhisperWords(rawWords, {
         startSec: 0,
         endSec: analysis.ok ? analysis.durationSec : Number.POSITIVE_INFINITY,
@@ -4079,6 +4253,7 @@ async function generateWordSync(ctx: ToolExecutionContext, params: Record<string
         ok: true,
         summary:
           `Transcrição word-level concluída (${engine}) do clipe "${clip.name}": ${words.length} palavras em ${outSegments.length} caixinhas de 1 a ${maxWords} palavra(s).` +
+          whisperCostNote(model as string, analysis.ok ? analysis.durationSec : 0, Date.now() - t0) +
           ` FONTE DECLARADA em data.source (kind=clip — o áudio DESTE clipe, tempos no arquivo dele).` +
           (engineNote ? ` NOTA DO MOTOR: ${engineNote}.` : '') +
           (guard.verdict === 'suspect' ? ` NOTA DA GUARDA: ${guard.note}` : ''),
@@ -4090,9 +4265,7 @@ async function generateWordSync(ctx: ToolExecutionContext, params: Record<string
   }
 
   // ---------- target=timeline: o MIX da janela ----------
-  const winStart = Math.max(0, Number(params.start_sec ?? 0) || 0);
-  const timelineEnd = clips.reduce((m, c) => Math.max(m, c.startSec + c.durationSec), 0);
-  const winEnd = params.end_sec != null ? Number(params.end_sec) : timelineEnd;
+  const t0Mix = Date.now();
   if (!(winEnd > winStart)) {
     return {
       ok: false,
@@ -4138,6 +4311,7 @@ async function generateWordSync(ctx: ToolExecutionContext, params: Record<string
       lang,
       model as 'tiny' | 'base' | 'small',
       async () => {
+        const w0 = Date.now();
         const segments = await transcribePcmWordSync(pcm, lang, model, maxWords, (p) => {
           if (p.stage === 'transcribe' && p.pct != null) {
             ctx.log(`whisper: ${Math.round(p.pct * 100)}%`);
@@ -4146,6 +4320,8 @@ async function generateWordSync(ctx: ToolExecutionContext, params: Record<string
             ctx.reportJobProgress?.(p.pct * 100, 'Transcrição (whisper local)');
           }
         });
+        // [t83/P0] razão MEDIDA desta máquina (vira o orçamento seguinte)
+        noteWasmRatio(model as string, pcm.length / 16_000, Date.now() - w0);
         return segments.flatMap((s) => (s.words || []).map((w) => ({ w: w.w, s: s.start + w.s, e: s.start + w.e })));
       }
     );
@@ -4185,6 +4361,7 @@ async function generateWordSync(ctx: ToolExecutionContext, params: Record<string
       ok: true,
       summary:
         `Transcrição word-level concluída (${engine}) do MIX da janela ${winStart.toFixed(1)}s–${winEnd.toFixed(1)}s (${clipCount} clipe(s) com áudio): ${words.length} palavras em ${outSegments.length} caixinhas de 1 a ${maxWords} palavra(s).` +
+        whisperCostNote(model as string, durationSec, Date.now() - t0Mix) +
         ` FONTE DECLARADA em data.source (kind=timeline-mix, tempos ABSOLUTOS da timeline — subtitle_apply_preset aceita data.segments direto).` +
         (engineNote ? ` NOTA DO MOTOR: ${engineNote}.` : '') +
         (guard.verdict === 'suspect' ? ` NOTA DA GUARDA: ${guard.note}` : ''),
@@ -4553,10 +4730,17 @@ async function removeFillers(ctx: ToolExecutionContext, params: Record<string, a
   if (params.verify !== false) {
     verification = await verifyEditedClip(ctx, file, target.mediaUrl!, keptRanges, 'timeline_remove_fillers');
   }
+  const mapaFalaFillers = buildFalaMapa(
+    keptRanges.map(([s, e]) => ({ start: s, end: e })),
+    newClips.map((c) => ({ id: c.id, startSec: c.startSec, durationSec: c.durationSec }))
+  );
+  const mapaCortadoFillers = buildCortadoMapa(merged.map(([s, e]) => ({ start: s, end: e })));
   return {
     ok: true,
     summary:
       `Fillers removidos: ${removedCount} ocorrência(s) de ${fillerWords.join(', ')} em ${merged.length} trecho(s) — ${cutSec.toFixed(1)}s cortados (${cutPct.toFixed(0)}% de ${materialDur.toFixed(1)}s de material), ${keptRanges.length} trechos mantidos.` +
+      // [t84/P0] o mesmo mapa da irmã remove_silences (fala ⇄ clipe novo ⇄ timeline)
+      mapaResumo(mapaFalaFillers) +
       (verification
         ? ` CONFERÊNCIA PÓS-EDIÇÃO: ${(verification as any).status}${(verification as any).note ? ' — ' + String((verification as any).note).slice(0, 200) : ''}.`
         : ''),
@@ -4564,6 +4748,10 @@ async function removeFillers(ctx: ToolExecutionContext, params: Record<string, a
       removedFillers: removedCount,
       cutRanges: merged.map(([s, e]) => ({ start: Number(s.toFixed(3)), end: Number(e.toFixed(3)) })),
       keptRanges: keptRanges.map(([s, e]) => ({ start: Number(s.toFixed(3)), end: Number(e.toFixed(3)) })),
+      // [t84/P0] o mapa que faltava (a irmã remove_silences já devolve)
+      speech_segments: mapaFalaFillers,
+      removed_ranges: mapaCortadoFillers,
+      clips_created: newClips.map((c) => c.id),
       ...(verification ? { verification } : {}),
     },
   };

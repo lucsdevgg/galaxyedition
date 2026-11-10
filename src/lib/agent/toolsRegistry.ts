@@ -72,7 +72,7 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
   {
     name: 'timeline_remove_silences',
     category: 'Decupagem & Ritmo',
-    description: 'Auto-cut de cinema: detecta e corta silêncios e pausas mortas na trilha de voz (margem adaptativa por bloco; motion por diff de frames é v1.1). CONFERÊNCIA PÓS-EDIÇÃO (t66/d3): se houver transcrição prévia do clipe na sessão (subtitle_generate_word_sync target=clip_id) e modelo em cache, a tool re-transcreve o material EDITADO e compara com o esperado — data.verification traz confirmed|contradiction|skipped com as diferenças nomeadas',
+    description: 'Auto-cut de cinema: detecta e corta silêncios e pausas mortas na trilha de voz (margem adaptativa por bloco; motion por diff de frames é v1.1). CONFERÊNCIA PÓS-EDIÇÃO (t66/d3): se houver transcrição prévia do clipe na sessão (subtitle_generate_word_sync target=clip_id) e modelo em cache, a tool re-transcreve o material EDITADO e compara com o esperado — data.verification traz confirmed|contradiction|skipped com as diferenças nomeadas. [t84/P0] Devolve o MAPA: data.speech_segments (trecho no arquivo ⇄ clip_id novo ⇄ tempos na timeline), data.removed_ranges (o que saiu), data.clips_created e data.new_duration_sec — o mapa também vai no summary',
     parameters: {
       type: 'object',
       properties: {
@@ -92,7 +92,7 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
     category: 'Decupagem & Ritmo',
     // [r17/t66·d3] REAL: antes era stub honesto que recusava — agora corta os
     // fillers COM A TRANSCRIÇÃO EM MÃOS (prévia da sessão) e CONFERE o editado.
-    description: 'Remove vícios de linguagem e hesitações (éh, ah, hum, mm, uh…) CORTANDO OS TRECHOS do clipe com a transcrição word-level em mãos — rode subtitle_generate_word_sync com target=clip_id antes (a tool usa a transcrição em cache do clipe). Reconstrói o clipe mantendo os trechos entre fillers (mesmo motor do remove_silences) e roda a CONFERÊNCIA PÓS-EDIÇÃO (re-transcreve o editado e compara — data.verification confirmed|contradiction|skipped). Default conservador: só hesitações inequívocas; passe filler_words para ampliar (a conferência acusa se comer fala de verdade)',
+    description: 'Remove vícios de linguagem e hesitações (éh, ah, hum, mm, uh…) CORTANDO OS TRECHOS do clipe com a transcrição word-level em mãos — rode subtitle_generate_word_sync com target=clip_id antes (a tool usa a transcrição em cache do clipe). Reconstrói o clipe mantendo os trechos entre fillers (mesmo motor do remove_silences) e roda a CONFERÊNCIA PÓS-EDIÇÃO (re-transcreve o editado e compara — data.verification confirmed|contradiction|skipped). [t84/P0] Devolve o MAPA (data.speech_segments: trecho ⇄ clip_id novo ⇄ tempos na timeline; data.removed_ranges; data.clips_created). Default conservador: só hesitações inequívocas; passe filler_words para ampliar (a conferência acusa se comer fala de verdade)',
     parameters: {
       type: 'object',
       properties: {
@@ -854,7 +854,7 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
     // a IA confia no que transcreveu porque o resultado DIZ a fonte (o campo
     // #157≡#138 provou que fonte implícita é fonte errada).
     description:
-      'Transcrição word-level com tempos por palavra (Whisper local) com a FONTE DECLARADA no data.source. Requer mídia de áudio/vídeo na sessão — o modelo baixa sozinho na 1ª vez (~80 MB). target=timeline (default): transcreve o MIX da janela da timeline (tempos ABSOLUTOS da timeline, prontos para o subtitle_apply_preset) — use start_sec/end_sec para restringir a janela. target=clip_id: transcreve O ÁUDIO DAQUELE clipe (tempos no arquivo dele; o source traz clipStartSec para converter) — use para narração limpa de um clipe específico. Guarda de alucinação embutida: words além da duração são clampadas/descartadas e fala sobre trecho mudo (RMS medido) não passa. Devolve segments [{text,start,end,words}]',
+      'Transcrição word-level com tempos por palavra (Whisper local) com a FONTE DECLARADA no data.source. Requer mídia de áudio/vídeo na sessão — o modelo baixa sozinho na 1ª vez (~80 MB). target=timeline (default): transcreve o MIX da janela da timeline (tempos ABSOLUTOS da timeline, prontos para o subtitle_apply_preset) — use start_sec/end_sec para restringir a janela. target=clip_id: transcreve O ÁUDIO DAQUELE clipe (tempos no arquivo dele; o source traz clipStartSec para converter) — use para narração limpa de um clipe específico. [t83/P0] ORÇAMENTO: no Whisper wasm (sem o servidor local configurado) a transcrição custa ~6-8× o tempo real do áudio — uma janela grande é RECUSADA NA HORA (orçamento estourado, nada roda, a ponte não fica presa): nesse caso use target=clip_id (o clipe com fala), uma janela menor (start_sec/end_sec), o servidor Whisper local ou o modelo tiny. O retorno traz o CUSTO REAL (tempo de parede + razão medida nesta máquina). Guarda de alucinação embutida: words além da duração são clampadas/descartadas e fala sobre trecho mudo (RMS medido) não passa. Devolve segments [{text,start,end,words}]',
     parameters: {
       type: 'object',
       properties: {

@@ -190,3 +190,9 @@ android/captures/
 # [t82] O GATE NÃO SE AUTO-APROVA (confirmed:true auto-aprovava): o verify entra na allowlist + tmp da prova
 !/scripts/verify-t82-gate-nao-se-auto-aprova.mjs
 .t82verify*
+# [t83] O WHISPER SE ORÇA ANTES (o word-sync de 339s que acabava em nada): o verify entra na allowlist + tmp da prova
+!/scripts/verify-t83-orcamento-whisper.mjs
+.t83verify*
+# [t84] O MAPA DO CORTE (o que o campo pediu e não recebeu): o verify entra na allowlist + tmp da prova
+!/scripts/verify-t84-mapa-do-corte.mjs
+.t84verify*
