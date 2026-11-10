@@ -187,3 +187,6 @@ android/captures/
 # [t81] O COALESCER DE FRAME (1x por frame): o verify novo entra na allowlist + tmp da prova
 !/scripts/verify-t81-frame-coalescer.mjs
 .t81verify*
+# [t82] O GATE NÃO SE AUTO-APROVA (confirmed:true auto-aprovava): o verify entra na allowlist + tmp da prova
+!/scripts/verify-t82-gate-nao-se-auto-aprova.mjs
+.t82verify*

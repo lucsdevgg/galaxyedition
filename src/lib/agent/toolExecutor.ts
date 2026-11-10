@@ -336,6 +336,25 @@ export function isGateApproved(key: string, tool?: string): boolean {
   return true;
 }
 
+/**
+ * [t82/P0] O GATE NÃO SE AUTO-APROVA.
+ * A flag `confirmed: true` (ou `confirm: true`) que a IA manda na chamada é
+ * NECESSÁRIA no reenvio, mas NUNCA SUFICIENTE: antes ela pulava o gate
+ * inteiro — o plano não era consultado e a aprovação do usuário não era
+ * exigida — então a IA burlava o freio destrutivo escrevendo a flag na
+ * PRIMEIRA chamada (furo real, medido no campo). A execução só sai com
+ * (a) o PLANO aprovado cobrindo a operação ou (b) a aprovação do USUÁRIO
+ * registrada na sessão (session_ask_clarification respondida com SIM).
+ */
+function gateSelfApprovalRefusal(gateKey: string, flagName: 'confirmed' | 'confirm'): string {
+  return (
+    `Aprovação do USUÁRIO não registrada: ${flagName}: true na sua chamada NÃO aprova a operação por si só ` +
+    `(o freio destrutivo só cede ao SIM do usuário registrado na sessão ou a um plano aprovado). ` +
+    `Pergunte ao usuário com session_ask_clarification (inclua gate_key: "${gateKey}") ` +
+    `e, quando ele responder SIM, reexecute a MESMA chamada com ${flagName}: true.`
+  );
+}
+
 /** chave estável de uma operação de gate (ferramenta + parâmetros essenciais). */
 function gateKeyOf(tool: string, params: Record<string, any>): string {
   const essence: Record<string, any> = {};
@@ -872,7 +891,11 @@ function timelineAddClipTool(ctx: ToolExecutionContext, params: Record<string, a
   })();
   const birthVol = (() => {
     const n = Number(params.volume);
-    return params.volume !== undefined && Number.isFinite(n) ? Math.max(0.05, Math.min(2.0, n)) : null;
+    // [t82/P0] 0 = MUDO: o clamp antigo (piso 0.05) impedia a IA de
+    // silenciar uma cama de música — o pedido "volume 0" virava −26 dB.
+    // A prévia (harnessPreviewAudio) e o export (exportEngine) já tratam 0
+    // como silêncio real (o export até fora o clipe da mixagem).
+    return params.volume !== undefined && Number.isFinite(n) ? Math.max(0, Math.min(2.0, n)) : null;
   })();
   const birthName =
     typeof params.name === 'string' && params.name.trim() ? params.name.trim().slice(0, 60) : null;
@@ -961,7 +984,10 @@ function timelineAddClipTool(ctx: ToolExecutionContext, params: Record<string, a
   if (birthX != null && birthPos) birthBits.push(`x ${birthX}`);
   else if (birthX != null) birthBits.push(`x ${birthX} travado`);
   if (birthZoom != null) birthBits.push(`zoom ${birthZoom}%`);
-  if (birthVol != null) birthBits.push(`volume ${(20 * Math.log10(birthVol)).toFixed(1)} dB (${(birthVol * 100).toFixed(0)}%)`);
+  if (birthVol != null) {
+    // [t82/P0] volume 0 = mudo (log10(0) daria -Infinity no relatório).
+    birthBits.push(birthVol === 0 ? 'volume 0 (mudo)' : `volume ${(20 * Math.log10(birthVol)).toFixed(1)} dB (${(birthVol * 100).toFixed(0)}%)`);
+  }
   if (birthName) birthBits.push(`nome "${birthName}"`);
 
   ctx.setClips([...clips, newClip]);
@@ -1158,17 +1184,37 @@ function timelineRemoveClipTool(ctx: ToolExecutionContext, params: Record<string
   }
 
   // §3 — gate do lote grande (destrutivo auditável, molde das irmãs):
-  // ≥10 clipes numa tacada exige confirm:true — a 1ª chamada devolve a
-  // lista e o porquê; lotes pequenos executam direto (worklog audita).
-  if (toRemove.length >= 10 && params.confirm !== true) {
-    return {
-      ok: false,
-      summary:
+  // ≥10 clipes numa tacada exige a aprovação do USUÁRIO — a 1ª chamada
+  // devolve a lista e o porquê; lotes pequenos executam direto (worklog audita).
+  // [t82/P0] `confirm: true` NÃO se auto-aprova: sem o SIM do usuário
+  // registrado na sessão, o lote não sai (o furo era a IA escrever a flag).
+  if (toRemove.length >= 10) {
+    const gk = 'timeline_remove_clip:lote';
+    if (isGateApproved(gk, 'timeline_remove_clip')) {
+      ctx.log('confirmação do usuário aplicada (gate de lote)');
+    } else {
+      rememberGate('timeline_remove_clip');
+      const lista =
         `Gate de remoção em lote: ${toRemove.length} clipes selecionados ` +
-        `(${toRemove.map((c) => `"${c.name ?? c.id}"`).slice(0, 12).join(', ')}${toRemove.length > 12 ? ` …(+${toRemove.length - 12})` : ''}). ` +
-        'Se é isso mesmo, reenvie com confirm: true — a remoção é definitiva e auditada no worklog.',
-      data: { gate: 'remove-clip-batch', count: toRemove.length, clip_ids: toRemove.map((c) => String(c.id)) },
-    };
+        `(${toRemove.map((c) => `"${c.name ?? c.id}"`).slice(0, 12).join(', ')}${toRemove.length > 12 ? ` …(+${toRemove.length - 12})` : ''}). `;
+      const data = { gate: 'remove-clip-batch', count: toRemove.length, clip_ids: toRemove.map((c) => String(c.id)) };
+      if (params.confirm === true) {
+        return {
+          ok: false,
+          summary: lista + gateSelfApprovalRefusal(gk, 'confirm'),
+          data,
+        };
+      }
+      return {
+        ok: false,
+        summary:
+          lista +
+          'Pergunte ao usuário com session_ask_clarification (inclua gate_key: "' +
+          gk +
+          '") e, quando ele responder SIM, reenvie com confirm: true — a remoção é definitiva e auditada no worklog.',
+        data,
+      };
+    }
   }
 
   // §4 — a remoção: o que fica, fica (nada re-cronometrado)
@@ -1262,7 +1308,9 @@ async function removeSilences(ctx: ToolExecutionContext, params: Record<string, 
   const removedPct = (removedSec / analysis.durationSec) * 100;
 
   // mutação destrutiva abrangente exige confirmação explícita
-  if (removedPct > 20 && params.confirmed !== true) {
+  // [t82/P0] `confirmed: true` NÃO se auto-aprova: o gate SEMPRE roda e só
+  // cede ao plano aprovado ou ao SIM do usuário registrado na sessão.
+  if (removedPct > 20) {
     const gk = gateKeyOf('timeline_remove_silences', params);
     // [t24/COND 2] o plano aprovado satisfaz o gate — ancorado nos
     // parâmetros E na estimativa aprovadas; divergência material RE-ARMA
@@ -1282,18 +1330,25 @@ async function removeSilences(ctx: ToolExecutionContext, params: Record<string, 
         'timeline_remove_silences',
         `gate broad-mutation satisfeito pelo plano aprovado (passo ${planGate.stepN}); remoção real ${removedPct.toFixed(0)}%${Number.isFinite(Number(planGate.approvedPct)) ? ` (estimativa aprovada ~${planGate.approvedPct}%)` : ''}`
       );
+    } else if (isGateApproved(gk, 'timeline_remove_silences')) {
+      // [t82/P0] o SIM do usuário tem precedência sobre a divergência do
+      // plano: ele viu o número real e aprovou — o RE-ARMADO espera isso.
+      ctx.log('confirmação prévia do usuário aplicada (gate)');
     } else if (planGate.reason === 'divergence') {
       return {
         ok: false,
         summary: `RE-ARMADO — divergência material do que foi aprovado no plano: a estimativa aprovada era ~${planGate.approvedPct ?? '?'}%, a análise real encontrou ${removedPct.toFixed(0)}% (${removedSec.toFixed(1)}s de ${analysis.durationSec.toFixed(1)}s). O gate volta a exigir confirmação explícita: pergunte ao usuário com session_ask_clarification (gate_key: "${gk}") e, no SIM, reexecute com confirmed: true — ou re-proponha o plano com a estimativa corrigida.`,
       };
-    } else if (isGateApproved(gk, 'timeline_remove_silences')) {
-      ctx.log('confirmação prévia do usuário aplicada (gate)');
     } else {
       rememberGate('timeline_remove_silences');
+      const impacto = `A remoção de silêncios descartaria ${removedPct.toFixed(0)}% da duração total (${removedSec.toFixed(1)}s de ${analysis.durationSec.toFixed(1)}s). `;
+      if (params.confirmed === true) {
+        // [t82/P0] a IA se auto-aprovou: a flag sozinha não libera a mutação.
+        return { ok: false, summary: impacto + gateSelfApprovalRefusal(gk, 'confirmed') };
+      }
       return {
         ok: false,
-        summary: `A remoção de silêncios descartaria ${removedPct.toFixed(0)}% da duração total (${removedSec.toFixed(1)}s de ${analysis.durationSec.toFixed(1)}s). Pergunte ao usuário com session_ask_clarification (inclua gate_key: "${gk}") e, quando ele responder SIM, reexecute esta MESMA ferramenta com os MESMOS parâmetros + confirmed: true.`,
+        summary: impacto + `Pergunte ao usuário com session_ask_clarification (inclua gate_key: "${gk}") e, quando ele responder SIM, reexecute esta MESMA ferramenta com os MESMOS parâmetros + confirmed: true.`,
       };
     }
   }
@@ -1400,12 +1455,18 @@ function applySpeed(ctx: ToolExecutionContext, params: Record<string, any>): Too
   const target = params.clip_id ? clips.filter((c) => c.id === params.clip_id) : clips.filter((c) => c.trackIndex === 0);
   if (target.length === 0) return { ok: false, summary: 'Nenhum clipe alvo encontrado.' };
 
-  const speed = Number(params.speed || params.speed_factor || 1.5);
+  // [t82/P0] `speed_multiplier` é o nome CANÔNICO do schema (o que a ponte
+  // e a IA mandam) — antes ele era ignorado aqui e o executor caía no
+  // default 1.5: o agente pedia 2x e o app aplicava 1.5x, em silêncio.
+  const speedRaw = Number(params.speed_multiplier ?? params.speed ?? params.speed_factor ?? 1.5);
+  const speed = Number.isFinite(speedRaw) && speedRaw > 0 ? speedRaw : 1.5;
   // sem clip_id = intenção explícita de acelerar a TRACK INTEIRA — sempre abrangente,
   // mesmo que exista um único clipe (1 clipe que cobre a timeline é o vídeo todo)
   const isWholeTrack = !params.clip_id;
 
-  if (isWholeTrack && params.confirmed !== true) {
+  // [t82/P0] `confirmed: true` NÃO se auto-aprova: o gate sempre roda e só
+  // cede ao plano aprovado ou ao SIM do usuário registrado na sessão.
+  if (isWholeTrack) {
     const gk = gateKeyOf('timeline_apply_speed_ramping', { speed });
     // [t24/COND 2] mesma ancoragem para o speed na track inteira:
     // aprovado 1,5× e chamada real 2,2× → gate RE-ARMADO.
@@ -1416,18 +1477,23 @@ function applySpeed(ctx: ToolExecutionContext, params: Record<string, any>): Too
         'timeline_apply_speed_ramping',
         `gate broad-mutation satisfeito pelo plano aprovado (passo ${planGate.stepN}); ${speed}x na track inteira`
       );
+    } else if (isGateApproved(gk, 'timeline_apply_speed_ramping')) {
+      // [t82/P0] o SIM do usuário tem precedência sobre a divergência.
+      ctx.log('confirmação prévia do usuário aplicada (gate)');
     } else if (planGate.reason === 'divergence') {
       return {
         ok: false,
         summary: `RE-ARMADO — divergência material do que foi aprovado no plano: speed aprovado ${planGate.approvedSpeed}x, chamada real ${speed}x em TODOS os ${target.length} clipe(s). O gate volta a exigir confirmação explícita: pergunte com session_ask_clarification (gate_key: "${gk}") e, no SIM, reexecute com confirmed: true — ou re-proponha o plano com o valor corrigido.`,
       };
-    } else if (isGateApproved(gk, 'timeline_apply_speed_ramping')) {
-      ctx.log('confirmação prévia do usuário aplicada (gate)');
     } else {
       rememberGate('timeline_apply_speed_ramping');
+      const impacto = `Você está prestes a aplicar ${speed}x em TODOS os ${target.length} clipe(s) da track principal — isso acelera o vídeo inteiro, inclusive os melhores momentos. `;
+      if (params.confirmed === true) {
+        return { ok: false, summary: impacto + gateSelfApprovalRefusal(gk, 'confirmed') };
+      }
       return {
         ok: false,
-        summary: `Você está prestes a aplicar ${speed}x em TODOS os ${target.length} clipe(s) da track principal — isso acelera o vídeo inteiro, inclusive os melhores momentos. Pergunte ao usuário com session_ask_clarification (inclua gate_key: "${gk}") e, quando ele responder SIM, reexecute com confirmed: true. Alternativa: use segments:[{start_sec,end_sec,speed}] para uma curva de cadência seletiva.`,
+        summary: impacto + `Pergunte ao usuário com session_ask_clarification (inclua gate_key: "${gk}") e, quando ele responder SIM, reexecute com confirmed: true. Alternativa: use segments:[{start_sec,end_sec,speed}] para uma curva de cadência seletiva.`,
       };
     }
   }
@@ -1792,12 +1858,16 @@ function updateClip(ctx: ToolExecutionContext, params: Record<string, any>): Too
   // (inaudível — a ferida "colocou música de fundo mas não saiu nada").
   // O campo é o volume REAL do clipe: a prévia (harnessPreviewAudio) e o
   // export (renderAudioMix) leem o MESMO campo via ponte t32 — uma
-  // verdade só. Faixa 0.05..2.0 (1.0 = ganho unitário; 0.7 ≈ −3 dB, a
-  // cama de música do formato Dynamic Shorts v1.6).
-  const vol = num(params.volume, 0.05, 2.0);
+  // verdade só. Faixa 0..2.0 (1.0 = ganho unitário; 0.7 ≈ −3 dB, a
+  // cama de música do formato Dynamic Shorts v1.6; 0 = MUDO — [t82/P0]).
+  const vol = num(params.volume, 0, 2.0);
   if (vol != null) {
     next.volume = vol;
-    changes.push(`volume ${(20 * Math.log10(vol)).toFixed(1)} dB (${(vol * 100).toFixed(0)}%)`);
+    changes.push(
+      vol === 0
+        ? 'volume 0 (mudo)'
+        : `volume ${(20 * Math.log10(vol)).toFixed(1)} dB (${(vol * 100).toFixed(0)}%)`
+    );
   }
 
   /* ---- posição na preview (convenção do editor, MESMA régua do preset) ---- */
@@ -4426,7 +4496,9 @@ async function removeFillers(ctx: ToolExecutionContext, params: Record<string, a
   const cutSec = merged.reduce((a, [s, e]) => a + (e - s), 0);
   const cutPct = (cutSec / materialDur) * 100;
   // gate broad-mutation — a MESMA régua da irmã remove_silences
-  if (cutPct > 20 && params.confirmed !== true) {
+  // [t82/P0] `confirmed: true` NÃO se auto-aprova: o gate sempre roda e só
+  // cede ao plano aprovado ou ao SIM do usuário registrado na sessão.
+  if (cutPct > 20) {
     const gk = gateKeyOf('timeline_remove_fillers', params);
     const planGate = planMode.consumesPlanGate(
       'timeline_remove_fillers',
@@ -4435,18 +4507,23 @@ async function removeFillers(ctx: ToolExecutionContext, params: Record<string, a
     );
     if (planGate.ok) {
       ctx.log(`gate satisfeito pelo plano aprovado (passo ${planGate.stepN}) — corte real ${cutPct.toFixed(0)}%`);
+    } else if (isGateApproved(gk, 'timeline_remove_fillers')) {
+      // [t82/P0] o SIM do usuário tem precedência sobre a divergência.
+      ctx.log('confirmação prévia do usuário aplicada (gate)');
     } else if (planGate.reason === 'divergence') {
       return {
         ok: false,
         summary: `RE-ARMADO — divergência material do que foi aprovado no plano: a estimativa aprovada era ~${planGate.approvedPct ?? '?'}%, o corte real de fillers é ${cutPct.toFixed(0)}% (${cutSec.toFixed(1)}s de ${materialDur.toFixed(1)}s). O gate volta a exigir confirmação explícita: pergunte ao usuário com session_ask_clarification (gate_key: "${gk}") e, no SIM, reexecute com confirmed: true — ou re-proponha o plano com a estimativa corrigida.`,
       };
-    } else if (isGateApproved(gk, 'timeline_remove_fillers')) {
-      ctx.log('confirmação prévia do usuário aplicada (gate)');
     } else {
       rememberGate('timeline_remove_fillers');
+      const impacto = `A remoção de fillers descartaria ${cutPct.toFixed(0)}% do material (${cutSec.toFixed(1)}s de ${materialDur.toFixed(1)}s — ${removedCount} ocorrência(s) de ${fillerWords.join(', ')}). `;
+      if (params.confirmed === true) {
+        return { ok: false, summary: impacto + gateSelfApprovalRefusal(gk, 'confirmed') };
+      }
       return {
         ok: false,
-        summary: `A remoção de fillers descartaria ${cutPct.toFixed(0)}% do material (${cutSec.toFixed(1)}s de ${materialDur.toFixed(1)}s — ${removedCount} ocorrência(s) de ${fillerWords.join(', ')}). Pergunte ao usuário com session_ask_clarification (inclua gate_key: "${gk}") e, quando ele responder SIM, reexecute esta MESMA ferramenta com os MESMOS parâmetros + confirmed: true.`,
+        summary: impacto + `Pergunte ao usuário com session_ask_clarification (inclua gate_key: "${gk}") e, quando ele responder SIM, reexecute esta MESMA ferramenta com os MESMOS parâmetros + confirmed: true.`,
       };
     }
   }

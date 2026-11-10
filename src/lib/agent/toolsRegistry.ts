@@ -83,6 +83,7 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
         motion: { type: 'boolean', default: false, description: 'Cortar também onde NADA muda na imagem (diff de frames) — DECRETADO OFF no v1 (veredito r16/d5, isolamento do t64): se true, a tool recusa honesta explicando. Entra no v1.1.' },
         clip_id: { type: 'string', description: 'Clipe alvo (default: o primeiro com mídia na track 0)' },
         verify: { type: 'boolean', default: true, description: 'Conferência pós-edição (re-transcreve o editado e compara com a prévia — t66/d3); false desliga (a edição é aplicada sem conferência)' },
+        confirmed: { type: 'boolean', default: false, description: 'O reenvio depois do SIM do usuário quando o corte passa de 20% do material. NÃO aprova sozinho: a aprovação precisa estar registrada na sessão (t82)' },
       },
     },
   },
@@ -99,7 +100,7 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
         clip_id: { type: 'string', description: 'Clipe alvo (default: o primeiro com mídia na track 0)' },
         margin_ms: { type: 'number', default: 50, description: 'Margem ao redor do filler para não comer a palavra vizinha' },
         verify: { type: 'boolean', default: true, description: 'Conferência pós-edição (re-transcreve o editado e compara com a prévia — t66/d3)' },
-        confirmed: { type: 'boolean', default: false, description: 'Confirmação do gate broad-mutation quando o corte passar de 20% do material' },
+        confirmed: { type: 'boolean', default: false, description: 'O reenvio depois do SIM do usuário no gate broad-mutation (corte >20% do material). NÃO aprova sozinho: a aprovação precisa estar registrada na sessão (t82)' },
       },
     },
   },
@@ -132,17 +133,34 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
   {
     name: 'timeline_apply_speed_ramping',
     category: 'Decupagem & Ritmo',
-    description: 'Aplica curva de velocidade cinematográfica (speed ramp) mantendo o tom da voz',
+    // [t82/P0] o schema dizia `speed_multiplier` (obrigatório) e o executor
+    // lia `speed`/`speed_factor`: o agente pedia 2x e o app aplicava 1,5x,
+    // em silêncio. Agora o nome canônico é o do schema e as 3 formas
+    // (1 clipe · curva por segmentos · track inteira) estão declaradas.
+    description:
+      'Aplica curva de velocidade cinematográfica (speed ramp) mantendo o tom da voz. Três formas: (1) clip_id + speed_multiplier = UM clipe; (2) segments = curva seletiva por faixa de tempo na track V1 (start_sec/end_sec/speed) — não é abrangente; (3) SEM clip_id e SEM segments = a TRACK INTEIRA (abrangente: o gate exige o SIM do usuário registrado).',
     parameters: {
       type: 'object',
       properties: {
-        clip_id: { type: 'string' },
-        start_timestamp: { type: 'number' },
-        duration: { type: 'number' },
-        speed_multiplier: { type: 'number', description: 'Multiplicador de velocidade (ex: 0.5 para câmera lenta, 2.0 para acelerado)' },
+        clip_id: { type: 'string', description: 'Clipe alvo. OMITIR (e omitir segments) = a track inteira: mutação abrangente, o gate exige a aprovação do usuário' },
+        speed_multiplier: { type: 'number', description: 'Multiplicador de velocidade (ex: 0.5 para câmera lenta, 2.0 para acelerado). speed/speed_factor também são aceitos' },
+        segments: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              start_sec: { type: 'number' },
+              end_sec: { type: 'number' },
+              speed: { type: 'number' },
+            },
+            required: ['start_sec', 'end_sec', 'speed'],
+          },
+          description: 'Curva seletiva: velocidade por faixa de tempo na track V1 (não é abrangente: não exige gate)',
+        },
+        confirmed: { type: 'boolean', default: false, description: 'O reenvio depois do SIM do usuário no gate da track inteira. NÃO aprova sozinho: a aprovação precisa estar registrada na sessão' },
         preserve_pitch: { type: 'boolean', default: true },
       },
-      required: ['clip_id', 'speed_multiplier'],
+      required: ['speed_multiplier'],
     },
   },
   {
@@ -189,7 +207,7 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
         },
         x: { type: 'number', description: '[t79] Posição horizontal na criação em fração do frame (−1..1; 0 = centro — o default)' },
         zoom_pct: { type: 'number', description: '[t79] Zoom na criação (40..200 — abaixo de 100 ENCOLHE sob contain-fit: logos/imagens largas na zona de topo; régua única com o export)' },
-        volume: { type: 'number', description: '[t79] Ganho de áudio na criação (0.05..2.0 — 1 = unitário; uma cama de música típica nasce em 0.7 ≈ −3 dB)' },
+        volume: { type: 'number', description: '[t82] Ganho de áudio na criação (0..2.0 — 1 = unitário; uma cama de música típica nasce em 0.7 ≈ −3 dB; 0 = MUDO)' },
         name: { type: 'string', description: "[t79] Rótulo do clipe na timeline (default: nome da mídia). Use prefixo music_* na trilha (toda tool de áudio poupam music_*) — a cama de música já pode nascer renomeada, ex.: 'music_minha-trilha'" },
       },
       required: ['media_name'],
@@ -272,7 +290,7 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
       properties: {
         clip_id: { type: 'string', description: 'ID do clipe a remover (o mesmo do timeline_get_clips)' },
         clip_ids: { type: 'array', items: { type: 'string' }, description: 'LOTE: ids múltiplos numa chamada (a cura da latência — 1 round-trip em vez de N)' },
-        confirm: { type: 'boolean', description: 'true = confirma a remoção (default: false na 1ª chamada de um lote GRANDE ≥10 clipes — o gate devolve a lista e pede confirm; lotes pequenos executam direto, o worklog audita)' },
+        confirm: { type: 'boolean', description: 'true = o reenvio depois do SIM do usuário na 1ª chamada de um lote GRANDE ≥10 clipes (o gate devolve a lista e pede a confirmação; lotes pequenos executam direto, o worklog audita). NÃO aprova sozinho: a aprovação precisa estar registrada na sessão (t82)' },
       },
     },
   },
@@ -283,7 +301,7 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
     name: 'timeline_update_clip',
     category: 'Decupagem & Ritmo',
     description:
-      'Edita UM clipe individual (por id): corrige o TEXTO da legenda, move no tempo (start_sec), redimensiona (duration_sec), reposiciona na preview (position: top/center/bottom ou x/y em fração do frame — trava a posição do clipe), muda TODO o estilo da legenda ([v1.7.7] SIMETRIA COM A CRIAÇÃO: font, font_size, color, stroke_color, stroke_w, shadow, background, uppercase, bold, italic, highlight, highlight_color, highlight_anim — mudar contorno não exige mais recriar o clipe), speed/zoom da mídia, VOLUME do áudio (volume: 0.05..2.0 — 1 = ganho unitário, 0.7 ≈ −3 dB; o campo REAL que a prévia e o export leem) e template/headline/cores do motion graphic. Os ids vêm do timeline_get_clips / ponte_get_context.',
+      'Edita UM clipe individual (por id): corrige o TEXTO da legenda, move no tempo (start_sec), redimensiona (duration_sec), reposiciona na preview (position: top/center/bottom ou x/y em fração do frame — trava a posição do clipe), muda TODO o estilo da legenda ([v1.7.7] SIMETRIA COM A CRIAÇÃO: font, font_size, color, stroke_color, stroke_w, shadow, background, uppercase, bold, italic, highlight, highlight_color, highlight_anim — mudar contorno não exige mais recriar o clipe), speed/zoom da mídia, VOLUME do áudio (volume: 0..2.0 — 1 = ganho unitário, 0.7 ≈ −3 dB, 0 = MUDO; o campo REAL que a prévia e o export leem) e template/headline/cores do motion graphic. Os ids vêm do timeline_get_clips / ponte_get_context.',
     parameters: {
       type: 'object',
       properties: {
@@ -313,7 +331,7 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
         highlight_anim: { type: 'string', description: '[v1.7.7/campo] Animação do destaque: none | pop | pulse | underline' },
         speed: { type: 'number', description: 'Velocidade da mídia (0.25..4, 1 = normal)' },
         zoom_pct: { type: 'number', description: 'Zoom/punch-in da mídia (40..200 — abaixo de 100 ENCOLHE sob o contain-fit: logo paisagem na zona de topo da skill; régua única com o export)' },
-        volume: { type: 'number', description: 'Ganho de áudio do clipe (0.05..2.0 — 1 = unitário, 0.7 ≈ −3 dB, 2.0 = +6 dB). Escreve no volume REAL: a prévia e o export leem o MESMO campo. Use pra nivelar a cama de música sob a voz.' },
+        volume: { type: 'number', description: 'Ganho de áudio do clipe (0..2.0 — 1 = unitário, 0.7 ≈ −3 dB, 2.0 = +6 dB, 0 = MUDO). Escreve no volume REAL: a prévia e o export leem o MESMO campo. Use pra nivelar a cama de música sob a voz (e volume 0 pra silenciar de vez).' },
         motion_template: { type: 'string', description: 'Template do motion graphic — 23 no catálogo: glitch_pop, spring_scale, neon_pulse, cinematic_title, word_pop, zoom_punch, badge_stamp, particle_burst, lower_third, counter_badge, impact_frame, chromatic_glitch, comic_wipe, kinetic_mask, counter_rich, logo_stinger, cinema_lower, comment_card, follow_cta, music_card, post_card, anamorphic_flare, liquid_glass' },
         motion_intensity: { type: 'number', description: '[t52] Amplitude do motion graphic: 0.25 suave · 1 padrão · 2 agressivo' },
         motion_easing: { type: 'string', enum: ['expo', 'back', 'spring', 'elastic', 'cubic'], description: '[t52] Curva da entrada/contagem (spring = física da mola)' },

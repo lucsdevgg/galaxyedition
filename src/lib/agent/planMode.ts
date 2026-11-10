@@ -184,7 +184,9 @@ export function gateEssenceOf(tool: string, params: Record<string, any> | undefi
     };
   }
   if (tool === 'timeline_apply_speed_ramping' || tool === 'timeline_apply_pacing_curve') {
-    return { speed: Number(params?.speed ?? params?.speed_factor ?? 1.5) };
+    // [t82/P0] speed_multiplier é o nome canônico do schema — ignorá-lo
+    // fazia a âncora do plano comparar 1.5 com 1.5 (divergência morta).
+    return { speed: Number(params?.speed_multiplier ?? params?.speed ?? params?.speed_factor ?? 1.5) };
   }
   return {};
 }
@@ -375,10 +377,12 @@ export class PlanModeController {
         }
       }
       if ((tool === 'timeline_apply_speed_ramping' || tool === 'timeline_apply_pacing_curve') && raw?.params) {
-        const hasSpeed = Number.isFinite(Number(raw.params.speed ?? raw.params.speed_factor));
+        // [t82/P0] speed_multiplier é o nome canônico do schema — exigir
+        // só `speed` rejeitava o plano de quem seguiu o schema.
+        const hasSpeed = Number.isFinite(Number(raw.params.speed_multiplier ?? raw.params.speed ?? raw.params.speed_factor));
         const hasSegments = Array.isArray(raw.params.segments) && raw.params.segments.length > 0;
         if (tool === 'timeline_apply_speed_ramping' && !hasSegments && !hasSpeed) {
-          problems.push(`passo ${i + 1}: speed ramping exige params.speed (o valor exibido ao usuário no card)`);
+          problems.push(`passo ${i + 1}: speed ramping exige params.speed_multiplier (o valor exibido ao usuário no card; speed/speed_factor também são aceitos)`);
         }
         if (tool === 'timeline_apply_pacing_curve' && !hasSegments) {
           problems.push(`passo ${i + 1}: pacing curve exige params.segments [{start_sec,end_sec,speed}]`);
@@ -747,7 +751,7 @@ export class PlanModeController {
           return { ok: false, reason: 'divergence', approvedPct, stepN: step.n };
         }
       } else if (tool === 'timeline_apply_speed_ramping') {
-        const approvedSpeed = Number(step.params?.speed ?? step.params?.speed_factor);
+        const approvedSpeed = Number(step.params?.speed_multiplier ?? step.params?.speed ?? step.params?.speed_factor);
         if (Number.isFinite(approvedSpeed) && speedDivergesFromApproved(approvedSpeed, actualValue)) {
           return { ok: false, reason: 'divergence', approvedSpeed, stepN: step.n };
         }

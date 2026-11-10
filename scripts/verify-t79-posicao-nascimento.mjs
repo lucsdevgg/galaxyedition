@@ -146,7 +146,7 @@ async function main() {
   ok(!!addProps.position && /'0\.20'/.test(String(addProps.position.description)), "A4 a doc ensina o exemplo '0.20' (zona alta de fotos/b-roll)");
   ok(!!addProps.x && /−1\.\.1/.test(String(addProps.x.description)) && /0 = centro/.test(String(addProps.x.description)), 'A5 add_clip param x (−1..1, 0 = centro — a doc nova)');
   ok(!!addProps.zoom_pct && /40\.\.200/.test(String(addProps.zoom_pct.description)), 'A6 add_clip param zoom_pct (40..200)');
-  ok(!!addProps.volume && /0\.05\.\.2\.0/.test(String(addProps.volume.description)), 'A7 add_clip param volume (0.05..2.0)');
+  ok(!!addProps.volume && /0\.\.2\.0/.test(String(addProps.volume.description)), 'A7 add_clip param volume (0..2.0 — [t82/P0] 0 = MUDO: o piso 0.05 impedia a IA silenciar a cama de música no nascimento)');
   ok(!!addProps.name && /music_\*/.test(String(addProps.name.description)), 'A8 add_clip param name (contrato music_*)');
   const brollDef = tools.find((t) => t.name === 'visual_insert_broll');
   const brollProps = brollDef?.parameters?.properties ?? {};

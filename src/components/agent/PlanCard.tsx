@@ -54,7 +54,9 @@ function gateQuantityLine(step: PlanStep): string | null {
     return null;
   }
   if (step.tool === 'timeline_apply_speed_ramping') {
-    const speed = Number(step.params?.speed ?? step.params?.speed_factor);
+    // [t82/P0] speed_multiplier é o nome canônico do schema — sem ele o
+    // card mostrava "NaNx" (undefined) e o usuário aprovava um valor vazio.
+    const speed = Number(step.params?.speed_multiplier ?? step.params?.speed ?? step.params?.speed_factor);
     if (Number.isFinite(speed)) return `aplicará ${speed}x na track INTEIRA (gate de mutação abrangente)`;
   }
   return null;
