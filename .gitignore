@@ -202,3 +202,6 @@ android/captures/
 # [t86] A VERDADE DO EXPORT (o mp4 indecodificável): o verify entra na allowlist + tmp da prova
 !/scripts/verify-t86-verdade-do-export.mjs
 .t86verify*
+# [t87] O GET_CLIPS DIZ O QUE NÃO DEVOLVEU (o "vazio" que mentia): o verify entra na allowlist + tmp da prova
+!/scripts/verify-t87-get-clips-diz-o-que-nao-devolveu.mjs
+.t87verify*

@@ -150,6 +150,8 @@ import {
 } from './audioTools';
 // [t85/P0] A ANÁLISE DE ÁUDIO: envelope + fala + silêncios + ataques (lib pura).
 import { analyzePeaks } from './audioPeaks';
+// [t87/P0] A VERDADE DA LISTAGEM: o que veio, o que NÃO veio e como ver o resto.
+import { clipListTruth } from './clipListTruth';
 // [t54/C3] STYLE DNA REAL: as tools de leitura medem DE VERDADE com a lib
 // pura C2 (PCM decodificado + frames amostrados em canvas); o apply (C4)
 // coreografa 4 blocos com as funções JÁ existentes. A promessa falsa
@@ -1674,26 +1676,53 @@ function clipKindOf(c: TimelineClipLite): 'caption' | 'motion' | 'media' | 'audi
 }
 
 function getClipsDetail(ctx: ToolExecutionContext, params: Record<string, any>): ToolExecutionResult {
-  let clips = [...ctx.getClips()];
+  const todos = [...ctx.getClips()];
+  const totalTimeline = todos.length;
+  const faixas = Array.from(new Set(todos.map((c) => c.trackIndex))).sort((a, b) => a - b);
+  // [t87/P0] A LISTA DIZ O QUE NÃO DEVOLVEU (o campo: "cortado silenciosamente
+  // para mim é igual a não existir"). Os filtrosapplied são nomeados, o total
+  // é declarado e a página pode ser pedida (offset/limit).
+  const filtros: string[] = [];
+  let clips = todos;
 
   if (params.clip_id) {
+    filtros.push(`clip_id=${params.clip_id}`);
     clips = clips.filter((c) => c.id === String(params.clip_id));
     if (clips.length === 0) {
       return {
         ok: false,
-        summary: `Clipe "${params.clip_id}" não encontrado — rode timeline_get_clips sem filtros (ou ponte_get_context) para ver os ids reais da timeline.`,
+        summary:
+          `Clipe "${params.clip_id}" não encontrado — a timeline tem ${totalTimeline} clipe(s)` +
+          `${faixas.length ? ` em ${faixas.length} faixa(s) (${faixas.join(', ')})` : ''}. ` +
+          `Rode timeline_get_clips sem filtros (ou ponte_get_context) para ver os ids reais da timeline.`,
       };
     }
   } else {
-    if (params.kind) clips = clips.filter((c) => clipKindOf(c) === String(params.kind));
+    if (params.kind) {
+      filtros.push(`kind=${params.kind}`);
+      clips = clips.filter((c) => clipKindOf(c) === String(params.kind));
+    }
     if (params.track_index != null && Number.isFinite(Number(params.track_index))) {
+      filtros.push(`track_index=${params.track_index}`);
       clips = clips.filter((c) => c.trackIndex === Number(params.track_index));
     }
   }
 
-  const out = clips
-    .sort((a, b) => a.trackIndex - b.trackIndex || a.startSec - b.startSec)
-    .slice(0, 200) // teto honesto: comando tem resposta de 150k chars — acima disso, peça por track
+  const offset = Math.max(0, Number(params.offset) || 0);
+  const limit = Math.max(1, Math.min(200, Number(params.limit) || 200));
+  const ordenados = clips.sort((a, b) => a.trackIndex - b.trackIndex || a.startSec - b.startSec);
+  const pagina = ordenados.slice(offset, offset + limit);
+  const verdade = clipListTruth({
+    total: totalTimeline,
+    filtered: ordenados.length,
+    returned: pagina.length,
+    offset,
+    limit,
+    filters: filtros,
+    tracks: faixas,
+  });
+
+  const out = pagina
     .map((c) => {
       const kind = clipKindOf(c);
       const base: Record<string, any> = {
@@ -1753,10 +1782,20 @@ function getClipsDetail(ctx: ToolExecutionContext, params: Record<string, any>):
 
   return {
     ok: true,
-    summary: `${out.length} clipe(s) lido(s) com conteúdo real${params.clip_id ? ` (${params.clip_id})` : ''}${
-      clips.length > 200 ? ` — lista limitada aos 200 primeiros (${clips.length} no total; filtre por track_index)` : ''
-    }.`,
-    data: { clips: out },
+    // [t87/P0] a linha diz o que veio E o que não veio — o vazio tem nome e
+    // chão (o total e as faixas), o corte tem o próximo passo (offset).
+    summary: verdade.summary,
+    data: {
+      clips: out,
+      total: totalTimeline,
+      filtered: ordenados.length,
+      returned: out.length,
+      truncated: verdade.truncated,
+      next_offset: verdade.nextOffset,
+      filters: filtros,
+      tracks: faixas,
+      ...(verdade.vazio ? { vazio: verdade.vazio } : {}),
+    },
   };
 }
 

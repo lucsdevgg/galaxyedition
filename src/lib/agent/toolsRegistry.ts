@@ -177,6 +177,8 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
         clip_id: { type: 'string', description: 'Detalhar só este clipe (opcional)' },
         track_index: { type: 'number', description: 'Filtrar por faixa: 0/1=visuais, 2=legendas, 3/4=áudio (opcional)' },
         kind: { type: 'string', enum: ['caption', 'motion', 'media', 'audio'], description: 'Filtrar por tipo (opcional)' },
+        offset: { type: 'number', default: 0, description: '[t87] De qual clipe da página começar (o primeiro é 0) — a resposta declara total/filtered/returned/truncated e o next_offset quando sobrou' },
+        limit: { type: 'number', default: 200, description: '[t87] Quantos clipes por página (1..200; o teto é o do payload da ponte)' },
       },
     },
   },

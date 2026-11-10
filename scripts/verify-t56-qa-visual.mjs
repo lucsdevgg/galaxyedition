@@ -333,7 +333,11 @@ try {
   assert(ex.includes('getProjectAspect?: () => string;'), 'B ctx conhece o aspecto (opcional — schema documenta o fallback)');
   const gk = ex.indexOf("case 'timeline_audit_visual'");
   const gcd = ex.indexOf('function getClipsDetail');
-  assert(gcd > 0 && ex.slice(gcd, gcd + 500).includes('params.kind'), 'B getClipsDetail (t51) INTOCADO pela t56 (agulha §8)');
+  // [t87/P0] a agulha §8 continua valendo (o getClipsDetail tem o filtro
+  // params.kind), mas a JANELA cresceu: a t87 reescreveu a listagem (a
+  // verdade do total/truncamento/paginação) — a janela de 500 chars era
+  // resto da t51 e media o TAMANHO do código, não o fato.
+  assert(gcd > 0 && ex.slice(gcd, gcd + 3000).includes('params.kind'), 'B getClipsDetail (t51) INTOCADO pela t56 (agulha §8) — [t87/P0] a janela cresceu com a reescrita honesta da listagem (total/truncated/next_offset), o FATO (o filtro params.kind) segue lá');
 
   // read-only de verdade
   assert(!plan.includes("'timeline_audit_visual'"), 'B FORA de MUTATING_TOOLS (read-only — o relatório ensina, não muta)');
