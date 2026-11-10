@@ -18,6 +18,8 @@ import { perfBegin } from "../agent/perfTrace";
 // [r16/C4] o estágio de loudness do export (spec r16 §4) — irmã da
 // normalizeLoudness, a MESMA física BS.1770-4 que as tools de clipe usam
 import { applyExportLoudness, dbToGain } from "../agent/audioTools";
+// [t86/P0] a verdade do contêiner/codec — o export diz o que ele gravou.
+import { decideContainer } from "./exportTruth";
 
 export type VideoFormat = "mp4" | "webm9" | "webm8" | "mov" | "mkv" | "gif" | "wav" | "mp3" | "png" | "jpg";
 
@@ -47,6 +49,13 @@ export interface ExportResult {
   mime: string;
   /** [r16/C4] relatório honesto do estágio de loudness (quando houver alvo). */
   loudnessNote?: string;
+  /** [t86/P0] o que o app DIZ sobre o arquivo que saiu (o codec real, o
+   * contêiner real, e o aviso quando o MP4 não é H.264). */
+  codecNote?: string;
+  /** [t86/P0] o codec de vídeo REAL (avc = H.264 · vp9 · vp8). */
+  videoCodec?: string;
+  /** [t86/P0] o codec de áudio REAL (aac · opus · '' = sem áudio). */
+  audioCodec?: string;
 }
 
 /** candidatos de gravação por formato — o primeiro suportado vence */
@@ -133,10 +142,9 @@ export async function exportVideo(
   const duration = usePlayback.getState().duration;
   if (duration <= 0) throw new Error("Timeline vazia — adicione mídia antes de exportar.");
 
-  const isWebm = opts.format === "webm8" || opts.format === "webm9";
   const formatKey: "webm8" | "webm9" | "mp4" = opts.format === "webm8" ? "webm8" : opts.format === "webm9" ? "webm9" : "mp4";
-  const targetExt = opts.format === "mov" ? "mov" : opts.format === "mkv" ? "mkv" : opts.format === "webm8" || opts.format === "webm9" ? "webm" : "mp4";
-  const targetMime = opts.format === "mov" ? "video/quicktime" : opts.format === "mkv" ? "video/x-matroska" : isWebm ? "video/webm" : "video/mp4";
+  // [t86/P0] o formato PEDIDO não decide mais o nome do arquivo: quem decide
+  // é o contêiner REAL (decideContainer) — era o que reinava o mp4 quebrado.
 
   if (offlineSupported()) {
     try {
@@ -152,7 +160,25 @@ export async function exportVideo(
         targetLufs: opts.targetLufs,
         ceilingDbTp: opts.ceilingDbTp,
       });
-      return { blob: res.blob, ext: targetExt, mime: targetMime, loudnessNote: res.loudnessNote };
+      // [t86/P0] o contêiner e o codec DECLARADOS são os REAIS: um MP4 com
+      // VP9 dentro (o H.264 não existe nesta máquina) ou um webm disfarçado
+      // de mp4 não podem sair daqui em silêncio.
+      const truth = decideContainer({
+        requested: opts.format,
+        realExt: res.ext,
+        realMime: res.mime,
+        videoCodec: res.videoCodec,
+        audioCodec: res.audioCodec,
+      });
+      return {
+        blob: res.blob,
+        ext: truth.ext,
+        mime: truth.mime,
+        loudnessNote: res.loudnessNote,
+        codecNote: truth.note,
+        videoCodec: res.videoCodec,
+        audioCodec: res.audioCodec,
+      };
     } catch (e) {
       const msg = String((e as Error)?.message ?? e);
       if (msg.includes("cancel")) throw e;
@@ -162,7 +188,25 @@ export async function exportVideo(
     }
   }
   const realRes = await exportRealtime(opts, onProgress);
-  return { blob: realRes.blob, ext: targetExt, mime: targetMime, loudnessNote: realRes.loudnessNote };
+  // [t86/P0] o fallback de gravação devolve o contêiner REAL (o MediaRecorder
+  // pode não gravar mp4) — aqui ele é respeitado: o arquivo salvo leva a
+  // extensão que o conteúdo tem de verdade.
+  const truthReal = decideContainer({
+    requested: opts.format,
+    realExt: realRes.ext,
+    realMime: realRes.mime,
+    videoCodec: realRes.videoCodec,
+    audioCodec: realRes.audioCodec,
+  });
+  return {
+    blob: realRes.blob,
+    ext: truthReal.ext,
+    mime: truthReal.mime,
+    loudnessNote: realRes.loudnessNote,
+    codecNote: truthReal.note,
+    videoCodec: realRes.videoCodec,
+    audioCodec: realRes.audioCodec,
+  };
 }
 
 /** Plano B: gravação em tempo real (MediaRecorder) — só quando o navegador não
@@ -299,7 +343,16 @@ async function exportRealtime(
   }
 
   const blob = new Blob(chunks, { type: picked.mime });
-  return { blob, ext: picked.ext, mime: picked.mime, loudnessNote };
+  // [t86/P0] o codec REAL do fallback (vem do mime que o navegador aceitou)
+  const codecOf = (mime: string, needle: string) => (mime.includes(needle) ? needle : '');
+  return {
+    blob,
+    ext: picked.ext,
+    mime: picked.mime,
+    loudnessNote,
+    videoCodec: codecOf(picked.mime, 'vp9') || codecOf(picked.mime, 'vp8') || codecOf(picked.mime, 'avc1') || '',
+    audioCodec: codecOf(picked.mime, 'opus') || codecOf(picked.mime, 'mp4a') || '',
+  };
 }
 
 /**

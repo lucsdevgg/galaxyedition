@@ -181,17 +181,24 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
         stage = out.ext.toUpperCase();
       }
 
-      const path = await deliverExport(out.blob, name, "path" in dest ? dest.path || undefined : undefined);
-      setResult({ blob: out.blob, name, path });
+      // [t86/P0] o nome do arquivo leva a extensão REAL do que saiu (o
+      // fallback de gravação pode entregar webm quando o pedido era mp4):
+      // renomear não conserta um contêiner — o arquivo precisa nascer certo.
+      const realExt = "ext" in out && out.ext ? out.ext : ext;
+      const finalName = realExt !== ext ? name.replace(/\.[^.]+$/, `.${realExt}`) : name;
+      const path = await deliverExport(out.blob, finalName, "path" in dest ? dest.path || undefined : undefined);
+      setResult({ blob: out.blob, name: finalName, path });
+      // [t86/P0] a verdade do codec/contêiner entra na descrição do toast
+      // (o MP4 que saiu com VP9 dentro não abre no Premiere — o app diz)
+      const codecNote = "codecNote" in out ? out.codecNote : undefined;
+      const baseDesc = isDesktopBuild()
+        ? t("ex.savedAtDesc")
+        : `${stage} · ${category === "photo" ? `${project.width}×${project.height}` : `${W}×${H}`}${isVideo ? ` · ${fps}fps · ${fmtDur(finalExportDuration)} · ${!includeAudio ? "Mudo" : "Com áudio"}` : ""}`;
       toast.success(
         isDesktopBuild()
           ? t("ex.savedAt", { path: String(path) })
           : t("ex.done"),
-        {
-          description: isDesktopBuild()
-            ? t("ex.savedAtDesc")
-            : `${stage} · ${category === "photo" ? `${project.width}×${project.height}` : `${W}×${H}`}${isVideo ? ` · ${fps}fps · ${fmtDur(finalExportDuration)} · ${!includeAudio ? "Mudo" : "Com áudio"}` : ""}`,
-        }
+        { description: codecNote ? `${baseDesc} · ${codecNote}` : baseDesc }
       );
     } catch (e) {
       const msg = String((e as Error).message ?? e);

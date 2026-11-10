@@ -199,3 +199,6 @@ android/captures/
 # [t85] A ANÁLISE DE ÁUDIO (o campo mediu que não existia): o verify entra na allowlist + tmp da prova
 !/scripts/verify-t85-analise-audio.mjs
 .t85verify*
+# [t86] A VERDADE DO EXPORT (o mp4 indecodificável): o verify entra na allowlist + tmp da prova
+!/scripts/verify-t86-verdade-do-export.mjs
+.t86verify*

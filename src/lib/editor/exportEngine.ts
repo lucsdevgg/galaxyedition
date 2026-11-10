@@ -61,6 +61,11 @@ export interface OfflineResult {
   /** [r16/C4] relatório honesto do estágio de loudness ("X LUFS medidos →
    * alvo Y (ganho Z dB)…") — o MESMO formato de nota da tool de clipe. */
   loudnessNote?: string;
+  /** [t86/P0] o codec de vídeo REAL que o muxer gravou (avc = H.264 · vp9 ·
+   * vp8) — sem isso o app não sabe dizer se o MP4 vai abrir no Premiere. */
+  videoCodec?: string;
+  /** [t86/P0] o codec de áudio REAL (aac · opus · '' = sem áudio). */
+  audioCodec?: string;
 }
 
 
@@ -780,7 +785,17 @@ export async function exportOffline(opts: OfflineOptions): Promise<OfflineResult
   }
 
   const mime = isMp4 ? "video/mp4" : "video/webm";
-  return { blob: new Blob([buffer], { type: mime }), ext: isMp4 ? "mp4" : "webm", mime, noAudio, loudnessNote };
+  // [t86/P0] o codec REAL vai no retorno: o MP4 que saiu com VP9 (o H.264 não
+  // existe na máquina) precisa ser DECLARADO — é o que o app não abria.
+  return {
+    blob: new Blob([buffer], { type: mime }),
+    ext: isMp4 ? "mp4" : "webm",
+    mime,
+    noAudio,
+    loudnessNote,
+    videoCodec: vPick.muxer,
+    audioCodec: audioCodecPick ? (audioCodecPick === "opus" ? "opus" : "aac") : "",
+  };
 }
 
 function onProgress0(opts: OfflineOptions, p: number, info?: OfflineProgressInfo) {

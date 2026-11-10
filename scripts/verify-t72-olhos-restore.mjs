@@ -316,7 +316,7 @@ try {
     ok(mutatingCount === 22, `E2 MUTATING_TOOLS 22 (21 + [v1.7.7/campo] timeline_remove_clip; a capture é read-only e segue fora); contado ${mutatingCount}`);
     ok(!mset.includes('timeline_capture_frame'), 'E2b timeline_capture_frame FORA do set (a régua t64 — os olhos nunca pedem gate)');
     const verifies = readdirSync(join(ROOT, 'scripts')).filter((f) => f.startsWith('verify-') && f.endsWith('.mjs'));
-    ok(verifies.length === 59, `E3 ★ a SUÍTE conta 59 verifies (53 + [v1.7.7/campo] verify-v177-campo + [t80] verify-t80-snapshot-estrutural + [t81] verify-t81-frame-coalescer + [t82/P0] verify-t82-gate-nao-se-auto-aprova + [t83/P0] verify-t83-orcamento-whisper + [t84/P0] verify-t84-mapa-do-corte + [t85/P0] verify-t85-analise-audio — a fotografia viva, não número cravado); achou ${verifies.length}`);
+    ok(verifies.length === 60, `E3 ★ a SUÍTE conta 60 verifies (53 + [v1.7.7/campo] verify-v177-campo + [t80] verify-t80-snapshot-estrutural + [t81] verify-t81-frame-coalescer + [t82/P0] verify-t82-gate-nao-se-auto-aprova + [t83/P0] verify-t83-orcamento-whisper + [t84/P0] verify-t84-mapa-do-corte + [t85/P0] verify-t85-analise-audio + [t86/P0] verify-t86-verdade-do-export — a fotografia viva, não número cravado); achou ${verifies.length}`);
     ok(verifies.includes('verify-t72-olhos-restore.mjs') && verifies.includes('verify-t78-midia-duravel.mjs'), 'E4 as DUAS provas da entrega estão na suíte (a t78 e o fold t72 — a fotografia viva)');
   }
 

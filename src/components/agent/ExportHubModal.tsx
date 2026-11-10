@@ -92,6 +92,8 @@ export function ExportHubModal({ isOpen, onClose }: ExportHubModalProps) {
   const [donePath, setDonePath] = useState<string | null>(null);
   // [r16/C4] o relatório honesto de loudness do motor ("X LUFS medidos → alvo Y…")
   const [loudnessNote, setLoudnessNote] = useState<string | null>(null);
+  // [t86/P0] o que o app grava de verdade (H.264? VP9 dentro de MP4?)
+  const [codecNote, setCodecNote] = useState<string | null>(null);
   const cancelRef = useRef({ cancelled: false });
 
   if (!isOpen) return null;
@@ -187,7 +189,10 @@ export function ExportHubModal({ isOpen, onClose }: ExportHubModalProps) {
       // [v1.7.5] fase 'saving' — o diálogo nativo + a gravação em disco são as
       // últimas etapas visíveis: a tela diz «Salvando arquivo…» em vez de ficar
       // presa num «Finalizando (mux)… 98%» eterno enquanto o disco trabalha
-      const finalName = withRealExt(settings.filename, mapped.kind === 'audio' ? 'wav' : mapped.format);
+      // [t86/P0] o nome do arquivo leva a extensão REAL do que saiu (o
+      // fallback de gravação pode entregar webm quando o pedido era mp4) —
+      // o nome mentia e o arquivo ficava indecodificável.
+      const finalName = withRealExt(settings.filename, mapped.kind === 'audio' ? 'wav' : (out.ext || mapped.format));
       setPhase('saving');
       setStageInfo(null);
       const savedPath = await deliverExport(out.blob, finalName);
@@ -195,6 +200,8 @@ export function ExportHubModal({ isOpen, onClose }: ExportHubModalProps) {
       setPhase('done');
       setDonePath(savedPath);
       setLoudnessNote(out.loudnessNote ?? null);
+      // [t86/P0] a verdade do codec/contêiner vai para a tela do dono
+      setCodecNote(out.codecNote ?? null);
       toast.success(savedPath ? 'Export salvo' : 'Download iniciado', {
         description: savedPath ? savedPath : finalName,
       });
@@ -492,6 +499,13 @@ export function ExportHubModal({ isOpen, onClose }: ExportHubModalProps) {
               {loudnessNote && (
                 <div className="pt-1.5 mt-1.5 border-t border-[var(--acc-border)] text-[10px] font-mono text-[var(--t2)] leading-relaxed">
                   {t('pexp.loudnessTitle')}: {loudnessNote}
+                </div>
+              )}
+              {/* [t86/P0] a verdade do arquivo: contêiner e codec REAIS (o MP4
+                  que saiu com VP9 dentro não abre no Premiere — o app diz) */}
+              {codecNote && (
+                <div className="pt-1.5 mt-1.5 border-t border-[var(--acc-border)] text-[10px] font-mono text-[var(--t2)] leading-relaxed">
+                  {codecNote}
                 </div>
               )}
             </div>
