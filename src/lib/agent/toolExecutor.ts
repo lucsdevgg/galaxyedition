@@ -21,6 +21,9 @@ import { SubAgentRole } from './types';
 // [t24/P0] PLAN MODE — read-only no NÍVEL DA TOOL: mutantes bloqueadas
 // fora de plano aprovado; desvio exige justificativa (EX 3 da diretriz).
 import { planMode } from './planMode';
+// [t88] os FATOS medidos da timeline — o que o `done_criterion` verificável
+// observa (o app mede e fecha o passo sozinho).
+import { type TimelineFacts } from './planHealth';
 // [t32] validação real do preset de export contra o motor (mesma fonte do t29)
 import { mapExportPreset, platformDeadZonePx, type ExportPresetCodec } from '../editor/exportPresetMap';
 // [r17/t66·d1] GUARDA DE ALUCINAÇÃO — lib PURA (molde ctcAlign: zero imports,
@@ -452,6 +455,24 @@ export function createToolExecutor(ctx: ToolExecutionContext): ToolExecutor {
 
     ctx.log(`> ${toolName} ${JSON.stringify(params).slice(0, 160)}`);
 
+    // [t88] BATIMENTO DO PLANO: qualquer comando (leitura ou mutação) prova
+    // que o plano em execução ainda respira — sem isto, o ócio contaria o
+    // trabalho real como abandono.
+    planMode.heartbeat();
+
+    // [t88/P1] O CRITÉRIO DE PRONTO É VERIFICÁVEL PELO APP: antes de
+    // despachar, o app MEDE a timeline e fecha o passo cujo critério já
+    // está satisfeito. O deadlock lógico do campo ("timeline = 5,00 s" só
+    // fecha depois do passo 2, então o passo 1 só podia terminar fazendo o
+    // passo 2) morre aqui: o que já está pronto é reconhecido como pronto.
+    if (planMode.phase() === 'executing') {
+      const facts = measureTimelineFacts(ctx.getClips());
+      const satisfied = planMode.closeAlreadySatisfiedSteps(facts);
+      if (satisfied.closed > 0) {
+        ctx.log(`[plano] ${satisfied.closed} passo(s) fechados pelo app: o critério de pronto já estava satisfeito (medido na timeline).`);
+      }
+    }
+
     // [t24/P0] PLAN MODE — o gate da máquina de estados, NO NÍVEL DA TOOL:
     // mutantes bloqueadas em planning/proposed (read-only de verdade, não
     // sugestão de prompt); em executing, passo corrente liberado e desvio
@@ -586,7 +607,12 @@ async function dispatchTool(ctx: ToolExecutionContext, toolName: string, params:
         case 'visual_auto_reframe_vertical':
           return mediaAnalysisRequired(
             'análise visual dos frames (decodificação de vídeo)',
-            'O preview do stage reproduz a mídia real: posicione o playhead no ponto desejado (seekTo) e inspecione manualmente.'
+            // [t88/P2] A dica apontava "seekTo" — uma ação que NÃO EXISTE
+            // para a IA (é um callback do harness, não uma tool): o campo
+            // mediu e reclamou (P2 #12). A dica aponta para o que a IA
+            // TEM: as tools de OLHO (o frame do fonte e a composição
+            // renderizada).
+            'Aponte para as tools de OLHO: timeline_capture_frame (o frame do FONTE no tempo T — passe o capture_address do relatório do timeline_audit_visual) ou timeline_capture_composite (a composição renderizada como o export mostra). A imagem chega no bulk.image_base64 para você OLHAR.'
           );
         case 'visual_insert_broll':
           return insertBroll(ctx, params);
@@ -779,9 +805,16 @@ async function dispatchTool(ctx: ToolExecutionContext, toolName: string, params:
             };
           }
           ctx.openExport();
+          // [t88] O RENDER FECHA O PLANO: a fronteira é o render entregue
+          // (feedback §3: "Plano em executing sem comando há N minutos (ou
+          // após session_finish_and_render) deveria virar concluído/abandonado
+          // sozinho"). Sem isto, o plano envenena a sessão seguinte inteira:
+          // toda mutação futura é recusada com "não é a ferramenta do passo
+          // corrente". O TRABALHO fica — só o gate morre.
+          const abandoned = planMode.abandonAfterRender();
           return {
             ok: true,
-            summary: `Hub de exportação aberto com a timeline do agente sincronizada no motor (ponte t32). Preset validado: ${preset.kind === 'audio' ? 'WAV (áudio)' : preset.format.toUpperCase()} · ${preset.shortSide}p · ${preset.fps}fps — o usuário escolhe o destino no diálogo.`,
+            summary: `Hub de exportação aberto com a timeline do agente sincronizada no motor (ponte t32). Preset validado: ${preset.kind === 'audio' ? 'WAV (áudio)' : preset.format.toUpperCase()} · ${preset.shortSide}p · ${preset.fps}fps — o usuário escolhe o destino no diálogo.${abandoned.expired ? ' ' + (abandoned.summary ?? '') : ''}`,
           };
         }
 
@@ -1016,12 +1049,19 @@ function timelineAddClipTool(ctx: ToolExecutionContext, params: Record<string, a
   );
 
   const trackLabel = tracks[trackIndex]?.label ?? targetId;
+  // [t88/P1] O DESVIO DE POSIÇÃO É DITO, NÃO INFERIDO: o campo perdeu um
+  // clipe porque o add_clip deslocou pro vão livre e o resultado não dizia
+  // o ponto PEDIDO nem o REAL (P1 #8 — "sem moved/actual_start"). Agora os
+  // dois existem no data E o summary grita quando houve deslocamento.
+  const requestedStart = Number.isFinite(Number(params.start_sec)) ? Math.max(0, Number(params.start_sec)) : null;
   return {
     ok: true,
     summary:
       `"${birthName ?? media.name}" montado em ${trackLabel}: ${slot.note} · duração ${durationSec.toFixed(2)}s (${durInfo.note})` +
       (birthBits.length ? ` · NASCEU COM: ${birthBits.join(', ')}` : '') +
-      (slot.moved ? ' — o ponto pedido estava ocupado, fui pro vão livre mais próximo.' : '') +
+      (slot.moved
+        ? ` — ATENÇÃO: DESLOCADO (pedido ${requestedStart !== null ? requestedStart.toFixed(2) : 'fim da track'}s, REAL ${slot.start.toFixed(2)}s): o ponto pedido estava ocupado, fui pro vão livre mais próximo.`
+        : '') +
       (!durInfo.measured ? ' ATENÇÃO: duração default — a mídia entrou sem medição.' : ''),
     data: {
       clip_id: newClip.id,
@@ -1030,6 +1070,10 @@ function timelineAddClipTool(ctx: ToolExecutionContext, params: Record<string, a
       track: targetId,
       track_index: trackIndex,
       start_sec: Number(slot.start.toFixed(3)),
+      // [t88/P1] o REAL e o PEDIDO, lado a lado — quem lê o resultado não
+      // precisa adivinhar se o clipe foi deslocado.
+      actual_start: Number(slot.start.toFixed(3)),
+      requested_start: requestedStart !== null ? Number(requestedStart.toFixed(3)) : null,
       duration_sec: Number(durationSec.toFixed(3)),
       moved: slot.moved,
       duration_measured: durInfo.measured,
@@ -2716,17 +2760,72 @@ async function runSystemCommand(ctx: ToolExecutionContext, params: Record<string
  *   3. sem concessão/fora — recusa que ensina (a fronteira é o gesto dele).
  * O kind é derivado da extensão/MIME (kindOfMedia) — NUNCA hardcoded.
  */
+/**
+ * [t88] MEDIR A TIMELINE — os FATOS que um `done_criterion` verificável
+ * observa. É a medida que tira do juízo da IA a decisão "o passo já está
+ * pronto?" (feedback §3, correção 1: "se o critério é 'total = 5 s', o app
+ * mede e fecha o passo sozinho").
+ *
+ * Tudo aqui é MEDIDO, nunca estimado:
+ *  - duração total = o maior FIM de clipe (a régua do motor real);
+ *  - clipes = contagem literal;
+ *  - legendas = clipes com `isCaption` ou texto;
+ *  - vídeos mudados = clipe de vídeo com volume ≈ 0 (o mesmo corte do a6);
+ *  - animados = clipe com animação de entrada.
+ */
+export function measureTimelineFacts(clips: readonly TimelineClipLite[]): TimelineFacts {
+  const list = Array.isArray(clips) ? clips : [];
+  let totalDurationSec = 0;
+  let captionCount = 0;
+  let mutedVideoCount = 0;
+  let animatedClipCount = 0;
+
+  for (const c of list) {
+    const start = Number(c.startSec ?? 0);
+    const dur = Number(c.durationSec ?? 0);
+    if (Number.isFinite(start) && Number.isFinite(dur) && start + dur > totalDurationSec) {
+      totalDurationSec = start + dur;
+    }
+    const ehLegenda = c.isCaption === true || (!!c.text && !c.mediaUrl && !c.tsxCode && !c.code);
+    if (ehLegenda && String(c.text?.content ?? '').trim()) captionCount += 1;
+    const ehVideo = c.mediaKind === 'video' || (!!c.mediaUrl && c.mediaKind !== 'image' && c.mediaKind !== 'audio');
+    const vol = Number(c.volume ?? 1);
+    if (ehVideo && (c.muted === true || (Number.isFinite(vol) && vol <= 0.02))) mutedVideoCount += 1;
+    const inType = String(c.animation?.inType ?? '');
+    if (inType && inType !== 'none') animatedClipCount += 1;
+  }
+
+  return {
+    totalDurationSec: Math.round(totalDurationSec * 100) / 100,
+    clipCount: list.length,
+    captionCount,
+    mutedVideoCount,
+    animatedClipCount,
+    offscreenClipCount: 0,
+  };
+}
+
+/** [t88/P1] TETO da página do media_list (o mesmo formato do get_clips/t87:
+ *  o inventário cabe em uma resposta, mas NUNCA às cegas — a página diz
+ *  o que sobrou e o próximo passo exato. */
+export const MEDIA_LIST_PAGE_MAX = 200;
+
 /** [v1.7.11/campo] media_list — A LISTA COMPLETA sem orçamento de contexto:
  * o teste de campo perdeu comandos na arqueologia do media_name exato (a
  * recusa "não está na biblioteca" lista uma janela curta de candidatos e o
  * bloco de contexto trunca com "…"). Aqui vai TUDO: biblioteca da sessão
  * (nome exato = o contrato do timeline_add_clip) + a árvore da concessão
  * com a marca do que JÁ está importado — o fim da contradição "listada no
- * contexto mas não está na biblioteca". READ-ONLY: zero mutação. */
+ * contexto mas não está na biblioteca". READ-ONLY: zero mutação.
+ *
+ * [t88/P1] PAGINADO: o campo pediu "inventário de mídia paginado
+ * (media_list {offset, limit})" para o vídeo longo. A página devolve os
+ * contadores (total/returned/truncated/next_offset) — o corte NUNCA é
+ * silencioso: quem lê sabe o que não veio e como pedir o resto. */
 function mediaListTool(ctx: ToolExecutionContext, params: Record<string, any>): ToolExecutionResult {
   const kindFilter = typeof params.kind === 'string' ? params.kind : null;
   const library = ctx.getMediaLibrary?.() ?? [];
-  const entries = library
+  const allEntries = library
     .filter((m) => (kindFilter ? m.kind === kindFilter : true))
     .map((m) => ({
       name: m.name,
@@ -2737,13 +2836,22 @@ function mediaListTool(ctx: ToolExecutionContext, params: Record<string, any>): 
       local_path: m.localPath ?? undefined,
     }));
 
+  // [t88/P1] a página (offset/limit) — o inventário é potencialmente longo
+  // (vídeo longo = dezenas de fontes) e a resposta tem teto de transporte.
+  const totalAll = allEntries.length;
+  const offset = Number.isFinite(Number(params.offset)) ? Math.max(0, Math.floor(Number(params.offset))) : 0;
+  const limitRaw = Number(params.limit);
+  const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(MEDIA_LIST_PAGE_MAX, Math.floor(limitRaw)) : MEDIA_LIST_PAGE_MAX;
+  const entries = allEntries.slice(offset, offset + limit);
+  const nextOffset = offset + entries.length < totalAll ? offset + entries.length : null;
+
   // a árvore da concessão com a marca importado/não (o scan prof. 4 que o
   // contexto já lista — agora cruzado com a biblioteca REAL da sessão)
   const snap = pastaStore.get();
   const importedSuffixes = new Set(
     library.filter((m) => typeof m.localPath === 'string' && m.localPath.length > 0).map((m) => String(m.localPath)),
   );
-  const tree = (snap.entries ?? [])
+  const allTree = (snap.entries ?? [])
     .filter((e) => (kindFilter ? e.kind === kindFilter : true))
     .map((e) => ({
       name: e.name,
@@ -2751,18 +2859,34 @@ function mediaListTool(ctx: ToolExecutionContext, params: Record<string, any>): 
       rel_path: e.relPath,
       imported: importedSuffixes.has(`${snap.granted ?? ''}/${e.relPath}`) || importedSuffixes.has(e.relPath),
     }));
+  // [t88/P1] a árvore pagina junto (mesmo offset/limit) — senão a página
+  // mentiria sobre o total.
+  const tree = allTree.slice(offset, offset + limit);
 
-  const naoImportadas = tree.filter((t) => !t.imported).length;
+  const naoImportadas = allTree.filter((t) => !t.imported).length;
+  const truncated = nextOffset !== null;
   return {
     ok: true,
     summary:
-      `Biblioteca da sessão: ${entries.length} mídia(s)${kindFilter ? ` (tipo ${kindFilter})` : ''} — o campo name é o media_name exato do timeline_add_clip. ` +
-      `Pasta do agente: ${tree.length} mídia(s) na árvore${naoImportadas > 0 ? `, ${naoImportadas} AINDA NÃO importadas (importe com media_import_local_folder antes de montar)` : ' (todas importadas)'}.`,
+      `Biblioteca da sessão: ${entries.length} de ${totalAll} mídia(s)${kindFilter ? ` (tipo ${kindFilter})` : ''} — o campo name é o media_name exato do timeline_add_clip. ` +
+      `Pasta do agente: ${tree.length} de ${allTree.length} mídia(s) na árvore${naoImportadas > 0 ? `, ${naoImportadas} AINDA NÃO importadas (importe com media_import_local_folder antes de montar)` : ' (todas importadas)'}.` +
+      (truncated
+        ? ` TRUNCADO: volte com offset=${nextOffset} (ou limit maior, teto ${MEDIA_LIST_PAGE_MAX}) para o resto.`
+        : ''),
     data: {
       library: entries,
       pasta: snap.granted
         ? { granted_path: snap.granted, tree }
         : { note: 'sem pasta concedida nesta sessão' },
+      // [t88/P1] os CONTADORES — o corte nunca é silencioso (o molde do
+      // get_clips/t87: o que NÃO veio está escrito).
+      total: totalAll,
+      returned: entries.length,
+      truncated,
+      next_offset: nextOffset,
+      offset,
+      limit,
+      pasta_total: allTree.length,
     },
   };
 }
@@ -4814,6 +4938,29 @@ async function removeFillers(ctx: ToolExecutionContext, params: Record<string, a
 
 /** Decodifica o PCM estéreo de um File no renderer (import dinâmico —
  * molde matchBeats/lição L2: decodeAudioData só existe lá). */
+/**
+ * [t88/P2] O PCM é digital-silent INTEIRO? (a fonte não tem faixa de áudio)
+ *
+ * O `decodeAudioOf` (editor/wav) cai num buffer de SILÊNCIO quando o
+ * arquivo não tem trilha de áudio (o passo 3 do decode). A assinatura é
+ * simples e honesta: TODA amostra é zero (ou abaixo do piso de −100 dBFS).
+ * Um clipe com áudio mas mudado (volume 0 aplicado no MOTOR) também chega
+ * silencioso ao PCM — mas o caso que o a6 trata (fonte sem áudio) é o
+ * arquivo DECODIFICADO sem trilha: o fallback é literalmente zero.
+ *
+ * A régua: TODAS as amostras abaixo de 1e-4 (−80 dBFS). Um clipe com
+ * respiração de sala (ruído de fundo) tem amostras acima disso — não é
+ * fonte sem áudio, é áudio baixo.
+ */
+export function isFullySilentPcm(pcm: Float32Array | number[]): boolean {
+  if (!pcm || pcm.length === 0) return false;
+  const LIMIAR = 1e-4; // −80 dBFS — abaixo disso é silêncio digital
+  for (let i = 0; i < pcm.length; i++) {
+    if (Math.abs(pcm[i]) > LIMIAR) return false;
+  }
+  return true;
+}
+
 async function decodeClipPcm(
   file: File,
   durHint: number,
@@ -5527,6 +5674,9 @@ async function auditVisualTool(ctx: ToolExecutionContext, params: Record<string,
   const MAX_PCM_FILES = 12;
   const MAX_PCM_SECONDS = 60;
   const byUrl = new Map<string, QaPcm>();
+  /** [t88/P2] URLs cujo PCM é digital-silent INTEIRO → a fonte não tem faixa
+   *  de áudio (o a6 usa isto para não acusar erro de montagem). */
+  const silentSources = new Set<string>();
   const candUrls: { url: string; dur: number }[] = [];
   const pushCand = (c: TimelineClipLite) => {
     if (!c.mediaUrl) return;
@@ -5551,6 +5701,14 @@ async function auditVisualTool(ctx: ToolExecutionContext, params: Record<string,
     try {
       const { pcmL, sampleRate } = await decodeClipPcm(file, cand.dur);
       byUrl.set(cand.url, { pcm: pcmL, sampleRate });
+      // [t88/P2] A FONTE NÃO TEM FAIXA DE ÁUDIO: o decodeAudioOf (editor/wav)
+      // cai no fallback de SILÊNCIO quando o arquivo não tem trilha de áudio
+      // (passo 3 do decode). Um PCM digital-silent INTEIRO (não só o trecho
+      // sob a legenda) é a assinatura dessa fonte — e é o que o a6 precisa
+      // para NÃO acusar "gameplay mudo" como erro de montagem (P2 #11).
+      if (pcmL.length > 0 && isFullySilentPcm(pcmL)) {
+        silentSources.add(cand.url);
+      }
       decodedSec += cand.dur;
     } catch {
       // mídia indecodificável — segue estático pro clipe, nota honesta da lib
@@ -5578,7 +5736,13 @@ async function auditVisualTool(ctx: ToolExecutionContext, params: Record<string,
 
   const report = auditTimelineVisual(
     {
-      clips: clips as unknown as QaClip[],
+      // [t88/P2] A MARCA DA FONTE SEM ÁUDIO vai junto: o a6 precisa saber
+      // que o silêncio é do ARQUIVO (fato), não da montagem (erro).
+      clips: clips.map((c) =>
+        c.mediaUrl && silentSources.has(String(c.mediaUrl))
+          ? { ...c, audioTrackMissing: true }
+          : c,
+      ) as unknown as QaClip[],
       aspect,
       canvas,
       lang,

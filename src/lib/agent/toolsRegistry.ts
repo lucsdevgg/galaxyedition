@@ -1089,11 +1089,13 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
     name: 'media_list',
     category: 'Mídia & Stock',
     description:
-      'Lista a biblioteca de mídia da sessão INTEIRA (sem truncar): nome exato (o contrato do timeline_add_clip/media_name), tipo, duração, dimensões e caminho local quando existir. Inclui também a árvore da pasta do agente com a marca importado/sim — o fim da arqueologia de nomes. Use antes de montar (timeline_add_clip) ou quando a recusa “não está na biblioteca” aparecer.',
+      'Lista a biblioteca de mídia da sessão (nome exato = o contrato do timeline_add_clip/media_name), tipo, duração, dimensões e caminho local quando existir. Inclui também a árvore da pasta do agente com a marca importado/sim — o fim da arqueologia de nomes. Use antes de montar (timeline_add_clip) ou quando a recusa "não está na biblioteca" aparecer. [t88] PAGINADO: offset/limit (teto 200 por página) — o resultado traz total/returned/truncated/next_offset, então o corte nunca é silencioso: volte com offset=<next_offset> para o resto.',
     parameters: {
       type: 'object',
       properties: {
         kind: { type: 'string', enum: ['video', 'image', 'audio'], description: 'Filtrar por tipo (default: todos)' },
+        offset: { type: 'number', description: 'A partir de qual item (0 = início). Use o next_offset da página anterior para continuar.' },
+        limit: { type: 'number', description: 'Quantos itens por página (default: 200, teto: 200).' },
       },
       required: [],
     },
@@ -1343,7 +1345,7 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
     name: 'plan_propose',
     category: 'Sessão & Marketing',
     description:
-      'Propõe um plano numerado de edição para aprovação do usuário (PLAN MODE). É o ÚNICO caminho para liberar ferramentas mutantes: enquanto não houver plano aprovado, mutações na timeline são bloqueadas em read-only. Passos exigem action, tool (real do catálogo), done_criterion observável na timeline e params sugeridos; para timeline_remove_silences inclua params.expected_removed_pct (estimativa exibida ao usuário). Re-propor durante um plano pendente SUBSTITUI o plano; bloqueada durante execução.',
+      'Propõe um plano numerado de edição para aprovação do usuário (PLAN MODE). É o ÚNICO caminho para liberar ferramentas mutantes: enquanto não houver plano aprovado, mutações na timeline são bloqueadas em read-only. OBRIGATÓRIOS: request (o pedido do usuário em 1 frase — vai no cabeçalho do plano) + steps (1-12). Cada passo: action, tool (real do catálogo), done_criterion e params sugeridos; para timeline_remove_silences inclua params.expected_removed_pct (estimativa exibida ao usuário). [t88] Escreva o done_criterion no formato que o APP MEDE — "timeline = 5,00 s", "5 clipes", "3 legendas", "2 animações", "nenhum vídeo mudado" — aí o app fecha o passo sozinho quando o estado já está pronto (passo satisfied não trava o resto). Re-propor durante um plano pendente SUBSTITUI o plano; bloqueada durante execução (use plan_skip_step/plan_abort para sair de um plano travado — o plano também EXPIRA sozinho por ócio de 30 min ou após session_finish_and_render).',
     parameters: {
       type: 'object',
       properties: {
@@ -1381,7 +1383,7 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
     name: 'plan_abort',
     category: 'Sessão & Marketing',
     description:
-      'Aborta o plano EM EXECUÇÃO (v1.7.7 — a chave do cadeado de campo): libera a proposta de um plano novo quando o atual travou (passo que nunca conclui, pré-requisito que falhou, escopo que mudou). O trabalho JÁ EXECUTADO permanece na timeline (nada é desfeito — a reversão continua sendo o ciclo próprio); o que morre é o GATE de passo. O motivo vai pro worklog e pro card. Se o plano está saudável, NÃO use — siga os passos na ordem.',
+      'Aborta o plano EM EXECUÇÃO (v1.7.7 — a chave do cadeado de campo): libera a proposta de um plano novo quando o atual travou (passo que nunca conclui, pré-requisito que falhou, escopo que mudou). O trabalho JÁ EXECUTADO permanece na timeline (nada é desfeito — a reversão continua sendo o ciclo próprio); o que morre é o GATE de passo. O motivo vai pro worklog e pro card. [t88] O plano também ABANDONA SOZINHO (ócio de 30 min sem comando ou após session_finish_and_render) — se o planPhase já não for "executing", não há o que abortar: proponha outro plano. Se o plano está saudável, NÃO use — siga os passos na ordem.',
     parameters: {
       type: 'object',
       properties: {

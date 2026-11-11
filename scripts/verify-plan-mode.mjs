@@ -215,10 +215,18 @@ async function main() {
   assert((session()?.roughPlan || '').includes('feito'), 'roughPlan atualizado com progresso vivo');
 
   /* ---------------- C3: desvio (EX 3) + parada honesta (J5) ---------------- */
-  hr('C3 — desvio exige justificativa; falha = parada honesta');
+  hr('C3 — desvio é o CAMINHO NORMAL (registrado, sem bloquear); falha = parada honesta');
 
+  // [t88] A EX 3 FOI SUBSTITUÍDA PELO CAMPO (feedback v1.7.11 §3, item 4):
+  // "se o plano é uma lista de intenções, o desvio deveria ser o caminho
+  // normal para 'ferramenta vizinha que faz a mesma coisa', com registro —
+  // só isso, sem bloquear". O comportamento NOVO: a tool fora do passo
+  // corrente EXECUTA (sem justificativa ou com) e fica REGISTRADA. O
+  // registro sem justificativa é honesto ("(sem justificativa)").
   const punchNoReason = await exec('visual_apply_punch_in', { clip_id: 'clip-b', zoom_pct: 110 });
-  assert(punchNoReason.ok === false && /deviation_reason/.test(punchNoReason.summary), 'tool fora do passo corrente SEM justificativa → erro que ENSINA (EX 3)');
+  assert(punchNoReason.ok === true, '[t88] tool fora do passo corrente SEM justificativa → EXECUTA (o desvio é o caminho normal, não a exceção)');
+  assert(session()?.decisions.some((d) => d.toolCalled === 'DESVIO'), '[t88] o desvio SEM justificativa ainda é REGISTRADO no worklog (a auditoria não se perde)');
+  assert(/sem justificativa/.test(session()?.decisions.find((d) => d.toolCalled === 'DESVIO')?.reason || ''), '[t88] o registro sem justificativa DIZ que não houve justificativa (honesto)');
 
   const punchReason = await exec('visual_apply_punch_in', { clip_id: 'clip-b', zoom_pct: 110, deviation_reason: 'b-roll curto demais: cadência aqui seria imperceptível' });
   assert(punchReason.ok === true, 'mesma tool COM deviation_reason → executa');

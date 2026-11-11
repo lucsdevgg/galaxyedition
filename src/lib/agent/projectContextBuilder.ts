@@ -129,7 +129,13 @@ function buildMediaSection(media: LauncherMediaItem[], cap: number): { text: str
     out = out.slice(0, -1);
     truncated = true;
   }
-  const truncLine = truncated ? `\n…(+${media.length - out.length} itens truncados — orçamento do turno; a biblioteca real tem ${media.length})\n` : '\n';
+  // [t88/P1] A TRUNCAÇÃO DIZ O CAMINHO: o campo mediu "get_context trunca
+  // mídia em ~3" e a arqueologia de nomes custou comandos (P1 #7 — vídeo
+  // longo). A mensagem agora nomeia a tool que devolve TUDO (media_list)
+  // e a página seguinte — quem lê não fica no escuro nem adivinha nome.
+  const truncLine = truncated
+    ? `\n…(+${media.length - out.length} de ${media.length} itens fora deste bloco — use media_list para a biblioteca INTEIRA, com nome exato e marca do que já está importado)\n`
+    : '\n';
   return { text: header + out.join('\n') + truncLine, truncated };
 }
 

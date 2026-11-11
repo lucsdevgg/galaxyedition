@@ -43,6 +43,17 @@ import { AgentMode } from './types';
 // o guard consulta revalidatePlanTargets com os nomes REAIS que o executor
 // entrega do ctx — nunca rejeita às cegas (prova em Node sem lista pula).
 import { revalidatePlanTargets } from './autonomiaGuard';
+// [t88] PLAN HEALTH — a lib pura do "plano que não envenena": expiração
+// (órfão), critério de pronto VERIFICÁVEL pelo app e desvio como caminho
+// NORMAL (registrado, sem bloquear). O motor chama; a lib decide.
+import {
+  PLAN_IDLE_TTL_MS,
+  isPlanOrphaned,
+  orphanNote,
+  decideDeviation,
+  stepAlreadySatisfied,
+  type TimelineFacts,
+} from './planHealth';
 
 /* ------------------------------------------------------------------ */
 /* Tipos                                                               */
@@ -77,7 +88,7 @@ export interface PlanStep {
   revertedAt?: number;
 }
 
-export type PlanStatus = 'proposed' | 'approved' | 'executing' | 'done' | 'rejected';
+export type PlanStatus = 'proposed' | 'approved' | 'executing' | 'done' | 'rejected' | 'abandoned';
 
 export interface AgentPlan {
   id: string;
@@ -96,6 +107,12 @@ export interface AgentPlan {
    *  alguns → nota e segue; todos → limpa). Sem isto o guard cobra
    *  deviation_reason pra sempre contra um alvo que nem existe mais. */
   restoredSession?: boolean;
+  /** [t88] Último COMANDO (tool do dono/IA) que tocou o plano — o batimento
+   *  que decide se o plano ainda respira. Sem isto, um plano em execução
+   *  esquecido envenena a sessão seguinte inteira (campo §3). */
+  lastActivityMs?: number;
+  /** [t88] Motivo do abandono (o plano morreu sozinho — ócio/render). */
+  abandonedReason?: string;
 }
 
 /** View imutável para a UI (PlanCard) — nada de estado interno vaza. */
@@ -269,7 +286,106 @@ export class PlanModeController {
     if (!this.plan) return 'planning';
     if (this.plan.status === 'proposed') return 'proposed';
     if (this.plan.status === 'approved' || this.plan.status === 'executing') return 'executing';
-    return 'planning'; // done | rejected → volta a planejar
+    return 'planning'; // done | rejected | abandoned → volta a planejar
+  }
+
+  /**
+   * [t88] BATIMENTO — o executor chama a cada tool (leitura ou mutação):
+   * o plano em execução só morre por ÓCIO, e ócio se mede em comando.
+   */
+  heartbeat(): void {
+    if (!this.plan) return;
+    if (this.plan.status === 'approved' || this.plan.status === 'executing') {
+      this.plan.lastActivityMs = Date.now();
+      this.persist();
+    }
+  }
+
+  /**
+   * [t88] O PLANO ÓRFÃO EXPIRA — o veneno do campo §3.
+   *
+   * "Plano em `executing` sem comando há N minutos (ou após
+   *  `session_finish_and_render`) deveria virar `concluído`/`abandonado`
+   *  sozinho — ou `plan_abort` deveria ser automático no fim do turno.
+   *  Hoje ele envenena a sessão seguinte inteira."
+   *
+   * O gate morre; o TRABALHO fica (mesma régua do abort do t25 — o que
+   * importa é o estado da timeline, não o rótulo do plano). A nota vai
+   * para o worklog com a CAUSA (ocioso/render), nunca um silêncio.
+   */
+  expireIfOrphaned(opts?: { renderedThisTurn?: boolean; nowMs?: number; ttlMs?: number }): {
+    expired: boolean;
+    summary?: string;
+  } {
+    if (!this.plan) return { expired: false };
+    const now = opts?.nowMs ?? Date.now();
+    const ttl = opts?.ttlMs ?? PLAN_IDLE_TTL_MS;
+    const hb = {
+      status: this.plan.status,
+      lastActivityMs: this.plan.lastActivityMs ?? this.plan.approvedAt ?? this.plan.createdAt,
+      renderedThisTurn: opts?.renderedThisTurn === true,
+    };
+    if (!isPlanOrphaned(hb, now, ttl)) return { expired: false };
+    const note = orphanNote(hb, now, ttl);
+    const doneCount = this.plan.steps.filter((s) => s.state === 'done' || s.state === 'done_deviation').length;
+    this.plan.status = 'abandoned';
+    this.plan.abandonedReason = note;
+    worklogManager.logDecision(
+      'plan_abandoned',
+      `${note} ${doneCount}/${this.plan.steps.length} passo(s) já executados PERMANECEM na timeline — o gate foi liberado para um plano novo.`,
+    );
+    worklogManager.updateRoughPlan(renderPlanMarkdown(this.plan));
+    this.persist();
+    this.notify();
+    return {
+      expired: true,
+      summary:
+        `Plano ABANDONADO automaticamente (${note}) ${doneCount}/${this.plan.steps.length} passo(s) já executados permanecem na timeline — ` +
+        'a execução está liberada: proponha um plano novo se ainda houver trabalho.',
+    };
+  }
+
+  /**
+   * [t88] O RENDER FECHA O PLANO — a fronteira é o render entregue.
+   * Depois do render, o plano cumpriu seu papel; continuar "executing"
+   * envenena a sessão seguinte (o caso exato do campo §3).
+   */
+  abandonAfterRender(): { expired: boolean; summary?: string } {
+    return this.expireIfOrphaned({ renderedThisTurn: true });
+  }
+
+  /**
+   * [t88] PASSO JÁ SATISFEITO — o app MEDE o critério de pronto e fecha o
+   * passo sozinho. O deadlock lógico do campo ("timeline = 5,00 s" só
+   * fecha depois do passo 2, então o passo 1 só podia terminar fazendo o
+   * passo 2) morre aqui: o que já está pronto é reconhecido como pronto.
+   */
+  closeAlreadySatisfiedSteps(facts: TimelineFacts): { closed: number; notes: string[] } {
+    if (!this.plan || this.phase() !== 'executing') return { closed: 0, notes: [] };
+    const notes: string[] = [];
+    let closed = 0;
+    for (const s of this.plan.steps) {
+      if (s.state !== 'pending' && s.state !== 'running' && s.state !== 'failed') continue;
+      const verdict = stepAlreadySatisfied(s.doneCriterion, facts);
+      if (!verdict.satisfied) continue;
+      s.state = 'done';
+      s.stateNote = `critério já satisfeito (${verdict.label}: medido ${verdict.actual})`;
+      s.updatedAt = Date.now();
+      closed += 1;
+      notes.push(`Passo ${s.n} (${s.tool}) já estava satisfeito — ${verdict.label}: medido ${verdict.actual} (o app fechou o passo, sem esperar pela tool).`);
+    }
+    if (closed > 0) {
+      for (const n of notes) worklogManager.logDecision('plan_step_satisfied', n);
+      const allDone = this.plan.steps.every((x) => x.state === 'done' || x.state === 'done_deviation' || x.state === 'skipped');
+      if (allDone) {
+        this.plan.status = 'done';
+        worklogManager.logDecision('plan_complete', 'plano concluído — todos os passos foram medidos como satisfeitos');
+      }
+      worklogManager.updateRoughPlan(renderPlanMarkdown(this.plan));
+      this.persist();
+      this.notify();
+    }
+    return { closed, notes };
   }
 
   getPlan(): AgentPlan | null {
@@ -412,6 +528,8 @@ export class PlanModeController {
       steps,
       status: 'proposed',
       createdAt: Date.now(),
+      // [t88] o batimento começa agora — o plano só morre por ÓCIO real.
+      lastActivityMs: Date.now(),
     };
     this.plan = plan;
     this.fatalFailure = null;
@@ -466,6 +584,8 @@ export class PlanModeController {
     }
     this.plan.status = 'approved';
     this.plan.approvedAt = Date.now();
+    // [t88] o batimento ZERA na aprovação: o ócio do plano começa aqui.
+    this.plan.lastActivityMs = Date.now();
     worklogManager.logDecision(
       'plan_approved',
       `plano aprovado pelo usuário (${this.plan.steps.length} passos)${this.plan.editedByUser ? ' — versão EDITADA pelo usuário' : ''}`
@@ -687,6 +807,18 @@ export class PlanModeController {
       }
     }
 
+    // [t88] O PLANO ÓRFÃO EXPIRA ANTES DO GATE: um plano em execução
+    // parado (sem comando há N min) não pode mais recusar mutação —
+    // o veneno do campo §3 ("toda mutação recusada com 'não é a
+    // ferramenta do passo corrente'"). O gate morre; o trabalho fica.
+    const orphan = this.expireIfOrphaned();
+    if (orphan.expired) {
+      return {
+        ok: false,
+        summary: `${orphan.summary} A tool ${tool} NÃO executou — proponha um plano novo (plan_propose) para ela.`,
+      };
+    }
+
     // executing: passo corrente, desvio justificado, ou bloqueio que ensina
     const current = this.currentStep();
     const stepForTool = this.plan?.steps.find(
@@ -707,16 +839,20 @@ export class PlanModeController {
       return null; // passo corrente, âncora ok (ou tool sem gate) → liberada
     }
 
-    // fora do passo corrente → gramática do desvio (EX 3)
-    const reason = typeof params?.deviation_reason === 'string' ? params.deviation_reason.trim() : '';
-    if (reason) return null; // desvio justificado: executa e fica registrado
-
-    return {
-      ok: false,
-      summary: `Desvio do plano: ${tool} não é a ferramenta do passo corrente${
-        current ? ` (passo ${current.n}: ${current.action} → ${current.tool})` : ''
-      }. Caminhos: (1) deviation_reason — re-chame a MESMA ferramenta com o porquê (o desvio executa e fica registrado no worklog); (2) plan_skip_step — se o passo corrente está irrecuperável, pule-o com motivo e siga; (3) plan_abort — se o plano inteiro perdeu o sentido, encerre-o com motivo (o trabalho feito permanece) e proponha outro.`,
-    };
+    // [t88] DESVIO = CAMINHO NORMAL (feedback §3, item 4). A tool fora do
+    // passo corrente EXECUTA e fica REGISTRADA — a auditoria continua
+    // intacta, o bloqueio sai de cena. O passo corrente NÃO quebra: ele
+    // segue pendente (quando a tool é de um passo adiante, aquele passo
+    // avança). Sem isso, "ferramenta vizinha que faz a mesma coisa" virava
+    // 14 round-trips de burocracia por 2 animações.
+    const decision = decideDeviation({
+      tool,
+      currentStepN: current?.n ?? null,
+      currentTool: current?.tool,
+      stepForToolN: stepForTool?.n ?? null,
+      deviationReason: typeof params?.deviation_reason === 'string' ? params.deviation_reason : '',
+    });
+    return null; // liberada: o desvio é registrado em notifyMutationStart
   }
 
   /**
@@ -781,14 +917,18 @@ export class PlanModeController {
 
     let deviation: { fromStepN: number | null; reason: string } | undefined;
     if (!stepForTool || (current && stepForTool.n !== current.n)) {
-      const reason = String(params?.deviation_reason || '').trim();
+      // [t88] DESVIO = CAMINHO NORMAL: a mesma decisão da lib (uma só
+      // verdade — o gate e o registro não podem divergir entre si).
+      const decision = decideDeviation({
+        tool,
+        currentStepN: current?.n ?? null,
+        currentTool: current?.tool,
+        stepForToolN: stepForTool?.n ?? null,
+        deviationReason: String(params?.deviation_reason || ''),
+      });
+      const reason = decision.reason;
       deviation = { fromStepN: current?.n ?? null, reason };
-      worklogManager.logDecision(
-        'DESVIO',
-        `${tool} fora do passo corrente${stepForTool ? ` (passo ${stepForTool.n} adiantado)` : ' (fora do plano)'}${
-          current ? `, deixando o passo ${current.n} pendente` : ''
-        }: ${reason || '(sem justificativa)'}`
-      );
+      worklogManager.logDecision('DESVIO', decision.note);
       if (stepForTool) {
         stepForTool.state = 'running';
         stepForTool.stateNote = `desvio: ${reason}`;
@@ -800,6 +940,9 @@ export class PlanModeController {
     }
 
     this.lastStartedStepN = stepForTool?.n ?? null;
+    // [t88] BATIMENTO: um comando no plano = o plano respira. Sem isto, o
+    // ócio nunca zera e o plano em execução morre mesmo durante o trabalho.
+    this.plan.lastActivityMs = Date.now();
     const snapshotName = `plano ${this.plan.id} passo ${stepForTool?.n ?? '—'}: ${stepForTool?.action ?? tool}`;
     this.persist();
     this.notify();
@@ -1145,6 +1288,7 @@ export function renderPlanMarkdown(plan: AgentPlan): string {
   let estado: string;
   if (plan.status === 'proposed') estado = `proposto ${hhmm(plan.createdAt)} · aguardando aprovação do usuário`;
   else if (plan.status === 'rejected') estado = `rejeitado — ${plan.rejectedReason || 'sem motivo'}`;
+  else if (plan.status === 'abandoned') estado = `abandonado — ${plan.abandonedReason || 'sem motivo'}`;
   else if (plan.status === 'approved') estado = `aprovado ${hhmm(plan.approvedAt)} · execução liberada`;
   else if (plan.status === 'done') estado = 'concluído ✓';
   else estado = `em execução`;

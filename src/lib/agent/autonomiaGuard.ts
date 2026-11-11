@@ -308,6 +308,17 @@ export function resolveFolderInGrant(folderPath: string, grantedPath: string | n
   // raiz, "Personagem" → raiz/Personagem. Caminho absoluto (ou drive) segue
   // como sempre foi — nada muda pra quem já usa o absoluto.
   let candidate = candidate0;
+  // [t88/P2] O NOME DA PRÓPRIA CONCESSÃO (e o ".") resolvem a RAIZ: o
+  // campo reproduziu que o nome da concessão precisava virar "." pra passar
+  // (P2 da rodada v1.7.11). O basename da concessão é a MESMA pasta — tratá-
+  // lo como tal é a verdade, não um atalho.
+  const grantBase = grantedPath.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? '';
+  const ehNomeDaConcessao =
+    candidate0 === '.' ||
+    (grantBase.length > 0 && candidate0 === grantBase);
+  if (ehNomeDaConcessao) {
+    return { ok: true, relPath: null, isGrantRoot: true };
+  }
   if (candidate.startsWith('/') !== true && /^[a-zA-Z]:[\\/]/.test(candidate) !== true) {
     candidate = `${grantedPath.replace(/[\\/]+$/, '')}/${candidate.replace(/^[\\/]+/, '')}`;
   }

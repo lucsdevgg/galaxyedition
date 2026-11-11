@@ -72,6 +72,12 @@ export interface QaClip {
   text?: QaTextLike | null;
   code?: QaCodeLike | null;
   tsxCode?: string | null;
+  /** [t88/P2] A FONTE NÃO TEM FAIXA DE ÁUDIO (medido no decode — o PCM
+   *  do clipe inteiro é digital-silent, não só o trecho sob a legenda).
+   *  O campo reclamou: "a6 acusa 'gameplay mudo' toda vez, mesmo quando a
+   *  fonte não tem faixa de áudio" (P2 #11). Sem esta marca, o a6 acusa
+   *  um ERRO que é FATO DA FONTE, não erro de montagem. */
+  audioTrackMissing?: boolean;
   [k: string]: any;
 }
 
@@ -176,9 +182,9 @@ type QaKey =
   | 'a1.unruly' | 'a1.too_tall' | 'a1.lonely_last'
   | 'a2.out' | 'a2.edge' | 'a2.safe' | 'a2.safe_px' | 'a2.code_indet'
   | 'a3.overlap'
-  | 'a4.fail' | 'a4.indet'
+  | 'a4.fail' | 'a4.indet' | 'a4.indet_group'
   | 'a5.no_video' | 'a5.gap' | 'a5.gap_huge'
-  | 'a6.muted_main' | 'a6.muted_overlay' | 'a6.silent_pcm'
+  | 'a6.muted_main' | 'a6.muted_overlay' | 'a6.silent_pcm' | 'a6.source_no_audio'
   | 'a7.overflow' | 'a7.dead_tail' | 'a7.structural' | 'a7.no_words'
   | 'a8.clipping' | 'a8.clamp'
   | 'note.stroke_mitig' | 'note.small_text'
@@ -203,12 +209,14 @@ const PT: Record<QaKey, string> = {
   'a3.overlap': 'Legendas "{a}" e "{b}" na MESMA faixa se cruzam de {from}s a {to}s — duas falas brigando na tela.',
   'a4.fail': 'Contraste {ratio}:1 de {fg} sobre {bg} (texto de ~{size}px{note}).',
   'a4.indet': 'Texto nu sobre vídeo (sem caixa/fundo determinável) — contraste indeterminável sem amostra de frame.',
+  'a4.indet_group': '{n} legenda(s) com texto nu sobre vídeo (sem caixa/fundo determinável), de {from}s a {to}s — contraste indeterminável nelas sem amostra de frame (captura o frame e mede o contraste real).',
   'a5.no_video': 'Faixa 0 (vídeo principal) sem NENHUM clipe — o export sai preto/sem base.',
   'a5.gap': 'Gap de {gap}s {where} ({x0}s→{x1}s) na faixa 0 — tela parada.',
   'a5.gap_huge': 'Gap de {gap}s = {pct}% da duração total ({x0}s→{x1}s) — um terço do short em vazio.',
   'a6.muted_main': 'Vídeo principal "{clip}" está mudado (volume ≤ {vol}) sob a legenda "{cap}" — narração sobre vídeo mudado, o short sai mudo.',
   'a6.muted_overlay': 'Clipe de vídeo "{clip}" (faixa {track}) mudado sob legenda(s) — b-roll silencioso é design comum; confere se é intencional.',
   'a6.silent_pcm': 'O trecho do vídeo "{clip}" sob a legenda "{cap}" é silêncio (< −60 dBFS em {pct}% do overlap) — mídia sem faixa de áudio ou áudio removido.',
+  'a6.source_no_audio': 'O vídeo "{clip}" está mudado — a FONTE não tem faixa de áudio (silêncio digital medido no clipe inteiro): não é falha de montagem, é o material. Se a narração é separada, este clip é o fundo certo.',
   'a7.overflow': 'A última palavra termina em {end}s num clipe de {dur}s — texto não cabe no clipe.',
   'a7.dead_tail': 'A fala termina {tail}s antes do fim do clipe — sobra morta de legenda na tela.',
   'a7.structural': 'words[{i}] ("{w}") fora de contrato: {s}s→{e}s (precisa de s < e e em ordem).',
@@ -243,12 +251,14 @@ const EN: Record<QaKey, string> = {
   'a3.overlap': 'Captions "{a}" and "{b}" on the SAME track cross from {from}s to {to}s — two lines fighting for the screen.',
   'a4.fail': 'Contrast {ratio}:1 of {fg} on {bg} (~{size}px text{note}).',
   'a4.indet': 'Naked text over video (no determinable box/background) — contrast indeterminable without a frame sample.',
+  'a4.indet_group': '{n} caption(s) with naked text over video (no determinable box/background), from {from}s to {to}s — contrast indeterminable on them without a frame sample (capture the frame and measure the real contrast).',
   'a5.no_video': 'Track 0 (main video) has NO clip at all — the export renders black/baseless.',
   'a5.gap': 'Gap of {gap}s {where} ({x0}s→{x1}s) on track 0 — a frozen screen.',
   'a5.gap_huge': 'Gap of {gap}s = {pct}% of total duration ({x0}s→{x1}s) — a third of the short left empty.',
   'a6.muted_main': 'Main video "{clip}" is muted (volume ≤ {vol}) under caption "{cap}" — narration over muted video, the short ships silent.',
   'a6.muted_overlay': 'Video clip "{clip}" (track {track}) muted under caption(s) — silent b-roll is common design; check whether it is intentional.',
   'a6.silent_pcm': 'The video segment of "{clip}" under caption "{cap}" is silence (< −60 dBFS across {pct}% of the overlap) — media without an audio track or stripped audio.',
+  'a6.source_no_audio': 'Video "{clip}" is muted — the SOURCE has no audio track (digital silence measured across the whole clip): not a build mistake, that is the material. If the narration is separate, this clip is the right backdrop.',
   'a7.overflow': 'The last word ends at {end}s inside a {dur}s clip — the text does not fit the clip.',
   'a7.dead_tail': 'Speech ends {tail}s before the clip ends — dead caption tail on screen.',
   'a7.structural': 'words[{i}] ("{w}") out of contract: {s}s→{e}s (needs s < e and in order).',
@@ -283,12 +293,14 @@ const ES: Record<QaKey, string> = {
   'a3.overlap': 'Subtítulos "{a}" y "{b}" en la MISMA pista se cruzan de {from}s a {to}s — dos líneas peleándose la pantalla.',
   'a4.fail': 'Contraste {ratio}:1 de {fg} sobre {bg} (texto de ~{size}px{note}).',
   'a4.indet': 'Texto desnudo sobre vídeo (sin caja/fondo determinable) — contraste indeterminable sin muestra de frame.',
+  'a4.indet_group': '{n} subtítulo(s) con texto desnudo sobre vídeo (sin caja/fondo determinable), de {from}s a {to}s — contraste indeterminable en ellos sin muestra de frame (captura el frame y mide el contraste real).',
   'a5.no_video': 'Pista 0 (vídeo principal) sin NINGÚN clip — el export sale negro/sin base.',
   'a5.gap': 'Hueco de {gap}s {where} ({x0}s→{x1}s) en la pista 0 — pantalla parada.',
   'a5.gap_huge': 'Hueco de {gap}s = {pct}% de la duración total ({x0}s→{x1}s) — un tercio del short en vacío.',
   'a6.muted_main': 'El vídeo principal "{clip}" está muteado (volumen ≤ {vol}) bajo el subtítulo "{cap}" — narración sobre vídeo mudo, el short sale silencioso.',
   'a6.muted_overlay': 'Clip de vídeo "{clip}" (pista {track}) muteado bajo subtítulo(s) — b-roll silencioso es diseño común; confirma si es intencional.',
   'a6.silent_pcm': 'El tramo del vídeo "{clip}" bajo el subtítulo "{cap}" es silencio (< −60 dBFS en el {pct}% del solape) — medio sin pista de audio o audio removido.',
+  'a6.source_no_audio': 'El vídeo "{clip}" está muteado — la FUENTE no tiene pista de audio (silencio digital medido en el clip entero): no es un fallo de montaje, es el material. Si la narración va aparte, este clip es el fondo correcto.',
   'a7.overflow': 'La última palabra termina en {end}s dentro de un clip de {dur}s — el texto no cabe en el clip.',
   'a7.dead_tail': 'La fala termina {tail}s antes del fin del clip — cola muerta de subtítulo en pantalla.',
   'a7.structural': 'words[{i}] ("{w}") fuera de contrato: {s}s→{e}s (necesita s < e y en orden).',
@@ -661,19 +673,28 @@ function checkA3(x: Ctx): void {
 /** A4 contraste_baixo — WCAG contra o fundo DETERMINÁVEL apenas:
  * (i) text.bg da caixa, (ii) code.background cheio-canvas (headline branco
  * do codeLayer — heurística documentada). Stroke forte (≥4) MITIGA um
- * degrau com nota (spec §3). Sem fundo determinável = info, NÃO palpite. */
+ * degrau com nota (spec §3). Sem fundo determinável = info, NÃO palpite.
+ *
+ * [t88/P2] O RUÍDO DO A4 MORRE: o campo mediu "35 infos por render" — um
+ * info POR CARD de legenda (texto nu sobre vídeo) afogava o achado real
+ * (erro de contraste, texto cortado, overlap) no mesmo relatório. Agora os
+ * casos INDETERMINÁVEIS são AGREGADOS em UM finding (com a contagem e a
+ * faixa de tempos), e o contraste medido (erro/aviso) continua um por
+ * clipe — é o que o dono precisa ver. */
 function checkA4(x: Ctx): void {
+  // [t88/P2] aggregating bucket dos "indetermináveis" (1 no lugar de N).
+  const indet: { clipId: string | undefined; clipName: string; atSec: number }[] = [];
   for (const c of x.clips) {
     const base = { clipId: c.id, clipName: clipLabel(c), atSec: r2(c.startSec ?? 0) };
     if (c.text && String(c.text.content ?? '').trim()) {
       const tp = c.text;
       if (!tp.bg) {
-        x.out({ check: 'a4', severity: 'info', ...base, evidence: fmt(x.lang, 'a4.indet'), fix: fixOf(x.lang, 'a4.indet') });
+        indet.push(base);
         continue;
       }
       const ratio = contrastRatio(String(tp.color ?? '#ffffff'), String(tp.bg));
       if (ratio == null) {
-        x.out({ check: 'a4', severity: 'info', ...base, evidence: fmt(x.lang, 'a4.indet'), fix: fixOf(x.lang, 'a4.indet') });
+        indet.push(base);
         continue;
       }
       const size = x.canvas ? ((tp.size ?? 48) * x.canvas.h) / 1080 : (tp.size ?? 48);
@@ -687,6 +708,18 @@ function checkA4(x: Ctx): void {
         emitContrast(x, base, ratio, '#ffffff', String(c.code.background), Math.round(baseSize), 0);
       }
     }
+  }
+  // [t88/P2] UM finding honesto para o grupo todo — a contagem e a janela
+  // de tempos dizem o que aconteceu sem despejar 35 linhas no relatório.
+  if (indet.length > 0) {
+    const from = Math.min(...indet.map((i) => i.atSec));
+    const to = Math.max(...indet.map((i) => i.atSec));
+    x.out({
+      check: 'a4', severity: 'info',
+      clipId: indet[0].clipId, clipName: indet[0].clipName, atSec: r2(from),
+      evidence: fmt(x.lang, 'a4.indet_group', { n: indet.length, from: r2(from), to: r2(to) }),
+      fix: fixOf(x.lang, 'a4.indet_group'),
+    });
   }
 }
 
@@ -740,12 +773,14 @@ const PT_FIX: Record<QaKey, string> = {
   'a3.overlap': 'Separe os tempos (start/duração) ou mova uma das legendas de faixa.',
   'a4.fail': 'Troque a cor do texto ou o fundo (background) até passar de 3:1 (ideal 4.5:1).',
   'a4.indet': 'Se a legenda some no vídeo, ponha caixa (background) ou suba o stroke.',
+  'a4.indet_group': 'Se a legenda some no vídeo, ponha caixa (background) ou suba o stroke nas legenda(s) deste trecho (capture o frame para conferir o contraste real).',
   'a5.no_video': 'Coloque o vídeo principal na faixa 0 antes de exportar.',
   'a5.gap': 'Encoste os clipes, cubra com b-roll ou corte o vazio no meio.',
   'a5.gap_huge': 'Cubra o gap com b-roll/gameplay — tela parada mata a retenção.',
   'a6.muted_main': 'Religue o áudio do clipe (volume real, sem mute) — a narração é a alma do short.',
   'a6.muted_overlay': 'Se for b-roll proposital, siga em frente; senão, religue o volume.',
   'a6.silent_pcm': 'Confira a fonte: vídeo sem faixa de áudio precisa de narração separada.',
+  'a6.source_no_audio': 'A fonte não tem áudio — se a narração é separada, este clip é o fundo certo (não há o que religar).',
   'a7.overflow': 'Aumente a duração do clipe ou divida a fala em dois clipes.',
   'a7.dead_tail': 'Encurte a duração do clipe até o fim da fala.',
   'a7.structural': 'Regenere o word-sync (subtitle_generate_word_sync) — os tempos vieram corrompidos.',
@@ -771,12 +806,14 @@ const EN_FIX: Record<QaKey, string> = {
   'a3.overlap': 'Separate the times (start/duration) or move one caption to another track.',
   'a4.fail': 'Swap the text color or the background until it clears 3:1 (ideally 4.5:1).',
   'a4.indet': 'If the caption vanishes over video, add a background box or raise the stroke.',
+  'a4.indet_group': 'If the caption vanishes over video, add a background box or raise the stroke on the captions in that range (capture the frame to check the real contrast).',
   'a5.no_video': 'Put the main video on track 0 before exporting.',
   'a5.gap': 'Butt the clips together, cover with b-roll or cut the empty stretch.',
   'a5.gap_huge': 'Cover the gap with b-roll/gameplay — a frozen screen kills retention.',
   'a6.muted_main': 'Unmute the clip (real volume) — the narration is the soul of the short.',
   'a6.muted_overlay': 'If it is intentional b-roll, carry on; otherwise unmute it.',
   'a6.silent_pcm': 'Check the source: video without an audio track needs separate narration.',
+  'a6.source_no_audio': 'The source has no audio — if the narration is separate, this clip is the right backdrop (there is nothing to unmute).',
   'a7.overflow': 'Extend the clip duration or split the speech into two clips.',
   'a7.dead_tail': 'Shorten the clip duration down to the end of the speech.',
   'a7.structural': 'Regenerate the word-sync (subtitle_generate_word_sync) — the timings came corrupted.',
@@ -802,12 +839,14 @@ const ES_FIX: Record<QaKey, string> = {
   'a3.overlap': 'Separa los tiempos (start/duración) o mueve un subtítulo de pista.',
   'a4.fail': 'Cambia el color del texto o el fondo hasta pasar de 3:1 (ideal 4.5:1).',
   'a4.indet': 'Si el subtítulo se pierde sobre el vídeo, pon caja (background) o sube el stroke.',
+  'a4.indet_group': 'Si el subtítulo se pierde sobre el vídeo, pon caja (background) o sube el stroke en los subtítulos de ese tramo (captura el frame para conferir el contraste real).',
   'a5.no_video': 'Pon el vídeo principal en la pista 0 antes de exportar.',
   'a5.gap': 'Pega los clips, cubre con b-roll o corta el vacío del medio.',
   'a5.gap_huge': 'Cubre el hueco con b-roll/gameplay — pantalla parada mata la retención.',
   'a6.muted_main': 'Desmutea el clip (volumen real) — la narración es el alma del short.',
   'a6.muted_overlay': 'Si es b-roll intencional, sigue; si no, desmutea el volumen.',
   'a6.silent_pcm': 'Revisa la fuente: vídeo sin pista de audio necesita narración separada.',
+  'a6.source_no_audio': 'La fuente no tiene audio — si la narración va aparte, este clip es el fondo correcto (no hay qué desmutear).',
   'a7.overflow': 'Aumenta la duración del clip o divide la fala en dos clips.',
   'a7.dead_tail': 'Acurta la duración del clip hasta el fin de la fala.',
   'a7.structural': 'Regenera el word-sync (subtitle_generate_word_sync) — los tiempos vinieron corrompidos.',
@@ -902,6 +941,19 @@ function checkA6(x: Ctx): void {
     const muted = v.muted === true || (typeof v.volume === 'number' && v.volume <= 0.02);
     const base = { clipId: v.id, clipName: clipLabel(v), atSec: r2(vs) };
     if (muted) {
+      // [t88/P2] A FONTE NÃO TEM FAIXA DE ÁUDIO: acusar "vídeo mudado" como
+      // ERRO seria culpar a montagem por um FATO DA FONTE (o campo mediu:
+      // gameplay sem áudio → "a6 acusa gameplay mudo toda vez"). Agora é um
+      // INFO honesto que DIZ QUE A FONTE NÃO TEM ÁUDIO — e a correção
+      // aponta pra narração separada, não pra "desmute" um arquivo mudo.
+      if (v.audioTrackMissing === true) {
+        x.out({
+          check: 'a6', severity: 'info', ...base,
+          evidence: fmt(x.lang, 'a6.source_no_audio', { clip: clipLabel(v) }),
+          fix: fixOf(x.lang, 'a6.source_no_audio'),
+        });
+        continue;
+      }
       const cap = clipLabel(over[0]);
       if ((v.trackIndex ?? 0) === 0) {
         x.out({

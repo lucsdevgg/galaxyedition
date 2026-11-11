@@ -205,3 +205,6 @@ android/captures/
 # [t87] O GET_CLIPS DIZ O QUE NÃO DEVOLVEU (o "vazio" que mentia): o verify entra na allowlist + tmp da prova
 !/scripts/verify-t87-get-clips-diz-o-que-nao-devolveu.mjs
 .t87verify*
+# [t88] O PLANO QUE NÃO ENVENENA (o órfão em executing que recusava toda mutação): o verify entra na allowlist + tmp da prova
+!/scripts/verify-t88-plano-nao-envenena.mjs
+.t88verify*
