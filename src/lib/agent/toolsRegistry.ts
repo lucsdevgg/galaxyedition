@@ -818,13 +818,19 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
     name: 'audio_normalize_loudness',
     category: 'Sound Design & Áudio',
     // [t48] REAL: mede LUFS de verdade (BS.1770-4, K-weighting + portões)
-    // no PCM decodificado de cada clipe com voz e escreve o ganho no
+    // no PCM decodificado dos clipes de voz ALVO e escreve o ganho no
     // volume REAL do clipe — prévia e export leem o mesmo campo.
-    description: 'Normaliza o volume da voz para o padrão de transmissão de plataformas: mede o LUFS REAL do PCM (BS.1770-4) de cada clipe de fala e aplica o ganho no volume do clipe (música music_* e SFX sfx_* são poupados)',
+    // [t89/P0] ESCOPO = PREÇO: o campo viu 0 %/5 min porque a tool, sem
+    // argumento, media a timeline inteira — arquivo-fonte por arquivo-fonte.
+    // clip_id paga um clipe; track_index paga uma faixa; o retorno narra o
+    // custo MEDIDO (PCM decodificado × relógio) e o schema avisa ANTES.
+    description: 'Normaliza o volume da voz para o padrão de transmissão de plataformas: mede o LUFS REAL do PCM (BS.1770-4) e aplica o ganho no volume REAL do clipe — a prévia e o export leem o MESMO campo (música music_* e SFX sfx_* são poupados pela régua de voz). ESCOPO = PREÇO: sem clip_id/track_index mede TODOS os portadores de voz da timeline, decodificando o ARQUIVO-FONTE INTEIRO de cada um (em projeto longo isto leva MINUTOS — 5 min no campo, sem progresso); com clip_id mede SÓ aquele clipe (segundos), com track_index só aquela faixa. O retorno narra o custo MEDIDO (PCM decodificado × relógio) e dois clipes do MESMO arquivo pagam UM decode só.',
     parameters: {
       type: 'object',
       properties: {
-        target_lufs: { type: 'number', default: -14 },
+        clip_id: { type: 'string', description: 'ID do clipe de voz a normalizar — o escopo BARATO (mede só este arquivo; os ids vêm do timeline_get_clips / ponte_get_context). Omitido = todos os portadores de voz (o custo da timeline inteira)' },
+        track_index: { type: 'number', description: 'Faixa a normalizar (0/1 = visuais, 2 = legendas, 3/4 = áudio; as extras estão no timeline_get_clips). Alternativa a clip_id — os dois juntos são ambíguos' },
+        target_lufs: { type: 'number', default: -14, description: 'Alvo em LUFS (clamp -36..-6; default -14, o padrão das plataformas)' },
       },
     },
   },

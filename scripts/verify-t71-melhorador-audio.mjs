@@ -153,7 +153,12 @@ try {
   const idx = reg.indexOf("name: 'audio_enhance_voice'");
   ok(idx > 0, 'B3 audio_enhance_voice NASCE no registry');
   const normIdx = reg.indexOf("name: 'audio_normalize_loudness'");
-  ok(normIdx > 0 && idx > normIdx && idx - normIdx < 2600, 'B4 vizinha da audio_normalize_loudness (a família Sound Design & Áudio, o molde t48)');
+  // [t89/P0 RE-ANCORAGEM COM CAUSA] o bloco da normalize cresceu com o
+  // ESCOPO = PREÇO (clip_id/track_index + a nota de custo medida): a
+  // distância viva agora é 2626 (era <2600). O teto 3000 segue guardando a
+  // VIZINHANÇA da família Sound Design & Áudio sem cravar bytes.
+  const normDist = idx - normIdx;
+  ok(normIdx > 0 && idx > normIdx && normDist < 3000, `B4 vizinha da audio_normalize_loudness (a família Sound Design & Áudio, o molde t48) — [t89/P0] bloco cresceu com ESCOPO=PREÇO (clip_id/track_index+custo): distância viva ${normDist}, teto 3000`);
   const entry = reg.slice(idx, idx + 1600);
   ok(entry.includes('Sound Design & Áudio'), 'B5 a categoria da família de áudio');
   ok(/pr[ée]via e o export/.test(entry) || /preview≡export|o MESMO campo/.test(entry),

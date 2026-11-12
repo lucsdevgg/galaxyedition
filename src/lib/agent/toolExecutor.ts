@@ -173,6 +173,16 @@ import { buildLocalModelsStatus, type LocalModelsInputs, readDemucsEndpoint, DEM
 import { fetchProviderModels } from './providers';
 // [t61/bug4] régua de portador de voz — a MESMA fonte de PCM do ducking
 import { isVoiceCarrierClip } from './voiceCarrier';
+// [t89/P0] O ESCOPO DO NORMALIZE: clip_id/track_index decidem o preço ANTES;
+// o retorno narra o custo MEDIDO (PCM decodificado × relógio) — o campo viu
+// 0 %/5 min sem saber que pagava a timeline inteira, fonte por fonte.
+import {
+  resolveLoudnessScope,
+  describeLoudnessScope,
+  loudnessCostWarning,
+  describeMeasuredCost,
+  type LoudnessMeasuredCost,
+} from './loudnessScope';
 // [t56] QA visual pré-export — lib PURA dos 8 checks (spec t56): relatório
 // tipado SEM mutação; PCM pela MESMA fonte do ducking e o aspect pela
 // tabela ÚNICA do harnessExportBridge (agulha §8: consumida, não duplicada).
@@ -5512,62 +5522,155 @@ async function analyzePeaksTool(ctx: ToolExecutionContext, params: Record<string
   };
 }
 
-/** audio_normalize_loudness — mede o LUFS (BS.1770-4) do PCM de cada
- * clipe com voz e escreve o ganho no volume REAL do clipe: a prévia
- * (eff = volume × fade) e o export (g0 = volume) leem o MESMO campo. */
+/** audio_normalize_loudness — mede o LUFS (BS.1770-4) do PCM dos clipes de
+ * voz ALVO e escreve o ganho no volume REAL do clipe: a prévia
+ * (eff = volume × fade) e o export (g0 = volume) leem o MESMO campo.
+ *
+ * [t89/P0] O campo mediu 0 %/5 min. A causa: SEM argumento a tool media
+ * TODOS os portadores de voz, um a um, decodificando o ARQUIVO-FONTE inteiro
+ * de cada um. Agora o ESCOPO (clip_id = um clipe; track_index = uma faixa)
+ * decide o preço ANTES da chamada (schema) e a narração diz o custo MEDIDO
+ * (PCM decodificado × relógio) DEPOIS — mais progresso por clipe no canal
+ * t65 (o host quantiza 10-em-10 no ponte_status). Dois clipes do MESMO
+ * arquivo pagam UM decode só (o PCM é memoizado nesta chamada). */
 async function normalizeLoudnessTool(ctx: ToolExecutionContext, params: Record<string, any>): Promise<ToolExecutionResult> {
   const target = Math.max(-36, Math.min(-6, Number.isFinite(Number(params.target_lufs)) ? Number(params.target_lufs) : -14));
+  const clipId = typeof params.clip_id === 'string' && params.clip_id.trim() !== '' ? params.clip_id.trim() : undefined;
+  const rawTrack = params.track_index;
+  const trackIndex =
+    rawTrack === undefined || rawTrack === null || String(rawTrack).trim() === ''
+      ? undefined
+      : Number(rawTrack);
+  if (trackIndex !== undefined && !Number.isFinite(trackIndex)) {
+    return {
+      ok: false,
+      summary:
+        `track_index "${String(rawTrack)}" não é um número — as faixas reais: 0/1 = visuais, 2 = legendas, 3/4 = áudio ` +
+        '(as extras estão no timeline_get_clips). Para UM clipe, use clip_id.',
+    };
+  }
   const clips = ctx.getClips();
   // [t61/bug4] RÉGUA CURADA: o clipe de vídeo da biblioteca nasce SEM mediaKind
   // (harness) e o test '=== video' nunca pegava — o dono ouviu "Nenhum clipe
-  // com voz" numa timeline com fala. Agora a MESMA fonte de PCM do ducking
-  // decide: o ARQUIVO registrado (kindOfMedia) — vídeo/áudio-de-voz contam.
-  const targets = clips.filter((c) => !!c.mediaUrl && isVoiceCarrierClip(c));
-  if (!targets.length) {
-    return { ok: false, summary: 'Nenhum clipe com voz pra normalizar — a régua: clipes cujo ARQUIVO é vídeo ou áudio de voz (a mesma fonte de PCM que o ducking lê), poupando trilha/SFX (music_*/sfx_*). Se o clipe veio da aba Mídia, o arquivo dele precisa estar em memória.' };
+  // com voz" numa timeline com fala. A MESMA fonte de PCM do ducking decide:
+  // o ARQUIVO registrado (kindOfMedia) — vídeo/áudio-de-voz contam.
+  const plan = resolveLoudnessScope(clips, {
+    clipId,
+    trackIndex,
+    isVoiceCarrier: (c) => !!c.mediaUrl && isVoiceCarrierClip(c),
+  });
+  if (!plan.ok) {
+    return { ok: false, summary: plan.refusal ?? 'Escopo inválido.' };
   }
   const byId = new Map(clips.map((c) => [c.id, c]));
-  const touched: { name: string; from: string; gainDb: number }[] = [];
-  const notes: string[] = [];
-  for (const c of targets) {
-    const file = getRegisteredFile(c.mediaUrl);
+  const touched: { id: string; name: string; track_index: number; from: string; gainDb: number }[] = [];
+  const notes: string[] = [...plan.notes];
+  // [t89/P0] O PCM por FONTE (mediaUrl): split do mesmo arquivo não paga o
+  // decode duas vezes — o número de fontes é o preço de verdade, e a medida
+  // é idêntica à de antes (o LUFS sempre foi do arquivo inteiro).
+  const decodedByUrl = new Map<string, { pcmL: Float32Array; pcmR: Float32Array | null; sampleRate: number }>();
+  const lufsByUrl = new Map<string, number | null>();
+  let decodedSec = 0;
+  let cacheHits = 0;
+  let alreadyCount = 0;
+  const total = plan.targets.length;
+  ctx.reportJobProgress?.(0, `Normalizando áudio — 0/${total}`);
+  const t0 = Date.now();
+  for (let i = 0; i < total; i++) {
+    const c = plan.targets[i];
+    const url = String(c.mediaUrl ?? '');
+    const file = getRegisteredFile(url);
     if (!file) {
       notes.push(`"${String(c.name).slice(0, 24)}" sem arquivo em memória (pulado)`);
+      ctx.reportJobProgress?.(((i + 1) / total) * 100, `Normalizando áudio — ${i + 1}/${total}`);
       continue;
     }
     try {
-      const { pcmL, pcmR, sampleRate } = await decodeClipPcm(file, c.durationSec ?? 30);
-      const measured = measureIntegratedLufs(pcmR ? [pcmL, pcmR] : [pcmL], sampleRate);
+      let decoded = decodedByUrl.get(url);
+      if (!decoded) {
+        decoded = await decodeClipPcm(file, c.durationSec ?? 30);
+        decodedByUrl.set(url, decoded);
+        decodedSec += decoded.pcmL.length / decoded.sampleRate;
+      } else {
+        cacheHits++;
+      }
+      let measured = lufsByUrl.get(url);
+      if (measured === undefined) {
+        measured = measureIntegratedLufs(decoded.pcmR ? [decoded.pcmL, decoded.pcmR] : [decoded.pcmL], decoded.sampleRate);
+        lufsByUrl.set(url, measured);
+      }
       if (measured == null) {
         notes.push(`"${String(c.name).slice(0, 24)}" sem loudness mensurável (silêncio?)`);
+        ctx.reportJobProgress?.(((i + 1) / total) * 100, `Normalizando áudio — ${i + 1}/${total}`);
         continue;
       }
       const gainDb = Math.min(12, target - measured); // +12 dB = ×4, teto de segurança honesto
       if (Math.abs(gainDb) < 0.5) {
+        alreadyCount++;
         notes.push(`"${String(c.name).slice(0, 24)}" já está em ${measured.toFixed(1)} LUFS (pulado)`);
+        ctx.reportJobProgress?.(((i + 1) / total) * 100, `Normalizando áudio — ${i + 1}/${total}`);
         continue;
       }
       const gain = dbToGain(gainDb);
       const cur = byId.get(c.id)!;
       byId.set(c.id, { ...cur, volume: Math.max(0.01, Math.min(4, (cur.volume ?? 1) * gain)) });
-      touched.push({ name: String(c.name).slice(0, 24), from: measured.toFixed(1), gainDb: Math.round(gainDb * 10) / 10 });
+      touched.push({
+        id: c.id,
+        name: String(c.name).slice(0, 24),
+        track_index: Number(c.trackIndex),
+        from: measured.toFixed(1),
+        gainDb: Math.round(gainDb * 10) / 10,
+      });
     } catch (e: any) {
       notes.push(`"${String(c.name).slice(0, 24)}" indecodificável (${String(e?.message || e).slice(0, 60)})`);
     }
+    ctx.reportJobProgress?.(((i + 1) / total) * 100, `Normalizando áudio — ${i + 1}/${total} — "${String(c.name).slice(0, 20)}"`);
   }
+  const elapsedMs = Date.now() - t0;
+  const cost: LoudnessMeasuredCost = { decodedSec, elapsedMs, cacheHits };
+  const escopo = describeLoudnessScope(plan);
+  const aviso = loudnessCostWarning(plan);
+  const custo = describeMeasuredCost(cost);
+  const dataCost = {
+    scope: plan.kind,
+    clips: total,
+    sources: plan.sources.length,
+    timeline_sec: Math.round(plan.timelineSec * 10) / 10,
+    decoded_sec: Math.round(decodedSec * 10) / 10,
+    elapsed_ms: elapsedMs,
+    cache_hits: cacheHits,
+  };
   if (!touched.length) {
-    return { ok: false, summary: `Nada normalizado — ${notes.join('; ') || 'nenhum clipe com áudio mensurável.'}` };
+    // "Já está no alvo" não é falha — é o alvo cumprido (molde t71/t88).
+    if (alreadyCount === total) {
+      return {
+        ok: true,
+        summary:
+          `Nada a fazer — ${alreadyCount} clipe(s) já está(ão) no alvo de ${target} LUFS. ` +
+          `${escopo} ${custo} ` +
+          `O ganho vive no volume REAL do clipe — prévia e export leem o mesmo campo.`,
+        data: { scope: plan.kind, target_lufs: target, normalized: 0, already: alreadyCount, clips: [], notes, cost: dataCost },
+      };
+    }
+    return {
+      ok: false,
+      summary: `Nada normalizado — ${notes.join('; ') || 'nenhum clipe com áudio mensurável.'} ${escopo} ${custo}`,
+      data: { scope: plan.kind, target_lufs: target, normalized: 0, already: alreadyCount, clips: [], notes, cost: dataCost },
+    };
   }
   ctx.setClips([...byId.values()]);
-  worklogManager.logDecision('audio_normalize_loudness', `${touched.length} clipe(s) → ${target} LUFS`);
+  worklogManager.logDecision('audio_normalize_loudness', `${touched.length} clipe(s) → ${target} LUFS (${plan.kind}, ${plan.sources.length} fonte(s), ${Math.round(elapsedMs / 100) / 10}s)`);
   return {
     ok: true,
     summary:
       `${touched.length} clipe(s) normalizado(s) pra ${target} LUFS (padrão de plataformas): ` +
       touched.map((t) => `"${t.name}" ${t.from}→${(Number(t.from) + t.gainDb).toFixed(1)} LUFS (${t.gainDb > 0 ? '+' : ''}${t.gainDb} dB no volume do clipe)`).join(' · ') +
       '. Medida por BS.1770-4 no PCM decodificado; o ganho vive no volume REAL do clipe — prévia e export leem o mesmo campo. ' +
+      `${escopo} ` +
+      `${aviso ? `${aviso} ` : ''}` +
+      `${custo} ` +
       `${notes.length ? `Notas: ${notes.join('; ')}.` : ''}`,
-    data: { normalized: touched.length, target_lufs: target, clips: touched },
+    data: { scope: plan.kind, normalized: touched.length, target_lufs: target, clips: touched, notes, cost: dataCost },
   };
 }
 

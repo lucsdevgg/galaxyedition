@@ -198,11 +198,17 @@ try {
 
     // o trio de réguas no toolExecutor usa a régua compartilhada
     const te = src('src/lib/agent/toolExecutor.ts');
-    assert(/const targets = clips\.filter\(\(c\) => !!c\.mediaUrl && isVoiceCarrierClip\(c\)\)/.test(te), 'normalize: régua = isVoiceCarrierClip (a cura do bug 4)');
+    // [t89/P0 RE-ANCORAGEM COM CAUSA] o filter paralelo do normalize virou
+    // ESCOPO na lib loudnessScope (clip_id/track_index) — a régua continua a
+    // MESMA (isVoiceCarrierClip injetada), só mudou de lugar.
+    assert(/isVoiceCarrier: \(c\) => !!c\.mediaUrl && isVoiceCarrierClip\(c\)/.test(te), '[t89/P0] normalize: régua = isVoiceCarrierClip INJETADA no escopo (a cura do bug 4 segue viva; o filtro virou lib loudnessScope)');
     assert(/const voice = clips\.filter\(\(c\) => c\.mediaUrl && isVoiceCarrierClip\(c\)\)/.test(te), 'style-DNA measure_lufs: régua = isVoiceCarrierClip (mesma família curada)');
     assert(/\(isVoiceCarrierClip\(c\) \|\| c\.trackIndex <= 1\)/.test(te), 'ducking VAD: régua unificada + salva-vidas trackIndex<=1 PRESERVADO (zero regressão)');
     assert(!/c\.mediaKind === 'video' \|\| \(c\.mediaKind === 'audio'/.test(te), 'a régua morta (=== video) morreu de vez no executor');
-    assert(/a mesma fonte de PCM que o ducking lê/.test(te), 'a mensagem do normalize ENSINA a régua nova (fonte de PCM)');
+    // [t89/P0 RE-ANCORAGEM COM CAUSA] a recusa que ensina a fonte de PCM
+    // acompanhou o escopo para a lib pura (a mesma frase, uma dona só).
+    const ls = src('src/lib/agent/loudnessScope.ts');
+    assert(/a mesma fonte de PCM que o ducking lê/.test(ls), '[t89/P0] a mensagem do normalize ENSINA a régua nova (fonte de PCM) — agora na lib do escopo, sem duas verdades');
   }
 
   /* ==================== C4 — SUBTITLES SUPERVISIONADA ==================== */
