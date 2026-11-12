@@ -120,14 +120,45 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
   {
     name: 'timeline_apply_pacing_curve',
     category: 'Decupagem & Ritmo',
-    description: 'Ajusta a cadência média de cortes para atingir o ritmo alvo (ex: 2.1s por corte)',
+    // [t90/P0] o schema prometia "cadência média de cortes" e o dispatch
+    // aplicava 1,5× fixo ignorando alvo/preset. Agora a promessa é a
+    // verdade do mecanismo: RETIME das tomadas (cuts_created: 0), teto por
+    // preset e residual declarado quando o teto impede o alvo.
+    description:
+      'Acelera as tomadas da V1 até a cadência média alvo (RETIME — NÃO cria cortes novos: cuts_created=0, o número de cortes não muda; dividir um clipe contínuo produziria o mesmo vídeo). ' +
+      'Sem target_avg_shot_duration_sec, o preset define: mrbeast_fast 1.6s (teto 2.5×) · educational_balanced 3.0s (1.75×) · cinematic_calm 6.0s (1.25×) · custom EXIGE o alvo. ' +
+      'O retorno declara média antes/depois e o residual: se o teto do preset impedir o alvo, para chegar lá é preciso CORTAR conteúdo (timeline_remove_silences/timeline_remove_fillers) ou inserir b-roll — nenhuma velocidade resolve sem descartar material. ' +
+      'Para uma curva explícita por trecho use segments [{start_sec,end_sec,speed}] (mutuamente exclusiva com o alvo médio).',
     parameters: {
       type: 'object',
       properties: {
-        target_avg_shot_duration_sec: { type: 'number', default: 2.2 },
-        style_preset: { type: 'string', enum: ['mrbeast_fast', 'educational_balanced', 'cinematic_calm', 'custom'], default: 'mrbeast_fast' },
+        target_avg_shot_duration_sec: {
+          type: 'number',
+          minimum: 0.2,
+          maximum: 30,
+          description: 'Alvo em segundos por tomada (0.2–30). Vence o preset; sem ele o preset define o alvo',
+        },
+        style_preset: {
+          type: 'string',
+          enum: ['mrbeast_fast', 'educational_balanced', 'cinematic_calm', 'custom'],
+          default: 'mrbeast_fast',
+          description: 'Preset de ritmo (define alvo e teto de velocidade; custom exige target_avg_shot_duration_sec)',
+        },
+        segments: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              start_sec: { type: 'number' },
+              end_sec: { type: 'number' },
+              speed: { type: 'number' },
+            },
+            required: ['start_sec', 'end_sec', 'speed'],
+          },
+          description: 'Curva EXPLÍCITA por faixa de tempo na V1 (outra intenção; não combina com alvo médio)',
+        },
       },
-      required: ['target_avg_shot_duration_sec'],
+      required: [],
     },
   },
   {

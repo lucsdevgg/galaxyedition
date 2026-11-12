@@ -161,8 +161,9 @@ Se o corte deixar a frase gramaticalmente estranha no áudio (salto perceptível
 
 ## Procedimento
 1. Leia a transcrição e marque os picos de conteúdo (promessas, números, reações).
-2. Defina a curva com \`timeline_apply_pacing_curve\`.
-3. Acelere trechos expositivos para 1.2-1.5x com \`timeline_apply_speed_ramping\` quando o usuário aprovar.`,
+2. Defina o alvo com \`timeline_apply_pacing_curve\` — ela RETIMA as tomadas (acelera até a média alvo, com teto por preset) e NÃO cria cortes novos (cuts_created=0). O retorno diz a média antes/depois.
+3. Se o retorno acusar residual (o teto do preset impediu o alvo), o caminho é CORTAR conteúdo (\`timeline_remove_silences\`/\`timeline_remove_fillers\`) ou inserir b-roll — velocidade sozinha não descarta material.
+4. Acelere trechos expositivos para 1.2-1.5x com \`timeline_apply_speed_ramping\` quando o usuário aprovar.`,
   },
   {
     id: 'grammar-de-efeitos',

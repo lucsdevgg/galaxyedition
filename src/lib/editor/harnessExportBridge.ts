@@ -34,6 +34,9 @@ import { parseCodeLayerSpec, type CodeLayerSpec } from "./codeLayer";
 // [t34] posição global das legendas — mesma convenção do SubtitleDialog
 // (captionPos ?? {x:0, y:0.62}); posLock fica false pra legenda seguir a global.
 import { useSettings } from "./settings";
+// [t90/P0] O OFFSET NA FONTE — a MESMA régua do executor/prévia (uma verdade
+// só): o clipe do harness carrega inPoint/outPoint até o Clip REAL do motor.
+import { clipInPointOf, clipOutPointOf } from "../agent/sourceOffset";
 
 /**
  * Clip da timeline do harness (tipo ESTRUTURAL — compatível com
@@ -55,6 +58,12 @@ export interface HarnessClip {
   color?: string;
   mediaUrl?: string;
   speed?: number;
+  /** [t90/P0] o trecho da FONTE que este clipe consome (segundos no
+   *  arquivo). Antes a ponte fixava `inPoint: 0` e todo split voltava a
+   *  tocar do início; agora o offset viaja harness → motor (prévia e export
+   *  leem o MESMO campo do Clip). `sourceOffset.ts` é a régua única. */
+  inPoint?: number;
+  outPoint?: number;
   zoomPct?: number;
   tsxCode?: string;
   /** [t43] spec do motion graphic — se ausente, a ponte deriva do tsxCode */
@@ -160,6 +169,11 @@ function editorTrackId(trackIndex: number): string {
 /* ------------------------------------------------------------------ */
 
 function toEditorClip(c: HarnessClip, mediaId: string): Clip {
+  // [t90/P0] o trecho REAL da fonte: o split/trim do harness não volta ao
+  // zero do arquivo. `outPoint` é derivado do trecho (duration × speed),
+  // nunca do campo solto — o motor usa os dois para seek/export.
+  const inPoint = clipInPointOf(c);
+  const outPoint = clipOutPointOf(c);
   return {
     id: `hclip_${fnv1a(c.id + ":" + c.mediaUrl)}`,
     kind: "video", // ajustado pelo caller conforme o kind real da mídia
@@ -167,8 +181,8 @@ function toEditorClip(c: HarnessClip, mediaId: string): Clip {
     trackId: editorTrackId(c.trackIndex),
     start: c.startSec,
     duration: c.durationSec,
-    inPoint: 0, // a ponte entrega a fonte inteira; trim fino é trabalho do editor
-    outPoint: c.durationSec,
+    inPoint,
+    outPoint,
     x: 0,
     y: 0,
     scale: 1,

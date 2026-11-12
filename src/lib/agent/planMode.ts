@@ -38,6 +38,9 @@
 import { GALAXYCUT_AI_TOOLS } from './toolsRegistry';
 import { worklogManager } from './worklogManager';
 import { subAgentRouter } from './subAgentRouter';
+// [t90/P0] os presets do pacing são a MESMA régua do executor/schema — o
+// plano não pode exigir segments (o retime por alvo é a forma principal).
+import { PACING_MAX_TARGET_SEC, PACING_MIN_TARGET_SEC, PACING_PRESETS } from './pacingCurve';
 import { AgentMode } from './types';
 // [t65/d4] a régua da revalidação de plano-fantasma em lib PURA (spec §5):
 // o guard consulta revalidatePlanTargets com os nomes REAIS que o executor
@@ -501,7 +504,20 @@ export class PlanModeController {
           problems.push(`passo ${i + 1}: speed ramping exige params.speed_multiplier (o valor exibido ao usuário no card; speed/speed_factor também são aceitos)`);
         }
         if (tool === 'timeline_apply_pacing_curve' && !hasSegments) {
-          problems.push(`passo ${i + 1}: pacing curve exige params.segments [{start_sec,end_sec,speed}]`);
+          // [t90/P0] o alvo médio (target/preset) é a forma principal do
+          // retime — segments é a curva explícita, não a única porta.
+          const target = Number(raw.params.target_avg_shot_duration_sec);
+          const validTarget =
+            Number.isFinite(target) && target >= PACING_MIN_TARGET_SEC && target <= PACING_MAX_TARGET_SEC;
+          const preset = String(raw.params.style_preset ?? '').trim();
+          const validPreset = preset !== '' && preset in PACING_PRESETS && (preset !== 'custom' || validTarget);
+          if (!validTarget && !validPreset) {
+            problems.push(
+              `passo ${i + 1}: pacing curve exige params.target_avg_shot_duration_sec (${PACING_MIN_TARGET_SEC}–${PACING_MAX_TARGET_SEC}s) ou params.style_preset válido (${Object.keys(
+                PACING_PRESETS,
+              ).join(' · ')}; custom exige o alvo) — ou params.segments para a curva explícita`
+            );
+          }
         }
       }
       steps.push({

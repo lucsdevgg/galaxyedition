@@ -21,7 +21,8 @@
  *     vídeo manda nele também.
  *
  * Diferenças do editor DECLARADAS por causa (spec docs/spec-t70-previa-canta.md §1):
- *   - inPoint = 0 (a ponte t32 entrega a fonte inteira);
+ *   - inPoint REAL (t90): o clipe carrega o trecho da fonte; splits/trims
+ *     não voltam ao zero do arquivo;
  *   - clipe sem mídia na biblioteca NÃO canta (espelho do warning honesto do
  *     export — o kind vem da VERDADE da biblioteca, nunca do palpite do clipe);
  *   - clipes de código (tsxCode/code) e legenda são mudos por natureza
@@ -108,9 +109,12 @@ function speedOf(c: HarnessClip): number {
   return Math.max(0.0625, Math.min(16, c.speed && c.speed > 0 ? c.speed : 1));
 }
 
-/** Tempo no ARQUIVO que corresponde a t na timeline (inPoint = 0 da ponte). */
+/** Tempo no ARQUIVO que corresponde a t na timeline ([t90] com o offset da
+ *  fonte: `inPoint + (t − startSec) × speed` — a MESMA fórmula do playback
+ *  e do exportEngine). */
 function expectedFileTime(c: HarnessClip, t: number): number {
-  return (t - c.startSec) * speedOf(c);
+  const inPoint = Number.isFinite(c.inPoint) && (c.inPoint as number) > 0 ? (c.inPoint as number) : 0;
+  return inPoint + (t - c.startSec) * speedOf(c);
 }
 
 export class HarnessPreviewEngine {
@@ -307,7 +311,8 @@ export class HarnessPreviewEngine {
       if (!el) continue; // elementFor só devolve <audio>/<video> — imagem não porta som
       if (el.paused || el.seeking || el.ended) continue;
       if (!isActiveAt(c, t)) continue;
-      const elT = c.startSec + el.currentTime / speedOf(c);
+      const inPoint = Number.isFinite(c.inPoint) && (c.inPoint as number) > 0 ? (c.inPoint as number) : 0;
+      const elT = c.startSec + (el.currentTime - inPoint) / speedOf(c);
       if (Number.isFinite(elT) && Math.abs(elT - t) < 0.5) return elT;
     }
     return null;

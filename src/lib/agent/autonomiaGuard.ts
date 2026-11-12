@@ -255,7 +255,9 @@ export function buildHarnessClip(opts: {
     mediaUrl: opts.mediaUrl,
     mediaKind: opts.mediaKind,
     inPoint: Math.max(0, opts.inPointSec ?? 0),
-    outPoint: opts.outPointSec ?? opts.durationSec,
+    // [t90/P0] o trecho termina onde COMEÇA + a duração na fonte (antes o
+    // outPoint default ignorava o inPoint e dizia que o clipe lia 0..dur).
+    outPoint: opts.outPointSec ?? Math.max(0, opts.inPointSec ?? 0) + opts.durationSec,
     color: opts.trackIndex === 0 ? 'clip-v1' : opts.trackIndex === 1 ? 'clip-v2' : 'clip-a1',
   };
 }

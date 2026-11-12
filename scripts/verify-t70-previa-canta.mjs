@@ -354,7 +354,7 @@ try {
     // fórmulas: o espelho das contas (não só das constantes)
     ok(/\(t - c\.startSec\) \* speedOf\(c\)/.test(engineSrc), 'B expected = (t − startSec) × speed (a fórmula do syncMedia)');
     ok(/clip\.inPoint \+ \(t - clip\.start\) \* \(clip\.speed \|\| 1\)/.test(playbackSrc), 'B a origem: playback.ts expected = inPoint + (t − start) × speed');
-    ok(/c\.startSec \+ el\.currentTime \/ speedOf\(c\)/.test(engineSrc), 'B leaderTime = start + currentTime / speed (a DIVISÃO do playback.ts:114)');
+    ok(/c\.startSec \+ \(el\.currentTime - inPoint\) \/ speedOf\(c\)/.test(engineSrc), 'B leaderTime = start + (currentTime − inPoint) / speed (a DIVISÃO do playback.ts:114; [t90/P0] o inPoint deixou de ser 0)');
     ok(/clip\.start \+ \(el\.currentTime - clip\.inPoint\) \/ \(clip\.speed \|\| 1\)/.test(playbackSrc), 'B a origem: playback.ts elT com DIVISÃO de speed');
     ok(/Math\.max\(0, c\.volume \?\? 1\) \* evalGainPoints\(duckPts, t - c\.startSec\)/.test(engineSrc.replace(/\s+/g, ' ')), 'B ganho = (volume ?? 1) × evalGainPoints(duckPts, t − start) — o t48');
     ok(/c\.volume \* evalGainPoints\(duckPts, t - c\.start\)/.test(playbackSrc.replace(/\s+/g, ' ')), 'B a origem: playback.ts volume × evalGainPoints');
@@ -402,7 +402,7 @@ try {
     ok(/trackDefFor\(c, s\.tracks\)/.test(engineSrc) && /if \(!track\) continue;/.test(engineSrc), 'D1 faixa desconhecida cala (espelho do warning honesto da ponte)');
     const spec = read(path.join('docs', 'spec-t70-previa-canta.md'));
     ok(/A PRÉVIA CANTA/.test(spec), 'D2 a spec viaja com a entrega (molde r16/t65/t67)');
-    ok(/inPoint = 0/.test(spec) && /el\.ended/.test(spec), 'D2 as DIFERENÇAS do editor estão declaradas com causa na spec');
+    ok(/inPoint` REAL|inPoint REAL/.test(spec) && /el\.ended/.test(spec), 'D2 as DIFERENÇAS do editor estão declaradas com causa na spec ([t90/P0] o inPoint = 0 morreu — a spec diz a verdade nova)');
     ok(/RÉGUA DE OURO|regra de ouro/i.test(spec), 'D2 a régua de ouro da R18 documentada (o dono OUVIR sem exportar)');
   }
 

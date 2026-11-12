@@ -36,6 +36,17 @@ import { guardWhisperWords, measureSpeechBlocks, type GuardWord } from '../edito
 import { wasmRatioFor, estimateWasmMs, noteWasmRatio } from './whisperBudget';
 // [t84/P0] O MAPA DO CORTE — lib pura (fala ⇄ clipe novo ⇄ timeline).
 import { buildFalaMapa, buildCortadoMapa, mapaResumo } from './corteMapa';
+// [t90/P0] O OFFSET NA FONTE + O PACING HONESTO — libs puras (a prova roda
+// a decisão em Node; o executor aplica sem reinterpretar).
+import {
+  clipInPointOf,
+  clipOutPointOf,
+  clipSourceDurationOf,
+  clipSpeedOf,
+  sourceTimeAt,
+  splitSourceAt,
+} from './sourceOffset';
+import { describePacingPlan, planPacingCurve } from './pacingCurve';
 import {
   LauncherMediaItem,
   analyzeSilences,
@@ -553,6 +564,7 @@ async function dispatchTool(ctx: ToolExecutionContext, toolName: string, params:
         case 'timeline_remove_fillers':
           return removeFillers(ctx, params);
         case 'timeline_apply_pacing_curve':
+          return applyPacingCurve(ctx, params);
         case 'timeline_apply_speed_ramping':
           return applySpeed(ctx, params);
         // [t51] pedido de campo: LER e EDITAR clipes individualmente —
@@ -859,27 +871,45 @@ function splitClip(ctx: ToolExecutionContext, params: Record<string, any>): Tool
   if (idx < 0) return { ok: false, summary: `Clipe ${params.clip_id} não encontrado.` };
 
   const clip = clips[idx];
-  const t = Number(params.timestamp) - clip.startSec; // offset dentro do clipe
-  if (!(t > 0) || t >= clip.durationSec) {
-    return { ok: false, summary: `Timestamp ${params.timestamp}s fora do clipe ${clip.id} (${clip.startSec}s–${clip.startSec + clip.durationSec}s).` };
+  const timestamp = Number(params.timestamp);
+  const split = splitSourceAt(clip, timestamp);
+  if (!split) {
+    return {
+      ok: false,
+      summary: `Timestamp ${timestamp}s fora do clipe ${clip.id} (${clip.startSec}s–${(clip.startSec + clip.durationSec).toFixed(2)}s).`,
+    };
   }
 
-  const first = { ...clip, durationSec: t };
+  // [t90/P0] O SEGUNDO PEDAÇO NÃO VOLTA AO ZERO DA FONTE: os dois lados
+  // apontam para trechos CONTÍGUOS do arquivo (`splitSourceAt` — a régua
+  // do sourceOffset). Antes ambos herdavam o mesmo inPoint e o segundo
+  // repetia o começo do arquivo na prévia e no export.
+  const first = {
+    ...clip,
+    durationSec: split.first.durationSec,
+    inPoint: split.first.inPoint,
+    outPoint: split.first.outPoint,
+  };
   const second = {
     ...clip,
     id: `${clip.id}_b${Date.now().toString(36).slice(-4)}`,
     name: `${clip.name} (2)`,
-    startSec: clip.startSec + t,
-    durationSec: clip.durationSec - t,
+    startSec: split.second.startSec,
+    durationSec: split.second.durationSec,
+    inPoint: split.second.inPoint,
+    outPoint: split.second.outPoint,
   };
   clips.splice(idx, 1, first, second);
   ctx.setClips(clips);
-  worklogManager.logDecision('timeline_split_clip', params.reason || `Corte em ${params.timestamp}s`);
+  worklogManager.logDecision('timeline_split_clip', params.reason || `Corte em ${timestamp}s`);
 
   return {
     ok: true,
-    summary: `Clipe ${clip.id} dividido em ${params.timestamp}s.`,
-    data: { newClipIds: [first.id, second.id] },
+    summary: `Clipe ${clip.id} dividido em ${timestamp}s (fonte ${split.cutSourceSec.toFixed(2)}s — o segundo trecho continua daqui, não do zero).`,
+    data: {
+      newClipIds: [first.id, second.id],
+      cut_source_sec: Number(split.cutSourceSec.toFixed(3)),
+    },
   };
 }
 
@@ -1372,8 +1402,26 @@ async function removeSilences(ctx: ToolExecutionContext, params: Record<string, 
     return { ok: false, summary: 'Nenhuma fala detectada no arquivo (tudo é silêncio abaixo do threshold). Nada foi alterado.' };
   }
 
-  const removedSec = analysis.durationSec - speechSegments.reduce((a, s) => a + (s.end - s.start), 0);
-  const removedPct = (removedSec / analysis.durationSec) * 100;
+  // [t90/P0] O RECORTE É DO CLIPE, NÃO DO ARQUIVO INTEIRO: o alvo pode ser
+  // um pedaço da fonte (split/trim). A análise é do arquivo; a edição vale
+  // dentro do trecho que ESTE clipe consome ([inPoint, outPoint)) e os
+  // novos clipes nascem apontando para o trecho da fonte — nunca para 0.
+  const targetIn = clipInPointOf(target);
+  const targetOut = Math.max(targetIn + 0.001, clipOutPointOf(target));
+  const targetSpeed = clipSpeedOf(target);
+  const materialSec = targetOut - targetIn;
+  const windowSpeech = speechSegments
+    .map((s: AudioSegment) => ({ start: Math.max(s.start, targetIn), end: Math.min(s.end, targetOut) }))
+    .filter((s) => s.end - s.start >= 0.02);
+  if (windowSpeech.length === 0) {
+    return {
+      ok: false,
+      summary: `Nenhuma fala detectada no TRECHO deste clipe (fonte ${targetIn.toFixed(2)}s–${targetOut.toFixed(2)}s). Nada foi alterado.`,
+    };
+  }
+
+  const removedSec = materialSec - windowSpeech.reduce((a, s) => a + (s.end - s.start), 0);
+  const removedPct = (removedSec / materialSec) * 100;
 
   // mutação destrutiva abrangente exige confirmação explícita
   // [t82/P0] `confirmed: true` NÃO se auto-aprova: o gate SEMPRE roda e só
@@ -1405,11 +1453,11 @@ async function removeSilences(ctx: ToolExecutionContext, params: Record<string, 
     } else if (planGate.reason === 'divergence') {
       return {
         ok: false,
-        summary: `RE-ARMADO — divergência material do que foi aprovado no plano: a estimativa aprovada era ~${planGate.approvedPct ?? '?'}%, a análise real encontrou ${removedPct.toFixed(0)}% (${removedSec.toFixed(1)}s de ${analysis.durationSec.toFixed(1)}s). O gate volta a exigir confirmação explícita: pergunte ao usuário com session_ask_clarification (gate_key: "${gk}") e, no SIM, reexecute com confirmed: true — ou re-proponha o plano com a estimativa corrigida.`,
+        summary: `RE-ARMADO — divergência material do que foi aprovado no plano: a estimativa aprovada era ~${planGate.approvedPct ?? '?'}%, a análise real encontrou ${removedPct.toFixed(0)}% (${removedSec.toFixed(1)}s de ${materialSec.toFixed(1)}s do trecho do clipe). O gate volta a exigir confirmação explícita: pergunte ao usuário com session_ask_clarification (gate_key: "${gk}") e, no SIM, reexecute com confirmed: true — ou re-proponha o plano com a estimativa corrigida.`,
       };
     } else {
       rememberGate('timeline_remove_silences');
-      const impacto = `A remoção de silêncios descartaria ${removedPct.toFixed(0)}% da duração total (${removedSec.toFixed(1)}s de ${analysis.durationSec.toFixed(1)}s). `;
+      const impacto = `A remoção de silêncios descartaria ${removedPct.toFixed(0)}% do trecho do clipe (${removedSec.toFixed(1)}s de ${materialSec.toFixed(1)}s). `;
       if (params.confirmed === true) {
         // [t82/P0] a IA se auto-aprovou: a flag sozinha não libera a mutação.
         return { ok: false, summary: impacto + gateSelfApprovalRefusal(gk, 'confirmed') };
@@ -1424,14 +1472,18 @@ async function removeSilences(ctx: ToolExecutionContext, params: Record<string, 
   // aplica: clipe alvo vira uma sequência de clipes (um por segmento de fala)
   const others = clips.filter((c) => c.id !== target.id);
   let cursor = target.startSec;
-  const newClips: TimelineClipLite[] = speechSegments.map((seg, i) => {
-    const dur = seg.end - seg.start;
+  const newClips: TimelineClipLite[] = windowSpeech.map((seg, i) => {
+    const sourceDur = seg.end - seg.start;
+    const dur = sourceDur / targetSpeed;
     const nc: TimelineClipLite = {
       ...target,
       id: `${target.id}_s${i}_${Date.now().toString(36).slice(-4)}`,
       name: `${target.name} · fala ${i + 1}`,
       startSec: cursor,
       durationSec: dur,
+      // [t90/P0] o clipe novo aponta para o TRECHO da fonte que ele canta
+      inPoint: seg.start,
+      outPoint: seg.end,
       notes: `keep ${seg.start.toFixed(2)}s–${seg.end.toFixed(2)}s do original`,
     };
     cursor += dur;
@@ -1444,16 +1496,19 @@ async function removeSilences(ctx: ToolExecutionContext, params: Record<string, 
   // TIMELINE). O mapa amarra os três: o trecho no arquivo original, o
   // clipe novo que o carrega e onde ele ficou na timeline.
   const mapaFala = buildFalaMapa(
-    speechSegments.map((s) => ({ start: s.start, end: s.end })),
+    windowSpeech.map((s) => ({ start: s.start, end: s.end })),
     newClips.map((c) => ({ id: c.id, startSec: c.startSec, durationSec: c.durationSec }))
   );
   const mapaCortado = buildCortadoMapa(
-    analysis.segments.filter((s) => !s.speech).map((s) => ({ start: s.start, end: s.end }))
+    analysis.segments
+      .filter((s) => !s.speech)
+      .map((s) => ({ start: Math.max(s.start, targetIn), end: Math.min(s.end, targetOut) }))
+      .filter((s) => s.end > s.start)
   );
   const resumoMapa = mapaResumo(mapaFala);
   worklogManager.logDecision(
     'timeline_remove_silences',
-    `${speechSegments.length} segmentos de fala mantidos; ${removedSec.toFixed(1)}s de silêncio removidos (${removedPct.toFixed(0)}%)`
+    `${windowSpeech.length} segmentos de fala mantidos; ${removedSec.toFixed(1)}s de silêncio removidos (${removedPct.toFixed(0)}%)`
   );
 
   // [r17/t66·d3] CONFERÊNCIA PÓS-EDIÇÃO — re-transcreve o material EDITADO e
@@ -1467,7 +1522,7 @@ async function removeSilences(ctx: ToolExecutionContext, params: Record<string, 
       ctx,
       file,
       target.mediaUrl!,
-      speechSegments.map((s) => [s.start, s.end] as [number, number]),
+      windowSpeech.map((s) => [s.start, s.end] as [number, number]),
       'remove_silences'
     );
   }
@@ -1475,11 +1530,11 @@ async function removeSilences(ctx: ToolExecutionContext, params: Record<string, 
   return {
     ok: true,
     summary:
-      `Silêncios removidos: ${speechSegments.length} segmentos de fala mantidos, ${removedSec.toFixed(1)}s cortados (${removedPct.toFixed(0)}% de ${analysis.durationSec.toFixed(1)}s). Duração da fala: ${speechSegments.reduce((a, s) => a + (s.end - s.start), 0).toFixed(1)}s.` +
+      `Silêncios removidos: ${windowSpeech.length} segmentos de fala mantidos, ${removedSec.toFixed(1)}s cortados (${removedPct.toFixed(0)}% de ${materialSec.toFixed(1)}s do trecho do clipe). Duração da fala: ${windowSpeech.reduce((a, s) => a + (s.end - s.start), 0).toFixed(1)}s.` +
       resumoMapa +
       (verification ? ` CONFERÊNCIA PÓS-EDIÇÃO: ${(verification as any).status}${(verification as any).note ? ' — ' + String((verification as any).note).slice(0, 200) : ''}.` : ''),
     data: {
-      segments: speechSegments.map((s) => ({ start: Number(s.start.toFixed(3)), end: Number(s.end.toFixed(3)) })),
+      segments: windowSpeech.map((s) => ({ start: Number(s.start.toFixed(3)), end: Number(s.end.toFixed(3)) })),
       // [t84/P0] o mapa que faltava (fala ⇄ clipe novo ⇄ timeline) + o que
       // saiu (os trechos cortados) — a IA pode editar um bloco específico
       // pelo id, sem descobrir ids por dedução.
@@ -1488,8 +1543,77 @@ async function removeSilences(ctx: ToolExecutionContext, params: Record<string, 
       clips_created: mapaFala.map((m) => m.clip_id),
       new_duration_sec: Number(mapaFala.reduce((a, m) => a + m.dur, 0).toFixed(2)),
       removedSec: Number(removedSec.toFixed(2)),
-      originalDurationSec: Number(analysis.durationSec.toFixed(2)),
+      originalDurationSec: Number(materialSec.toFixed(2)),
       ...(verification ? { verification } : {}),
+    },
+  };
+}
+
+/**
+ * [t90/P0] O PACING É RETIME, NÃO CORTE NOVO.
+ *
+ * O schema prometia "cadência média de cortes" com
+ * `target_avg_shot_duration_sec`/`style_preset`; o dispatch caía no
+ * `applySpeed`, que ignorava os dois e aplicava 1,5× fixo. Aqui o alvo é
+ * honrado: as tomadas de V1 são ACELERADAS até a média alvo, com teto por
+ * preset, e o retorno declara média antes/depois + residual. Nenhum corte
+ * novo é criado (`cuts_created: 0`) — dividir um clipe contínuo produziria
+ * o MESMO vídeo (seria outra mentira). Para cortes reais existem
+ * `timeline_remove_silences`, `timeline_remove_fillers` e b-roll.
+ *
+ * A curva explícita por `segments` continua existindo (compatibilidade):
+ * é outra intenção e as duas formas não se misturam na mesma chamada.
+ */
+function applyPacingCurve(ctx: ToolExecutionContext, params: Record<string, any>): ToolExecutionResult {
+  const clips = [...ctx.getClips()];
+  const segments = Array.isArray(params.segments) ? params.segments : [];
+  const rawTarget = params.target_avg_shot_duration_sec;
+  const hasTarget = rawTarget !== undefined && rawTarget !== null && String(rawTarget).trim() !== '';
+  const hasPreset = typeof params.style_preset === 'string' && params.style_preset.trim() !== '';
+
+  if (segments.length > 0) {
+    if (hasTarget) {
+      return {
+        ok: false,
+        summary:
+          'pacing curve aceita UMA forma por chamada: (1) alvo médio (target_avg_shot_duration_sec e/ou style_preset) — retime as tomadas; ' +
+          'ou (2) segments [{start_sec,end_sec,speed}] — curva explícita por trecho. ' +
+          'As duas juntas são ambíguas: escolha a intenção e chame de novo.',
+      };
+    }
+    return applySpeed(ctx, params);
+  }
+
+  const plan = planPacingCurve(clips, {
+    targetAvgShotDurationSec: hasTarget ? Number(rawTarget) : undefined,
+    stylePreset: hasPreset ? String(params.style_preset) : undefined,
+  });
+  if (!plan.ok) {
+    return { ok: false, summary: plan.refusal ?? 'Pacing inválido.' };
+  }
+  if (plan.changes.length > 0) ctx.setClips(plan.clips);
+
+  const phrase = describePacingPlan(plan);
+  worklogManager.logDecision('timeline_apply_pacing_curve', phrase.split('\n')[0].slice(0, 220));
+
+  return {
+    ok: true,
+    summary: phrase,
+    data: {
+      target_avg_shot_duration_sec: plan.targetSec,
+      style_preset: plan.preset,
+      max_speed: plan.maxSpeed,
+      eligible_shots: plan.eligible,
+      avg_before_sec: plan.avgBeforeSec,
+      avg_after_sec: plan.avgAfterSec,
+      v1_duration_before_sec: plan.v1BeforeSec,
+      v1_duration_after_sec: plan.v1AfterSec,
+      timeline_duration_before_sec: plan.timelineBeforeSec,
+      timeline_duration_after_sec: plan.timelineAfterSec,
+      cuts_created: plan.cutsCreated,
+      changes: plan.changes,
+      skipped: plan.skipped,
+      notes: plan.notes,
     },
   };
 }
@@ -1518,13 +1642,17 @@ function applySpeed(ctx: ToolExecutionContext, params: Record<string, any>): Too
         const mid = (s + e) / 2;
         const seg = segments.find((sg) => mid >= sg.start && mid < sg.end);
         const speed = seg ? Number(seg.speed) : clip.speed || 1;
-        const rawDur = (e - s) * (clip.speed || 1); // duração no material original
+        const rawDur = (e - s) * clipSpeedOf(clip); // duração no material original
         out.push({
           ...clip,
           id: `${clip.id}_p${i}_${Date.now().toString(36).slice(-4)}`,
           startSec: s,
           durationSec: rawDur / speed,
           speed,
+          // [t90/P0] o pedaço mantém o TRECHO da fonte (o split da curva
+          // não pode voltar ao zero do arquivo)
+          inPoint: sourceTimeAt(clip, s),
+          outPoint: sourceTimeAt(clip, e),
           notes: speed !== 1 ? `pacing ${speed}x` : clip.notes,
         });
       }
@@ -1588,8 +1716,11 @@ function applySpeed(ctx: ToolExecutionContext, params: Record<string, any>): Too
 
   const durBefore = totalTimelineDuration(ctx);
   for (const c of target) {
+    // [t90/P0] a duração nova vem do TRECHO DA FONTE (duration × speed),
+    // não da duração atual: aplicar 2× sobre um clipe já em 1,5× não pode
+    // encolher duas vezes.
+    c.durationSec = clipSourceDurationOf(c) / speed;
     c.speed = speed;
-    c.durationSec = c.durationSec / speed;
   }
   ctx.setClips([...clips]);
   worklogManager.logDecision('timeline_apply_speed_ramping', `Speed ${speed}x em ${target.length} clipe(s)${isWholeTrack ? ' (confirmado pelo usuário)' : ''}`);
@@ -4821,11 +4952,15 @@ async function removeFillers(ctx: ToolExecutionContext, params: Record<string, a
       : ['éh', 'eh', 'ah', 'ahn', 'ehn', 'hum', 'hmm', 'mm', 'uh', 'um'];
   const margin = Math.max(0.01, Math.min(0.3, Number(params.margin_ms ?? 50) / 1000));
   const fillerSet = new Set(fillerWords.map(normTxt).filter((x) => x !== ''));
-  // o material do clipe = durationSec na timeline × speed = trecho do ARQUIVO
-  const materialDur = Math.max(0.5, target.durationSec * (target.speed ?? 1));
+  // [t90/P0] o material do clipe = TRECHO DA FONTE (inPoint..outPoint), não
+  // o arquivo inteiro: um clipe splitado só pode cortar dentro do seu trecho.
+  const sourceIn = clipInPointOf(target);
+  const sourceOut = Math.max(sourceIn + 0.01, clipOutPointOf(target));
+  const clipSpeed = clipSpeedOf(target);
+  const materialDur = Math.max(0.01, sourceOut - sourceIn);
   const cuts: Array<[number, number]> = previa.words
-    .filter((w) => w.start >= -0.01 && w.start < materialDur && fillerSet.has(normTxt(w.w)))
-    .map((w) => [Math.max(0, w.start - margin), Math.min(materialDur, w.end + margin)] as [number, number])
+    .filter((w) => w.start >= sourceIn - 0.01 && w.start < sourceOut && fillerSet.has(normTxt(w.w)))
+    .map((w) => [Math.max(sourceIn, w.start - margin), Math.min(sourceOut, w.end + margin)] as [number, number])
     .sort((a, b) => a[0] - b[0]);
   const merged: Array<[number, number]> = [];
   for (const c of cuts) {
@@ -4833,7 +4968,9 @@ async function removeFillers(ctx: ToolExecutionContext, params: Record<string, a
     if (last && c[0] <= last[1]) last[1] = Math.max(last[1], c[1]);
     else merged.push([c[0], c[1]]);
   }
-  const removedCount = previa.words.filter((w) => w.start < materialDur && fillerSet.has(normTxt(w.w))).length;
+  const removedCount = previa.words.filter(
+    (w) => w.start >= sourceIn - 0.01 && w.start < sourceOut && fillerSet.has(normTxt(w.w))
+  ).length;
   if (!merged.length) {
     return {
       ok: true,
@@ -4841,14 +4978,14 @@ async function removeFillers(ctx: ToolExecutionContext, params: Record<string, a
       data: { removedFillers: 0, verification: { status: 'skipped', reason: 'nada foi editado' } },
     };
   }
-  // keptRanges: o complemento dos cortes dentro do material do clipe
+  // keptRanges: o complemento dos cortes DENTRO do trecho do clipe
   const keptRanges: Array<[number, number]> = [];
-  let kcursor = 0;
+  let kcursor = sourceIn;
   for (const [s, e] of merged) {
     if (s > kcursor + 0.01) keptRanges.push([kcursor, s]);
     kcursor = Math.max(kcursor, e);
   }
-  if (materialDur > kcursor + 0.01) keptRanges.push([kcursor, materialDur]);
+  if (sourceOut > kcursor + 0.01) keptRanges.push([kcursor, sourceOut]);
   const cutSec = merged.reduce((a, [s, e]) => a + (e - s), 0);
   const cutPct = (cutSec / materialDur) * 100;
   // gate broad-mutation — a MESMA régua da irmã remove_silences
@@ -4887,13 +5024,17 @@ async function removeFillers(ctx: ToolExecutionContext, params: Record<string, a
   const others = clips.filter((c) => c.id !== target.id);
   let pos = target.startSec;
   const newClips: TimelineClipLite[] = keptRanges.map(([s, e], i) => {
-    const dur = e - s;
+    const sourceDur = e - s;
+    const dur = sourceDur / clipSpeed;
     const nc: TimelineClipLite = {
       ...target,
       id: `${target.id}_f${i}_${Date.now().toString(36).slice(-4)}`,
       name: `${target.name} · fala ${i + 1}`,
       startSec: pos,
       durationSec: dur,
+      // [t90/P0] cada pedaço mantém o trecho da fonte que sobrou
+      inPoint: s,
+      outPoint: e,
       notes: `keep ${s.toFixed(2)}s–${e.toFixed(2)}s do original`,
     };
     pos += dur;

@@ -56,8 +56,12 @@ provou em campo (`src/lib/editor/playback.ts`):
 
 **Diferenças declaradas (o mundo harness ≠ o mundo editor — causa em cada uma):**
 
-- **`inPoint = 0`.** A ponte t32 entrega a fonte inteira (`toEditorClip`: `inPoint: 0`);
-  a prévia lê o mesmo mundo.
+- **`inPoint` REAL ([t90/P0]).** Até a t90 a ponte fixava `inPoint: 0` e a prévia
+  lia `(t − startSec) × speed`; o efeito medido no campo era todo split/trim
+  voltar ao INÍCIO do arquivo. Agora o harness carrega o trecho da fonte
+  (`inPoint`/`outPoint` de `buildHarnessClip`, `splitClip`, `remove_silences`,
+  `remove_fillers` e do retime do pacing) e a prévia lê
+  `inPoint + (t − startSec) × speed` — a MESMA fórmula do playback/export.
 - **Clipes sem mídia na biblioteca NÃO cantam.** A ponte vira warning honesto
   ("não está mais na biblioteca do harness") e não exporta — a prévia espelha: não toca.
   O `kind` vem da **verdade da biblioteca** (`mediaItems` por `objectUrl` → `kind`),

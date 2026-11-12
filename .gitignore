@@ -211,3 +211,6 @@ android/captures/
 # [t89] O NORMALIZE DIZ O ESCOPO E O PREÇO (0 %/5 min porque media a timeline inteira): o verify entra na allowlist + tmp da prova
 !/scripts/verify-t89-normalize-escopo.mjs
 .t89verify*
+# [t90] O PACING É RETIME (a cadência que ignorava o alvo e aplicava 1,5×): o verify entra na allowlist + tmp da prova
+!/scripts/verify-t90-pacing-honesto.mjs
+.t90verify*

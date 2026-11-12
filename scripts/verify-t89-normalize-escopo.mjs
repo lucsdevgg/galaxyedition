@@ -288,8 +288,8 @@ async function main() {
     assert(gi.includes('.t89verify*'), 'F7 o tmp da prova está ignorado (.t89verify*)');
 
     const t72 = read('scripts/verify-t72-olhos-restore.mjs');
-    assert(/verifies\.length === 63/.test(t72), 'F8 a âncora da suíte foi reancorada para 63 (62 + t89)');
-    assert(/\[t89\/P0\]/.test(t72), 'F9 a reancoragem DIZ A CAUSA no próprio texto ([t89/P0] — não é número cravado)');
+    assert(/verifies\.length === 64/.test(t72), 'F8 a âncora da suíte foi reancorada para 64 (63 + [t90/P0] — o pacing que ignorava o alvo)');
+    assert(/\[t90\/P0\]/.test(t72), 'F9 a reancoragem DIZ A CAUSA no próprio texto ([t90/P0] — não é número cravado)');
   }
 
   /* ---------------- veredito ---------------- */
