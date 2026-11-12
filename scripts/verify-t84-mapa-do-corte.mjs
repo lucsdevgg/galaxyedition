@@ -155,7 +155,7 @@ async function main() {
   }
   assert(/new_duration_sec:/.test(blocoSilences), 'remove_silences: o retorno traz a duração nova');
   assert(/mapaResumo\(/.test(blocoSilences) && /mapaResumo\(/.test(blocoFillers), 'o mapa também vai no summary das DUAS');
-  assert(/segments: speechSegments\.map/.test(blocoSilences), 'a chave antiga `segments` continua (nada quebra quem já lia)');
+  assert(/segments: (speechSegments|windowSpeech)\.map/.test(blocoSilences), 'a chave antiga `segments` continua (nada quebra quem já lia) — [t90/P0] agora mapeia windowSpeech (o trecho do clipe, não o arquivo inteiro)');
 
   /* ---------------- E — o schema e o contrato ensinam ---------------- */
   hr('E — o SCHEMA e o CONTRATO ensinam o mapa');
