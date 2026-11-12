@@ -119,7 +119,9 @@ export interface PacingPlan<T extends PacingClipLike = PacingClipLike> {
 
 function presetOf(raw: unknown): { preset: PacingPreset; notes: string[] } {
   const key = String(raw ?? '').trim() as PacingPreset;
-  if (key && key in PACING_PRESETS) return { preset: key, notes: [] };
+  // [t90] hasOwnProperty: `key in PACING_PRESETS` aceitava "toString"/"__proto__"
+  // (cadeia de protótipo) e o plano virava NaN — só chaves PRÓPRIAS valem.
+  if (key && Object.prototype.hasOwnProperty.call(PACING_PRESETS, key)) return { preset: key, notes: [] };
   const notes = key ? [`preset "${key}" não existe — usei mrbeast_fast`] : [];
   return { preset: 'mrbeast_fast', notes };
 }

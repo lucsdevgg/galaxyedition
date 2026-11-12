@@ -510,7 +510,12 @@ export class PlanModeController {
           const validTarget =
             Number.isFinite(target) && target >= PACING_MIN_TARGET_SEC && target <= PACING_MAX_TARGET_SEC;
           const preset = String(raw.params.style_preset ?? '').trim();
-          const validPreset = preset !== '' && preset in PACING_PRESETS && (preset !== 'custom' || validTarget);
+          // [t90] hasOwnProperty: "toString"/"__proto__" não são presets (a
+          // cadeia de protótipo enganaria o `in`).
+          const validPreset =
+            preset !== '' &&
+            Object.prototype.hasOwnProperty.call(PACING_PRESETS, preset) &&
+            (preset !== 'custom' || validTarget);
           if (!validTarget && !validPreset) {
             problems.push(
               `passo ${i + 1}: pacing curve exige params.target_avg_shot_duration_sec (${PACING_MIN_TARGET_SEC}–${PACING_MAX_TARGET_SEC}s) ou params.style_preset válido (${Object.keys(

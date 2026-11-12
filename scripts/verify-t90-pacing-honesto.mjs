@@ -146,6 +146,19 @@ async function main() {
     assert(high.targetSec === 30 && high.notes.some((n) => /clampado/.test(n)), 'B13 alvo acima da régua → 30s COM nota');
     const unknown = PC.resolvePacingTarget({ stylePreset: 'ritmo_do_futuro' });
     assert(unknown.preset === 'mrbeast_fast' && unknown.notes.some((n) => /não existe/.test(n)), 'B14 preset desconhecido → default DECLARADO (o schema não mente)');
+    const proto = PC.resolvePacingTarget({ stylePreset: 'toString' });
+    assert(
+      proto.preset === 'mrbeast_fast' && proto.targetSec === 1.6 && proto.notes.some((n) => /não existe/.test(n)),
+      'B14b ★ preset "toString" (chave de protótipo) NÃO passa pelo `in` — cai no default declarado'
+    );
+    const protoPlan = PC.planPacingCurve(
+      [{ id: 'a', name: 'a', trackIndex: 0, startSec: 0, durationSec: 4, mediaUrl: 'blob:a', mediaKind: 'video' }],
+      { stylePreset: '__proto__' },
+    );
+    assert(
+      protoPlan.ok && protoPlan.targetSec === 1.6 && Number.isFinite(protoPlan.avgAfterSec) && protoPlan.avgAfterSec === 1.6,
+      'B14c plano com preset de protótipo não vira NaN (alvo 1,6s honrado: 4s → 1,6s a 2,5×)'
+    );
   }
 
   {
@@ -297,7 +310,7 @@ async function main() {
     const i = pm.indexOf("tool === 'timeline_apply_pacing_curve' && !hasSegments");
     const block = pm.slice(i, i + 1400);
     assert(/target_avg_shot_duration_sec/.test(block) && /PACING_MIN_TARGET_SEC/.test(block) && /PACING_MAX_TARGET_SEC/.test(block), 'D2 valida o alvo numérico na faixa (0,2–30s)');
-    assert(/preset in PACING_PRESETS/.test(block) && /custom exige o alvo/.test(block), 'D3 valida o preset e a regra do custom (com a mesma régua)');
+    assert(/hasOwnProperty\.call\(PACING_PRESETS, preset\)/.test(block) && /custom exige o alvo/.test(block), 'D3 valida o preset com hasOwnProperty (protótipo não engana) e a regra do custom (com a mesma régua)');
     assert(!/pacing curve exige params\.segments/.test(pm), 'D4 a exigência antiga de segments morreu (o retime por alvo é a forma principal)');
   }
 
