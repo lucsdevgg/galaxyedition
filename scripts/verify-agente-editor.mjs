@@ -393,7 +393,7 @@ async function partTwo({ V, PM, B, SP, SK }) {
   const spSrc = srcOf(path.join('src', 'lib', 'agent', 'systemPrompt.ts'));
   assert(spSrc.includes('EFFECT_IDS.join') && !spSrc.includes('filmGrain'), 'systemPrompt.ts interpola por join: derivação por construção, zero lista na mão');
   const esSrc = srcOf(path.join('src', 'lib', 'agent', 'skills', 'editorSkills.ts'));
-  assert(!esSrc.includes('Defja') && esSrc.includes('Defina a curva'), 'typo adjacente corrigido: Defja→Defina (pre-existente do import bfcf88f)');
+  assert(!esSrc.includes('Defja') && esSrc.includes('Defina o alvo'), 'typo adjacente corrigido: Defja→Defina — [t90/P0] a instrução virou "Defina o alvo" (o pacing é retime que honra o número; a curva por segmentos é o speed ramping)');
 
   /* ---------------------------------------------------------------- */
   console.log(`\n[t34-verify] ${checks} asserções, ${failures.length} falhas`);
