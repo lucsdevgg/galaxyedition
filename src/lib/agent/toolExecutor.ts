@@ -6098,13 +6098,16 @@ async function captureCompositeTool(ctx: ToolExecutionContext, params: Record<st
   if (Number.isFinite(atRaw) !== true || atRaw < 0) {
     return { ok: false, summary: 'at_sec obrigatório — o instante de timeline a compor (ex.: 12.34).' };
   }
+  // [t91/P0] width AUSENTE = default 480 (o schema documenta). Number(undefined)
+  // devolvia NaN e o NaN chegava ao canvas como 0×0 → toDataURL sem imagem.
+  const widthRaw = Number(params.width);
   const res = await captureCompositeFrame({
     mediaItems: ctx.getMediaLibrary?.() ?? [],
     clips: ctx.getClips(),
     aspect: ctx.getProjectAspect?.() ?? '16:9',
     tracks: ctx.getTracks?.(),
     atSec: atRaw,
-    width: Number(params.width),
+    width: Number.isFinite(widthRaw) ? widthRaw : undefined,
   });
   if (res.ok !== true || !res.frame) {
     return { ok: false, summary: `captura composta falhou: ${res.error ?? 'erro não especificado'}` };

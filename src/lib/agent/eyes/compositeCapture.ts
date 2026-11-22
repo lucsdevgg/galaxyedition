@@ -149,8 +149,15 @@ export async function captureCompositeFrame(opts: {
   }
 
   // 2) o canvas alvo (default 480px — julgamento visual, não master).
-  const width = clamp(Math.round(opts.width ?? 480), 320, 640);
-  const height = Math.max(2, Math.round((width * built.project.height) / built.project.width));
+  // [t91/P0] largura AUSENTE ou não-finita → 480. O clamp de Math.min/max
+  // devolve NaN quando a entrada é NaN, e um canvas 0×0 faz o toDataURL
+  // devolver "data:," (base64 vazio) — o "toDataURL não devolveu imagem"
+  // que matou o espelho no campo. A entrada é fronteira (a IA externa pode
+  // omitir o width), então é aqui que a absurdo vira default.
+  const rawWidth = Number(opts.width);
+  const width = clamp(Number.isFinite(rawWidth) ? Math.round(rawWidth) : 480, 320, 640);
+  const projectRatio = built.project.height / built.project.width;
+  const height = Math.max(2, Math.round(width * (Number.isFinite(projectRatio) ? projectRatio : 9 / 16)));
 
   // 3) elementos DOM SÓ dos clipes de mídia ativos no instante (o padrão do
   //    exportEngine: nada de preload da timeline inteira pra 1 frame).
@@ -202,6 +209,20 @@ export async function captureCompositeFrame(opts: {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
+  // [t91/P0] o canvas NÃO pode sair sem área: no DOM, toDataURL de um canvas
+  // 0×0 lança InvalidStateError (ou volta "data:,") e o espelho morria sem
+  // imagem. A largura já é finita acima; esta é a rede final, e ela fala a
+  // verdade em vez de repetir "não devolveu imagem".
+  if (!(canvas.width > 0) || !(canvas.height > 0)) {
+    return {
+      ok: false,
+      error:
+        `o canvas do espelho saiu ${canvas.width}×${canvas.height} (sem área) — nenhuma imagem pode ser lida assim. ` +
+        'Isso é defeito do app, não da timeline: refaça a captura; se persistir, o defeito é o tamanho pedido no frame.',
+      warnings,
+      activeClips: [],
+    };
+  }
   const ctx = canvas.getContext('2d', { alpha: false });
   if (ctx === null) {
     return { ok: false, error: 'canvas 2D indisponível no renderer', warnings, activeClips: [] };
@@ -216,6 +237,8 @@ export async function captureCompositeFrame(opts: {
   // "tainted": a mídia veio de outra origem, sem CORS). Antes isso estourava
   // um SecurityError cru — o espelho morria sem explicar. Agora é uma falha
   // HONESTA: o erro diz o que houve e o que fazer (reimportar local).
+  // [t91/P0] cada falha tem a SUA causa: canvas sem área (InvalidStateError)
+  // não é a mesma coisa que mídia de outra origem (SecurityError).
   let jpegBase64 = '';
   let sizeBytes = 0;
   let qualityUsed = QUALITY_LADDER[QUALITY_LADDER.length - 1];
@@ -227,7 +250,18 @@ export async function captureCompositeFrame(opts: {
       qualityUsed = q;
       if (sizeBytes <= MAX_JPEG_BYTES) break;
     }
-  } catch {
+  } catch (e) {
+    const nome = (e as { name?: string } | null)?.name ?? '';
+    if (nome === 'InvalidStateError') {
+      return {
+        ok: false,
+        error:
+          `o navegador recusou ler o canvas (${nome}) — o frame saiu sem área (${canvas.width}×${canvas.height}). ` +
+          'Refaça a captura; se persistir, o defeito é o tamanho pedido no frame.',
+        warnings,
+        activeClips: [],
+      };
+    }
     return {
       ok: false,
       error:
@@ -238,7 +272,14 @@ export async function captureCompositeFrame(opts: {
     };
   }
   if (jpegBase64.length === 0) {
-    return { ok: false, error: 'toDataURL não devolveu imagem', warnings, activeClips: [] };
+    return {
+      ok: false,
+      error:
+        `o canvas saiu sem imagem (toDataURL devolveu vazio em ${canvas.width}×${canvas.height}) — o espelho não tem o que mostrar. ` +
+        'Refaça a captura; se persistir, o defeito é do renderizador do app.',
+      warnings,
+      activeClips: [],
+    };
   }
 
   return {

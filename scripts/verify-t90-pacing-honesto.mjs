@@ -353,17 +353,17 @@ async function main() {
     assert(gi.includes('.t90verify*'), 'F8 o tmp da prova está ignorado (.t90verify*)');
 
     const t72 = read(path.join('scripts', 'verify-t72-olhos-restore.mjs'));
-    assert(/verifies\.length === 64/.test(t72), 'F9 a âncora da suíte foi reancorada para 64 (63 + t90)');
+    assert(/verifies\.length === 66/.test(t72), 'F9 a âncora da suíte foi reancorada para 66 (65 + [t92/P0] — o preserve_pitch que o motor não cumpre; a anterior 64 → 65 foi o [t91/P0])');
     assert(/\[t90\/P0\]/.test(t72), 'F10 a reancoragem DIZ A CAUSA no próprio texto ([t90/P0] — não é número cravado)');
 
     const t89 = read(path.join('scripts', 'verify-t89-normalize-escopo.mjs'));
-    assert(/length === 64/.test(t89) && /\[t90\/P0\]/.test(t89), 'F11 a prova irmã t89 foi reancorada COM CAUSA (63 → 64, [t90/P0])');
+    assert(/length === 66/.test(t89) && /\[t90\/P0\]/.test(t89) && /\[t91\/P0\]/.test(t89) && /\[t92\/P0\]/.test(t89), 'F11 a prova irmã t89 foi reancorada COM CAUSA (65 → 66, [t92/P0] — a âncora de 65 foi o [t91/P0])');
 
     const t70 = read(path.join('scripts', 'verify-t70-previa-canta.mjs'));
     assert(/currentTime - inPoint/.test(t70), 'F12 a prova da prévia foi reancorada COM CAUSA (o inPoint deixou de ser 0)');
 
     const verifies = fs.readdirSync(path.join(repoRoot, 'scripts')).filter((f) => f.startsWith('verify-') && f.endsWith('.mjs'));
-    assert(verifies.length === 64, `F13 ★ a SUÍTE conta 64 verifies (63 + esta); achou ${verifies.length}`);
+    assert(verifies.length === 66, `F13 ★ a SUÍTE conta 66 verifies (65 + [t92/P0] — o preserve_pitch que o motor não cumpre; a anterior 64 + [t91/P0]); achou ${verifies.length}`);
     assert(verifies.includes('verify-t90-pacing-honesto.mjs'), 'F14 esta prova está na fotografia viva da suíte');
   }
 

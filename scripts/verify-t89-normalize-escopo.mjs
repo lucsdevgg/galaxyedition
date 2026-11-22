@@ -288,8 +288,10 @@ async function main() {
     assert(gi.includes('.t89verify*'), 'F7 o tmp da prova está ignorado (.t89verify*)');
 
     const t72 = read('scripts/verify-t72-olhos-restore.mjs');
-    assert(/verifies\.length === 64/.test(t72), 'F8 a âncora da suíte foi reancorada para 64 (63 + [t90/P0] — o pacing que ignorava o alvo)');
+    assert(/verifies\.length === 66/.test(t72), 'F8 a âncora da suíte foi reancorada para 66 (65 + [t92/P0] — o preserve_pitch que o motor não cumpre; a anterior 64 → 65 foi o [t91/P0], o espelho sem imagem por canvas 0×0)');
     assert(/\[t90\/P0\]/.test(t72), 'F9 a reancoragem DIZ A CAUSA no próprio texto ([t90/P0] — não é número cravado)');
+    assert(/\[t91\/P0\]/.test(t72), 'F9b a reancoragem mais recente também diz a CAUSA no texto ([t91/P0] — o espelho sem imagem por canvas 0×0)');
+    assert(/\[t92\/P0\]/.test(t72), 'F9c a reancoragem do P0-B também diz a CAUSA no texto ([t92/P0] — o schema que prometia preservar o tom)');
   }
 
   /* ---------------- veredito ---------------- */

@@ -169,7 +169,7 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
     // em silêncio. Agora o nome canônico é o do schema e as 3 formas
     // (1 clipe · curva por segmentos · track inteira) estão declaradas.
     description:
-      'Aplica curva de velocidade cinematográfica (speed ramp) mantendo o tom da voz. Três formas: (1) clip_id + speed_multiplier = UM clipe; (2) segments = curva seletiva por faixa de tempo na track V1 (start_sec/end_sec/speed) — não é abrangente; (3) SEM clip_id e SEM segments = a TRACK INTEIRA (abrangente: o gate exige o SIM do usuário registrado).',
+      'Aplica curva de velocidade cinematográfica (speed ramp). [t92/P0] O TOM MUDA junto com a velocidade — o export toca o áudio com AudioBufferSourceNode, e não há time-stretch: o parametro preserve_pitch saiu do schema (prometer o que o motor não faz é bug). Três formas: (1) clip_id + speed_multiplier = UM clipe; (2) segments = curva seletiva por faixa de tempo na track V1 (start_sec/end_sec/speed) — não é abrangente; (3) SEM clip_id e SEM segments = a TRACK INTEIRA (abrangente: o gate exige o SIM do usuário registrado).',
     parameters: {
       type: 'object',
       properties: {
@@ -189,7 +189,10 @@ export const GALAXYCUT_AI_TOOLS: ToolDefinition[] = [
           description: 'Curva seletiva: velocidade por faixa de tempo na track V1 (não é abrangente: não exige gate)',
         },
         confirmed: { type: 'boolean', default: false, description: 'O reenvio depois do SIM do usuário no gate da track inteira. NÃO aprova sozinho: a aprovação precisa estar registrada na sessão' },
-        preserve_pitch: { type: 'boolean', default: true },
+        // [t92/P0] preserve_pitch SAIU do schema: o motor não preserva o tom
+        // (AudioBufferSourceNode muda o tom junto com a velocidade) e o schema
+        // não pode prometer o que o motor não faz — a mesma classe do pacing
+        // que prometia corte (t90) e do normalize que prometia 0 % (t89).
       },
       required: ['speed_multiplier'],
     },

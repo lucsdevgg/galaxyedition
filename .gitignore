@@ -214,3 +214,9 @@ android/captures/
 # [t90] O PACING É RETIME (a cadência que ignorava o alvo e aplicava 1,5×): o verify entra na allowlist + tmp da prova
 !/scripts/verify-t90-pacing-honesto.mjs
 .t90verify*
+# [t91] O ESPELHO COMPOSTO (o canvas 0×0 que matava o toDataURL no campo): o verify entra na allowlist + tmp da prova
+!/scripts/verify-t91-espelho-composite.mjs
+.t91verify*
+# [t92] O SCHEMA NÃO MENTE SOBRE O TOM (o preserve_pitch que o motor não cumpre): o verify entra na allowlist + tmp da prova
+!/scripts/verify-t92-preserve-pitch.mjs
+.t92verify*
