@@ -220,3 +220,6 @@ android/captures/
 # [t92] O SCHEMA NÃO MENTE SOBRE O TOM (o preserve_pitch que o motor não cumpre): o verify entra na allowlist + tmp da prova
 !/scripts/verify-t92-preserve-pitch.mjs
 .t92verify*
+# [t93] O BOOT NÃO BRINCA COM O DONO (escada de um degrau, log com teto, snapshot com poda, painel que se fecha): o verify entra na allowlist + tmp da prova
+!/scripts/verify-t93-paineis-boot.mjs
+.t93verify*

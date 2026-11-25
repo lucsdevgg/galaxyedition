@@ -368,17 +368,19 @@ async function main() {
   hr('D — REANCORAGEM COM CAUSA: a suíte conta 65 e as irmãs dizem por quê');
   {
     const verifies = fs.readdirSync(path.join(repoRoot, 'scripts')).filter((f) => f.startsWith('verify-') && f.endsWith('.mjs'));
-    assert(verifies.length === 66, `D1 ★ a SUÍTE conta 66 verifies (65 + esta; a outra é a t92 — o preserve_pitch que o motor não cumpre); achou ${verifies.length}`);
+    assert(verifies.length === 67, `D1 ★ a SUÍTE conta 67 verifies (66 + esta; as outras são a t92 — o preserve_pitch que o motor não cumpre — e a t93 — o boot, o log, os snapshots e o painel); achou ${verifies.length}`);
     assert(verifies.includes('verify-t91-espelho-composite.mjs'), 'D2 esta prova está na fotografia viva da suíte');
 
     const t72 = src('scripts/verify-t72-olhos-restore.mjs');
     const t89 = src('scripts/verify-t89-normalize-escopo.mjs');
     const t90 = src('scripts/verify-t90-pacing-honesto.mjs');
     const t92 = src('scripts/verify-t92-preserve-pitch.mjs');
-    assert(/verifies\.length === 66/.test(t72) && /\[t91\/P0\]/.test(t72) && /\[t92\/P0\]/.test(t72), 'D3 a âncora t72 foi reancorada para 66 COM as causas escritas ([t91/P0] e [t92/P0])');
-    assert(/length === 66/.test(t89) && /\[t91\/P0\]/.test(t89) && /\[t92\/P0\]/.test(t89), 'D4 a prova irmã t89 foi reancorada COM CAUSA (65 → 66, [t92/P0])');
-    assert(/length === 66/.test(t90) && /\[t91\/P0\]/.test(t90) && /\[t92\/P0\]/.test(t90), 'D5 a prova irmã t90 foi reancorada COM CAUSA (65 → 66, [t92/P0])');
-    assert(/length === 66/.test(t92) && /\[t92\/P0\]/.test(t92), 'D6 a prova irmã t92 foi reancorada COM CAUSA (65 → 66, [t92/P0])');
+    const t93 = src('scripts/verify-t93-paineis-boot.mjs');
+    assert(/verifies\.length === 67/.test(t72) && /\[t91\/P0\]/.test(t72) && /\[t92\/P0\]/.test(t72) && /\[t93\]/.test(t72), 'D3 a âncora t72 foi reancorada para 67 COM as causas escritas ([t91/P0], [t92/P0] e [t93])');
+    assert(/length === 67/.test(t89) && /\[t91\/P0\]/.test(t89) && /\[t92\/P0\]/.test(t89) && /\[t93\]/.test(t89), 'D4 a prova irmã t89 foi reancorada COM CAUSA (66 → 67, [t93])');
+    assert(/length === 67/.test(t90) && /\[t91\/P0\]/.test(t90) && /\[t92\/P0\]/.test(t90) && /\[t93\]/.test(t90), 'D5 a prova irmã t90 foi reancorada COM CAUSA (66 → 67, [t93])');
+    assert(/length === 67/.test(t92) && /\[t92\/P0\]/.test(t92) && /\[t93\]/.test(t92), 'D6 a prova irmã t92 foi reancorada COM CAUSA (66 → 67, [t93])');
+    assert(/length === 67/.test(t93) && /\[t93\]/.test(t93), 'D7 a prova irmã t93 foi reancorada COM CAUSA (66 → 67, [t93])');
   }
 
   /* ---------------- veredito ---------------- */
@@ -388,7 +390,7 @@ async function main() {
     console.error('FALHAS:');
     failures.forEach((f) => console.error('  ✗ ' + f));
   }
-  console.log('[t91-verify] RESULTADO — o espelho compõe a imagem; o canvas sem área tem nome; a suíte conta 66 COM CAUSA');
+  console.log('[t91-verify] RESULTADO — o espelho compõe a imagem; o canvas sem área tem nome; a suíte conta 67 COM CAUSA');
   process.exit(failures.length ? 1 : 0);
 }
 

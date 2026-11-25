@@ -5,11 +5,29 @@ import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu"
 import { CheckIcon, ChevronRightIcon, CircleIcon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
+// [t93] o menu se fecha sozinho (o pedido do dono): um dropdown que espera
+// o clique infinite mente sobre a própria higiene de uso.
+import { useIdleAutoDismiss, AUTO_FECHO_PADRAO_MS } from "@/hooks/useIdleAutoDismiss"
 
 function DropdownMenu({
+  open,
+  onOpenChange,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
-  return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} />
+  // [t93] controlado por dentro: o auto-fecho precisa poder fechar o menu
+  // mesmo quando o consumidor não passa `open`.
+  const [interno, setInterno] = React.useState(false)
+  const controlado = open !== undefined
+  const aberto = controlado ? !!open : interno
+  const setAberto = React.useCallback(
+    (v: boolean) => {
+      if (!controlado) setInterno(v)
+      onOpenChange?.(v)
+    },
+    [controlado, onOpenChange],
+  )
+  useIdleAutoDismiss(aberto, () => setAberto(false), AUTO_FECHO_PADRAO_MS)
+  return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" open={aberto} onOpenChange={setAberto} {...props} />
 }
 
 function DropdownMenuPortal({

@@ -288,10 +288,11 @@ async function main() {
     assert(gi.includes('.t89verify*'), 'F7 o tmp da prova está ignorado (.t89verify*)');
 
     const t72 = read('scripts/verify-t72-olhos-restore.mjs');
-    assert(/verifies\.length === 66/.test(t72), 'F8 a âncora da suíte foi reancorada para 66 (65 + [t92/P0] — o preserve_pitch que o motor não cumpre; a anterior 64 → 65 foi o [t91/P0], o espelho sem imagem por canvas 0×0)');
+    assert(/verifies\.length === 67/.test(t72), 'F8 a âncora da suíte foi reancorada para 67 (66 + [t93] — o boot que subia um degrau por morte, o log de 1,3 GB e os snapshots sem poda; a anterior 65 → 66 foi o [t92/P0], o schema que prometia preservar o tom)');
     assert(/\[t90\/P0\]/.test(t72), 'F9 a reancoragem DIZ A CAUSA no próprio texto ([t90/P0] — não é número cravado)');
     assert(/\[t91\/P0\]/.test(t72), 'F9b a reancoragem mais recente também diz a CAUSA no texto ([t91/P0] — o espelho sem imagem por canvas 0×0)');
     assert(/\[t92\/P0\]/.test(t72), 'F9c a reancoragem do P0-B também diz a CAUSA no texto ([t92/P0] — o schema que prometia preservar o tom)');
+    assert(/\[t93\]/.test(t72), 'F9d a reancoragem do 1.7.14 também diz a CAUSA no texto ([t93] — o boot, o log, os snapshots e o painel)');
   }
 
   /* ---------------- veredito ---------------- */

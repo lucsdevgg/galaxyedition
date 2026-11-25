@@ -4,11 +4,29 @@ import * as React from "react"
 import * as PopoverPrimitive from "@radix-ui/react-popover"
 
 import { cn } from "@/lib/utils"
+// [t93] o painel se fecha sozinho (o pedido do dono): um popover que espera
+// o clique infinite mente sobre a própria higiene de uso.
+import { useIdleAutoDismiss, AUTO_FECHO_PADRAO_MS } from "@/hooks/useIdleAutoDismiss"
 
 function Popover({
+  open,
+  onOpenChange,
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Root>) {
-  return <PopoverPrimitive.Root data-slot="popover" {...props} />
+  // [t93] controlado por dentro: o auto-fecho precisa poder fechar o painel
+  // mesmo quando o consumidor não passa `open`.
+  const [interno, setInterno] = React.useState(false)
+  const controlado = open !== undefined
+  const aberto = controlado ? !!open : interno
+  const setAberto = React.useCallback(
+    (v: boolean) => {
+      if (!controlado) setInterno(v)
+      onOpenChange?.(v)
+    },
+    [controlado, onOpenChange],
+  )
+  useIdleAutoDismiss(aberto, () => setAberto(false), AUTO_FECHO_PADRAO_MS)
+  return <PopoverPrimitive.Root data-slot="popover" open={aberto} onOpenChange={setAberto} {...props} />
 }
 
 function PopoverTrigger({

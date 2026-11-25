@@ -3,6 +3,9 @@
  */
 
 import { AgentWorklogSession } from './types';
+// [t93] a poda dos snapshots: o localStorage do renderer não é um cofre
+// (1.649 cópias medidas em 22/11). A lib é pura — a prova roda sem DOM.
+import { podarSnapshots } from './snapshotPrune';
 
 // [t25] ids de snapshot ÚNICOS: `snap_${Date.now()}` colidia quando duas
 // mutações caíam no MESMO milissegundo (a prova verify-turn-revert pegou 3
@@ -91,6 +94,10 @@ export class WorklogManager {
     if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
       try {
         localStorage.setItem(`galaxycut_snapshot_${snapshotId}`, serialized);
+        // [t93] MEDIDO: 1.649 snapshots acumulados no localStorage (de 1.693
+        // chaves) — cada um é a timeline inteira em JSON. O navegador engasga
+        // e o espaço acaba. A poda leva o que é velho.
+        podarSnapshots(localStorage);
       } catch {
         /* noop */
       }

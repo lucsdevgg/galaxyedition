@@ -7,6 +7,10 @@ const os = require("node:os");
 const fs = require("node:fs");
 const fsp = require("node:fs/promises");
 const path = require("node:path");
+// [t93] as duas libs puras do 1.7.14 (prováveis em Node, sem Electron):
+// a escada de boot (degrau certo, um relaunch só) e a rotação de log.
+const escada = require("./escada.js");
+const logRotate = require("./logRotate.js");
 
 // Compatibilidade Linux (Ubuntu 22.04/24.04 AppArmor e Sandbox sem privilégios)
 if (process.platform === "linux") {
@@ -89,13 +93,15 @@ function applyEscadaSwitches() {
     // /dev/shm hostil é causa comum de renderer-morto-em-loop (containers,
     // WSL, kiosks): detetado aqui, cura no degrau 2 antecipado.
     try { fs.accessSync("/dev/shm", fs.constants.W_OK | fs.constants.X_OK); } catch { shmBloqueado = true; }
-    if (lvl >= 1) app.commandLine.appendSwitch("disable-gpu");
-    if (lvl >= 2 || shmBloqueado) app.commandLine.appendSwitch("disable-dev-shm-usage");
-    if (lvl >= 3) app.commandLine.appendSwitch("no-zygote");
-    if (lvl >= 4) {
-      app.commandLine.appendSwitch("ozone-platform", "x11");
-      app.commandLine.removeSwitch("ozone-platform-hint"); // hint e plataforma explícita não convivem
+    for (const sw of escada.switchesDoDegrau(lvl)) {
+      if (sw === "ozone-platform=x11") {
+        app.commandLine.appendSwitch("ozone-platform", "x11");
+        app.commandLine.removeSwitch("ozone-platform-hint"); // hint e plataforma explícita não convivem
+      } else {
+        app.commandLine.appendSwitch(sw);
+      }
     }
+    if (shmBloqueado && lvl < 2) app.commandLine.appendSwitch("disable-dev-shm-usage");
   }
   return { lvl, shmBloqueado };
 }
@@ -169,7 +175,11 @@ function sendBootBeacon(outcome, extra) {
 
 /** Sobe um degrau, limpa caches de renderização e relança. */
 function escalarERelancar(causa) {
-  const novo = Math.min(4, escadaLevel() + 1);
+  // [t93] MEDIDO: L1 e L2 sozinhos NÃO resolvem (o renderer morre do mesmo
+  // jeito) — o degrau que funciona é o L3 (no-zygote). A escada subia UM
+  // degrau por morte: três relaunches, três crashes na cara do dono. Agora
+  // ela vai DIRETO ao degrau que a causa exige (um relaunch só).
+  const novo = escada.proximoDegrau(escadaLevel(), escada.degrauMinimoPara(causa));
   writeEscada(novo, causa);
   bootLog("escada-sobe", `${causa} → nível ${novo} · caches de renderização limpos · relaunch`);
   sendBootBeacon("escada-escalou", { causa, nivel: novo });
@@ -248,6 +258,8 @@ function log(...args) {
   }
   const f = getLogFile();
   if (f) {
+    // [t93] o main.log chegou a 68 MB sem teto — gira antes de estourar.
+    try { logRotate.rotacionarSeGrande(f); } catch { /* noop */ }
     fs.appendFile(f, line, () => undefined);
   }
 }
@@ -263,7 +275,9 @@ function runtimeGuardLog(event, data) {
     const logDir = path.join(app.getPath("userData"), "logs");
     fs.mkdirSync(logDir, { recursive: true });
     const line = JSON.stringify({ ts: new Date().toISOString(), event, ...data }) + "\n";
-    fs.appendFileSync(path.join(logDir, "runtime-guards.log"), line);
+    // [t93] o log de guards chegou a 1,3 GB por append sem teto — agora gira
+    // (uma geração antiga guardada) e ninguém perde a cabeça do dono.
+    logRotate.appendComTeto(path.join(logDir, "runtime-guards.log"), line);
   } catch {
     /* telemetria nunca derruba o app */
   }
@@ -291,7 +305,7 @@ function updateFlowLog(event, data) {
       JSON.stringify(
         Object.assign({ t: new Date().toISOString(), ev: event, running: APP_VERSION }, data || {})
       ) + "\n";
-    fs.appendFileSync(path.join(logDir, "update-flow.log"), line);
+    logRotate.appendComTeto(path.join(logDir, "update-flow.log"), line);
   } catch {
     /* noop */
   }

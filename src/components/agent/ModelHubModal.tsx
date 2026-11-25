@@ -21,6 +21,8 @@ import { ponteStore, isValidRelayUrl } from '@/lib/agent/ponte/ponteStore';
 import { newPairingTokens, registerPairingAtRelay } from '@/lib/agent/ponte/relayPairing';
 import { PONTE_CONNECTED_WINDOW_MS } from '@/lib/agent/ponte/protocol';
 import { buildFullPairingBlock, PONTE_CREDIT_LINE } from '@/lib/agent/ponte/skill';
+// [t93] o auto-fecho dos painéis (o pedido do dono).
+import { useIdleAutoDismiss, AUTO_FECHO_PADRAO_MS } from '@/hooks/useIdleAutoDismiss';
 // [t47/C2] máquina única do copy — o MESMO copyPairingBlock do PontePanelModal:
 // o return mudo do sem-token e o catch sem mensagem morrem aqui (d2/d3).
 import { copyPairingBlock, NO_TOKEN_BLOCK_DISPLAY, type CopyNote } from '@/lib/agent/ponte/copyBlock';
@@ -96,6 +98,9 @@ function ModelSearchPicker({
   const [apiModels, setApiModels] = useState<ProviderModelCatalogItem[]>([]);
   const [apiStatus, setApiStatus] = useState<'idle' | 'loading' | 'ok' | 'error'>('idle');
   const [apiError, setApiError] = useState('');
+  // [t93] o painel de modelos se fecha SOZINHO (o pedido do dono: a lista
+  // abria no canto superior direito e ficava lá até alguém tocar nela).
+  useIdleAutoDismiss(isOpen, () => setIsOpen(false), AUTO_FECHO_PADRAO_MS);
 
   const customProviders = loadCustomProviders();
   const customProvider = customProviders.find((p) => p.id === customProviderId);
