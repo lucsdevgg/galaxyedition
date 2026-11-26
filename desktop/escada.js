@@ -39,7 +39,18 @@ function proximoDegrau(nivelAtual, minimo = 0) {
  */
 function degrauMinimoPara(causa) {
   const c = String(causa || "").toLowerCase();
-  if (c.includes("renderer") || c.includes("cinza") || c.includes("pint")) return DEGRAU_MINIMO_RENDERER;
+  // "watchdog" e "carga" também são o renderer que não carregou (MEDIDO no
+  // teste do t93: com a causa "watchdog-2x" a escada foi para o nível 1 e o
+  // relaunch morreu — o degrau mínimo do renderer-morto é 3, não 1).
+  if (
+    c.includes("renderer") ||
+    c.includes("watchdog") ||
+    c.includes("carga") ||
+    c.includes("cinza") ||
+    c.includes("pint")
+  ) {
+    return DEGRAU_MINIMO_RENDERER;
+  }
   if (c.includes("gpu")) return 1;
   return 1;
 }

@@ -106,6 +106,8 @@ function applyEscadaSwitches() {
   return { lvl, shmBloqueado };
 }
 const BOOT_ESCADA = applyEscadaSwitches();
+// [t93] o /tmp recebe a limpeza das extrações VELHAS (a do relaunch fica).
+limparExtracoesVelhas();
 bootLog(
   "escada",
   `nível ${BOOT_ESCADA.lvl}${BOOT_ESCADA.shmBloqueado ? " + /dev/shm hostil (dev-shm-usage off antecipado)" : ""}`,
@@ -187,9 +189,47 @@ function escalarERelancar(causa) {
     try { fs.rmSync(path.join(app.getPath("userData"), dir), { recursive: true, force: true }); } catch { /* noop */ }
   }
   let ok = false;
-  try { ok = app.relaunch(); } catch { /* noop */ }
+  // [t93] MEDIDO: o relaunch tinha uma CORRIDA com o runtime do AppImage — o
+  // runtime extrai para /tmp/appimage_extracted_<hash> e, ao sair, APAGA essa
+  // pasta; a nova instância extraía no MESMO caminho e ficava sem arquivos
+  // (o app morreva logo depois de subir). Agora o relaunch roda o binário de
+  // onde ele JÁ está (dentro da extração), sem passar pelo runtime: sem
+  // extração, sem limpeza, sem corrida.
+  const dentroDaExtracao = /\/appimage_extracted_[^/]+\//.test(process.execPath);
+  try {
+    ok = dentroDaExtracao
+      ? app.relaunch({ execPath: process.execPath, args: process.argv.slice(1) })
+      : app.relaunch();
+  } catch { /* noop */ }
   // delay curto: dá tempo do beacon sair antes do exit
   setTimeout(() => app.exit(ok ? 0 : 1), 800);
+}
+
+/**
+ * [t93] HIGIENE DO /tmp — o relaunch agora roda de dentro da extração (ela
+ * fica viva até o fim da sessão). As extrações VELHAS de outras sessões são
+ * removidas no boot: sem lixo de 270 MB por boot.
+ */
+function limparExtracoesVelhas() {
+  try {
+    if (process.platform !== "linux") return;
+    const base = "/tmp";
+    const agora = Date.now();
+    const atual = path.basename(path.dirname(path.dirname(process.execPath)));
+    for (const nome of fs.readdirSync(base)) {
+      if (!nome.startsWith("appimage_extracted_")) continue;
+      if (nome === atual) continue;
+      const dir = path.join(base, nome);
+      try {
+        const st = fs.statSync(dir);
+        // só remove o que está parado há mais de 6h (pode ser outra sessão viva)
+        if (agora - st.mtimeMs > 6 * 60 * 60 * 1000) {
+          fs.rmSync(dir, { recursive: true, force: true });
+          bootLog("tmp-limpo", `extração antiga removida: ${nome}`);
+        }
+      } catch { /* já foi embora */ }
+    }
+  } catch { /* limpeza nunca derruba o boot */ }
 }
 
 /** Nível máximo atingido: diálogo NATIVO (funciona até com renderer morto). */
