@@ -323,7 +323,15 @@ try {
       "if (!mainFrameLoaded && win && !win.isDestroyed()) {",
       "log(\"[t77] watchdog: did-finish-load não veio em 20s — reload\");",
       "win.webContents.reload();",
-      "clearTimeout(loadWatchdog);"
+      "clearTimeout(loadWatchdog);",
+      // [t93] REANCORADO COM CAUSA: o log de guards (1,3 GB medidos) e o
+      // update-flow passaram a ter TETO (logRotate.appendComTeto gira em 8 MB
+      // e guarda uma geração). As DUAS linhas de appendFileSync saíram do
+      // main.js — e a allowlist congelada precisa saber disso, senão o D4
+      // reprova a cura do disco. A INTENÇÃO do D4 (nada some do main.js sem
+      // lista) continua: a lista é a que impede remoção nova.
+      "fs.appendFileSync(path.join(logDir, \"runtime-guards.log\"), line);",
+      "fs.appendFileSync(path.join(logDir, \"update-flow.log\"), line);"
 ]);
     for (const f of ['desktop/main.js', 'desktop/preload.js']) {
       const ref = f === 'desktop/main.js' ? 'd33b6a9' : BASE_REF;
