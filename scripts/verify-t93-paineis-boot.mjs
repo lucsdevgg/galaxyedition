@@ -73,6 +73,14 @@ hr('A — ESCADA: a causa decide o degrau (um relaunch só, não três)');
     'A10 o L3 leva os três switches medidos (GPU fora, shm fora, zygote fora)');
   assert(escada.switchesDoDegrau(0).length === 0, 'A11 no L0 nenhum switch é aplicado (o app abre normal)');
   assert(escada.switchesDoDegrau(4).includes('ozone-platform=x11'), 'A12 o L4 força o X11');
+
+  // [t93] MEDIDO no teste end-to-end do 1.7.14 (escada zerada no degrau 0): a
+  // causa REAL do boot ruim é "watchdog-2x" (o did-finish-load que não veio) —
+  // e ela NÃO era reconhecida como renderer morto: a escada foi para o L1 e o
+  // relaunch morreu. Estas linhas fecham o buraco.
+  assert(escada.degrauMinimoPara('watchdog-2x') === 3, 'A13 ★ o watchdog (did-finish-load que não veio) também exige o L3');
+  assert(escada.degrauMinimoPara('carga-falhou-3x') === 3, 'A14 a carga que falhou também exige o L3');
+  assert(escada.proximoDegrau(0, escada.degrauMinimoPara('watchdog-2x')) === 3, 'A15 do L0 com watchdog o app vai DIRETO ao L3 (um relaunch só)');
 }
 
 /* ==================== B — LOG COM TETO ==================== */
@@ -193,6 +201,16 @@ hr('D — WIRING: cada cura está ligada onde tem que estar (agulha)');
   }
   assert(empacotados.has('escada.js') && empacotados.has('logRotate.js'),
     'D14 as duas libs novas do 1.7.14 (escada + rotação) entram no app.asar');
+
+  // [t93] O RELAUNCH SEM CORRIDA: o runtime do AppImage extrai para
+  // /tmp/appimage_extracted_<hash> e, ao sair, APAGA essa pasta — a nova
+  // instância extraía no MESMO caminho e ficava sem arquivos (MEDIDO: o
+  // relaunch do 1.7.14 morreu assim). O relaunch agora roda o binário de onde
+  // ele já está, e o boot limpa as extrações VELHAS.
+  assert(/appimage_extracted_/.test(main) && /app\.relaunch\(\{ execPath: process\.execPath/.test(main),
+    'D15 ★ o relaunch roda o binário de onde já está (sem a corrida com a limpeza da extração)');
+  assert(/limparExtracoesVelhas\(\)/.test(main) && /appimage_extracted_/.test(main),
+    'D16 o boot limpa as extrações VELHAS do /tmp (higiene: sem 270 MB por boot)');
 }
 
 /* ==================== E — REANCORAGEM COM CAUSA ==================== */
