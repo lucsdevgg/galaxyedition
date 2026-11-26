@@ -163,9 +163,21 @@ assert(mainSrc.includes('const gotLock = app.requestSingleInstanceLock();'), 'D4
 // de crash entrou: o único appendSwitch("disable-gpu") permitido é o do
 // bloco condicional v1.7.7 (após 2 quedas de GPU, com flag em userData —
 // nunca um default). A contagem textual prova a unidade.
+// [t93] REANCORADO: o switch da escada mora agora na lib PURA
+// (desktop/escada.js) e é aplicado pelo degrau 1 (que é o fallback
+// condicional do crash de GPU) — o main.js não tem mais o literal. A
+// INTENÇÃO é a mesma: GPU ligada por padrão, desligada só no degrau de
+// fallback. A prova passa a olhar AS DUAS fontes.
 {
-  const gpuOff = (mainSrc.match(/appendSwitch\("disable-gpu"\)/g) || []).length;
-  assert(gpuOff === 1, `D5 GPU segue LIGADA por padrão (o único disable-gpu é o fallback CONDICIONAL v1.7.7 após 2 crashes — nunca default; achei ${gpuOff})`);
+  const escadaSrc = readFileSync(path.join(root, 'desktop', 'escada.js'), 'utf8');
+  const gpuOffMain = (mainSrc.match(/appendSwitch\("disable-gpu"\)/g) || []).length;
+  assert(gpuOffMain === 0, `D5a o main.js não desliga a GPU por conta própria (o switch foi para a lib da escada); achei ${gpuOffMain}`);
+  assert(/nivel >= 1\) sw\.push\("disable-gpu"\)/.test(escadaSrc),
+    'D5b ★ a GPU só é desligada no DEGRAU 1 da escada (o fallback condicional do crash de GPU) — nunca no boot normal');
+  assert(/if \(nivel >= 1\) sw\.push\("disable-gpu"\);/.test(escadaSrc) && !/appendSwitch\("disable-gpu"\)/.test(escadaSrc),
+    'D5c a escada ENTREGA o switch (o main.js aplica) — a GPU segue LIGADA por padrão');
+  assert(mainSrc.includes('gpuCrashCount') && mainSrc.includes('escada.degrauMinimoPara'),
+    'D5d o fallback de crash de GPU continua vivo (a escada decide o degrau pela CAUSA)');
 }
 
 console.log('\n====================================================================');
