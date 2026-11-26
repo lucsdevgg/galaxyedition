@@ -29,6 +29,8 @@
     "files": [
       "main.js",
       "preload.js",
+      "escada.js",
+      "logRotate.js",
       "package.json",
       "www/**/*",
       "ponte/**/*"

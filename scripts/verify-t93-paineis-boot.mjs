@@ -179,6 +179,20 @@ hr('D — WIRING: cada cura está ligada onde tem que estar (agulha)');
   assert(/useIdleAutoDismiss\(aberto, \(\) => setAberto\(false\)/.test(popover), 'D9 o popover se fecha sozinho');
   assert(/useIdleAutoDismiss\(aberto, \(\) => setAberto\(false\)/.test(dropdown), 'D10 o dropdown se fecha sozinho');
   assert(/useIdleAutoDismiss\(isOpen, \(\) => setIsOpen\(false\)/.test(hub), 'D11 ★ o painel de modelos (o da foto do dono) se fecha sozinho');
+
+  // [t93] O PACOTE tem que levar as libs: o electron-builder empacota por
+  // LISTA explícita — uma lib nova fora da lista = app que não abre (medido:
+  // o 1.7.14 quebrou no main.js:12 com MODULE_NOT_FOUND, e a suíte estava
+  // verde porque ela prova o código, não o artefato empacotado).
+  const pkg = JSON.parse(src('desktop/package.json'));
+  const empacotados = new Set(pkg.build?.files ?? []);
+  const requeridos = [...main.matchAll(/require\("\.\/([A-Za-z0-9_.-]+\.js)"\)/g)].map((m) => m[1]);
+  assert(requeridos.length > 0, 'D12 o main.js usa libs locais (a lista é conferida)');
+  for (const lib of new Set(requeridos)) {
+    assert(empacotados.has(lib), `D13 ★ a lib "${lib}" está na lista do pacote (sem ela o app NÃO abre)`);
+  }
+  assert(empacotados.has('escada.js') && empacotados.has('logRotate.js'),
+    'D14 as duas libs novas do 1.7.14 (escada + rotação) entram no app.asar');
 }
 
 /* ==================== E — REANCORAGEM COM CAUSA ==================== */
