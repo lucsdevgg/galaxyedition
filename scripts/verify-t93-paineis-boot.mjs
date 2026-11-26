@@ -227,6 +227,16 @@ hr('D — WIRING: cada cura está ligada onde tem que estar (agulha)');
   assert(/workedLevel/.test(main), 'D17 ★ o main.js grava o grau que pintou (workedLevel)');
   assert(/escada\.grauEfetivo\(/.test(main), 'D18 o boot começa no grau efetivo (o pedido OU o que já pintou aqui)');
   assert(/writeEscada\(escadaLevel\(\), `pintou no grau/.test(main), 'D19 o grau que pintou é gravado no momento em que a página pinta');
+
+  // [t93] O GUARD NÃO DESISTE CALADO: MEDIDO — quando o renderer morre, a
+  // janela vai junto e o guard antigo fazia `return` (o app ficava morto e
+  // mudo, sem escada e sem explicação). Agora ele ESCALA.
+  assert(/a janela morreu antes de pintar — a escada assume/.test(main),
+    'D20 ★ o watchdog ESCALA quando a janela morre antes de pintar (não desiste calado)');
+  assert(/escalarERelancar\("renderer-morto-2x"\)/.test(main),
+    'D21 o guard pede socorro pelo caminho que a escada entende (renderer-morto)');
+  assert(/janela-morreu/.test(main) && /escalarERelancar\("renderer-morto-2x"\)/.test(main),
+    'D22 a checagem de pintura também escala (a janela já era)');
 }
 
 /* ==================== E — REANCORAGEM COM CAUSA ==================== */

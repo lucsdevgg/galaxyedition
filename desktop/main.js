@@ -846,7 +846,18 @@ function createWindow() {
   let mainFrameLoaded = false;
   let watchdogFires = 0;
   const loadWatchdog = setInterval(() => {
-    if (mainFrameLoaded || !win || win.isDestroyed()) {
+    // [t93] MEDIDO: quando o renderer MORRE, a janela vai junto e este guard
+    // DESISTIA sozinho (`!win || win.isDestroyed()` → return) — o app ficava
+    // ali, sem janela e sem escada, e ninguém via que ele tinha morrido.
+    // É exatamente o caso que a escada existe para curar: agora o guard PEDE
+    // SOCORRO (escala para o grau que funciona) em vez de desistir calado.
+    if (!mainFrameLoaded && (!win || win.isDestroyed())) {
+      clearInterval(loadWatchdog);
+      log("[t77] a janela morreu antes de pintar — a escada assume (o renderer caiu)");
+      if (escadaLevel() < 4) escalarERelancar("renderer-morto-2x");
+      return;
+    }
+    if (mainFrameLoaded) {
       clearInterval(loadWatchdog);
       return;
     }
@@ -879,7 +890,13 @@ function createWindow() {
   // 25s após a carga: corpo vazio → escada; corpo vivo → beacon de vida.
   setTimeout(async () => {
     try {
-      if (!win || win.isDestroyed()) return;
+      if (!win || win.isDestroyed()) {
+        // [t93] a janela já era (o renderer caiu antes): o guard escalava
+        // calado e o app ficava morto sem explicação — agora escala.
+        bootLog("janela-morreu", "a janela não existe na hora da checagem — a escada assume");
+        if (escadaLevel() < 4) escalarERelancar("renderer-morto-2x");
+        return;
+      }
       const filhos = await win.webContents.executeJavaScript("document.body ? document.body.children.length : -1");
       if (filhos > 0) {
         bootLog("ui-viva", `página pintou — ${filhos} elementos no corpo`);
