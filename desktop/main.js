@@ -78,16 +78,32 @@ function readEscada() {
   try { return JSON.parse(fs.readFileSync(BOOT_ESCADA_PATH(), "utf8")); } catch { return { level: 0 }; }
 }
 function escadaLevel() { return Math.max(0, Math.min(4, Number(readEscada().level) || 0)); }
-function writeEscada(level, causa) {
+/**
+ * [t93] O GRAU QUE DEU CERTO NESTA MÁQUINA. MEDIDO: quando o renderer
+ * morre no degrau 0, o processo principal TRAVA antes do watchdog — o event
+ * loop para, o timer não dispara e a escalada automática não acontece
+ * (ninguém escuta o app pedir socorro). A escada que se auto-ajusta não
+ * existe nesse caminho. O que FUNCIONA é o app lembrar: quando a página
+ * pinta, o grau que pintou é gravado, e o próximo boot começa nele.
+ */
+function escadaFuncionou() { return Math.max(0, Math.min(4, Number(readEscada().workedLevel) || 0)); }
+function escadaGrauEfetivo() { return escada.grauEfetivo(escadaLevel(), escadaFuncionou()); }
+function writeEscada(level, causa, workedLevel) {
   try {
     fs.mkdirSync(path.dirname(BOOT_ESCADA_PATH()), { recursive: true });
-    fs.writeFileSync(BOOT_ESCADA_PATH(), JSON.stringify({ level, causa, ts: Date.now() }, null, 2));
+    const estado = { level, causa, ts: Date.now() };
+    // o grau que pintou NUNCA se perde (o próximo boot começa nele)
+    const anterior = escadaFuncionou();
+    if (workedLevel !== undefined) estado.workedLevel = workedLevel;
+    else if (anterior) estado.workedLevel = anterior;
+    fs.writeFileSync(BOOT_ESCADA_PATH(), JSON.stringify(estado, null, 2));
   } catch { /* a escada nunca derruba o boot */ }
 }
 
 /** Aplica os switches do degrau atual — CHAMADO NO TOPO, antes do app ready. */
 function applyEscadaSwitches() {
-  const lvl = escadaLevel();
+  // [t93] o grau efetivo é o MAIOR entre o pedido e o que já pintou aqui
+  const lvl = escadaGrauEfetivo();
   let shmBloqueado = false;
   if (process.platform === "linux") {
     // /dev/shm hostil é causa comum de renderer-morto-em-loop (containers,
@@ -868,6 +884,9 @@ function createWindow() {
       if (filhos > 0) {
         bootLog("ui-viva", `página pintou — ${filhos} elementos no corpo`);
         sendBootBeacon("ui-viva", { elementos: filhos });
+        // [t93] o grau que PINTOU é gravado: o próximo boot começa nele (é a
+        // única memória que sobrevive a um boot que travou antes do watchdog)
+        writeEscada(escadaLevel(), `pintou no grau ${escadaLevel()}`, escadaLevel());
         return;
       }
       bootLog("janela-cinza", `corpo vazio depois da carga (${filhos} filhos)`);

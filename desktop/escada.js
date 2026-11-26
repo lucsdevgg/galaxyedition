@@ -55,6 +55,21 @@ function degrauMinimoPara(causa) {
   return 1;
 }
 
+/**
+ * O grau EFETIVO do boot: o maior entre o pedido e o grau que já PINTOU
+ * nesta máquina (o `workedLevel` gravado no boot-escada.json).
+ *
+ * MEDIDO: quando o renderer morre no grau 0, o processo principal TRAVA antes
+ * do watchdog (o event loop para) — a escalada automática não acontece,
+ * ninguém escuta o app pedir socorro. A memória que funciona é o grau que
+ * pintou: o próximo boot começa nele.
+ */
+function grauEfetivo(pedido, queFuncionou) {
+  const p = Number.isFinite(pedido) ? pedido : 0;
+  const q = Number.isFinite(queFuncionou) ? queFuncionou : 0;
+  return Math.min(DEGRAU_MAXIMO, Math.max(p, q));
+}
+
 /** Os switches do degrau (a cura). */
 function switchesDoDegrau(nivel) {
   const sw = [];
@@ -65,4 +80,4 @@ function switchesDoDegrau(nivel) {
   return sw;
 }
 
-module.exports = { DEGRAU_MINIMO_RENDERER, DEGRAU_MAXIMO, proximoDegrau, degrauMinimoPara, switchesDoDegrau };
+module.exports = { DEGRAU_MINIMO_RENDERER, DEGRAU_MAXIMO, proximoDegrau, degrauMinimoPara, grauEfetivo, switchesDoDegrau };

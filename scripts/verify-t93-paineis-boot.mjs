@@ -81,6 +81,16 @@ hr('A — ESCADA: a causa decide o degrau (um relaunch só, não três)');
   assert(escada.degrauMinimoPara('watchdog-2x') === 3, 'A13 ★ o watchdog (did-finish-load que não veio) também exige o L3');
   assert(escada.degrauMinimoPara('carga-falhou-3x') === 3, 'A14 a carga que falhou também exige o L3');
   assert(escada.proximoDegrau(0, escada.degrauMinimoPara('watchdog-2x')) === 3, 'A15 do L0 com watchdog o app vai DIRETO ao L3 (um relaunch só)');
+
+  // [t93] O GRAU QUE DEU CERTO (a memória que sobrevive a um boot travado):
+  // MEDIDO — no grau 0 o processo principal TRAVA antes do watchdog (o event
+  // loop para, o timer não dispara), então a escalada automática não acontece
+  // (ninguém escuta o app pedir socorro). O que funciona é o app lembrar o
+  // grau que PINTOU e começar nele.
+  assert(escada.grauEfetivo(0, 3) === 3, 'A16 ★ o grau que já pintou aqui vence o pedido (o app começa no que funciona)');
+  assert(escada.grauEfetivo(3, 0) === 3, 'A17 o pedido mais alto também vale');
+  assert(escada.grauEfetivo(0, 0) === 0, 'A18 sem memória e sem pedido, o app começa no grau 0 (normal)');
+  assert(escada.grauEfetivo(2, 3) === 3, 'A19 a memória do grau que pintou nunca regrada para baixo');
 }
 
 /* ==================== B — LOG COM TETO ==================== */
@@ -211,6 +221,12 @@ hr('D — WIRING: cada cura está ligada onde tem que estar (agulha)');
     'D15 ★ o relaunch roda o binário de onde já está (sem a corrida com a limpeza da extração)');
   assert(/limparExtracoesVelhas\(\)/.test(main) && /appimage_extracted_/.test(main),
     'D16 o boot limpa as extrações VELHAS do /tmp (higiene: sem 270 MB por boot)');
+
+  // [t93] A MEMÓRIA DO GRAU QUE PINTOU: o main.js grava o workedLevel quando
+  // a página pinta e começa no grau efetivo (o maior entre o pedido e ele).
+  assert(/workedLevel/.test(main), 'D17 ★ o main.js grava o grau que pintou (workedLevel)');
+  assert(/escada\.grauEfetivo\(/.test(main), 'D18 o boot começa no grau efetivo (o pedido OU o que já pintou aqui)');
+  assert(/writeEscada\(escadaLevel\(\), `pintou no grau/.test(main), 'D19 o grau que pintou é gravado no momento em que a página pinta');
 }
 
 /* ==================== E — REANCORAGEM COM CAUSA ==================== */
