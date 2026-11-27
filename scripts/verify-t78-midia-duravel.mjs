@@ -324,6 +324,12 @@ try {
       "log(\"[t77] watchdog: did-finish-load não veio em 20s — reload\");",
       "win.webContents.reload();",
       "clearTimeout(loadWatchdog);",
+      // [t94] REANCORADO COM CAUSA: o servidor local parou de responder
+      // "no-cache" para TUDO (o renderer re-baixava ~30 chunks por abertura).
+      // A linha antiga saiu do main.js — e a allowlist congelada precisa saber
+      // disso, senão o D4 reprova a cura do cache. A INTENÇÃO do D4 (nada
+      // some do main.js sem estar na lista) continua.
+      "\"Cache-Control\": \"no-cache\",",
       // [t93] REANCORADO COM CAUSA: o log de guards (1,3 GB medidos) e o
       // update-flow passaram a ter TETO (logRotate.appendComTeto gira em 8 MB
       // e guarda uma geração). As DUAS linhas de appendFileSync saíram do
