@@ -514,9 +514,19 @@ function startServer(root) {
       }
       const ext = path.extname(file).toLowerCase();
       const stream = fs.createReadStream(file);
+      // [t94] CACHE DE VERDADE no servidor local: MEDIDO (22/11) — o renderer
+      // re-baixava os ~30 chunks a CADA abertura ("no-cache" em tudo). Os
+      // assets do Next têm hash no nome (conteúdo imutável) → podem ser
+      // cacheados para sempre; o HTML precisa revalidar; as fontes são
+      // versionadas por conteúdo com prazo longo.
+      const cabecalhosCache = urlPath.startsWith("/_next/static/")
+        ? "public, max-age=31536000, immutable"
+        : urlPath.startsWith("/fonts/")
+          ? "public, max-age=604800"
+          : "no-cache";
       res.writeHead(200, {
         "Content-Type": MIME[ext] ?? "application/octet-stream",
-        "Cache-Control": "no-cache",
+        "Cache-Control": cabecalhosCache,
         // v7.1: cross-origin isolation destrava SharedArrayBuffer → o modelo de
         // IA (Whisper/WASM) usa TODOS os núcleos do PC — legendas bem mais rápidas
         "Cross-Origin-Opener-Policy": "same-origin",

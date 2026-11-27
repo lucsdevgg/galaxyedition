@@ -1,6 +1,41 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
+/* [t94] FONTES LOCAIS — o boot não depende mais da internet.
+ * MEDIDO (22/11): o <link> do Google Fonts entrava no caminho do render
+ * (1,3 s medidos) e, sem rede, o app ficava esperando o CSS externo. As 4
+ * fontes de legenda/thumbnail agora moram no app (public/fonts, woff2, 73 KB
+ * no total) e são servidas pelo servidor local — abre offline e mais rápido.
+ * Licença: SIL Open Font License 1.1 (Google Fonts). */
+@font-face {
+  font-family: "Anton";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/anton.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Bangers";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/bangers.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Bebas Neue";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/bebas-neue.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Luckiest Guy";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/luckiest-guy.woff2") format("woff2");
+}
+
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {

@@ -223,3 +223,6 @@ android/captures/
 # [t93] O BOOT NÃO BRINCA COM O DONO (escada de um degrau, log com teto, snapshot com poda, painel que se fecha): o verify entra na allowlist + tmp da prova
 !/scripts/verify-t93-paineis-boot.mjs
 .t93verify*
+# [t94] O BOOT NÃO ESPERA A INTERNET (fontes locais + cache de verdade no servidor local): o verify entra na allowlist + tmp da prova
+!/scripts/verify-t94-fontes-cache.mjs
+.t94verify*

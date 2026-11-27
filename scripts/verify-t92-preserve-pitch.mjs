@@ -122,7 +122,7 @@ function main() {
   hr('E — REANCORAGEM COM CAUSA: a suíte conta 66 e as irmãs dizem por quê');
   {
     const verifies = fs.readdirSync(path.join(repoRoot, 'scripts')).filter((f) => f.startsWith('verify-') && f.endsWith('.mjs'));
-    assert(verifies.length === 67, `E1 ★ a SUÍTE conta 67 verifies (66 + esta; a outra é a t93 — o boot, o log, os snapshots e o painel); achou ${verifies.length}`);
+    assert(verifies.length === 68, `E1 ★ a SUÍTE conta 68 verifies (67 + esta; as outras são a t93 — o boot, o log, os snapshots e o painel — e a t94 — as fontes locais e o cache); achou ${verifies.length}`);
     assert(verifies.includes('verify-t92-preserve-pitch.mjs'), 'E2 esta prova está na fotografia viva da suíte');
 
     const t72 = read('scripts/verify-t72-olhos-restore.mjs');
@@ -130,11 +130,11 @@ function main() {
     const t90 = read('scripts/verify-t90-pacing-honesto.mjs');
     const t91 = read('scripts/verify-t91-espelho-composite.mjs');
     const t93 = read('scripts/verify-t93-paineis-boot.mjs');
-    assert(/verifies\.length === 67/.test(t72) && /\[t92\/P0\]/.test(t72) && /\[t93\]/.test(t72), 'E3 a âncora t72 foi reancorada para 67 COM as causas escritas ([t92/P0] e [t93])');
-    assert(/length === 67/.test(t89) && /\[t92\/P0\]/.test(t89) && /\[t93\]/.test(t89), 'E4 a prova irmã t89 foi reancorada COM CAUSA (66 → 67, [t93])');
-    assert(/length === 67/.test(t90) && /\[t92\/P0\]/.test(t90) && /\[t93\]/.test(t90), 'E5 a prova irmã t90 foi reancorada COM CAUSA (66 → 67, [t93])');
-    assert(/length === 67/.test(t91) && /\[t92\/P0\]/.test(t91) && /\[t93\]/.test(t91), 'E6 a prova irmã t91 foi reancorada COM CAUSA (66 → 67, [t93])');
-    assert(/length === 67/.test(t93) && /\[t93\]/.test(t93), 'E6b a prova irmã t93 foi reancorada COM CAUSA (66 → 67, [t93])');
+    assert(/verifies\.length === 68/.test(t72) && /\[t92\/P0\]/.test(t72) && /\[t93\]/.test(t72), 'E3 a âncora t72 foi reancorada para 67 COM as causas escritas ([t92/P0], [t93] e [t94])');
+    assert(/length === 68/.test(t89) && /\[t92\/P0\]/.test(t89) && /\[t93\]/.test(t89), 'E4 a prova irmã t89 foi reancorada COM CAUSA (66 → 67, [t93])');
+    assert(/length === 68/.test(t90) && /\[t92\/P0\]/.test(t90) && /\[t93\]/.test(t90), 'E5 a prova irmã t90 foi reancorada COM CAUSA (66 → 67, [t93])');
+    assert(/length === 68/.test(t91) && /\[t92\/P0\]/.test(t91) && /\[t93\]/.test(t91), 'E6 a prova irmã t91 foi reancorada COM CAUSA (66 → 67, [t93])');
+    assert(/length === 68/.test(t93) && /\[t93\]/.test(t93), 'E6b a prova irmã t93 foi reancorada COM CAUSA (66 → 67, [t93])');
 
     const gi = read('.gitignore');
     assert(gi.includes('!/scripts/verify-t92-preserve-pitch.mjs'), 'E7 a prova t92 está na allowlist do .gitignore (a régua da casa)');

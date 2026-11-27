@@ -70,13 +70,11 @@ export default function RootLayout({
       <body
         className={`${inter.variable} ${jetbrainsMono.variable} antialiased bg-[var(--s0)] text-[var(--t1)]`}
       >
-        {/* fontes de legenda/thumbnail (Anton, Bangers, Luckiest Guy, Bebas Neue) — React 19 sobe pro <head> */}
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Anton&family=Bangers&family=Bebas+Neue&family=Luckiest+Guy&display=swap"
-          rel="stylesheet"
-        />
+        {/* [t94] fontes de legenda/thumbnail (Anton, Bangers, Luckiest Guy, Bebas Neue) —
+         * React 19 sobe pro <head>. São LOCAIS agora (public/fonts): o boot não
+         * espera o Google Fonts (1,3 s medidos) e funciona offline. */}
+        <link rel="preload" href="/fonts/anton.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
+        <link rel="preload" href="/fonts/bangers.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
         {children}
         <ThemedToaster />
       </body>

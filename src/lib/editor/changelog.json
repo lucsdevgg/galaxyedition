@@ -1,6 +1,15 @@
 {
-  "version": "1.7.14",
+  "version": "1.7.15",
   "entries": [
+    {
+      "version": "1.7.15",
+      "date": "2026-11-26",
+      "items": [
+        "THE BOOT NO LONGER WAITS FOR THE INTERNET (t94) — the four caption/thumbnail fonts (Anton, Bangers, Bebas Neue, Luckiest Guy) were fetched from Google Fonts on every launch, right on the render path (1,3 s measured) and the app could not even paint without a network. They now live inside the app (73 KB of woff2, SIL Open Font License) and are preloaded, so the editor opens offline and faster.",
+        "THE LOCAL SERVER CACHES FOR REAL (t94) — it answered \"no-cache\" to everything, so the renderer re-downloaded roughly thirty chunks on every single launch. The hashed Next.js assets are now immutable (one year), the local fonts get a week, and the HTML still revalidates — so the editor starts from cache while an app update is still seen.",
+        "PROOF IS PART OF THE RELEASE: the verify suite grew 67 → 68 (verify-t94-fontes-cache) and every count that moved was re-anchored WITH ITS CAUSE written inside the proof (t72, t89, t90, t91, t92, t93) — a number without a cause is a number that lies. typecheck clean; the lint baseline of the untouched files stays untouched."
+      ]
+    },
     {
       "version": "1.7.14",
       "date": "2026-11-23",
