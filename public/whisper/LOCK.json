@@ -1,0 +1,32 @@
+{
+  "transformers": "3.3.3",
+  "onnxruntimeWeb": "1.21.0-dev.20250206-d981b153d3",
+  "jinja": "0.3.4",
+  "files": {
+    "transformers.min.mjs": {
+      "bytes": 886117,
+      "sha256": "03138645a341f48ee3bd89520d6cadbb540b98b57d54b79cf3ad79f5613383f4",
+      "source": "https://esm.sh/@huggingface/transformers@3.3.3?target=es2022&bundle-deps"
+    },
+    "onnxruntime-web.min.mjs": {
+      "bytes": 392563,
+      "sha256": "12ff9daf27f578c8a8d76f2e9a879140118f56241f700ef837366de2fc0d4842",
+      "source": "https://esm.sh/onnxruntime-web@1.21.0-dev.20250206-d981b153d3?target=es2022&target=deno"
+    },
+    "jinja.min.mjs": {
+      "bytes": 30704,
+      "sha256": "6594f612f2bb08328623688ce3f99de8be7fc8ff1fad62ea9d1ea1164a6b5bce",
+      "source": "https://esm.sh/@huggingface/jinja@0.3.4?target=es2022"
+    },
+    "ort-wasm-simd-threaded.jsep.wasm": {
+      "bytes": 23013109,
+      "sha256": "d7de09721a4bbc4f3c8a8b8824da82475189bda7ebcfd9ac83e5b162a7d7d479",
+      "source": "onnxruntime-web@1.21.0-dev.20250206-d981b153d3 (local)"
+    },
+    "ort-wasm-simd-threaded.jsep.mjs": {
+      "bytes": 49241,
+      "sha256": "2004e7fc76dd246901aaec08a7268cfb9832dcafa9e5a889b7f23f990ffe16ab",
+      "source": "onnxruntime-web@1.21.0-dev.20250206-d981b153d3 (local)"
+    }
+  }
+}

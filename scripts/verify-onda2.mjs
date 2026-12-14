@@ -23,8 +23,10 @@
  *        turno/step nos cards do feed (t25).
  *   D — PRIMITIVAS DORMENTES DESPERTAM: components/ui/ consumido por ≥16
  *        arquivos do território vivo (eram 4 — só os modais da onda 1);
- *        package.json BYTE-IDÊNTICO à base e74fecb (d2: zero dependência
- *        nova); hex chrome = 0 (exento fillStyle do filme documentado).
+ *        package.json igual à base e74fecb (d2: zero dependência nova,
+ *        fora a exceção DECLARADA [t95] @huggingface/transformers — o motor
+ *        do Whisper que morava no CDN; MIT, e o nativo foi tirado do lock);
+ *        hex chrome = 0 (exento fillStyle do filme documentado).
  *   E — COMPORTAMENTO NÃO MUDOU DE CASA (régua F7): teclado do slash na
  *        MESMA ordem (ArrowDown→ArrowUp→Tab/Enter→Escape); gates t24;
  *        HUD honesto "0 chamadas"; faixa Ponte render-fresh; o ACC sai da
@@ -158,10 +160,25 @@ async function main() {
   assert(acc.includes("from '@/components/ui/textarea'"), 'ACC composer: primitiva textarea');
   assert(acc.includes("from '@/components/ui/button'"), 'ACC composer: primitiva button (enviar/parar)');
   assert(medialib.includes('aria-label="Adicionar arquivos de mídia do computador"'), 'MediaLibrary: file oculto com label acessível');
-  // package.json byte-idêntico à base (d2 ABSOLUTO)
-  const pkgNow = fs.readFileSync(path.join(repoRoot, 'package.json'));
-  const pkgBase = execFileSync('git', ['show', 'e74fecb:package.json'], { cwd: repoRoot, maxBuffer: 64 * 1024 * 1024 });
-  assert(pkgNow.equals(pkgBase), 'package.json BYTE-IDÊNTICO à base e74fecb (d2: zero dependência nova paga)');
+  // package.json byte-idêntico à base (d2) — COM UMA EXCEÇÃO DECLARADA:
+  // [t95] @huggingface/transformers 3.3.3 é o MOTOR do Whisper, que antes vinha do
+  // jsdelivr por URL (e morria sem rede). É MIT e gratuita; o pacote PESADO
+  // (sharp/onnxruntime-node, nativo) foi tirado do lock — o app usa o WASM.
+  // Para a igualdade, o pacote volta a ser o do e74fecb e o resto tem que bater.
+  const EXCECOES_D2 = { '@huggingface/transformers': '3.3.3' };
+  const pkgNow = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'));
+  const pkgBase = JSON.parse(execFileSync('git', ['show', 'e74fecb:package.json'], { cwd: repoRoot, maxBuffer: 64 * 1024 * 1024 }).toString('utf8'));
+  for (const [nome, versao] of Object.entries(EXCECOES_D2)) {
+    assert(pkgNow.dependencies[nome] === versao && !(pkgBase.dependencies || {})[nome],
+      `D2 a exceção declarada existe e tem a versão pinada (${nome}@${versao})`);
+    const gerador = fs.readFileSync(path.join(repoRoot, 'scripts/build-whisper-runtime.mjs'), 'utf8');
+    const worker = fs.readFileSync(path.join(repoRoot, 'src/lib/editor/subtitles.ts'), 'utf8');
+    assert(gerador.includes("'@huggingface', 'transformers', 'package.json'") && worker.includes('/whisper/transformers.min.mjs'),
+      'D3 a exceção é USADA: o gerador lê a versão do pacote e o worker importa o motor local — não é sobra');
+    delete pkgNow.dependencies[nome];
+  }
+  assert(JSON.stringify(pkgNow) === JSON.stringify(pkgBase),
+    `package.json igual à base e74fecb (d2: zero dependência nova paga, fora a exceção ${Object.keys(EXCECOES_D2).join(',')})`);
   // hex chrome segue 0 (exento documentado)
   assert(awh.includes("ctx.fillStyle = '#000'"), 'o EXENTO vive e é o ÚNICO hex do território vivo (pintura do FILME, não chrome — t45 documentado)');
 
