@@ -228,6 +228,7 @@ android/captures/
 .t94verify*
 # [t95] O WHISPER NÃO ESPERA O CDN (o motor das legendas mora no app): o verify e o gerador entram na allowlist + tmp da prova + cache dos upstreams do gerador
 !/scripts/verify-t95-whisper-local.mjs
+!/scripts/verify-t96-feedback-casa.mjs
 !/scripts/build-whisper-runtime.mjs
 .t95verify*
 /.whisper-upstreams/
