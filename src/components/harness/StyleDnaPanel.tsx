@@ -48,6 +48,15 @@ function methodLabel(key?: string): string | null {
   return METHOD_LABELS[key] ?? key;
 }
 
+/** mini-rótulo de método embaixo do número (spec §5: "a honestidade vira UI").
+ * [lint] mora AQUI, fora do render: um componente criado dentro do render é
+ * recriado a cada render (o React remonta a árvore inteira por nada). */
+function Method({ k }: { k?: string }) {
+  const label = methodLabel(k);
+  if (!label) return null;
+  return <span className="block text-[10px] text-[var(--t3)] mt-0.5 font-mono">{label}</span>;
+}
+
 export function StyleDnaPanel({ onApplyStyle, onRequestAgent, mediaLibrary }: StyleDnaPanelProps) {
   const [styles, setStyles] = useState<StyleDnaMetrics[]>(() => {
     try {
@@ -136,13 +145,6 @@ export function StyleDnaPanel({ onApplyStyle, onRequestAgent, mediaLibrary }: St
   };
 
   const prov = selectedStyle?.provenance;
-
-  /** mini-rótulo de método embaixo do número (spec §5: "a honestidade vira UI") */
-  const Method = ({ k }: { k?: string }) => {
-    const label = methodLabel(k);
-    if (!label) return null;
-    return <span className="block text-[10px] text-[var(--t3)] mt-0.5 font-mono">{label}</span>;
-  };
 
   return (
     <div className="h-full flex flex-col bg-[var(--s0)] font-sans text-sm text-[var(--t1)] select-none overflow-hidden">

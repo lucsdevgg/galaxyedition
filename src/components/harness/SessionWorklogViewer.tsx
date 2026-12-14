@@ -21,19 +21,13 @@ interface SessionWorklogViewerProps {
  * pendingTasks, snapshots) — gravadas pelo toolExecutor em tempo real.
  */
 export function SessionWorklogViewer({ onRollback }: SessionWorklogViewerProps) {
-  const [session, setSession] = useState(() => worklogManager.getCurrentSession());
+  // [lint] a sessão nasce AQUI (leitura + abertura na 1ª render): setSession dentro
+  // de useEffect só causava uma 2ª render por nada.
+  const [session, setSession] = useState(() =>
+    worklogManager.getCurrentSession() ?? worklogManager.startNewSession('Edição autônoma em andamento'),
+  );
   const [activeFileTab, setActiveFileTab] = useState<'plan' | 'log' | 'decisions' | 'snapshots'>('plan');
   const [rollbackSuccess, setRollbackSuccess] = useState<string | null>(null);
-
-  useEffect(() => {
-    const s = worklogManager.getCurrentSession();
-    if (!s) {
-      const clean = worklogManager.startNewSession('Edição autônoma em andamento');
-      setSession(clean);
-    } else {
-      setSession(s);
-    }
-  }, []);
 
   const handleRollbackClick = (snapId: string) => {
     if (!onRollback) return; // sem handler real não há theatre de "Restaurado"

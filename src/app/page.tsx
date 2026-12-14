@@ -74,7 +74,15 @@ class ClientErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySta
 }
 
 export default function Page() {
-  const [appState, setAppState] = useState<'loading' | 'setup' | 'launcher' | 'workspace'>('loading');
+  // [lint] o estado inicial é LIDO (não "setado" depois do mount): setState dentro
+  // de useEffect dispara render em cascata e pisca o "loading" sem motivo.
+  const [appState, setAppState] = useState<'loading' | 'setup' | 'launcher' | 'workspace'>(() => {
+    try {
+      return localStorage.getItem('galaxycut_ai_configured') === 'true' ? 'launcher' : 'setup';
+    } catch {
+      return 'setup';
+    }
+  });
   const [activeProjectData, setActiveProjectData] = useState<NewProjectFormData>({
     projectName: 'Edição Sem Título',
     aspectRatio: '16:9',
@@ -82,19 +90,6 @@ export default function Page() {
     initialPrompt: '',
     mediaFiles: [],
   });
-
-  useEffect(() => {
-    try {
-      const isConfigured = localStorage.getItem('galaxycut_ai_configured');
-      if (isConfigured === 'true') {
-        setAppState('launcher');
-      } else {
-        setAppState('setup');
-      }
-    } catch {
-      setAppState('setup');
-    }
-  }, []);
 
   if (appState === 'loading') {
     return (
