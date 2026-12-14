@@ -353,17 +353,17 @@ async function main() {
     assert(gi.includes('.t90verify*'), 'F8 o tmp da prova está ignorado (.t90verify*)');
 
     const t72 = read(path.join('scripts', 'verify-t72-olhos-restore.mjs'));
-    assert(/verifies\.length === 69/.test(t72), 'F9 a âncora da suíte foi reancorada para 68 (67 + [t94] — o boot que esperava o Google Fonts e rebaixava 30 chunks por abertura; o anterior 66 + [t93] — o boot que subia um degrau por morte, o log de 1,3 GB e os snapshots sem poda; a anterior 65 → 66 foi o [t92/P0], e antes dela o [t91/P0] — o espelho sem imagem por canvas 0×0)');
+    assert(/verifies\.length === 70/.test(t72), 'F9 a âncora da suíte foi reancorada para 70 (69 + [t96] — o boot que esperava o Google Fonts e rebaixava 30 chunks por abertura; o anterior 66 + [t93] — o boot que subia um degrau por morte, o log de 1,3 GB e os snapshots sem poda; a anterior 65 → 66 foi o [t92/P0], e antes dela o [t91/P0] — o espelho sem imagem por canvas 0×0)');
     assert(/\[t90\/P0\]/.test(t72), 'F10 a reancoragem DIZ A CAUSA no próprio texto ([t90/P0] — não é número cravado)');
 
     const t89 = read(path.join('scripts', 'verify-t89-normalize-escopo.mjs'));
-    assert(/length === 69/.test(t89) && /\[t90\/P0\]/.test(t89) && /\[t91\/P0\]/.test(t89) && /\[t92\/P0\]/.test(t89) && /\[t93\]/.test(t89), 'F11 a prova irmã t89 foi reancorada COM CAUSA (67 → 68, [t94] — a âncora de 66 foi o [t92/P0])');
+    assert(/length === 70/.test(t89) && /\[t90\/P0\]/.test(t89) && /\[t91\/P0\]/.test(t89) && /\[t92\/P0\]/.test(t89) && /\[t93\]/.test(t89), 'F11 a prova irmã t89 foi reancorada COM CAUSA (69 → 70, [t96] — a âncora de 66 foi o [t92/P0])');
 
     const t70 = read(path.join('scripts', 'verify-t70-previa-canta.mjs'));
     assert(/currentTime - inPoint/.test(t70), 'F12 a prova da prévia foi reancorada COM CAUSA (o inPoint deixou de ser 0)');
 
     const verifies = fs.readdirSync(path.join(repoRoot, 'scripts')).filter((f) => f.startsWith('verify-') && f.endsWith('.mjs'));
-    assert(verifies.length === 69, `F13 ★ a SUÍTE conta 69 verifies (67 + [t94] — o boot, o log, os snapshots e o painel que não se fechava; a anterior 65 + [t92/P0]); achou ${verifies.length} + [t95] verify-t95-whisper-local — o Whisper nao espera o CDN: o motor das legendas mora em public/whisper e o worker o importa por caminho relativo; o pipeline virou carga sob demanda (o nome exportado e uma CLASSE)`);;
+    assert(verifies.length === 70, `F13 ★ a SUÍTE conta 70 verifies (67 + [t94] — o boot, o log, os snapshots e o painel que não se fechava; a anterior 65 + [t92/P0]); achou ${verifies.length} + [t95] verify-t95-whisper-local — o Whisper nao espera o CDN: o motor das legendas mora em public/whisper e o worker o importa por caminho relativo; o pipeline virou carga sob demanda (o nome exportado e uma CLASSE) + [t96] verify-t96-feedback-casa — o feedback do app nao despeja mais em repo publico alheio: a rota galaxycut.vercel.app/api/feedback era de OUTRO projeto (issue PUBLICA com o token do dono) e agora o envio abre a issue escrita no galaxycut-ai privado`);;
     assert(verifies.includes('verify-t90-pacing-honesto.mjs'), 'F14 esta prova está na fotografia viva da suíte');
   }
 

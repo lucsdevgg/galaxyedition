@@ -108,7 +108,7 @@ hr('C — CACHE: o servidor local imutabiliza o que tem hash e revalida o HTML')
 hr('D — REANCORAGEM COM CAUSA: a suíte conta 67 e as irmãs dizem por quê');
 {
   const verifica = fs.readdirSync(path.join(repoRoot, 'scripts')).filter((f) => f.startsWith('verify-') && f.endsWith('.mjs'));
-  assert(verifica.length === 69, `D1 ★ a SUÍTE conta 69 verifies (67 + esta); achou ${verifica.length} + [t95] verify-t95-whisper-local — o Whisper nao espera o CDN: o motor das legendas mora em public/whisper e o worker o importa por caminho relativo; o pipeline virou carga sob demanda (o nome exportado e uma CLASSE) + [t95] verify-t95-whisper-local — o Whisper nao espera o CDN: o motor das legendas mora em public/whisper e o worker o importa por caminho relativo; o pipeline virou carga sob demanda (o nome exportado e uma CLASSE)`);;
+  assert(verifica.length === 70, `D1 ★ a SUÍTE conta 70 verifies (67 + esta); achou ${verifica.length} + [t95] verify-t95-whisper-local — o Whisper nao espera o CDN: o motor das legendas mora em public/whisper e o worker o importa por caminho relativo; o pipeline virou carga sob demanda (o nome exportado e uma CLASSE) + [t95] verify-t95-whisper-local — o Whisper nao espera o CDN: o motor das legendas mora em public/whisper e o worker o importa por caminho relativo; o pipeline virou carga sob demanda (o nome exportado e uma CLASSE) + [t96] verify-t96-feedback-casa — o feedback do app nao despeja mais em repo publico alheio: a rota galaxycut.vercel.app/api/feedback era de OUTRO projeto (issue PUBLICA com o token do dono) e agora o envio abre a issue escrita no galaxycut-ai privado`);;
   assert(verifica.includes('verify-t94-fontes-cache.mjs'), 'D2 esta prova está na fotografia viva da suíte');
 
   const t72 = src('scripts/verify-t72-olhos-restore.mjs');
@@ -117,12 +117,12 @@ hr('D — REANCORAGEM COM CAUSA: a suíte conta 67 e as irmãs dizem por quê');
   const t91 = src('scripts/verify-t91-espelho-composite.mjs');
   const t92 = src('scripts/verify-t92-preserve-pitch.mjs');
   const t93 = src('scripts/verify-t93-paineis-boot.mjs');
-  assert(/verifies\.length === 69/.test(t72) && /\[t94\]/.test(t72), 'D3 a âncora t72 foi reancorada para 68 COM a causa escrita ([t94])');
-  assert(/length === 69/.test(t89) && /\[t94\]/.test(t89), 'D4 a prova irmã t89 foi reancorada COM CAUSA (67 → 68, [t94])');
-  assert(/length === 69/.test(t90) && /\[t94\]/.test(t90), 'D5 a prova irmã t90 foi reancorada COM CAUSA (67 → 68, [t94])');
-  assert(/length === 69/.test(t91) && /\[t94\]/.test(t91), 'D6 a prova irmã t91 foi reancorada COM CAUSA (67 → 68, [t94])');
-  assert(/length === 69/.test(t92) && /\[t94\]/.test(t92), 'D7 a prova irmã t92 foi reancorada COM CAUSA (67 → 68, [t94])');
-  assert(/length === 69/.test(t93) && /\[t94\]/.test(t93), 'D8 a prova irmã t93 foi reancorada COM CAUSA (67 → 68, [t94])');
+  assert(/verifies\.length === 70/.test(t72) && /\[t94\]/.test(t72) && /\[t96\]/.test(t72), 'D3 a âncora t72 foi reancorada para 70 COM a causa escrita ([t94])');
+  assert(/length === 70/.test(t89) && /\[t94\]/.test(t89) && /\[t96\]/.test(t89), 'D4 a prova irmã t89 foi reancorada COM CAUSA (67 → 68, [t94])');
+  assert(/length === 70/.test(t90) && /\[t94\]/.test(t90) && /\[t96\]/.test(t90), 'D5 a prova irmã t90 foi reancorada COM CAUSA (67 → 68, [t94])');
+  assert(/length === 70/.test(t91) && /\[t94\]/.test(t91) && /\[t96\]/.test(t91), 'D6 a prova irmã t91 foi reancorada COM CAUSA (67 → 68, [t94])');
+  assert(/length === 70/.test(t92) && /\[t94\]/.test(t92) && /\[t96\]/.test(t92), 'D7 a prova irmã t92 foi reancorada COM CAUSA (67 → 68, [t94])');
+  assert(/length === 70/.test(t93) && /\[t94\]/.test(t93) && /\[t96\]/.test(t93), 'D8 a prova irmã t93 foi reancorada COM CAUSA (67 → 68, [t94])');
 
   const gi = src('.gitignore');
   assert(gi.includes('!/scripts/verify-t94-fontes-cache.mjs'), 'D9 a prova t94 está na allowlist do .gitignore (a régua da casa)');

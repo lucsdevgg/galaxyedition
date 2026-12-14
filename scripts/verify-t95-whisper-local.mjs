@@ -18,7 +18,7 @@
  *       pipeline sob demanda (o nome importado é uma CLASSE — chamá-la quebra),
  *       env do onnxruntime posto ANTES do 1º uso (worker e caminho legado).
  *   C — NENHUM CÓDIGO DO ASR SAI PARA A REDE: varre src/ por CDN no caminho do Whisper.
- *   D — REANCORAGEM COM CAUSA: a suíte conta 69 e as 8 irmãs dizem "69" + [t95].
+ *   D — REANCORAGEM COM CAUSA: a suíte conta 70 e as irmãs dizem "70" + [t95] e [t96].
  *   E — A CASA FICA LEVE: depende do pacote (não de um CDN) e o lock dispensa
  *       sharp/onnxruntime-node (0 bytes de binário nativo; não vão no AppImage).
  *   F — O FIXTURE É COERENTE: o módulo real parseia (conta + nomes) — prova de que
@@ -185,18 +185,18 @@ hr('C — NENHUM CÓDIGO DO ASR VAI PARA A REDE (varre src/)');
 hr('D — A SUÍTE CONTA 69, E AS IRMÃS DIZEM POR QUÊ');
 {
   const verifies = fs.readdirSync(path.join(repoRoot, 'scripts')).filter((f) => f.startsWith('verify-') && f.endsWith('.mjs'));
-  assert(verifies.length === 69, `D1 ★ a SUÍTE conta 69 verifies (68 + esta); achou ${verifies.length}`);
+  assert(verifies.length === 70, `D1 ★ a SUÍTE conta 70 verifies (68 + esta); achou ${verifies.length} + [t96] verify-t96-feedback-casa — o feedback do app nao despeja mais em repo publico alheio: a rota galaxycut.vercel.app/api/feedback era de OUTRO projeto (issue PUBLICA com o token do dono) e agora o envio abre a issue escrita no galaxycut-ai privado`);
   const t72 = ler('scripts/verify-t72-olhos-restore.mjs');
-  assert(/verifies\.length === 69/.test(t72) && /\[t95\]/.test(t72), 'D2 a âncora t72: 69 COM a causa escrita ([t95])');
+  assert(/verifies\.length === 70/.test(t72) && /\[t96\]/.test(t72) && /\[t95\]/.test(t72), 'D2 a âncora t72: 70 COM a causa escrita ([t95] e [t96])');
   const irmas = [
     'verify-t89-normalize-escopo.mjs', 'verify-t90-pacing-honesto.mjs', 'verify-t91-espelho-composite.mjs',
     'verify-t92-preserve-pitch.mjs', 'verify-t93-paineis-boot.mjs', 'verify-t94-fontes-cache.mjs',
   ];
   for (const f of irmas) {
     const s = ler('scripts/' + f);
-    const tem69 = /length === 69/.test(s);
-    const causa = /\[t95\]/.test(s);
-    assert(tem69 && causa, `D3 ${f} reancorada (69 + [t95])`);
+    const tem69 = /length === 70/.test(s);
+    const causa = /\[t95\]/.test(s) && /\[t96\]/.test(s);
+    assert(tem69 && causa, `D3 ${f} reancorada (70 + [t95] e [t96])`);
   }
   const gi = ler('.gitignore');
   assert(gi.includes('!/scripts/verify-t95-whisper-local.mjs'), 'D4 a prova t95 está na allowlist do .gitignore');

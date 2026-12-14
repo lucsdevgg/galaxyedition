@@ -288,7 +288,7 @@ async function main() {
     assert(gi.includes('.t89verify*'), 'F7 o tmp da prova está ignorado (.t89verify*)');
 
     const t72 = read('scripts/verify-t72-olhos-restore.mjs');
-    assert(/verifies\.length === 69/.test(t72), 'F8 a âncora da suíte foi reancorada para 69 (68 + [t95] — o Whisper não espera o CDN: o motor das legendas mora em public/whisper e o worker o importa por caminho relativo, com o pipeline sob demanda porque o nome exportado é uma CLASSE; a anterior 67 + [t94] — o boot que esperava o Google Fonts e rebaixava 30 chunks por abertura; antes 66 + [t93] — o boot que subia um degrau por morte, o log de 1,3 GB e os snapshots sem poda)');
+    assert(/verifies\.length === 70/.test(t72) && /\[t95\]/.test(t72) && /\[t96\]/.test(t72), 'F8 a âncora da suíte foi reancorada para 70 (69 + [t95] e [t96] — o Whisper não espera o CDN: o motor das legendas mora em public/whisper e o worker o importa por caminho relativo, com o pipeline sob demanda porque o nome exportado é uma CLASSE; a anterior 67 + [t94] — o boot que esperava o Google Fonts e rebaixava 30 chunks por abertura; antes 66 + [t93] — o boot que subia um degrau por morte, o log de 1,3 GB e os snapshots sem poda)');
     assert(/\[t90\/P0\]/.test(t72), 'F9 a reancoragem DIZ A CAUSA no próprio texto ([t90/P0] — não é número cravado)');
     assert(/\[t91\/P0\]/.test(t72), 'F9b a reancoragem mais recente também diz a CAUSA no texto ([t91/P0] — o espelho sem imagem por canvas 0×0)');
     assert(/\[t92\/P0\]/.test(t72), 'F9c a reancoragem do P0-B também diz a CAUSA no texto ([t92/P0] — o schema que prometia preservar o tom)');

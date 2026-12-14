@@ -368,7 +368,7 @@ async function main() {
   hr('D — REANCORAGEM COM CAUSA: a suíte conta 65 e as irmãs dizem por quê');
   {
     const verifies = fs.readdirSync(path.join(repoRoot, 'scripts')).filter((f) => f.startsWith('verify-') && f.endsWith('.mjs'));
-    assert(verifies.length === 69, `D1 ★ a SUÍTE conta 69 verifies (67 + esta; as outras são a t92 — o preserve_pitch que o motor não cumpre —, a t93 — o boot, o log, os snapshots e o painel — e a t94 — as fontes locais e o cache); achou ${verifies.length} + [t95] verify-t95-whisper-local — o Whisper nao espera o CDN: o motor das legendas mora em public/whisper e o worker o importa por caminho relativo; o pipeline virou carga sob demanda (o nome exportado e uma CLASSE)`);;
+    assert(verifies.length === 70, `D1 ★ a SUÍTE conta 70 verifies (67 + esta; as outras são a t92 — o preserve_pitch que o motor não cumpre —, a t93 — o boot, o log, os snapshots e o painel — e a t94 — as fontes locais e o cache); achou ${verifies.length} + [t95] verify-t95-whisper-local — o Whisper nao espera o CDN: o motor das legendas mora em public/whisper e o worker o importa por caminho relativo; o pipeline virou carga sob demanda (o nome exportado e uma CLASSE) + [t96] verify-t96-feedback-casa — o feedback do app nao despeja mais em repo publico alheio: a rota galaxycut.vercel.app/api/feedback era de OUTRO projeto (issue PUBLICA com o token do dono) e agora o envio abre a issue escrita no galaxycut-ai privado`);;
     assert(verifies.includes('verify-t91-espelho-composite.mjs'), 'D2 esta prova está na fotografia viva da suíte');
 
     const t72 = src('scripts/verify-t72-olhos-restore.mjs');
@@ -376,11 +376,11 @@ async function main() {
     const t90 = src('scripts/verify-t90-pacing-honesto.mjs');
     const t92 = src('scripts/verify-t92-preserve-pitch.mjs');
     const t93 = src('scripts/verify-t93-paineis-boot.mjs');
-    assert(/verifies\.length === 69/.test(t72) && /\[t91\/P0\]/.test(t72) && /\[t92\/P0\]/.test(t72) && /\[t93\]/.test(t72), 'D3 a âncora t72 foi reancorada para 67 COM as causas escritas ([t91/P0], [t92/P0] e [t93] e [t94])');
-    assert(/length === 69/.test(t89) && /\[t91\/P0\]/.test(t89) && /\[t92\/P0\]/.test(t89) && /\[t93\]/.test(t89), 'D4 a prova irmã t89 foi reancorada COM CAUSA (66 → 67, [t93] e [t94])');
-    assert(/length === 69/.test(t90) && /\[t91\/P0\]/.test(t90) && /\[t92\/P0\]/.test(t90) && /\[t93\]/.test(t90), 'D5 a prova irmã t90 foi reancorada COM CAUSA (66 → 67, [t93] e [t94])');
-    assert(/length === 69/.test(t92) && /\[t92\/P0\]/.test(t92) && /\[t93\]/.test(t92), 'D6 a prova irmã t92 foi reancorada COM CAUSA (66 → 67, [t93] e [t94])');
-    assert(/length === 69/.test(t93) && /\[t93\]/.test(t93), 'D7 a prova irmã t93 foi reancorada COM CAUSA (66 → 67, [t93] e [t94])');
+    assert(/verifies\.length === 70/.test(t72) && /\[t91\/P0\]/.test(t72) && /\[t92\/P0\]/.test(t72) && /\[t93\]/.test(t72) && /\[t96\]/.test(t72), 'D3 a âncora t72 foi reancorada para 70 COM as causas escritas ([t91/P0], [t92/P0] e [t93] e [t94])');
+    assert(/length === 70/.test(t89) && /\[t91\/P0\]/.test(t89) && /\[t92\/P0\]/.test(t89) && /\[t93\]/.test(t89) && /\[t96\]/.test(t89), 'D4 a prova irmã t89 foi reancorada COM CAUSA (66 → 67, [t93] e [t94])');
+    assert(/length === 70/.test(t90) && /\[t91\/P0\]/.test(t90) && /\[t92\/P0\]/.test(t90) && /\[t93\]/.test(t90) && /\[t96\]/.test(t90), 'D5 a prova irmã t90 foi reancorada COM CAUSA (66 → 67, [t93] e [t94])');
+    assert(/length === 70/.test(t92) && /\[t92\/P0\]/.test(t92) && /\[t93\]/.test(t92) && /\[t96\]/.test(t92), 'D6 a prova irmã t92 foi reancorada COM CAUSA (66 → 67, [t93] e [t94])');
+    assert(/length === 70/.test(t93) && /\[t93\]/.test(t93) && /\[t96\]/.test(t93), 'D7 a prova irmã t93 foi reancorada COM CAUSA (66 → 67, [t93] e [t94])');
   }
 
   /* ---------------- veredito ---------------- */
