@@ -114,14 +114,37 @@ hr('B — O WORKER APONTA PARA O APP (import relativo + pipeline sob demanda + e
   const sub = ler('src/lib/editor/subtitles.ts');
   assert(/const TRANSFORMERS_URL = "\/whisper\/transformers\.min\.mjs";/.test(sub), 'B1 ★ TRANSFORMERS_URL é RELATIVO ao app (/whisper/transformers.min.mjs)');
   assert(!/https?:\/\/(cdn\.)?jsdelivr\.net/.test(sub), 'B2 nenhuma URL do jsdelivr em subtitles.ts');
-  assert(/import \* as _tf from "\$\{TRANSFORMERS_URL\}"/.test(sub), 'B3 o worker importa o NAMESPACE (não `{ pipeline }` — o nome é uma CLASSE)');
-  assert(/let _pipeline = null;/.test(sub) && /_pipeline = \(await import\("\$\{TRANSFORMERS_URL\}"\)\)\.pipeline/.test(sub),
-    'B4 ★ o pipeline é carregado SOB DEMANDA (import dinâmico) — a classe nunca é chamada como função');
-  const iEnv = sub.indexOf('const env = _tf.env;');
+  // [prova real, 14/12] o worker roda de uma URL BLOB: import relativo ao app falha
+  // ("Failed to resolve module specifier") — a URL do módulo tem de ser ABSOLUTA, e o
+  // top-level await vale nesse contexto (type: module na criação do Worker).
+  assert(/const URL_MODULO = new URL\("\$\{TRANSFORMERS_URL\}", self\.location\.origin\)\.href;/.test(sub),
+    'B3 ★ o worker importa o módulo por URL ABSOLUTA (blob não resolve caminho relativo)');
+  assert(/const mod = await import\(URL_MODULO\);/.test(sub), 'B3b a importação é top-level await (worker type: module, como o app cria)');
+  assert(/let _pipeline = null;/.test(sub) && /_pipeline = \(await import\(URL_MODULO\)\)\.pipeline/.test(sub),
+    'B4 ★ o pipeline vem do NAMESPACE sob demanda (no módulo o nome também é uma CLASSE) — a classe nunca é chamada como função');
+  const iEnv = sub.indexOf('const env = mod.env;');
   const iWas = sub.indexOf('env.backends.onnx.wasm.numThreads = 1;');
   const iPipe = sub.indexOf('_pipeline = (await import');
   assert(iEnv >= 0 && iWas > iEnv && iPipe > iWas, 'B5 o env do onnxruntime é posto ANTES de qualquer pipeline');
   assert(/legacyEnvPosto/.test(sub) && /env\.allowLocalModels = false;/.test(sub), 'B6 o caminho legado (sem worker) configura o MESMO env');
+  // [revisão do líder] o default de wasmPaths DENTRO do módulo é o jsdelivr:
+  // sem pôr o caminho local ANTES do 1º uso, o WASM de 22 MB continuaria vindo de fora
+  // e o "sem CDN" seria só do JS. Os DOIS caminhos (worker e legado) têm que pôr.
+  const workerSrc = /const WORKER_SRC = `([\s\S]*?)`;\n/.exec(sub)?.[1] || '';
+  const iPipeWorker = workerSrc.indexOf('await pipeline(');
+  const iWasmWorker = workerSrc.indexOf('wasmPaths = ');
+  assert(iWasmWorker > 0 && iWasmWorker < iPipeWorker, 'B8 ★ o WORKER põe wasmPaths ANTES do 1º pipeline (o default do módulo é o jsdelivr)');
+  // [prova real] a constante interpolada FORA das aspas virava o NOME literal dentro do
+  // worker ("WHISPER_WASM_PATHS is not defined") — tem de estar interpolada pelo template
+  assert(/wasmPaths = "\$\{WHISPER_WASM_PATHS\}"/.test(workerSrc),
+    'B9 ★ o worker recebe o VALOR de wasmPaths (constante interpolada dentro das aspas), não o nome dela');
+  const legado = sub.slice(sub.indexOf('async function transcribeLegacy'));
+  assert(/wasmPaths = WHISPER_WASM_PATHS/.test(legado), 'B10 ★ o caminho LEGADO (sem worker) também põe wasmPaths — os dois caminhos');
+  const iPipeLegado = legado.indexOf('await pipeline(');
+  assert(legado.indexOf('wasmPaths = WHISPER_WASM_PATHS') < iPipeLegado, 'B11 no legado o wasmPaths vem antes do 1º pipeline');
+  assert(/const WHISPER_WASM_PATHS = "\/whisper\/";/.test(sub), 'B12 a constante mora no topo e aponta para /whisper/ (relativo ao app)');
+  assert(/\.wasm$/.test(ler('public/whisper/LOCK.json')) || Object.keys(JSON.parse(ler('public/whisper/LOCK.json')).files).some((n) => n.endsWith('.wasm')),
+    'B13 o WASM que o wasmPaths aponta existe no lock (arquivos .wasm)');
   const funcoesNovas = sub.match(/new Function/g) || [];
   assert(funcoesNovas.length === 1 && /const dynImport = new Function/.test(sub),
     `B7 o único new Function é o dynImport que já existia (achou ${funcoesNovas.length}) — nada de eval novo`);

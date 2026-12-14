@@ -33,9 +33,11 @@ export const WHISPER_MODELS: { id: WhisperModelId; label: string; hint: string }
 const dynImport = new Function("u", "return import(u)") as (u: string) => Promise<Record<string, unknown>>;
 
 // [t95] O MOTOR mora no app (public/whisper/*, gerado por scripts/build-whisper-runtime.mjs
-// e conferido por scripts/verify-t95-whisper-local.mjs): antes vinha do jsdelivr e a
-// legenda automática morria sem internet.
+// e conferido por scripts/verify-t95-whisper-local.mjs): antes vinha de um CDN externo e
+// a legenda automática morria sem internet.
 const TRANSFORMERS_URL = "/whisper/transformers.min.mjs";
+/** [t95] onde os arquivos do WASM do onnxruntime moram — relativo ao app (servidor local e site estático). */
+const WHISPER_WASM_PATHS = "/whisper/";
 // v7.1: modelos da XENOVA — os "onnx-community" não têm cross-attentions nos
 // pesos quantizados, então o return_timestamps:"word" falhava no final com
 // "Model outputs must contain cross attentions" (o bug que travava em 10% e
@@ -205,18 +207,25 @@ function makeEstimatingProgress(onProgress: (p: WhisperProgress) => void, cached
   return { feed, stop, get perWinSec() { return lastPerWin; } };
 }
 
-// código do worker (blob module): importa o transformers.js do CDN, mantém o
+// código do worker (blob module): carrega o transformers.js LOCAL, mantém o
 // cache de pipelines e responde TUDO com a etiqueta do job (worker persistente
 // = várias transcrições na mesma sessão, modelo carregado 1× só)
 const WORKER_SRC = `
-import * as _tf from "${TRANSFORMERS_URL}";
+// [t95] o worker roda de uma URL BLOB: um import("/whisper/...") relativo ao app
+// falha com "Failed to resolve module specifier" (visto no navegador). Por isso a
+// URL do módulo é ABSOLUTA, montada aqui a partir da origem do app.
+const URL_MODULO = new URL("${TRANSFORMERS_URL}", self.location.origin).href;
+const mod = await import(URL_MODULO);
 
 // configurações seguras pro Web Worker (evita travamento com multi-threading)
-const env = _tf.env;
+const env = mod.env;
 env.allowLocalModels = false;
 env.useBrowserCache = true;
 if (env.backends && env.backends.onnx && env.backends.onnx.wasm) {
   env.backends.onnx.wasm.numThreads = 1;
+  // [t95] o módulo traz o CDN CRAVADO como default de wasmPaths (G.wasm.wasmPaths = "https://cdn.*")
+  // — sem esta linha o WASM de 22 MB continuaria vindo de fora e o "sem CDN" seria só do JS.
+  env.backends.onnx.wasm.wasmPaths = "${WHISPER_WASM_PATHS}"; // interpolado pelo template: no worker essa constante não existe
 }
 
 // [t95] pipeline carregado SOB DEMANDA: no módulo, esse nome é uma das classes
@@ -224,7 +233,7 @@ if (env.backends && env.backends.onnx && env.backends.onnx.wasm) {
 // carga dinâmica resolve para a função de verdade e só paga o custo na 1ª legenda.
 let _pipeline = null;
 async function pipeline(...args) {
-  if (!_pipeline) _pipeline = (await import("${TRANSFORMERS_URL}")).pipeline;
+  if (!_pipeline) _pipeline = (await import(URL_MODULO)).pipeline;
   return _pipeline(...args);
 }
 
@@ -359,7 +368,10 @@ async function transcribeLegacy(
         const env = mod.env;
         env.allowLocalModels = false;
         env.useBrowserCache = true;
-        if (env.backends && env.backends.onnx && env.backends.onnx.wasm) env.backends.onnx.wasm.numThreads = 1;
+        if (env.backends && env.backends.onnx && env.backends.onnx.wasm) {
+          env.backends.onnx.wasm.numThreads = 1;
+          env.backends.onnx.wasm.wasmPaths = WHISPER_WASM_PATHS; // [t95] mesma cura do worker (o default é o CDN)
+        }
         legacyEnvPosto = true;
       }
       asr = (await pipeline("automatic-speech-recognition", id, {
