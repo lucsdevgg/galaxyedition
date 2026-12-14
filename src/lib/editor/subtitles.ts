@@ -32,7 +32,10 @@ export const WHISPER_MODELS: { id: WhisperModelId; label: string; hint: string }
 // import() dinâmico de URL externa sem o bundler enxergar (legado — hoje o worker importa direto)
 const dynImport = new Function("u", "return import(u)") as (u: string) => Promise<Record<string, unknown>>;
 
-const TRANSFORMERS_URL = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.3.3";
+// [t95] O MOTOR mora no app (public/whisper/*, gerado por scripts/build-whisper-runtime.mjs
+// e conferido por scripts/verify-t95-whisper-local.mjs): antes vinha do jsdelivr e a
+// legenda automática morria sem internet.
+const TRANSFORMERS_URL = "/whisper/transformers.min.mjs";
 // v7.1: modelos da XENOVA — os "onnx-community" não têm cross-attentions nos
 // pesos quantizados, então o return_timestamps:"word" falhava no final com
 // "Model outputs must contain cross attentions" (o bug que travava em 10% e
@@ -206,13 +209,23 @@ function makeEstimatingProgress(onProgress: (p: WhisperProgress) => void, cached
 // cache de pipelines e responde TUDO com a etiqueta do job (worker persistente
 // = várias transcrições na mesma sessão, modelo carregado 1× só)
 const WORKER_SRC = `
-import { pipeline, env } from "${TRANSFORMERS_URL}";
+import * as _tf from "${TRANSFORMERS_URL}";
 
 // configurações seguras pro Web Worker (evita travamento com multi-threading)
+const env = _tf.env;
 env.allowLocalModels = false;
 env.useBrowserCache = true;
 if (env.backends && env.backends.onnx && env.backends.onnx.wasm) {
   env.backends.onnx.wasm.numThreads = 1;
+}
+
+// [t95] pipeline carregado SOB DEMANDA: no módulo, esse nome é uma das classes
+// re-exportadas pelo transformers.js (class Pipeline) — chamá-lo quebraria. A
+// carga dinâmica resolve para a função de verdade e só paga o custo na 1ª legenda.
+let _pipeline = null;
+async function pipeline(...args) {
+  if (!_pipeline) _pipeline = (await import("${TRANSFORMERS_URL}")).pipeline;
+  return _pipeline(...args);
 }
 
 let asrCache = new Map();
@@ -320,6 +333,7 @@ self.onmessage = async (ev) => {
  *  só que com yield entre etapas. Usado só se o worker não abrir. */
 
 let legacyCache = new Map<string, CallableFunction>();
+let legacyEnvPosto = false;
 
 async function transcribeLegacy(
   pcm: Float32Array,
@@ -339,6 +353,15 @@ async function transcribeLegacy(
       }
       const mod: any = await dynImport(TRANSFORMERS_URL);
       const pipeline = mod.pipeline as (t: string, m: string, o?: unknown) => Promise<unknown>;
+      // [t95] o runtime local tem o mesmo env do worker: sem isso o WASM do onnxruntime
+      // iria buscar os .wasm no caminho relativo da página (404 no servidor local).
+      if (!legacyEnvPosto) {
+        const env = mod.env;
+        env.allowLocalModels = false;
+        env.useBrowserCache = true;
+        if (env.backends && env.backends.onnx && env.backends.onnx.wasm) env.backends.onnx.wasm.numThreads = 1;
+        legacyEnvPosto = true;
+      }
       asr = (await pipeline("automatic-speech-recognition", id, {
         dtype: "q8",
         device: "wasm",
