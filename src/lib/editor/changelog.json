@@ -1,6 +1,16 @@
 {
-  "version": "1.7.15",
+  "version": "1.7.16",
   "entries": [
+    {
+      "version": "1.7.16",
+      "date": "2026-12-14",
+      "items": [
+        "THE CAPTION ENGINE LIVES IN THE APP (t95) — the speech-to-text runtime (transformers.js, onnxruntime-web, jinja and the 23 MB WASM) used to be downloaded from a CDN every time, which meant no captions offline and a 23 MB fetch on first use. It now ships inside the app: the worker imports the local module by absolute URL, the WASM path is pinned to /whisper/ in BOTH code paths (worker and legacy), and the engine only loads when you actually ask for captions",
+        "NO CDN, PROVEN BY ASSERTION: verify-t95-whisper-local (58 assertions) pins the absolute module URL, the interpolated WASM path, the env-before-pipeline order, the legacy path and the locked bytes — the class of bug where the library silently falls back to jsdelivr can no longer come back unnoticed",
+        "THE REACT HOOKS ERRORS ARE GONE: the Style DNA panel created a component INSIDE the render (remounting its subtree on every render, 8 errors), and two screens set state right after mount instead of reading it on the first render — eslint now reports 0 errors on the whole src/ tree",
+        "PROOF IS PART OF THE RELEASE: the verify suite holds at 69 (verify-t95-whisper-local added, the frozen counts re-anchored with the written cause) and runs green in 9 lots"
+      ]
+    },
     {
       "version": "1.7.15",
       "date": "2026-11-26",
