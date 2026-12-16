@@ -81,5 +81,5 @@ npm run build
 
 ## 🔒 License & Repository
 
-- **Repository**: Private (`lucasgabrieldevgg/galaxycut-ai`)
+- **Repository**: Private (`lucsdevgg/galaxycut-ai`)
 - **Author**: Lucas Gabriel
