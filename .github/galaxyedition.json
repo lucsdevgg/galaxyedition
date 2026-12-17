@@ -1,0 +1,258 @@
+[
+ {
+  "tag": "v1.7.16",
+  "name": "GalaxyEdition v1.7.16 — captions now work fully offline",
+  "body": "The speech-to-text engine now ships inside the app, so automatic captions work\nwith no internet connection and no 23 MB download on first use.\n\n## Highlights\n- **Offline captions** — the transcription runtime (transformers.js,\n  onnxruntime-web and its 23 MB WASM) is bundled with the app and only loads\n  when you actually ask for captions. If you never caption, you never pay for it.\n- **No silent CDN fallback** — the library defaults to downloading from a CDN;\n  the app now pins the local module and WASM paths in both code paths, guarded\n  by a verification suite (58 assertions) so it cannot regress unnoticed.\n\n## Fixed\n- **Style DNA panel errors** — a component created inside render remounted its\n  subtree on every render (8 React errors); two screens also set state right\n  after mount. ESLint now reports 0 errors across `src/`.\n\n## Download (Linux)\n| File | Size | Use |\n|---|---|---|\n| `GalaxyCut-AI-1.7.16-Linux-Instalador.sh` | 109 MB | Recommended installer |\n| `GalaxyCut-AI-1.7.16.AppImage` | 111 MB | Portable, no install |\n| `GalaxyCut-AI-1.7.16.tar.gz` | 105 MB | Manual extraction |\n\n`latest-linux.yml` is auto-updater metadata — you don't need to download it.\n(Asset names still say GalaxyCut-AI, the project's former name; they will change\nin a future release without breaking updates.)\n\n## Known limitations\n- End-to-end offline transcription could not be proven on the build machine\n  (its Chromium renderer dies silently while building the model). What is\n  proven: the worker loads the local module, requests the model from the local\n  server with zero external requests, and the packaged WASM matches the locked\n  sha256 byte for byte.\n- Seven `eslint-disable` warnings remain, with the reason documented in code.\n\nVerification: 69 suites green, typecheck clean.\nOriginally released 2026-12-14.\n\n**Full changelog:** https://github.com/lucsdevgg/galaxyedition/compare/v1.7.15...v1.7.16\n\n---\nResumo em português: o motor de legendas automáticas agora mora dentro do app —\nlegenda funciona offline, sem baixar 23 MB de CDN na primeira vez. Também some\nos erros de React do painel Style DNA. Limitação honesta: a transcrição offline\nde ponta a ponta ainda não foi provada na máquina de build.\n",
+  "expected_assets": [
+   "GalaxyCut-AI-1.7.16-Linux-Instalador.sh",
+   "GalaxyCut-AI-1.7.16.AppImage",
+   "GalaxyCut-AI-1.7.16.tar.gz"
+  ],
+  "mode": "full"
+ },
+ {
+  "tag": "v1.7.15",
+  "name": "GalaxyEdition v1.7.15 — faster startup: fonts bundled, cache that works",
+  "body": null,
+  "expected_assets": [],
+  "mode": "title"
+ },
+ {
+  "tag": "v1.7.14",
+  "name": "GalaxyEdition v1.7.14 — startup no longer relaunches the app three times",
+  "body": null,
+  "expected_assets": [],
+  "mode": "title"
+ },
+ {
+  "tag": "v1.7.11",
+  "name": "GalaxyEdition v1.7.11 — field feedback release: preview mirror, word-sync, honest transport",
+  "body": null,
+  "expected_assets": [],
+  "mode": "title"
+ },
+ {
+  "tag": "v1.7.10",
+  "name": "GalaxyEdition v1.7.10 — AppImage opens even when FUSE mounting is broken",
+  "body": null,
+  "expected_assets": [],
+  "mode": "title"
+ },
+ {
+  "tag": "v1.7.9",
+  "name": "GalaxyEdition v1.7.9 — AppImage without FUSE",
+  "body": null,
+  "expected_assets": [],
+  "mode": "title"
+ },
+ {
+  "tag": "v1.7.8",
+  "name": "GalaxyEdition v1.7.8 — the app always opens: boot ladder and installer",
+  "body": null,
+  "expected_assets": [],
+  "mode": "title"
+ },
+ {
+  "tag": "v1.7.7",
+  "name": "GalaxyEdition v1.7.7 — bridge mode: rendered frames and timeline tools for your AI",
+  "body": null,
+  "expected_assets": [],
+  "mode": "title"
+ },
+ {
+  "tag": "v1.7.6",
+  "name": "GalaxyEdition v1.7.6 — clips are born where they belong (position, zoom, volume in one call)",
+  "body": null,
+  "expected_assets": [],
+  "mode": "title"
+ },
+ {
+  "tag": "v1.7.5",
+  "name": "GalaxyEdition v1.7.5 — render progress that never looks frozen",
+  "body": null,
+  "expected_assets": [],
+  "mode": "title"
+ },
+ {
+  "tag": "v1.7.4",
+  "name": "GalaxyEdition v1.7.4 — export sees the agent timeline; per-clip volume",
+  "body": null,
+  "expected_assets": [],
+  "mode": "title"
+ },
+ {
+  "tag": "v1.7.3",
+  "name": "GalaxyEdition v1.7.3 — media survives restarts; silent autosave",
+  "body": null,
+  "expected_assets": [],
+  "mode": "title"
+ },
+ {
+  "tag": "v1.7.2",
+  "name": "GalaxyEdition v1.7.2 — the app is for everyone; no more gray screen after updating",
+  "body": null,
+  "expected_assets": [],
+  "mode": "title"
+ },
+ {
+  "tag": "v1.7.1",
+  "name": "GalaxyEdition v1.7.1 — updated bridge contract for your AI chat",
+  "body": null,
+  "expected_assets": [],
+  "mode": "title"
+ },
+ {
+  "tag": "v1.7.0",
+  "name": "GalaxyEdition v1.7.0 — sound: hear the timeline in the preview",
+  "body": null,
+  "expected_assets": [],
+  "mode": "title"
+ },
+ {
+  "tag": "v1.6.1",
+  "name": "GalaxyEdition v1.6.1 — fixes crash when opening a project",
+  "body": null,
+  "expected_assets": [],
+  "mode": "title"
+ },
+ {
+  "tag": "v1.6.0",
+  "name": "GalaxyEdition v1.6.0 — autonomous bridge and honest audio (superseded by v1.6.1)",
+  "body": null,
+  "expected_assets": [],
+  "mode": "title"
+ },
+ {
+  "tag": "v1.5.9",
+  "name": "GalaxyEdition v1.5.9 — the cinema package: overlays, camera moves, broadcast loudness",
+  "body": null,
+  "expected_assets": [],
+  "mode": "title"
+ },
+ {
+  "tag": "v1.5.8",
+  "name": "GalaxyEdition v1.5.8 — agent folder and visual QA before export",
+  "body": null,
+  "expected_assets": [],
+  "mode": "title"
+ },
+ {
+  "tag": "v1.5.7",
+  "name": "GalaxyEdition v1.5.7 — self-relaunching updates",
+  "body": null,
+  "expected_assets": [],
+  "mode": "title"
+ },
+ {
+  "tag": "v1.5.6",
+  "name": "GalaxyEdition v1.5.6 — motion templates with real spring physics",
+  "body": null,
+  "expected_assets": [],
+  "mode": "title"
+ },
+ {
+  "tag": "v1.5.5",
+  "name": "GalaxyEdition v1.5.5 — field requests: timeline tab, per-clip editor, cinema motion templates",
+  "body": null,
+  "expected_assets": [],
+  "mode": "title"
+ },
+ {
+  "tag": "v1.5.4",
+  "name": "GalaxyEdition v1.5.4 — bridge pairing race fixed",
+  "body": null,
+  "expected_assets": [],
+  "mode": "title"
+ },
+ {
+  "tag": "v1.5.3",
+  "name": "GalaxyEdition v1.5.3 — real color grading, image b-roll, editor layout",
+  "body": null,
+  "expected_assets": [],
+  "mode": "title"
+ },
+ {
+  "tag": "v1.5.2",
+  "name": "GalaxyEdition v1.5.2 — hotfix: model hub crash, export layer order, editable timeline",
+  "body": null,
+  "expected_assets": [],
+  "mode": "title"
+ },
+ {
+  "tag": "v1.5.1",
+  "name": "GalaxyEdition v1.5.1 — frictionless pairing and tray stock media",
+  "body": null,
+  "expected_assets": [],
+  "mode": "title"
+ },
+ {
+  "tag": "v1.5.0",
+  "name": "GalaxyEdition v1.5.0 — the real copilot and bridge mode",
+  "body": null,
+  "expected_assets": [],
+  "mode": "title"
+ },
+ {
+  "tag": "v1.4.4",
+  "name": "GalaxyEdition v1.4.4 — stability: update permission, chat and memory honesty",
+  "body": null,
+  "expected_assets": [],
+  "mode": "title"
+ },
+ {
+  "tag": "v1.4.3",
+  "name": "GalaxyEdition v1.4.3 — real media durations, working preview, silence removal",
+  "body": null,
+  "expected_assets": [],
+  "mode": "title"
+ },
+ {
+  "tag": "v1.4.2",
+  "name": "GalaxyEdition v1.4.2 — media tab and persistent chat",
+  "body": null,
+  "expected_assets": [],
+  "mode": "title"
+ },
+ {
+  "tag": "v1.4.1",
+  "name": "GalaxyEdition v1.4.1 — dark by default and startup auto-updater",
+  "body": null,
+  "expected_assets": [],
+  "mode": "title"
+ },
+ {
+  "tag": "v1.4.0",
+  "name": "GalaxyEdition v1.4.0 — dark mode, real agent runtime and skills",
+  "body": null,
+  "expected_assets": [],
+  "mode": "title"
+ },
+ {
+  "tag": "v1.3.0",
+  "name": "GalaxyEdition v1.3.0 — clean light redesign",
+  "body": null,
+  "expected_assets": [],
+  "mode": "title"
+ },
+ {
+  "tag": "v1.2.0",
+  "name": "GalaxyEdition v1.2.0 — minimalist workstation redesign",
+  "body": null,
+  "expected_assets": [],
+  "mode": "title"
+ },
+ {
+  "tag": "v1.1.0",
+  "name": "GalaxyEdition v1.1.0 — professional high-density interface",
+  "body": null,
+  "expected_assets": [],
+  "mode": "title"
+ },
+ {
+  "tag": "v1.0.0",
+  "name": "GalaxyEdition v1.0.0 — first public release: agentic video editor",
+  "body": null,
+  "expected_assets": [],
+  "mode": "title"
+ }
+]
