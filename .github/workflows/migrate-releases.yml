@@ -1,0 +1,316 @@
+name: Migrate releases to galaxyedition
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Scan history for obvious secrets (names only)
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import re, subprocess, sys
+          tracked = subprocess.check_output(['git','ls-files'], text=True).splitlines()
+          bad_env = [p for p in tracked if re.search(r'(^|/)\.env($|\.(?!example$|sample$|template$))', p)]
+          if bad_env:
+              print('Tracked env files found:', bad_env)
+              sys.exit(1)
+          patterns = {
+              'github-token': r'ghp_[A-Za-z0-9]{36,}',
+              'github-pat': r'github_pat_[A-Za-z0-9_]{20,}',
+              'aws-access-key': r'AKIA[0-9A-Z]{16}',
+              'google-api-key': r'AIza[0-9A-Za-z_-]{35}',
+              'slack-token': r'xox[baprs]-[A-Za-z0-9-]{10,}',
+              'private-key': r'-----BEGIN (RSA |EC |OPENSSH |PGP )?PRIVATE KEY-----',
+              'anthropic-key': r'sk-ant-[A-Za-z0-9_-]{20,}',
+              'openai-project-key': r'sk-proj-[A-Za-z0-9_-]{20,}',
+              'gitlab-token': r'glpat-[A-Za-z0-9_-]{20,}',
+          }
+          out = subprocess.check_output(['git','log','--all','-p','-U0','--','.',':(exclude).github/workflows/migrate-releases.yml'])
+          text = out.decode('utf-8', 'ignore')
+          found = [name for name, pat in patterns.items() if re.search(pat, text)]
+          print('Secret-pattern scan over history:', 'FOUND ' + ','.join(found) if found else 'clean')
+          if found:
+              sys.exit(1)
+          PY
+
+      - name: Update brand texts and update feed, then commit
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, re, subprocess
+          root = pathlib.Path('.')
+          changed = []
+          def edit(path, fn):
+              p = root / path
+              if not p.exists():
+                  print('missing', path); return
+              old = p.read_text(encoding='utf-8', errors='ignore')
+              new = fn(old)
+              if new != old:
+                  p.write_text(new, encoding='utf-8')
+                  changed.append(path)
+                  print('updated', path)
+          def brand(s):
+              s = s.replace('lucasgabrieldevgg/galaxycut-ai-releases', 'lucsdevgg/galaxyedition')
+              s = s.replace('lucsdevgg/galaxyedition-releases', 'lucsdevgg/galaxyedition')
+              s = s.replace('lucsdevgg/galaxycut-ai', 'lucsdevgg/galaxyedition')
+              s = s.replace('galaxyedition-releases', 'galaxyedition')
+              s = s.replace('galaxycut-ai-releases', 'galaxyedition')
+              s = s.replace('GalaxyCut AI', 'GalaxyEdition')
+              return s
+          def readme(s):
+              s = brand(s)
+              s = s.replace('Private (`lucsdevgg/galaxyedition`)', 'Public (`lucsdevgg/galaxyedition`)')
+              s = s.replace('Repository**: Private', 'Repository**: Public')
+              return s
+          edit('README.md', readme)
+          def main_js(s):
+              s = re.sub(r"const RELEASES_REPO = '[^']+';", "const RELEASES_REPO = 'lucsdevgg/galaxyedition';", s)
+              s = brand(s)
+              s = s.replace('releases are published in a dedicated public repo so the', 'releases are published in the public galaxyedition repo, which')
+              s = s.replace('desktop app can check for updates without exposing the private source.', 'is also the update feed checked by the desktop app.')
+              return s
+          edit('desktop/main.js', main_js)
+          def pkg(path, desktop=False):
+              def fn(s):
+                  data = json.loads(s)
+                  if isinstance(data.get('description'), str):
+                      data['description'] = brand(data['description'])
+                  if desktop:
+                      build = data.setdefault('build', {})
+                      build['publish'] = [{'provider': 'github', 'owner': 'lucsdevgg', 'repo': 'galaxyedition'}]
+                  return json.dumps(data, indent=2, ensure_ascii=False) + '\n'
+              edit(path, fn)
+          pkg('package.json')
+          pkg('desktop/package.json', desktop=True)
+          # Replace old release-repo references in other text files (feed/config/docs),
+          # skipping this workflow and historical handoff/spec notes.
+          exts = {'.md','.js','.cjs','.mjs','.ts','.tsx','.jsx','.json','.yml','.yaml','.txt','.html','.css','.sh','.py','.toml','.xml','.properties','.gradle'}
+          skip = {'.github/workflows/migrate-releases.yml','HANDOFF.md','package-lock.json','desktop/package-lock.json'}
+          tracked = subprocess.check_output(['git','ls-files'], text=True).splitlines()
+          remaining = []
+          for path in tracked:
+              if path in skip or pathlib.Path(path).suffix.lower() not in exts:
+                  continue
+              p = root / path
+              try:
+                  old = p.read_text(encoding='utf-8')
+              except Exception:
+                  continue
+              if 'galaxyedition-releases' in old or 'galaxycut-ai-releases' in old or 'lucasgabrieldevgg/' in old:
+                  new = old.replace('lucasgabrieldevgg/galaxycut-ai-releases','lucsdevgg/galaxyedition')
+                  new = new.replace('lucsdevgg/galaxyedition-releases','lucsdevgg/galaxyedition')
+                  new = new.replace('galaxyedition-releases','galaxyedition')
+                  new = new.replace('galaxycut-ai-releases','galaxyedition')
+                  if new != old and path not in changed:
+                      p.write_text(new, encoding='utf-8')
+                      changed.append(path)
+                      print('updated old-repo reference in', path)
+                  if 'galaxyedition-releases' in new or 'galaxycut-ai-releases' in new:
+                      remaining.append(path)
+          print('remaining old-repo references (excluding skipped):', remaining)
+          readme_text = (root/'README.md').read_text(encoding='utf-8', errors='ignore')
+          assert 'GalaxyCut AI' not in readme_text, 'README still has GalaxyCut AI'
+          main_text = (root/'desktop/main.js').read_text(encoding='utf-8', errors='ignore')
+          assert "RELEASES_REPO = 'lucsdevgg/galaxyedition'" in main_text, 'feed not updated in desktop/main.js'
+          print('changed files:', changed)
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- ':!.github/workflows/migrate-releases.yml'
+          if git diff --cached --quiet; then
+            echo "No text/feed changes to commit."
+          else
+            git commit -m "chore: apontar feed de updates para galaxyedition e atualizar marca GalaxyEdition"
+            git push origin HEAD:main
+          fi
+
+      - name: Recreate releases with assets and verify
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, tempfile, time, urllib.error, urllib.parse, urllib.request
+          SRC = 'lucsdevgg/galaxyedition-releases'
+          DST = 'lucsdevgg/galaxyedition'
+          TOKEN = os.environ['GH_TOKEN']
+          API = 'https://api.github.com'
+          def transform(s):
+              if not s:
+                  return s
+              s = s.replace('lucasgabrieldevgg/galaxycut-ai-releases', 'lucsdevgg/galaxyedition')
+              s = s.replace('lucsdevgg/galaxyedition-releases', 'lucsdevgg/galaxyedition')
+              s = s.replace('lucsdevgg/galaxycut-ai', 'lucsdevgg/galaxyedition')
+              s = s.replace('galaxyedition-releases', 'galaxyedition')
+              s = s.replace('galaxycut-ai-releases', 'galaxyedition')
+              s = s.replace('GalaxyCut AI', 'GalaxyEdition')
+              return s
+          def request(method, url, data=None, headers=None, auth=True, raw_file=None, content_length=None):
+              last = None
+              for attempt in range(5):
+                  h = {'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'galaxyedition-release-migration'}
+                  if auth:
+                      h['Authorization'] = 'Bearer ' + TOKEN
+                  body = None
+                  if raw_file is not None:
+                      body = open(raw_file, 'rb')
+                      h['Content-Length'] = str(content_length)
+                  elif data is not None:
+                      body = json.dumps(data).encode()
+                      h['Content-Type'] = 'application/json'
+                  if headers:
+                      h.update(headers)
+                  req = urllib.request.Request(url, data=body, headers=h, method=method)
+                  try:
+                      with urllib.request.urlopen(req, timeout=600) as r:
+                          payload = r.read()
+                          return r.status, (json.loads(payload) if payload else None)
+                  except urllib.error.HTTPError as e:
+                      payload = e.read().decode('utf-8', 'ignore')[:500]
+                      last = RuntimeError(f'{method} {url} -> {e.code} {payload}')
+                      if e.code in (401, 403, 404) and auth and SRC in url:
+                          return request(method, url, data=data, headers=headers, auth=False)
+                      if e.code not in (403, 429, 500, 502, 503, 504):
+                          raise last
+                  except Exception as e:
+                      last = e
+                  finally:
+                      if raw_file is not None and body is not None:
+                          try: body.close()
+                          except Exception: pass
+                  time.sleep(5 * (attempt + 1))
+              raise last
+          def list_releases(repo):
+              out, page = [], 1
+              while True:
+                  _, data = request('GET', f'{API}/repos/{repo}/releases?per_page=100&page={page}')
+                  out.extend(data)
+                  if len(data) < 100:
+                      return out
+                  page += 1
+          source = list_releases(SRC)
+          target = list_releases(DST)
+          source.sort(key=lambda r: r.get('published_at') or r.get('created_at') or '')
+          latest_tag = max(source, key=lambda r: r.get('published_at') or '')['tag_name']
+          total_assets = sum(len(r.get('assets') or []) for r in source)
+          total_bytes = sum(a.get('size', 0) for r in source for a in (r.get('assets') or []))
+          print(f'INVENTORY source releases={len(source)} tags={len(source)} assets={total_assets} bytes={total_bytes} latest={latest_tag}')
+          print('INVENTORY source tags:', ','.join(r['tag_name'] for r in source))
+          print(f'INVENTORY target before releases={len(target)} tags:', ','.join(r['tag_name'] for r in target))
+          by_tag = {r['tag_name']: r for r in target}
+          def download(asset, path):
+              for attempt in range(5):
+                  try:
+                      req = urllib.request.Request(asset['browser_download_url'], headers={'User-Agent': 'galaxyedition-release-migration'})
+                      h = hashlib.sha256(); size = 0
+                      with urllib.request.urlopen(req, timeout=600) as r, open(path, 'wb') as f:
+                          while True:
+                              chunk = r.read(1024 * 1024)
+                              if not chunk: break
+                              f.write(chunk); h.update(chunk); size += len(chunk)
+                      assert size == asset['size'], f"size mismatch download {asset['name']} {size} != {asset['size']}"
+                      digest = asset.get('digest') or ''
+                      if digest.startswith('sha256:'):
+                          assert h.hexdigest() == digest[7:], f"digest mismatch download {asset['name']}"
+                      return
+                  except Exception:
+                      if attempt == 4: raise
+                      time.sleep(5 * (attempt + 1))
+          created = updated = uploaded = skipped = replaced = 0
+          for rel in source:
+              tag = rel['tag_name']
+              payload = {
+                  'tag_name': tag,
+                  'name': transform(rel.get('name') or tag),
+                  'body': transform(rel.get('body') or ''),
+                  'draft': bool(rel.get('draft')),
+                  'prerelease': bool(rel.get('prerelease')),
+                  'make_latest': 'true' if tag == latest_tag else 'false',
+              }
+              if tag in by_tag:
+                  dst = by_tag[tag]
+                  _, dst = request('PATCH', f"{API}/repos/{DST}/releases/{dst['id']}", data=payload)
+                  updated += 1; action = 'updated-existing'
+              else:
+                  payload['target_commitish'] = 'main'
+                  _, dst = request('POST', f'{API}/repos/{DST}/releases', data=payload)
+                  created += 1; action = 'created'
+              existing = {a['name']: a for a in (dst.get('assets') or [])}
+              # PATCH/POST responses may not include fresh assets; refetch when needed
+              if tag in by_tag and not existing:
+                  _, fresh = request('GET', f"{API}/repos/{DST}/releases/{dst['id']}")
+                  existing = {a['name']: a for a in (fresh.get('assets') or [])}
+              up = sk = rp = 0
+              for asset in rel.get('assets') or []:
+                  cur = existing.get(asset['name'])
+                  if cur and cur.get('size') == asset.get('size') and (not asset.get('digest') or not cur.get('digest') or cur.get('digest') == asset.get('digest')):
+                      skipped += 1; sk += 1; continue
+                  if cur:
+                      request('DELETE', f"{API}/repos/{DST}/releases/assets/{cur['id']}")
+                      replaced += 1; rp += 1
+                  with tempfile.TemporaryDirectory() as td:
+                      path = os.path.join(td, asset['name'])
+                      download(asset, path)
+                      name_q = urllib.parse.quote(asset['name'])
+                      _, up_asset = request('POST', f"https://uploads.github.com/repos/{DST}/releases/{dst['id']}/assets?name={name_q}", headers={'Content-Type': asset.get('content_type') or 'application/octet-stream'}, raw_file=path, content_length=asset['size'])
+                      assert up_asset.get('size') == asset['size'], f"upload size mismatch {tag} {asset['name']}"
+                      if asset.get('digest') and up_asset.get('digest'):
+                          assert up_asset['digest'] == asset['digest'], f"upload digest mismatch {tag} {asset['name']}"
+                  uploaded += 1; up += 1
+              print(f"{tag}: {action} assets uploaded={up} skipped-identical={sk} replaced={rp}", flush=True)
+          # Update texts of target-only releases too, preserving them.
+          source_tags = {r['tag_name'] for r in source}
+          target_now = list_releases(DST)
+          for rel in target_now:
+              if rel['tag_name'] in source_tags:
+                  continue
+              new_name, new_body = transform(rel.get('name') or ''), transform(rel.get('body') or '')
+              if new_name != (rel.get('name') or '') or new_body != (rel.get('body') or ''):
+                  request('PATCH', f"{API}/repos/{DST}/releases/{rel['id']}", data={'name': new_name, 'body': new_body})
+                  print(f"{rel['tag_name']}: target-only text updated")
+          # Final verification
+          final = list_releases(DST)
+          final_by_tag = {r['tag_name']: r for r in final}
+          errors = []
+          for rel in source:
+              tag = rel['tag_name']
+              dst = final_by_tag.get(tag)
+              if not dst:
+                  errors.append(f'missing {tag}'); continue
+              if (dst.get('name') or '') != transform(rel.get('name') or tag):
+                  errors.append(f'name mismatch {tag}')
+              if (dst.get('body') or '') != transform(rel.get('body') or ''):
+                  errors.append(f'body mismatch {tag}')
+              src_assets = {a['name']: a for a in rel.get('assets') or []}
+              dst_assets = {a['name']: a for a in dst.get('assets') or []}
+              for name, a in src_assets.items():
+                  b = dst_assets.get(name)
+                  if not b: errors.append(f'missing asset {tag}/{name}')
+                  elif b.get('size') != a.get('size'): errors.append(f'asset size mismatch {tag}/{name}')
+                  elif a.get('digest') and b.get('digest') and a['digest'] != b['digest']: errors.append(f'asset digest mismatch {tag}/{name}')
+          for rel in final:
+              if 'GalaxyCut AI' in (rel.get('name') or '') or 'GalaxyCut AI' in (rel.get('body') or ''):
+                  errors.append(f"GalaxyCut AI remains in {rel['tag_name']}")
+          _, latest = request('GET', f'{API}/repos/{DST}/releases/latest')
+          if latest.get('tag_name') != latest_tag:
+              errors.append(f"latest is {latest.get('tag_name')} expected {latest_tag}")
+          print(f'SUMMARY created={created} updated_existing={updated} uploaded={uploaded} skipped_identical={skipped} replaced={replaced}')
+          print(f'FINAL target releases={len(final)} latest={latest.get("tag_name")} tags:', ','.join(sorted(final_by_tag)))
+          if errors:
+              print('VERIFY ERRORS:', errors)
+              raise SystemExit(1)
+          print('VERIFY OK')
+          PY
+
