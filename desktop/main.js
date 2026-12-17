@@ -1,4 +1,4 @@
-// GalaxyCut AI — processo principal do app de desktop (Electron).
+// GalaxyEdition — processo principal do app de desktop (Electron).
 "use strict";
 
 const { app, BrowserWindow, ipcMain, shell, dialog, Menu, session } = require("electron");
@@ -62,7 +62,7 @@ try {
 // Repo PÚBLICO de releases: o código-fonte fica no repo privado galaxycut-ai,
 // mas o auto-updater do Electron só enxerga releases anônimas em repo público.
 // Toda release nova precisa subir aqui (AppImage + latest-linux.yml).
-const RELEASES_REPO = "lucasgabrieldevgg/galaxycut-ai-releases";
+const RELEASES_REPO = "lucsdevgg/galaxyedition";
 const UPDATE_FEED = `https://github.com/${RELEASES_REPO}/releases/latest/download/latest-linux.yml`;
 const GITHUB_RELEASES = `https://github.com/${RELEASES_REPO}/releases`;
 
@@ -70,7 +70,7 @@ function getUserDataDir() {
   return app.getPath("userData");
 }
 
-/** Pasta de vídeos própria do GalaxyCut AI */
+/** Pasta de vídeos própria do GalaxyEdition */
 function exportDir() {
   const base = path.join(app.getPath("videos"), "GalaxyCut");
   fs.mkdirSync(base, { recursive: true });

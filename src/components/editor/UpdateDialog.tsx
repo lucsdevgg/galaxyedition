@@ -131,11 +131,11 @@ export function UpdateDialog() {
             <strong>Atualização sem desinstalar:</strong> seus projetos, chaves de API e configurações salvos continuam intactos.
           </p>
           <div className="flex items-center justify-between gap-2 rounded border border-[var(--b1)] bg-[var(--s0)] px-2 py-1 font-mono text-[10px] text-[var(--t1)]">
-            <span className="truncate">github.com/lucasgabrieldevgg/galaxycut-ai-releases</span>
+            <span className="truncate">github.com/lucsdevgg/galaxyedition</span>
             <button
               type="button"
               onClick={() => {
-                navigator.clipboard.writeText("https://github.com/lucasgabrieldevgg/galaxycut-ai-releases");
+                navigator.clipboard.writeText("https://github.com/lucsdevgg/galaxyedition");
                 toast.success("Link das releases copiado!");
               }}
               className="shrink-0 text-[#4d6bfe] hover:underline font-sans text-[10px]"

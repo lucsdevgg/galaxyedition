@@ -2,7 +2,7 @@
   "name": "galaxycut-ai",
   "version": "1.4.3",
   "private": true,
-  "description": "GalaxyCut AI — Autonomous Agentic Video Editor for AI Agents and Creators",
+  "description": "GalaxyEdition — Autonomous Agentic Video Editor for AI Agents and Creators",
   "scripts": {
     "dev": "next dev -H 0.0.0.0 -p 3000",
     "build": "node scripts/sync-version.mjs && next build",

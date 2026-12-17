@@ -1,7 +1,7 @@
 {
   "name": "galaxycut-ai",
   "version": "1.4.3",
-  "description": "GalaxyCut AI — Autonomous Agentic Video Editor",
+  "description": "GalaxyEdition — Autonomous Agentic Video Editor",
   "author": "Lucas Gabriel <lucasgabrieldevgg@users.noreply.github.com>",
   "homepage": "https://github.com/lucasgabrieldevgg/galaxycut-ai",
   "main": "main.js",
@@ -21,11 +21,13 @@
       "output": "release"
     },
     "artifactName": "GalaxyCut-AI-${version}.${ext}",
-    "publish": {
-      "provider": "github",
-      "owner": "lucasgabrieldevgg",
-      "repo": "galaxycut-ai-releases"
-    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "lucsdevgg",
+        "repo": "galaxyedition"
+      }
+    ],
     "files": [
       "main.js",
       "preload.js",

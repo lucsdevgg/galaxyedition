@@ -1,4 +1,4 @@
-# 🌌 GalaxyCut AI — Autonomous Agentic Video Editor
+# 🌌 GalaxyEdition — Autonomous Agentic Video Editor
 
 > **The first native video editor built from the ground up for Autonomous AI Agents and Content Creators.**
 
@@ -6,7 +6,7 @@
 
 ## 🏛️ Architecture & Core Pillars
 
-GalaxyCut AI transforms video editing from manual timeline dragging into a **collaborative co-creative partnership with autonomous AI Agents**.
+GalaxyEdition transforms video editing from manual timeline dragging into a **collaborative co-creative partnership with autonomous AI Agents**.
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
@@ -81,5 +81,5 @@ npm run build
 
 ## 🔒 License & Repository
 
-- **Repository**: Private (`lucsdevgg/galaxycut-ai`)
+- **Repository**: Public (`lucsdevgg/galaxyedition`)
 - **Author**: Lucas Gabriel
