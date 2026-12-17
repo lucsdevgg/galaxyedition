@@ -1,0 +1,58 @@
+name: Scan diagnostic (metadata only)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Diagnose secret-pattern matches without printing values
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import collections, re, subprocess
+          patterns = {
+              'github-token': r'ghp_[A-Za-z0-9]{36,}',
+              'github-pat': r'github_pat_[A-Za-z0-9_]{20,}',
+              'aws-access-key': r'AKIA[0-9A-Z]{16}',
+              'google-api-key': r'AIza[0-9A-Za-z_-]{35}',
+              'slack-token': r'xox[baprs]-[A-Za-z0-9-]{10,}',
+              'private-key': r'-----BEGIN (RSA |EC |OPENSSH |PGP )?PRIVATE KEY-----',
+              'anthropic-key': r'sk-ant-[A-Za-z0-9_-]{20,}',
+              'openai-project-key': r'sk-proj-[A-Za-z0-9_-]{20,}',
+              'gitlab-token': r'glpat-[A-Za-z0-9_-]{20,}',
+          }
+          exclude = [':(exclude).github/workflows/migrate-releases.yml', ':(exclude).github/workflows/scan-diagnostic.yml']
+          diff = subprocess.check_output(['git','log','--all','-p','-U0','--','.'] + exclude).decode('utf-8','ignore')
+          for name, pat in patterns.items():
+              matches = re.findall(pat, diff)
+              if not matches:
+                  continue
+              print(f'PATTERN {name} occurrences={len(matches)} unique={len(set(matches))}')
+              for tok in sorted(set(matches)):
+                  body = tok.split('_',1)[-1] if '_' in tok else tok
+                  print(f'  token-meta len={len(tok)} distinct-chars={len(set(body))} all-same={len(set(body))==1}')
+              # placeholder context flags, counts only
+              lines = [ln for ln in diff.splitlines() if re.search(pat, ln)]
+              flags = collections.Counter()
+              for ln in lines:
+                  low = ln.lower()
+                  for w in ['example','placeholder','your','xxx','test','fake','dummy','sample','seu','exemplo','token_aqui','<']:
+                      if w in low: flags[w] += 1
+              print('  context-flags:', dict(flags))
+              out = subprocess.run(['git','log','--all',f'-G{pat}','--pretty=format:COMMIT %h %ad','--date=short','--name-only','--','.'] + exclude, capture_output=True, text=True)
+              print('  history commits/files:')
+              for ln in out.stdout.splitlines():
+                  if ln.strip(): print('   ', ln)
+              out2 = subprocess.run(['git','grep','-l','-E',pat,'HEAD','--','.'] + exclude, capture_output=True, text=True)
+              print('  in HEAD files:', out2.stdout.splitlines())
+          print('DIAGNOSTIC DONE')
+          PY
