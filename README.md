@@ -10,7 +10,7 @@ GalaxyEdition transforms video editing from manual timeline dragging into a **co
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
-│                              GALAXYCUT AI                                   │
+│                              GALAXYEDITION                                   │
 ├──────────────────┬──────────────────┬──────────────────┬────────────────────┤
 │ 1. Agent Engine  │ 2. Style DNA     │ 3. Deep Memory   │ 4. Co-Pilot UI     │
 │ (46 MCP Tools &  │ (Reverse Video   │ (Hierarchical    │ (Realtime Thinking,│
@@ -79,7 +79,7 @@ npm run build
 
 ---
 
-## 🔒 License & Repository
+## 📄 License & Repository
 
 - **Repository**: Public (`lucsdevgg/galaxyedition`)
 - **Author**: Lucas Gabriel
