@@ -123,7 +123,7 @@ jobs:
           readme_text = (root/'README.md').read_text(encoding='utf-8', errors='ignore')
           assert 'GalaxyCut AI' not in readme_text, 'README still has GalaxyCut AI'
           main_text = (root/'desktop/main.js').read_text(encoding='utf-8', errors='ignore')
-          assert "RELEASES_REPO = 'lucsdevgg/galaxyedition'" in main_text, 'feed not updated in desktop/main.js'
+          assert 'lucsdevgg/galaxyedition' in main_text and 'galaxycut-ai-releases' not in main_text and 'galaxyedition-releases' not in main_text, 'feed not updated in desktop/main.js'
           print('changed files:', changed)
           PY
           git config user.name "github-actions[bot]"
